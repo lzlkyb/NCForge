@@ -1,3 +1,4 @@
+.settings-appearance-comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:var(--gap-control); }
 .settings-appearance-preview,.settings-editor-preview { margin:0; min-width:0; }
 .settings-appearance-preview figcaption,.settings-editor-preview figcaption { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:9px; color:hsl(var(--foreground)); font-size:13px; font-weight:500; }
 .settings-appearance-preview figcaption span,.settings-editor-preview figcaption span { color:hsl(var(--muted-foreground)); font-size:12px; font-weight:400; }
