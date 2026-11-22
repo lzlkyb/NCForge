@@ -66,10 +66,10 @@
 .dbx-btn.bad { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); border-color: transparent; }
 .dbx-btn.ghost { border-color: transparent; background: none; color: hsl(var(--muted-foreground)); }
 .dbx-btn.ghost:hover:not(:disabled) { color: hsl(var(--foreground)); background: hsl(var(--secondary)); }
-.dbx-btn.ghost[data-on] { color: hsl(var(--accent-foreground)); background: hsl(var(--accent)); }
+.dbx-btn.ghost[data-on] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-ibtn { width: var(--dbx-h-icon); height: var(--dbx-h-icon); border-radius: var(--r-control); display: grid; place-items: center; color: hsl(var(--muted-foreground)); flex-shrink: 0; }
 .dbx-ibtn:hover { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
-.dbx-ibtn[data-on] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.dbx-ibtn[data-on] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-ibtn:disabled { opacity: .45; cursor: default; }
 .dbx-ibtn:disabled:hover { background: none; color: hsl(var(--muted-foreground)); }
 .dbx-inp { height: var(--dbx-h-control); width: 100%; min-width: 0; padding: 0 9px; border-radius: var(--r-control); border: 1px solid hsl(var(--border)); background: hsl(var(--card)); font-size: var(--dbx-fs-body); color: hsl(var(--foreground)); }
@@ -167,6 +167,9 @@
   user-select:text; font-family:var(--font-mono); font-size:var(--dbx-fs-meta); line-height:1.55;
 }
 .dbx-sql-action-preview > pre:focus-visible { outline:2px solid var(--color-ring); outline-offset:-2px; }
+html[data-ui-style="glass"] .dbx-sql-action-preview > pre {
+  padding:var(--gap-control); border-radius:var(--r-control); background:var(--color-card);
+}
 .monaco-editor.dbx-sql-overflow .dbx-sql-action-view .action-widget[data-sql-join-batch] {
   grid-template-rows:auto auto var(--sql-action-body-height) auto;
 }
@@ -190,6 +193,7 @@
   border-radius:var(--r-control); background:var(--color-popover); color:var(--color-foreground);
 }
 .dbx-sql-join-added { cursor:pointer; }
+.dbx-sql-join-added[aria-pressed="true"] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-sql-join-added[hidden], .dbx-sql-join-placement[hidden] { display:none; }
 .dbx-sql-action-view .action-widget [data-sql-join-row] .title { display:flex; flex-direction:column; }
 .dbx-sql-action-view .action-widget [data-sql-join-row] .title > small {
@@ -199,9 +203,16 @@
   flex:none; accent-color:var(--color-primary); cursor:pointer;
   margin:0 var(--gap-control) 0 0;
 }
-.dbx-sql-action-view .action-widget .monaco-list [data-sql-join-picked]:not(.focused),
-.dbx-sql-action-view .action-widget .monaco-list [data-sql-join-picked]:not(.focused):hover {
-  background:var(--color-accent)!important; color:var(--color-accent-foreground);
+@media (forced-colors: none) {
+  html[data-ui-style] .dbx-sql-action-view .action-widget .monaco-list [data-sql-join-picked]:not(.focused) {
+    background:transparent!important; color:var(--color-foreground);
+  }
+  html[data-ui-style] .dbx-sql-action-view .action-widget .monaco-list .monaco-list-row.action.focused:not(.option-disabled) {
+    background:hsl(var(--selection-bg))!important; color:hsl(var(--selection-fg))!important;
+  }
+  html[data-ui-style] .dbx-sql-action-view .action-widget .monaco-list-row.action.focused :is(.codicon,.title > small) {
+    color:inherit;
+  }
 }
 .dbx-sql-join-placement { color:var(--color-muted-foreground); font-size:var(--dbx-fs-badge); }
 .dbx-sql-action-view [data-sql-join-batch] .dbx-sql-action-keys { justify-content:flex-start; align-items:center; flex-wrap:wrap; }
@@ -286,6 +297,11 @@ html[data-ui-style] .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview]:no
   width:calc(100% - var(--gap-control)); margin-inline:calc(var(--gap-control) / 2); padding-inline:var(--gap-control); border-radius:var(--r-control);
 }
 .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row.focused { background:var(--color-accent); color:var(--color-accent-foreground); }
+@media (forced-colors: none) {
+  html[data-ui-style] .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row.focused {
+    background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg));
+  }
+}
 .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row .main { padding-inline-end:0; gap:var(--gap-control); font-family:var(--font-sans)!important; }
 .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row .main > .right { flex:0 1 auto; color:var(--color-muted-foreground); }
 .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row .main > .left { flex:0 1 auto; }
@@ -305,15 +321,6 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-sql-overflow .parameter-hints-widget .parameter.active { color:var(--color-primary); }
 @media (max-width: 700px) {
   .monaco-editor .suggest-widget.dbx-suggest-fit .monaco-list .monaco-list-row:has(.codicon-symbol-snippet) > .contents > .main > .right > .details-label { display:none; }
-}
-/* Monaco shares its theme across editors. Scope the SQL selection colors to this host. */
-.dbx-editor .monaco-editor {
-  --vscode-editor-selectionBackground: hsl(var(--primary) / .17);
-  --vscode-editor-inactiveSelectionBackground: hsl(var(--foreground) / .09);
-}
-.dark .dbx-editor .monaco-editor {
-  --vscode-editor-selectionBackground: hsl(var(--primary) / .24);
-  --vscode-editor-inactiveSelectionBackground: hsl(var(--foreground) / .13);
 }
 .dbx-stmt-hl { background: hsl(var(--primary) / .07); }
 .dbx-stmt-gl { border-left: 2px solid hsl(var(--primary)); margin-left: 3px; }
@@ -375,7 +382,7 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-txmode button { white-space: nowrap; padding: 0 10px; font-size: var(--dbx-fs-body); color: hsl(var(--muted-foreground)); }
 .dbx-txmode button:first-child { border-radius: var(--r-control) 0 0 var(--r-control); }
 .dbx-txmode button:last-child { border-radius: 0 var(--r-control) var(--r-control) 0; }
-.dbx-txmode button[data-on] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); font-weight: 600; }
+.dbx-txmode button[data-on] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); font-weight:600; }
 .dbx-txmode button:disabled { cursor: default; }
 
 /* ── 下拉（连接选择） ── */
@@ -416,8 +423,8 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-conn-status[data-state="error"] { color:hsl(var(--destructive-ink)); }
 
 .dbx-crow[data-drop] { box-shadow: inset 0 2px 0 hsl(var(--primary)); }
-/* 连接列表和表单共用七个颜色键。图表 token 已经是完整色值，直接引用。 */
-.dbx-crow[data-color]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--dbx-conn-color); }
+/* Place the user-defined color by the environment label so it cannot read as a selection stripe. */
+.dbx-crow[data-color] .dbx-conn-env::before { content: ""; display:inline-block; width:.5em; height:.5em; margin-inline-end:.35em; vertical-align:.1em; border-radius:50%; background:var(--dbx-conn-color); }
 :is(.dbx-crow, .dbx-conn-color)[data-color="red"] { --dbx-conn-color: var(--chart-4); }
 :is(.dbx-crow, .dbx-conn-color)[data-color="orange"] { --dbx-conn-color: var(--chart-10); }
 :is(.dbx-crow, .dbx-conn-color)[data-color="amber"] { --dbx-conn-color: var(--chart-3); }
@@ -544,6 +551,14 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-grid { --grid-selection-fill: hsl(var(--selection-inactive)); --grid-selection-edge: hsl(var(--muted-foreground)); }
 .dbx-grid:focus-within { --grid-selection-fill: hsl(var(--selection-bg)); --grid-selection-edge: hsl(var(--selection-marker)); }
 .dbx-grid .dbx-gc[data-cell] { outline: none; background: var(--grid-selection-fill); }
+@media (forced-colors: none) {
+  html[data-ui-style] .dbx-grid .dbx-grow:not([data-state]) .dbx-gc[data-active-cell]:not(.chg,.error,[data-error],[data-editing]) {
+    background:hsl(var(--card));
+  }
+  .dbx-grid:focus-within .dbx-gc:is([data-active-cell],[data-editing])::after {
+    border-color:hsl(var(--primary));
+  }
+}
 /* One logical perimeter, not a new rectangle at every virtualized slice. */
 .dbx-gc[data-range-edges]::after,.dbx-gc[data-active-cell]::after,.dbx-gc[data-editing]::after { content:"";position:absolute;inset:0;pointer-events:none;border:0 solid var(--grid-selection-edge); }
 .dbx-gc[data-range-edges~="top"]::after { border-top-width:1px; }
@@ -645,9 +660,6 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-flags label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 /* 跨连接搜索时的连接名徽章：只在这一列出现，所以做得比正文更淡 */
 .dbx-hconn { padding: 0 5px; border-radius: 5px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-meta); font-weight: 600; flex-shrink: 0; }
-/* 命中高亮：只改底色，不改字色（否则在 fail 行里会看不清） */
-.dbx-hitem mark, .dbx-snipform mark { background: hsl(var(--warning) / .35); color: inherit; border-radius: 2px; }
-
 /* ── 片段抽屉（B4）──
    一行 = 一个 div（左边是"填入"按钮，右边是改名/删除），不能像历史那样整块做成 button：
    button 里套 button 是非法嵌套，点了删除会连带触发填入。 */
@@ -875,7 +887,7 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-pr-table { width: 100%; border-collapse: collapse; font-size: var(--dbx-fs-body); }
 .dbx-pr-table th { position: sticky; top: 0; z-index: 1; text-align: left; padding: 6px 10px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-weight: 600; font-size: var(--dbx-fs-meta); }
 .dbx-pr-table td { padding: 5px 10px; border-top: 1px solid hsl(var(--border)); white-space: nowrap; }
-.dbx-pr-table tr[data-on] td { background: hsl(var(--primary) / .07); }
+.dbx-pr-table tr[data-on] td { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-pr-table input[type="checkbox"] { margin: 0; }
 .dbx-pr-result { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .dbx-pr-sum { display: flex; align-items: center; gap: 8px; font-size: var(--dbx-fs-body); }

@@ -340,16 +340,10 @@
 .pk-row[data-on] {
   background: hsl(var(--accent));
 }
-.pk-row[data-active]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 3px;
-  bottom: 3px;
-  width: 2px;
-  background: hsl(var(--primary));
-  border-radius: 2px;
+.pk-row[data-active] {
+  background: hsl(var(--selection-bg));
 }
+.pk-row[data-active] .pk-fn { font-weight: 600; }
 .pk-row[data-off] {
   opacity: 0.72;
 }

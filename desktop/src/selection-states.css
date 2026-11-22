@@ -40,7 +40,6 @@ html [data-focus-container]:not(.dbx-gc) :is(input:not([type="checkbox"],[type="
 html [data-focus-container]:not(.dbx-gc) :is(button,[tabindex]):not(.monaco-editor *):focus-visible {
   outline: 1px solid hsl(var(--focus-border));
   outline-offset: -2px;
-  background: hsl(var(--selection-bg));
 }
 html :is(input[type="checkbox"],input[type="radio"]) {
   accent-color: hsl(var(--selection-marker));
@@ -83,7 +82,7 @@ html[data-ui-style="glass"] .app-shell .app-side-item[data-active],
 .app-shell .wb-settings-nav-group > button[aria-current]:not([aria-current="false"]) {
   background: hsl(var(--selection-bg));
   color: hsl(var(--selection-fg));
-  font-weight: 500;
+  font-weight: 600;
   box-shadow: none;
 }
 
@@ -127,6 +126,13 @@ html .dbx-object-options button[aria-selected="true"] {
   background: hsl(var(--selection-bg));
   color: hsl(var(--selection-fg));
 }
+:is(.qp-title, .sc-log-row, .dbx-hitem, .dbx-snipform) mark,
+mark.search-match {
+  background: hsl(var(--selection-marker) / .18);
+  color: inherit;
+  border-radius: 2px;
+  font-weight: 600;
+}
 html :is([role="menu"],[role="listbox"]) :is([role="menuitem"],[role="option"]):hover:not(:disabled):not([aria-selected="true"]),
 .app-shell :is(.wb-row,.vc-file-row,.dw-problem-row,.dw-search-hit):hover:not([data-active]):not([data-selected]),
 html .dbx-dd .li:hover:not([data-sel]) {
@@ -158,7 +164,22 @@ html .meta-workbench .meta-canvas-rel.is-active path:not(.meta-edge-hit) {
   stroke: hsl(var(--selection-marker));
 }
 
+@media (forced-colors: none) {
+  html[data-ui-style] ::selection { background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg)); }
+  .settings-appearance-preview[data-material] .appearance-preview-nav .selected {
+    background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg));
+  }
+  html[data-ui-style] .wb-tree-list:not(:focus-within) .wb-row:is([data-selected],[data-active]) {
+    background: hsl(var(--selection-inactive)); color: hsl(var(--foreground)); font-weight: 600;
+  }
+  html[data-ui-style] .wb-tree-list:focus-visible .wb-row[data-selected] {
+    outline: 1px solid hsl(var(--focus-border)); outline-offset: -1px;
+  }
+}
+
 @media (forced-colors: active) {
+  :is(.qp-title, .sc-log-row, .dbx-hitem, .dbx-snipform) mark,
+  mark.search-match { background: Mark; color: MarkText; }
   html :is(input,textarea,select):not(.monaco-editor *,[type="checkbox"],[type="radio"],[type="range"]):focus,
   html [data-focus-container]:not(.dbx-gc):focus-within {
     outline: 2px solid Highlight;
@@ -170,16 +191,28 @@ html .meta-workbench .meta-canvas-rel.is-active path:not(.meta-edge-hit) {
   .app-shell :is(.wb-row,.wb-outline-row,.dbx-crow,.dbx-trow,.lg-row,.dbg-frame-row)[data-active],
   .app-shell :is(.meta-entry,.meta-attr-row,.meta-gen-item,.gen-file).is-active,
   .app-shell :is(.vc-row,.vc-history-record,.pk-row,.md-pick-item)[data-on],
+  .app-shell .wb-settings-nav-group > button[aria-current]:not([aria-current="false"]),
   html .app-shell .app-side-item[data-active],
   html[data-ui-style="glass"] .app-shell .app-side-item[data-active],
   html .app-shell .settings-choice button[aria-checked="true"],
   html[data-ui-style="glass"] .app-shell .settings-choice button[aria-checked="true"],
-  html .qp-li[data-sel="true"] {
+  html .qp-li[data-sel="true"],
+  html :is(
+    .dbx-txmode button[data-on], .dbx-pr-table tr[data-on] td, .dbx-transfer-scope-choice[data-selected],
+    .dbx-console .dbx-btn:is([data-on],[aria-pressed="true"]), .dbx-object-options button[aria-selected="true"],
+    .dbx-table-filter-header > button[aria-pressed="true"], .dbx-filterbar .dbx-applied-filter,
+    .vc-remote-row[aria-pressed="true"], .vc-mini-seg button[data-on], .vc-rq[data-on],
+    .meta-mode-switch button.is-active, .meta-data-tabs button.is-active, .meta-field-table tr.is-active,
+    .meta-outline-row.is-active, .meta-object-link[aria-pressed="true"],
+    .lg-chip[data-on], .sc-log-button:is([aria-pressed="true"],[aria-expanded="true"]), .sc-log-levels button[aria-pressed="true"],
+    .storage-nav [aria-pressed="true"]
+  ) {
     background: Highlight;
     color: HighlightText;
     outline: 1px solid Highlight;
   }
   .app-shell .wb-tab[data-active] { border-bottom: 2px solid Highlight; }
+  html .app-shell .wb-tree-list:not(:focus-within) .wb-row[data-selected] { background: Highlight; color: HighlightText; }
   html :is(button,a,summary,[tabindex]):not(.monaco-editor *):focus-visible {
     outline-color: Highlight;
   }

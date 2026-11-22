@@ -16,6 +16,7 @@ import { wireFixedContextViewGuard } from "./monacoContextViewGuard";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { javaPalette, javaTokenRules } from "./javaColors";
 import { getStoredTheme, type Theme } from "./theme";
+import { subscribeAppearance } from "./appearance";
 import { getTableLookup } from "./tableLookup";
 import { OPEN_TABLE_COMMAND, buildTableHover } from "./tableHover";
 import { openTableInDb } from "./openTableFromHover";
@@ -53,6 +54,13 @@ export function applyMonacoTheme(theme: Theme): void {
   const border = tokenHex("--border");
   const primary = tokenHex("--primary");
   const accent = tokenHex("--accent");
+  const selection = tokenHex("--selection-bg");
+  const selectionInk = tokenHex("--selection-fg");
+  const inactiveSelection = tokenHex("--selection-inactive");
+  const marker = tokenHex("--selection-marker");
+  // Translucent matches keep token colors and diagnostic decorations legible.
+  const occurrence = marker + (theme === "dark" ? "35" : "26");
+  const match = marker + (theme === "dark" ? "4D" : "38");
   const strip = (hex: string) => hex.slice(1);
   monaco.editor.defineTheme(THEME_NAME, {
     base: theme === "dark" ? "vs-dark" : "vs",
@@ -69,17 +77,39 @@ export function applyMonacoTheme(theme: Theme): void {
       ...sqlThemeRules(),
     ],
     colors: {
+      "focusBorder": marker,
+      "inputOption.activeBorder": marker,
+      "inputOption.activeBackground": selection,
+      "inputOption.activeForeground": selectionInk,
+      "list.activeSelectionBackground": selection,
+      "list.activeSelectionForeground": selectionInk,
+      "list.inactiveSelectionBackground": inactiveSelection,
+      "list.focusOutline": marker,
       "editor.background": bg,
       "editor.foreground": fg,
       "editorLineNumber.foreground": muted,
       "editorLineNumber.activeForeground": fg,
-      "editor.lineHighlightBackground": accent + "99",
+      "editor.lineHighlightBackground": tokenHex("--selection-hover") + "99",
+      "editor.selectionBackground": selection,
+      "editor.inactiveSelectionBackground": inactiveSelection,
+      "editor.selectionHighlightBackground": occurrence,
+      "editor.wordHighlightBackground": occurrence,
+      "editor.wordHighlightTextBackground": occurrence,
+      "editor.wordHighlightStrongBackground": match,
+      "editor.findMatchHighlightBackground": occurrence,
+      "editor.findMatchBackground": match,
+      "editor.findMatchBorder": marker,
+      "editor.rangeHighlightBackground": marker + (theme === "dark" ? "1F" : "16"),
+      "editorOverviewRuler.findMatchForeground": marker + "80",
+      "editorOverviewRuler.selectionHighlightForeground": marker + "60",
+      "minimap.findMatchHighlight": marker,
+      "minimap.selectionOccurrenceHighlight": marker + "A0",
       "editorCursor.foreground": primary,
       // 执行行痕的 overview ruler 标记色：canvas 不解析 CSS var，必须走主题色键（随浅/深重建）。
       "ncforge.runTrace": primary,
       "editorIndentGuide.background1": border,
       "editorIndentGuide.activeBackground1": primary + "80",
-      "editorBracketMatch.background": accent,
+      "editorBracketMatch.background": occurrence,
       "editorBracketMatch.border": primary,
       ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [
         `editorBracketHighlight.foreground${i + 1}`, `#${javaPalette(theme).punctuation}`,
@@ -89,8 +119,8 @@ export function applyMonacoTheme(theme: Theme): void {
       "editorSuggestWidget.background": bg,
       "editorSuggestWidget.border": border,
       "editorSuggestWidget.foreground": fg,
-      "editorSuggestWidget.selectedBackground": accent,
-      "editorSuggestWidget.selectedForeground": fg,
+      "editorSuggestWidget.selectedBackground": selection,
+      "editorSuggestWidget.selectedForeground": selectionInk,
       "editorSuggestWidget.highlightForeground": primary,
       "editorHoverWidget.background": bg,
       "editorHoverWidget.foreground": fg,
@@ -103,7 +133,8 @@ export function applyMonacoTheme(theme: Theme): void {
       "peekViewResult.background": bg,
       "peekViewResult.lineForeground": fg,
       "peekViewResult.fileForeground": fg,
-      "peekViewResult.selectionBackground": accent,
+      "peekViewResult.selectionBackground": selection,
+      "peekViewResult.selectionForeground": selectionInk,
       "peekViewTitle.background": bg,
       "peekViewTitleLabel.foreground": fg,
       "peekViewTitleDescription.foreground": muted,
@@ -190,6 +221,7 @@ export function initMonaco(): typeof monaco {
     applyMonacoTheme(getStoredTheme());
     // 事件在 applyTheme 里的 class 切换之后发出，此时 getComputedStyle 读到的已是新主题的变量。
     window.addEventListener("themechange", (e) => applyMonacoTheme((e as CustomEvent<Theme>).detail));
+    subscribeAppearance(() => applyMonacoTheme(document.documentElement.classList.contains("dark") ? "dark" : "light"));
   }
   wireTableHover();
   wireTableCommand();

@@ -29,8 +29,8 @@
 .dbx-transfer-config, .dbx-transfer-preview { min-height:0; padding:18px 22px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .dbx-transfer-range-options { min-inline-size:0; margin:0; padding:0; border:0; }
 .dbx-transfer-range-options legend { padding:0; margin-bottom:8px; font-size:13px; font-weight:600; }
-.dbx-transfer-scope-choice { margin:0; padding:9px 10px; border-left:2px solid transparent; }
-.dbx-transfer-scope-choice[data-selected] { border-left-color:hsl(var(--primary)); background:hsl(var(--accent)); }
+.dbx-transfer-scope-choice { margin:0; padding:9px 10px; padding-inline-start:12px; }
+.dbx-transfer-scope-choice[data-selected] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-transfer-scope-choice[data-selected] .dbx-transfer-scope-caption { font-weight:600; }
 .dbx-transfer-scope-content { flex:1; }
 .dbx-transfer-scope-caption { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
@@ -121,5 +121,5 @@
   .dbx-transfer-foot-actions { flex-wrap:wrap; margin-left:auto; }
 }
 @media (forced-colors:active) {
-  .dbx-transfer-scope-choice[data-selected] { border-left-color:Highlight; outline:1px solid Highlight; }
+  .dbx-transfer-scope-choice[data-selected] { outline:1px solid Highlight; }
 }

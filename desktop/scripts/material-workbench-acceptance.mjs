@@ -1,5 +1,5 @@
 // Exercise packaged frontend assets under the application's CSP, with memory-only IPC.
-/* global window, document, localStorage, getComputedStyle, innerWidth, CustomEvent, matchMedia */
+/* global window, document, localStorage, getComputedStyle, innerWidth, CustomEvent, matchMedia, requestAnimationFrame */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const dist = new URL('../dist/', import.meta.url);
+const dist = new URL(process.env.NCFORGE_QA_DIST || '../dist/', import.meta.url);
 const artifacts = new URL(process.env.NCFORGE_QA_TEMP === '1' ? '../../target/material-workbench-acceptance/' : '../../docs/工作台材质升级验收-2026-11-13/', import.meta.url);
 const html = await readFile(new URL('index.html', dist), 'utf8');
 const entry = html.match(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/)?.[1];
@@ -29,6 +29,10 @@ mockIPC((cmd,args)=>{
  if(cmd==='tree_projects')return [{name:'material-workspace',root:fixtureRoot,origin:'primary',depth:0,exported:true,classDirs:[],disabled:false,hasClasspath:true}];
  if(cmd==='fs_list_dir')return [{name:'Demo.java',isDir:false,size:120}];
  if(cmd==='fs_read_file')return {text:'package demo;'+String.fromCharCode(10)+'public class Demo {'+String.fromCharCode(10)+'    public String name() { return "NCForge"; }'+String.fromCharCode(10)+'}',encoding:'UTF-8',hasBom:false,eol:'LF',lossless:true,size:120,mtimeMs:1};
+ if(cmd==='search_list_files')return {files:['Demo.java'],truncated:false};
+ if(cmd==='nc_home_probe')return {root:null};
+ if(cmd==='storage_usage')return {categories:Object.fromEntries(['temporary','cache','components','local'].map(key=>[key,{bytes:0,incomplete:false}])),freeBytes:1000,totalBytes:2000,sampledAt:Date.now(),languageBusy:false};
+ if(cmd==='storage_preview')return {id:1,incomplete:false,entries:[]};
  if(cmd==='fs_encoding_marks'||cmd==='req_list'||cmd==='req_archive_list')return [];
  if(cmd==='req_state'||cmd==='req_prune')return {reqs:[],current:null,files:[],journal:{dir:null,found:false,lastAtMs:0,more:false}};
  if(cmd==='server_status'||cmd==='client_status')return {state:'stopped',runId:null,pid:null,startedAtMs:null,uptimeMs:null,port:80,host:'localhost',serverReachable:false,portAddress:'127.0.0.1',portFromConfig:false,portConfigPath:'prop.xml',portOwner:null,portOwnedBySelf:false,logPath:'server.log',logSize:0,java:null,classpathEntries:0,mainClass:'nc.starter.test.JStarter',commandLine:'',exitCode:null,reason:null,projectRoot:fixtureRoot,ncHome:null,heapMb:4096,defaultHeapMb:4096,debugPort:null};
@@ -39,12 +43,13 @@ mockIPC((cmd,args)=>{
  if(cmd==='nc_log_sources')return {home:fixtureRoot,configPath:'logger-config.properties',fromConfig:true,serverDir:'server',loggers:[{name:'warningsql',level:'WARN',files:[],newestMs:0,totalSize:0}],logsRoot:fixtureRoot};
  if(cmd==='nc_log_query')return {entries:[{logger:'warningsql',file:'warningsql.log',lineNo:12,ts:'2026-11-13 20:00:00',callId:null,thread:'main',userId:null,remoteCall:null,level:'WARN',msg:'select * from TEST_TABLE',stack:[],stackTruncated:false,costMs:1500,rowCount:3,verdict:{rule:'slow-sql',severity:'slow',title:'查询耗时 1500ms',cause:'示例查询',action:'检查执行计划',jump:null}}],scannedFiles:['warningsql.log'],recordsScanned:1,truncatedFiles:0,stoppedEarly:false,elapsedMs:2,slowThresholdMs:1000};`)
   .replace('workspace_root:null', 'workspace_root:fixtureRoot')
+  .replace("hasPassword:true};", "hasPassword:true,color:'blue'};")
   .replace("mockWindows('main');", "mockWindows('main');window.materialViolations=[];document.addEventListener('securitypolicyviolation',e=>window.materialViolations.push(e.effectiveDirective));")
   .replace("if(cmd==='get_autostart')", "if(cmd==='bmf_index_scan')return {entries:[],elapsedMs:0,cached:0,warnings:[]};if(cmd==='db_slot_acquire')return {slot:'material-slot',tx:tx()};if(cmd==='get_autostart')")
   .replace("if(cmd==='db_exec_bound')", "if(['db_exec','db_exec_result','db_exec_bound'].includes(cmd))")
   .replace("ms:10,tx:tx()", "ms:10,output:[],tx:tx()")
   .replace("throw Error('DB acceptance IPC not configured: '+cmd);", 'return null;')
-  .replace("{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}", "{kind:'sql',id:'acceptance-table',connId:'c',title:'SQL 1',sql:'select * from TEST_TABLE;',maxRows:500,timeoutSec:60}")
+  .replace("{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}", "{kind:'sql',id:'acceptance-table',connId:'c',title:'SQL 1',sql:'select * from TEST_TABLE;'+String.fromCharCode(10)+'select * from TEST_TABLE;',maxRows:500,timeoutSec:60}")
   .replace("const appearance=await import('/src/lib/appearance.ts');appearance.applyAppearance('glass');", "localStorage.setItem('ncforge-db-result-height','310');")
   .replace('/src/main.tsx', entry);
 assert.ok(!bootstrap.includes('/src/'), 'Acceptance cannot fall back to development modules');
@@ -71,19 +76,84 @@ const readingByTheme = new Map();
 const check = (condition, label) => { assert.ok(condition, label); passed.push(label); };
 const shot = name => page.screenshot({ path: fileURLToPath(new URL(name + '.png', artifacts)), animations: 'disabled' });
 const navigate = name => page.locator('.app-side').getByRole('button', { name: new RegExp('^' + name) }).click();
+const hasFill = (locator, token) => locator.evaluate((el, expected) => {
+  const probe = document.createElement('span');
+  probe.style.backgroundColor = expected;
+  el.parentElement.append(probe);
+  const fill = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return getComputedStyle(el).backgroundColor === fill;
+}, token);
 try {
   browser = await chromium.launch({ headless: true, channel: 'msedge' });
   for (const theme of ['light', 'dark']) for (const material of ['classic', 'glass']) {
     const label = theme + '-' + material;
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce',
+      deviceScaleFactor: label === 'dark-glass' ? 1.5 : 1 });
     await context.addInitScript(({theme, material}) => {
       localStorage.setItem('theme', theme); localStorage.setItem('ncforge.ui-style', material); localStorage.setItem('ncforge.ui-density', 'standard'); localStorage.setItem('ncforge-rail-expanded', '0');
     }, {theme, material});
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await navigate('数据库'); await page.locator('#dbx-conn-c').click();
+    check(await page.locator('.app-side').getByRole('button', { name: /^数据库/ }).evaluate(el => getComputedStyle(el).boxShadow === 'none'),
+      `${label} active navigation has no leading stripe`);
+    const connectionSelection = await page.locator('#dbx-conn-c').evaluate(el => {
+      const dot = getComputedStyle(el.querySelector('.dbx-conn-env'), '::before');
+      return { shadow: getComputedStyle(el).boxShadow, leading: getComputedStyle(el, '::before').content,
+        dot: dot.content, width: dot.width, height: dot.height };
+    });
+    check(!/-?[1-9]\d*px 0px 0px(?: 0px)? inset/.test(connectionSelection.shadow) &&
+      connectionSelection.leading === 'none' && connectionSelection.dot === '""' &&
+      connectionSelection.width === connectionSelection.height && parseFloat(connectionSelection.width) > 0,
+    `${label} selected connection has no leading stripe and custom color remains a dot: ${JSON.stringify(connectionSelection)}`);
+    await page.locator('#dbx-conn-c').click({button:'right'});
+    await page.getByText('编辑…',{exact:true}).click();
+    const connectionDialog = page.getByRole('dialog',{name:'数据库连接'});
+    await connectionDialog.getByRole('button',{name:'高级设置'}).click();
+    const transaction = connectionDialog.getByRole('group',{name:'事务'});
+    await transaction.getByRole('button',{name:'自动提交'}).click();
+    check(await hasFill(transaction.getByRole('button',{name:'自动提交',pressed:true}), 'hsl(var(--selection-bg))'),
+      `${label} connection transaction mode uses the shared selection`);
+    await page.keyboard.press('Escape');
+    await connectionDialog.waitFor({state:'hidden'});
     await page.getByRole('textbox', { name: 'SQL 查询编辑器', exact: true }).focus(); await page.keyboard.press('Control+Enter');
     await page.locator('.dbx-gc:not(.rn)').first().waitFor();
+    const sqlEditor = page.locator('.dbx-editor .monaco-editor');
+    await sqlEditor.locator('.view-line').first().click();
+    await page.keyboard.press('Control+f');
+    await page.locator('.find-widget :is(input,textarea):visible').first().fill('select');
+    const otherMatch = sqlEditor.locator('.findMatch:not(.currentFindMatch)').first();
+    const currentMatch = sqlEditor.locator('.currentFindMatch').first();
+    const tint = theme === 'dark' ? '.208' : '.149';
+    check(await hasFill(otherMatch, 'hsl(var(--selection-marker) / ' + tint + ')'), `${label} SQL find matches share the teal tint`);
+    check(await currentMatch.evaluate(el => {
+      const style = getComputedStyle(el);
+      const probe = document.createElement('span');
+      probe.style.color = 'hsl(var(--selection-marker))';
+      el.parentElement.append(probe);
+      const marker = getComputedStyle(probe).color;
+      probe.remove();
+      return style.borderTopColor === marker && parseFloat(style.borderTopWidth) > 0;
+    }), `${label} current SQL match has a teal outline`);
+    const rangeHighlight = await sqlEditor.locator('.rangeHighlight').first().evaluate(el => {
+      const probe = document.createElement('span');
+      probe.style.color = 'hsl(var(--selection-marker))';
+      el.parentElement.append(probe);
+      const marker = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number);
+      probe.remove();
+      const fill = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
+      return { marker, fill };
+    });
+    check(rangeHighlight.marker.every((channel, index) => Math.abs(channel - rangeHighlight.fill[index]) <= 1) &&
+      rangeHighlight.fill[3] > .07 && rangeHighlight.fill[3] < .15,
+    `${label} SQL find reveal uses a quiet teal range highlight: ${JSON.stringify(rangeHighlight)}`);
+    await shot(label + '-SQL查找');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name:'导出',exact:true}).click();
+    const exportDialog = page.getByRole('dialog',{name:'导出查询结果'});
+    check(await hasFill(exportDialog.locator('.dbx-transfer-scope-choice[data-selected]'), 'hsl(var(--selection-bg))'), `${label} export scope uses the selected fill`);
+    await exportDialog.getByRole('button',{name:'关闭输出窗口'}).click();
     const reading = await page.evaluate(() => {
       const style = selector => getComputedStyle(document.querySelector(selector));
       const surfaces = ['.wb-main', '.dbx-console-body', '.dbx-editor', '.dbx-res', '.dbx-result-head', '.dbx-result-footer'].map(selector => {
@@ -93,14 +163,17 @@ try {
       return { surfaces,
         radius: parseFloat(style('.wb-root').borderTopLeftRadius), innerRadius: parseFloat(style('.wb-main').borderTopLeftRadius), row: document.querySelector('.dbx-gc').getBoundingClientRect().height,
         toolbar: document.querySelector('.dbx-command-header').getBoundingClientRect().height, tabs: document.querySelector('.wb-document-surface .wb-tabs').getBoundingClientRect().height,
-        chrome: style('.app-shell').backgroundImage, resource: style('.wb-root .wb-tree').backgroundImage,
+        chrome: style('.app-shell').backgroundImage,
+        resource: style('.wb-root .wb-tree').backgroundColor,
+        resourceImage: style('.wb-root .wb-tree').backgroundImage,
         shellBlur: ['.app-shell', '.wb-root .wb-tree', '.wb-main'].some(selector => style(selector).backdropFilter !== 'none'),
         sqlOutline: style('.dbx-sql-overflow').outlineStyle };
     });
     const documentSurfaces = reading.surfaces.filter(surface => surface.selector !== '.dbx-result-head');
-    if (material === 'classic') readingByTheme.set(theme, documentSurfaces);
-    check(JSON.stringify(readingByTheme.get(theme)) === JSON.stringify(documentSurfaces), `${label} shared reading surfaces`);
-    check(reading.chrome.includes('gradient') === (material === 'glass') && reading.resource.includes('gradient') === (material === 'glass'), `${label} chrome and resource materials differ at rest`);
+    if (material === 'classic') readingByTheme.set(theme, reading.resource);
+    check(documentSurfaces.every(surface => surface.backgroundColor === documentSurfaces[0].backgroundColor), `${label} shared reading surfaces`);
+    check(reading.chrome.includes('gradient') === (material === 'glass') && reading.resourceImage === 'none' &&
+      (material === 'classic' || reading.resource !== readingByTheme.get(theme)), `${label} soft chrome and uniform resource surface`);
     check(!reading.shellBlur, `${label} persistent workbench surfaces avoid backdrop blur`);
     check(reading.sqlOutline === 'none', `${label} SQL widget host never outlines the viewport`);
     measurements.push({ theme, material, reading });
@@ -118,7 +191,38 @@ try {
     await page.keyboard.press('ArrowDown'); await page.evaluate(() => document.activeElement?.blur());
     await page.locator('.dbx-gc:not(.rn)').first().click();
     check(await page.locator('.dbx-gc[data-active-cell]').evaluate(el => parseFloat(getComputedStyle(el, '::after').borderTopWidth) >= 1), `${label} grid selection remains visible`);
+    {
+      await page.keyboard.press('Shift+ArrowRight');
+      check(await page.locator('.dbx-grid').evaluate(grid => {
+        const current = grid.querySelector('[data-active-cell]');
+        const range = grid.querySelector('[data-cell]:not([data-active-cell])');
+        return !!range && !!current &&
+          getComputedStyle(range).backgroundColor !== getComputedStyle(current).backgroundColor &&
+          getComputedStyle(current, '::after').borderTopWidth === '2px' &&
+          getComputedStyle(current, '::after').borderTopColor !== getComputedStyle(range, '::after').borderTopColor;
+      }), `${label} range and active cell remain visually distinct`);
+    }
     await shot(label + '-数据库');
+    {
+      await page.locator('.dbx-editor .view-line').getByText(/TEST_TABLE/).first().click();
+      await page.getByRole('button', { name: /^主子表联查 ·/ }).click();
+      const candidate = page.locator('.dbx-sql-action-view .monaco-list-row.action.focused');
+      const selection = await candidate.evaluate(async row => {
+        const probe = document.createElement('span');
+        probe.style.background = 'hsl(var(--selection-bg))';
+        row.append(probe);
+        const expected = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const style = getComputedStyle(row);
+        return { expected, fill: style.backgroundColor, marker: style.boxShadow };
+      });
+      check(selection.fill === selection.expected && selection.marker.includes('inset') && selection.marker.includes('0px 0px 0px 1px'),
+        `${label} SQL menus use the shared selection fill and marker: ${JSON.stringify(selection)}`);
+      await shot(label + '-SQL联查');
+      await page.keyboard.press('Escape');
+      await page.locator('.dbx-sql-action-view').waitFor({ state: 'hidden' });
+    }
     await page.getByRole('button', { name: '更多数据库操作', exact: true }).click(); await page.getByRole('menu').first().waitFor();
     check(await page.getByRole('menu').first().evaluate(el => document.documentElement.dataset.uiStyle === 'glass' ? getComputedStyle(el).backdropFilter.includes('blur') : getComputedStyle(el).backdropFilter === 'none'), `${label} menus use the selected material`);
     await shot(label + '-菜单');
@@ -150,11 +254,16 @@ try {
     })), `${label} settings sections share a continuous reading surface`);
     if (material === 'classic') { await page.getByRole('radio', { name: '经典', exact: true }).click(); await page.waitForFunction(() => document.documentElement.dataset.uiStyle === 'classic'); }
     check(await page.evaluate(() => {
+      const current = document.querySelector('.settings-appearance-preview[data-material="' + document.documentElement.dataset.uiStyle + '"]');
+      const alternative = document.querySelector('.settings-appearance-preview:not([data-material="' + document.documentElement.dataset.uiStyle + '"])');
       const style = selector => getComputedStyle(document.querySelector(selector));
-      return style('.appearance-preview-window').backgroundImage === style('.app-shell').backgroundImage &&
-        style('.appearance-preview-nav').backgroundImage === style('.wb-root .wb-tree').backgroundImage;
+      return !!alternative && getComputedStyle(current.querySelector('.appearance-preview-window')).backgroundImage === style('.app-shell').backgroundImage &&
+        getComputedStyle(current.querySelector('.appearance-preview-nav')).backgroundColor === style('.wb-root .wb-tree').backgroundColor &&
+        getComputedStyle(alternative.querySelector('.appearance-preview-nav')).backgroundColor !== style('.wb-root .wb-tree').backgroundColor;
     }), `${label} settings preview uses the same material surfaces`);
     await shot(label + '-设置');
+    await page.locator('.wb-settings-menu button').filter({ hasText: '存储与性能' }).click();
+    check(await hasFill(page.locator('.storage-nav [aria-pressed="true"]'), 'hsl(var(--selection-bg))'), `${label} storage navigation uses the shared selection`);
     await navigate('元数据'); await page.locator('.meta-workbench').waitFor();
     const search = page.getByRole('textbox', { name: '搜索元数据组件', exact: true });
     check(await search.evaluate(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(getComputedStyle(el).borderTopWidth) === 0), `${label} metadata search has one surface`);
@@ -229,15 +338,41 @@ try {
       if (key === 'logs') check(await page.locator('.lg-list').evaluate(el => getComputedStyle(el).boxShadow === 'none' &&
         getComputedStyle(el).backdropFilter === 'none' &&
         getComputedStyle(el.closest('.lg-left')).borderRightColor === 'rgba(0, 0, 0, 0)'), `${label} log list and detail share a flat reading surface`);
-      if (['files', 'db', 'svn', 'meta'].includes(key)) {
+      if (key === 'logs') check(await hasFill(page.locator('.lg-chip[data-on]').first(), 'hsl(var(--selection-bg))'), `${label} log source filter uses the shared selection`);
+      if (['files', 'db', 'meta'].includes(key)) {
         const tabs = page.locator('.wb-root :is(.wb-tab, .wb-ptab, .dbx-rtab, .meta-document-tab, .vc-mode-btn):visible');
         check(await tabs.evaluateAll(elements => elements.length > 0 && elements.every(el => {
           const style = getComputedStyle(el);
           return style.borderTopLeftRadius === style.getPropertyValue('--r-control').trim() && style.borderBottomLeftRadius === '0px';
         })), `${label} ${key} workbench tabs use the shared small radius and straight baseline`);
       }
+      if (key === 'svn') {
+        check(await page.locator('.vc-mode .vc-mode-btn[aria-current="page"]').evaluate(el => {
+          const style = getComputedStyle(el);
+          return style.borderBottomLeftRadius === '0px' && style.boxShadow.includes('inset');
+        }), `${label} version view has an active baseline`);
+      }
       await shot(label+'-'+key+'-整体外壳');
       if(key==='files') {
+        await page.locator('.wb-global-search').click();
+        await page.getByLabel('快速导航输入', {exact:true}).fill('Demo');
+        const match = page.locator('.qp-title mark').first();
+        check(await hasFill(match, 'hsl(var(--selection-marker) / .18)'), `${label} search text match uses the shared teal tint`);
+        await page.keyboard.press('Escape');
+        {
+          const activeRow = page.locator('.wb-tree .wb-row[data-active]').first();
+          await activeRow.waitFor();
+          await activeRow.click();
+          await page.locator('.wb-tree-list').focus();
+          const focused = await activeRow.evaluate(row => getComputedStyle(row).backgroundColor);
+          await page.locator('.wb-code-body .monaco-editor .view-line').first().click();
+          const inactive = await activeRow.evaluate(row => ({
+            fill: getComputedStyle(row).backgroundColor,
+            marker: getComputedStyle(row).boxShadow,
+            outside: !row.closest('.wb-tree-list').matches(':focus-within'),
+          }));
+          check(inactive.outside && inactive.fill !== focused && inactive.marker === 'none', `${label} tree keeps a distinct fill without a stripe when focus moves to the editor`);
+        }
         if(!await page.locator('.wb-bottom').isVisible())await page.getByRole('button',{name:'显示面板',exact:true}).click();
         const bottom=page.locator('.wb-bottom');await bottom.waitFor();
         check(await bottom.evaluate(el=>getComputedStyle(el).borderTopLeftRadius==='0px'&&getComputedStyle(el).boxShadow==='none'&&el.closest('.wb-root')!==null),`${label} code bottom panels belong to the shared shell`);
@@ -247,6 +382,10 @@ try {
         await page.locator('.wb-service-entry').click();await page.locator('.sc-panel').waitFor();
         check(await page.locator('.sc-panel').evaluate(el=>el.closest('.wb-root')!==null),`${label} NC service and logs stay in the shared shell`);
         await page.locator('.sc-log-pane:not([hidden]) .sc-log-empty').getByText('尚无控制台输出',{exact:true}).waitFor();
+        check(await hasFill(page.locator('.sc-log-pane:not([hidden]) .sc-log-levels [aria-pressed="true"]').first(), 'hsl(var(--selection-bg))'), `${label} service log filter uses the shared selection`);
+        const logToggle = page.locator('.sc-log-pane:not([hidden]) .sc-log-button[aria-pressed="true"]:enabled').first();
+        await logToggle.hover();
+        check(await hasFill(logToggle, 'hsl(var(--selection-bg))'), `${label} selected log control keeps its fill on hover`);
         check(await page.locator('.sc-panel .sc-log-error').count()===0,`${label} service console loads its normal empty state without errors`);
         check(await page.locator('.sc-panel .sc-run-toolbar,.sc-panel .sc-log-toolbar,.sc-panel .sc-log-footer').evaluateAll(elements=>elements.length===5&&elements.every(el=>getComputedStyle(el).borderBottomColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(el).borderTopColor==='rgba(0, 0, 0, 0)')),`${label} service toolbars and footer have no hard horizontal seams`);
         await shot(label+'-服务-整体外壳');

@@ -4,14 +4,14 @@
 .sc-log-spacer { flex: 1; min-width: 0; }
 .sc-log-button, .sc-log-icon { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 27px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--r-control); background: transparent; color: hsl(var(--foreground)); font: 12px/1.4 var(--font-ui, "Segoe UI", "Microsoft YaHei UI", sans-serif); white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .sc-log-icon { width: 27px; padding: 0; color: hsl(var(--muted-foreground)); }
-.sc-log-button:hover:not(:disabled), .sc-log-icon:hover:not(:disabled) { background: hsl(var(--foreground) / .06); }
-.sc-log-button[aria-pressed="true"] { color: hsl(var(--primary)); }
+.sc-log-button:hover:not(:disabled,[aria-pressed="true"],[aria-expanded="true"]), .sc-log-icon:hover:not(:disabled) { background: hsl(var(--foreground) / .06); }
+.sc-log-button:is([aria-pressed="true"],[aria-expanded="true"]) { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .sc-log-button:disabled, .sc-log-icon:disabled { opacity: .5; cursor: not-allowed; }
 .sc-log-toolbar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 36px; padding: 3px 10px; border-bottom: 1px solid hsl(var(--border)); }
 .sc-log-levels { display: flex; align-items: center; gap: 2px; }
 .sc-log-levels button { height: 26px; padding: 0 7px; border: 0; border-radius: var(--r-control); background: transparent; color: hsl(var(--foreground)); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .sc-log-levels button:hover { background: hsl(var(--foreground) / .05); }
-.sc-log-levels button[aria-pressed="true"] { background: hsl(var(--accent)); color: hsl(var(--primary)); }
+.sc-log-levels button[aria-pressed="true"] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .sc-log-levels button > span { margin-left: 4px; color: hsl(var(--muted-foreground)); font: 11px Consolas, monospace; }
 .sc-log-filter-dot { width: 5px; height: 5px; border-radius: 50%; background: hsl(var(--primary)); }
 .sc-log-filter-row, .sc-log-find-row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; min-height: 35px; flex-shrink: 0; border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--background)); color: hsl(var(--muted-foreground)); font-size: 11px; }
@@ -27,7 +27,6 @@
 .sc-log-virtual { position: relative; min-width: 100%; }
 .sc-log-row { position: absolute; left: 0; width: 100%; min-height: calc(var(--sc-log-font, 13px) * 1.75); padding: 0 14px; overflow-wrap: anywhere; }
 .sc-log-row.current-match { background: hsl(var(--primary) / .08); }
-.sc-log-row mark { background: hsl(var(--warning-ink) / .17); color: hsl(var(--foreground)); border-radius: 2px; }
 .sc-log-structured { display: grid; grid-template-columns: 71px 47px minmax(0, 1fr); gap: 8px; }
 .sc-log-time, .sc-log-level { color: hsl(var(--muted-foreground)); font-size: 11px; line-height: calc(var(--sc-log-font, 13px) * 1.75); }
 .sc-log-message, .sc-log-raw { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

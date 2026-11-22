@@ -10,11 +10,6 @@ html[data-ui-style="glass"] {
   --glass-switch-off: hsl(var(--input)); --glass-switch-edge: hsl(var(--border));
   --glass-terminal-chrome: hsl(var(--chrome)); --glass-terminal-focus: hsl(var(--accent));
 }
-html[data-ui-style="glass"] :is(.app-side-item[data-active], .wb-settings-nav-group > button[aria-current]) {
-  background: hsl(var(--accent));
-  color: hsl(var(--accent-foreground));
-  box-shadow: none;
-}
 /* Listbox describes keyboard behavior; the outer floating surface owns elevation. */
 html[data-ui-style="glass"] .ui-surface {
   background-color: var(--glass-floating);
@@ -33,7 +28,6 @@ html[data-material-transitions]::view-transition-group(root) { animation-duratio
   html[data-ui-style="glass"] {
     --glass-reading: Canvas; --glass-inset: Canvas; --glass-depth: none;
   }
-  html[data-ui-style="glass"] :is(.app-side-item[data-active], .wb-settings-nav-group > button[aria-current]) { background: Highlight; color: HighlightText; }
 }
 
 /* ── P1-22：未覆盖业务模块补齐柔光玻璃阅读面 ────────────────────────────

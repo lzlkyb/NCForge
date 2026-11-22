@@ -84,7 +84,6 @@
 }
 .meta-entry.is-active {
   background: hsl(var(--primary) / 0.12);
-  box-shadow: inset 2px 0 0 hsl(var(--primary));
 }
 .meta-entry.is-broken .meta-entry-name {
   color: hsl(var(--destructive-ink));

@@ -9,6 +9,7 @@
   --material-sidebar-edge: inset -1px 0 var(--material-seam); --material-drawer: hsl(var(--card));
   --material-status: var(--material-resource); --material-workspace: hsl(var(--card)); --material-layout: var(--material-resource);
   --material-search: hsl(var(--foreground) / .045); --material-search-edge: none;
+  --material-reading-hsl: 0 0% 100%;
   --material-floating: hsl(var(--popover)); --material-blur: none;
   --material-sheen: inset 0 1px 0 rgb(255 255 255 / .85);
   --material-edge: hsl(var(--border)); --material-scrim: rgb(25 32 45 / .14);
@@ -17,65 +18,64 @@
   --forge-card-radius: var(--r-card);
 }
 :is(html.dark[data-ui-style], .settings-appearance-preview[data-theme="dark"]) {
+  --material-reading-hsl: 213.33 12.33% 14.31%;
   --material-shell: hsl(225 9% 14%); --material-resource: hsl(225 8% 17%);
   --material-seam: hsl(220 10% 29% / .72);
   --material-sheen: inset 0 1px 0 rgb(255 255 255 / .07); --material-scrim: rgb(0 0 0 / .22);
   --material-depth: var(--material-sheen), 0 5px 16px rgb(0 0 0 / .28), 0 22px 60px rgb(0 0 0 / .4);
   --material-pane-depth: 0 3px 14px rgb(0 0 0 / .16);
 }
-/* Keep the editor and tables on the shared theme's opaque card color. */
-html[data-ui-style="glass"] {
-  --background: 220 12% 96%; --chrome: 220 10% 94%; --foreground: 220 14% 18%;
-  --card-foreground: 220 14% 18%; --popover: 220 15% 98%;
-  --popover-foreground: 220 14% 18%; --secondary: 220 10% 94%; --secondary-foreground: 220 14% 18%;
-  --muted: 220 10% 95%; --muted-foreground: 220 8% 42%;
-  --accent: 174 24% 92%; --accent-foreground: 174 49% 26%;
-  --primary: 174 51% 30%; --primary-foreground: 0 0% 100%; --ring: 174 51% 30%;
-  --border: 220 10% 86%; --input: 220 10% 83%;
+/* Reading, navigation and transient surfaces use the same palette at rest and in Settings. */
+:is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
+  --background: 204 29% 97%; --chrome: 204 29% 97%; --foreground: 204 24% 19%;
+  --card: var(--material-reading-hsl); --card-foreground: var(--foreground); --popover: 195 29% 97%;
+  --popover-foreground: var(--foreground); --secondary: 202 23% 91%; --secondary-foreground: var(--foreground);
+  --muted: 197 26% 95%; --muted-foreground: 206 18% 33%;
+  --accent: 197 26% 95%; --accent-foreground: 160 53% 18%;
+  --primary: 163 48% 27%; --primary-foreground: 0 0% 100%; --ring: var(--focus-border);
+  --border: 203 21% 83%; --input: 203 18% 79%;
   --forge-edge: var(--material-edge); --forge-card-radius: var(--r-card);
   --forge-card-depth: 0 1px 3px rgb(20 28 42 / .045); --forge-float-depth: var(--material-depth);
   --forge-menu-depth: var(--material-depth); --forge-button-depth: 0 1px 2px rgb(20 28 42 / .1);
   --sh-pop: var(--material-depth); --shadow-pop: var(--material-depth);
 }
-html.dark[data-ui-style="glass"] {
-  --background: 225 10% 12%; --chrome: 225 9% 14%; --foreground: 220 15% 91%;
-  --card-foreground: 220 15% 91%; --popover: 225 9% 19%;
-  --popover-foreground: 220 15% 91%; --secondary: 225 8% 20%; --secondary-foreground: 220 15% 91%;
-  --muted: 225 8% 18%; --muted-foreground: 220 9% 69%;
-  --accent: 174 22% 22%; --accent-foreground: 173 40% 76%;
-  --primary: 173 42% 66%; --primary-foreground: 174 40% 13%; --ring: 173 42% 66%;
-  --border: 225 8% 26%; --input: 225 7% 34%;
+:is(html.dark[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"][data-theme="dark"]) {
+  --background: 212 27% 14%; --chrome: 212 22% 17%; --foreground: 208 30% 92%;
+  --popover: 210 22% 20%;
+  --secondary: 210 21% 23%;
+  --muted: 210 21% 18%; --muted-foreground: 208 22% 77%;
+  --accent: 210 21% 18%; --accent-foreground: 154 58% 90%;
+  --primary: 159 50% 70%; --primary-foreground: 156 44% 11%;
+  --border: 208 17% 33%; --input: 208 17% 39%;
   --forge-card-depth: 0 1px 3px rgb(0 0 0 / .12); --forge-button-depth: 0 1px 3px rgb(0 0 0 / .24);
 }
 /* One static light layer for the chrome; only small, transient surfaces sample a blur. */
 :is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
-  --material-shell: hsl(205 22% 91%);
-  --material-shell-light: radial-gradient(ellipse at 4% 1%, hsl(173 44% 64% / .64), transparent 63%),
-    radial-gradient(ellipse at 90% 8%, hsl(217 38% 72% / .35), transparent 59%),
-    radial-gradient(ellipse at 8% 89%, hsl(165 25% 77% / .55), transparent 56%);
-  --material-chrome: hsl(190 40% 97% / .15);
-  --material-sidebar: linear-gradient(142deg, hsl(174 38% 96% / .60), hsl(213 35% 98% / .83) 85%);
-  --material-drawer: hsl(185 21% 94%);
-  --material-highlight: hsl(180 45% 99% / .75); --material-seam: hsl(191 29% 36% / .15);
+  --material-reading-hsl: 210 50% 99.2%;
+  --material-shell: hsl(207 24% 91%);
+  --material-shell-light: radial-gradient(ellipse at 18% 0%, hsl(220 33% 98%) 3%, transparent 68%),
+    radial-gradient(ellipse at 99% 0%, hsl(196 22% 83%), transparent 57%);
+  --material-chrome: hsl(206 28% 95% / .52);
+  --material-resource: hsl(203 22% 93%); --material-sidebar: var(--material-resource);
+  --material-drawer: var(--material-resource);
+  --material-highlight: hsl(220 33% 98% / .7); --material-seam: hsl(var(--border));
   --material-header-edge: inset 0 1px var(--material-highlight); --material-rail-edge: var(--material-header-edge);
   --material-sidebar-edge: var(--material-header-edge), inset -1px 0 var(--material-seam);
-  --material-status: hsl(186 29% 96% / .72); --material-workspace: transparent; --material-layout: transparent;
-  --material-search: hsl(var(--card) / .43); --material-search-edge: var(--material-header-edge);
-  --material-floating: hsl(190 35% 98% / .75); --material-blur: blur(18px) saturate(1.16);
-  --material-edge: hsl(193 20% 40% / .20); --material-scrim: hsl(204 30% 20% / .12);
+  --material-status: hsl(206 28% 95% / .84); --material-workspace: transparent; --material-layout: var(--material-resource);
+  --material-search: hsl(var(--secondary) / .86); --material-search-edge: var(--material-header-edge);
+  --material-floating: hsl(var(--popover) / .93); --material-blur: blur(14px);
+  --material-edge: hsl(var(--border)); --material-scrim: hsl(204 30% 20% / .12);
 }
 :is(html.dark[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"][data-theme="dark"]) {
-  --material-shell: hsl(218 24% 15%);
-  --material-shell-light: radial-gradient(ellipse at 3% 1%, hsl(173 42% 28% / .82), transparent 65%),
-    radial-gradient(ellipse at 91% 5%, hsl(218 34% 36% / .49), transparent 61%),
-    radial-gradient(ellipse at 8% 89%, hsl(173 29% 20% / .78), transparent 57%);
-  --material-chrome: hsl(192 31% 22% / .19);
-  --material-sidebar: linear-gradient(146deg, hsl(191 28% 20% / .54), hsl(218 18% 19% / .81) 86%);
-  --material-drawer: hsl(202 20% 19%);
-  --material-highlight: hsl(179 26% 83% / .16); --material-seam: hsl(204 18% 13% / .55);
-  --material-status: hsl(205 21% 18% / .75);
-  --material-floating: hsl(207 25% 24% / .76);
-  --material-edge: hsl(181 31% 79% / .26); --material-scrim: hsl(219 31% 7% / .25);
+  --material-reading-hsl: 214 23% 13.7%;
+  --material-shell: hsl(212 27% 14%);
+  --material-shell-light: radial-gradient(ellipse at 22% 0%, hsl(205 19% 27%), transparent 68%),
+    radial-gradient(ellipse at 99% 0%, hsl(202 28% 21%), transparent 58%);
+  --material-chrome: hsl(205 19% 19% / .56);
+  --material-resource: hsl(211 23% 18.2%);
+  --material-highlight: hsl(205 29% 83% / .11);
+  --material-status: hsl(205 19% 19% / .75);
+  --material-scrim: hsl(219 31% 7% / .25);
 }
 html[data-ui-style] .app-shell {
   background: var(--material-shell); background-image: var(--material-shell-light);
@@ -107,9 +107,6 @@ html[data-ui-style] .app-shell .wb-root .wb-tree {
   background: var(--material-sidebar); box-shadow: var(--material-sidebar-edge); overflow: hidden;contain:strict;
 }
 html[data-ui-style="glass"] .app-shell .wb-sidebar-host { background: transparent; }
-html[data-ui-style="glass"] .app-shell .wb-tree :is(.wb-row[data-selected], .dbx-crow[aria-selected="true"]) {
-  background: hsl(var(--accent)); color: hsl(var(--accent-foreground));
-}
 @media(min-width:641px) {
   html[data-ui-style] .app-shell .wb-root .wb-tree { position:relative; }
   html[data-ui-style] .app-shell .wb-tree-native { position:absolute;inset:0 auto 0 0; }
@@ -161,9 +158,12 @@ html[data-ui-style] .app-shell :is(.wb-tab, .wb-ptab, .dbx-rtab, .meta-document-
   border-radius: var(--r-control) var(--r-control) 0 0;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-html[data-ui-style] .app-shell :is(.wb-tab[data-active], .wb-ptab[data-active], .dbx-rtab[data-on], .meta-document-tab.is-active, .vc-mode-btn[data-on]) {
-  background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg));
-  box-shadow: inset 0 -2px hsl(var(--selection-marker));
+@media (forced-colors: none) {
+  html[data-ui-style] .app-shell :is(.wb-tab[data-active], .wb-ptab[data-active], .dbx-rtab[data-on], .dbx-doctab[data-active], .meta-document-tab.is-active, .vc-mode-btn[data-on]) {
+    background: hsl(var(--card)); color: hsl(var(--foreground));
+    box-shadow: inset 0 -2px hsl(var(--selection-marker));
+  }
+  html[data-ui-style="glass"] .app-shell :is(.wb-crumb-row, .wb-panel-tabs, .dbx-command-header, .dbx-result-head) { border-bottom-color: var(--material-seam); }
 }
 html[data-ui-style] .app-shell .wb-tab:hover:not([data-active]) { background: hsl(var(--foreground) / .05); }
 html[data-ui-style] :is(.dbx-conn-env, .badge, .header-badge, .title-chip) { border-radius: 999px; }
@@ -185,7 +185,8 @@ html[data-ui-style] .app-shell :is(.dbx-execution-primary, .dbx-context-session)
 html[data-ui-style] :is(.dbx-tool-divider, .wb-header-divider) { background: transparent; }
 html[data-ui-style] .app-side [class~="border-t"] { border-top-color: transparent; }
 html[data-ui-style] .app-shell .dbx-side { background: transparent; border-color: transparent; }
-html[data-ui-style] .app-shell .dbx-crow:not([data-drop]) { border-color: transparent; box-shadow: none; }
+html[data-ui-style] .app-shell .dbx-crow:not([data-drop]) { border-color: transparent; }
+html[data-ui-style="classic"] .app-shell .dbx-crow:not([data-drop],[data-active]) { box-shadow: none; }
 html[data-ui-style] .app-shell .dbx-rtab[data-on]::after { display: none; }
 html[data-ui-style] .app-shell :is(.dbx-ghead, .dbx-gh) { background: color-mix(in srgb, hsl(var(--foreground)) 3.5%, hsl(var(--card))); }
 html[data-ui-style] .app-shell .dbx-gh { border-right-color: transparent; border-bottom-color: hsl(var(--border) / .35); }
@@ -213,8 +214,12 @@ html[data-ui-style] .settings-appearance-preview .appearance-preview-window {
 }
 html[data-ui-style] .appearance-preview-chrome { background: var(--material-chrome); box-shadow: var(--material-header-edge); }
 html[data-ui-style] .appearance-preview-nav { background: var(--material-sidebar); box-shadow: var(--material-sidebar-edge); }
-html[data-ui-style] .appearance-preview-document { background: hsl(var(--card)); }
-html[data-ui-style] .settings-appearance-preview .appearance-preview-tab { border-color: transparent; background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg)); border-radius: var(--r-control) var(--r-control) 0 0; }
+html[data-ui-style] .appearance-preview-document { background: hsl(var(--material-reading-hsl)); }
+html[data-ui-style] .settings-appearance-preview .appearance-preview-tab {
+  border-color: transparent; border-radius: var(--r-control) var(--r-control) 0 0;
+  background: hsl(var(--material-reading-hsl)); color: hsl(var(--foreground));
+  box-shadow: inset 0 -2px hsl(var(--selection-marker));
+}
 /* Metadata owns its sidebar inside the document surface, outside the shared shell tree. */
 html[data-ui-style] .app-shell .meta-workbench { background: hsl(var(--card)); }
 html[data-ui-style] .app-shell :is(.meta-resource-panel, .meta-side) { background: var(--material-resource); border-color: transparent; box-shadow: none; }
@@ -260,7 +265,12 @@ html[data-ui-style] .action-widget {
 }
 html[data-ui-style] .action-widget :is(.monaco-list, .monaco-list-rows, .monaco-scrollable-element) { background: transparent !important; }
 html[data-ui-style] .action-widget .monaco-list-row.focused {
-  background: hsl(var(--accent)) !important; color: hsl(var(--accent-foreground)) !important; border-radius: 6px;
+  background: hsl(var(--selection-bg)) !important; color: hsl(var(--selection-fg)) !important; border-radius: var(--r-control);
+}
+@media (forced-colors: none) {
+  html[data-ui-style] .action-widget .monaco-list-row.action.focused {
+    box-shadow: inset 0 0 0 1px hsl(var(--focus-border));
+  }
 }
 html[data-ui-style] .monaco-editor .suggest-widget :is(.monaco-list, .monaco-list-rows),
 html[data-ui-style] .monaco-editor .monaco-hover .monaco-hover-row { background: transparent !important; }
@@ -291,7 +301,8 @@ html[data-ui-style] .monaco-editor .monaco-hover .monaco-hover-row { background:
     --material-sidebar-edge: inset -1px 0 CanvasText;
   }
   html[data-ui-style] :is(.modal-surface, .ui-surface, .dbx-dd, .wb-ctx, .qp, .toast, .action-widget) { background: Canvas; border-color: CanvasText; box-shadow: none; backdrop-filter: none; }
-  html[data-ui-style] .app-shell :is(.wb-tab[data-active], .wb-ptab[data-active], .dbx-rtab[data-on], .meta-document-tab.is-active, .vc-mode-btn[data-on]) { background: Highlight; color: HighlightText; }
+  html[data-ui-style] .action-widget .monaco-list-row.focused { background: Highlight !important; color: HighlightText !important; }
+  html[data-ui-style] .app-shell :is(.wb-tab[data-active], .wb-ptab[data-active], .dbx-rtab[data-on], .dbx-doctab[data-active], .meta-document-tab.is-active, .vc-mode-btn[data-on]) { background: Highlight; color: HighlightText; }
   html[data-ui-style] .app-shell :is(.meta-search, .wb-global-search, .wb-settings-search) { border-color: CanvasText; }
   html[data-ui-style] .app-shell .meta-search:focus-within { outline-color: Highlight; }
 }

@@ -14,7 +14,7 @@
 .dbx-execution-bar .dbx-btn.ghost:hover:not(:disabled) { background:hsl(var(--secondary)); }
 .dbx-execution-bar .dbx-btn:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; }
 .dbx-execution-bar .dbx-btn[aria-pressed="true"],
-.dbx-execution-bar .dbx-btn[data-on="true"] { background:hsl(var(--primary) / .12); color:hsl(var(--primary)); }
+.dbx-execution-bar .dbx-btn[data-on="true"] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-execution-primary .dbx-run-controls { display:flex; align-items:center; width:auto; gap:2px; }
 .dbx-execution-primary .dbx-run-action { width:28px; min-width:28px; color:hsl(var(--primary)); }
 .dbx-execution-primary .dbx-stop-action { width:28px; }
@@ -127,7 +127,7 @@
 .dbx-console .dbx-execution-bar .dbx-btn[aria-pressed="true"],
 .dbx-console .dbx-execution-bar .dbx-btn[data-on="true"],
 .dbx-console .dbx-result-tools .dbx-btn[data-on] {
-  color:hsl(var(--primary)); background:hsl(var(--primary) / .11);
+  background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg));
 }
 .dbx-console .dbx-execution-bar .dbx-tx-actions .dbx-btn.ok:not(:disabled) {
   color:hsl(var(--success-ink)); background:hsl(var(--success) / .10);

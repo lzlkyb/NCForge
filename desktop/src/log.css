@@ -136,9 +136,9 @@
   color: hsl(var(--foreground));
 }
 .lg-chip[data-on] {
-  background: hsl(var(--accent));
-  border-color: hsl(var(--primary) / 0.35);
-  color: hsl(var(--accent-foreground));
+  background: hsl(var(--selection-bg));
+  border-color: hsl(var(--selection-marker) / .35);
+  color: hsl(var(--selection-fg));
 }
 /* 只有轮转旧文件、再没写过的 logger：弱化但不隐藏 */
 .lg-chip[data-idle] {

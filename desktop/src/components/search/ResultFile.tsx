@@ -104,7 +104,7 @@ function Highlighted({ text, ranges }: { text: string; ranges: MatchRange[] }) {
     if (start > at) parts.push(<span key={`t${i}`}>{text.slice(at, start)}</span>);
     if (end > start) {
       parts.push(
-        <mark key={`m${i}`} className="rounded-sm bg-warning/30 text-inherit">
+        <mark key={`m${i}`} className="search-match">
           {text.slice(start, end)}
         </mark>,
       );

@@ -53,7 +53,7 @@ function highlight(text: string, ranges: LibraryHit["ranges"]) {
   let at = 0;
   const parts: React.ReactNode[] = [];
   for (const [i, range] of ranges.entries()) {
-    parts.push(text.slice(at, range.start), <mark key={i} className="bg-warning/20 text-foreground">{text.slice(range.start, range.end)}</mark>);
+    parts.push(text.slice(at, range.start), <mark key={i} className="search-match">{text.slice(range.start, range.end)}</mark>);
     at = range.end;
   }
   parts.push(text.slice(at));
