@@ -722,6 +722,79 @@ describe("自动定位", () => {
     if (cmd === "fs_encoding_marks") return [];
     return [];
   };
+  it("已定位的文件不会因后台包结构就绪再次滚动，切换文件后仍跟随", async () => {
+    vi.useFakeTimers();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      let finishRoots!: (value: { text: string }) => void;
+      const metadata = new Promise<Parameters<typeof finishRoots>[0]>(resolve => { finishRoots = resolve; });
+      mocks.invoke.mockImplementation(async cmd => {
+        if (cmd === "fs_read_file") return metadata;
+        if (cmd === "nc_manifest") return { components: [], notes: [] };
+        return replyA(cmd);
+      });
+      setPackageView(true);
+      await render(`${ROOT}\\readme.txt`);
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      expect(scroll.mock.contexts).toEqual([rowByExact("readme.txt")]);
+      scroll.mockClear();
+
+      await act(async () => finishRoots({ text: "<classpath/>" }));
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      expect(scroll).not.toHaveBeenCalled();
+
+      await render(FILE);
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      expect(scroll.mock.contexts).toEqual([rowByExact("A.java")]);
+    } finally {
+      scroll.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["展开其他目录", "滚轮", "拖动滚动条", "键盘导航"])("%s 优先于尚未完成的自动定位", async gesture => {
+    vi.useFakeTimers();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      const files = [{ name: "A.java", isDir: false, size: 10 }];
+      let finishRead!: (value: typeof files) => void;
+      const reading = new Promise<typeof files>(resolve => { finishRead = resolve; });
+      const tree = getSession().tree;
+      const rootDir = tree.dirs[ROOT];
+      setSession({ tree: { ...tree, dirs: { ...tree.dirs, [ROOT]: {
+        status: "ok", items: [...(rootDir?.status === "ok" ? rootDir.items : []), { name: "other", isDir: true, size: 0 }],
+      } } } });
+      mocks.invoke.mockImplementation(async (cmd, args) => {
+        if (cmd !== "fs_list_dir") return [];
+        return args.path === MODULES ? reading : [{ name: "Other.java", isDir: false, size: 10 }];
+      });
+      await render(FILE);
+      await act(async () => vi.advanceTimersByTimeAsync(130));
+      expect(mocks.invoke).toHaveBeenCalledWith("fs_list_dir", { path: MODULES });
+
+      const list = container.querySelector('[role="tree"]')!;
+      if (gesture === "展开其他目录") {
+        await click(rowByExact("other"));
+        expect(rowByExact("Other.java")).toBeTruthy();
+      } else {
+        const event = gesture === "滚轮" ? new WheelEvent("wheel", { bubbles: true, deltaY: 100 })
+          : gesture === "键盘导航" ? new KeyboardEvent("keydown", { bubbles: true, key: "End" })
+          : new MouseEvent("pointerdown", { bubbles: true });
+        await act(async () => list.dispatchEvent(event));
+      }
+      scroll.mockClear();
+
+      await act(async () => finishRead(files));
+      expect(scroll).not.toHaveBeenCalled();
+
+      await act(async () => window.dispatchEvent(new CustomEvent("ncforge-reveal-in-tree", { detail: FILE })));
+      expect(scroll.mock.contexts).toEqual([rowByExact("A.java")]);
+    } finally {
+      scroll.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it.each([0, 130])("全部折叠取消正在排队或执行的定位（%dms），下次跳转仍能展开", async (delay) => {
     vi.useFakeTimers();
     try {

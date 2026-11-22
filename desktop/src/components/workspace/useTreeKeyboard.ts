@@ -30,6 +30,7 @@ export interface TreeKeyDeps {
   isEditable: (path: string) => boolean;
   beginRename: (target: TreeSelection) => void;
   askDelete: (target: TreeSelection) => void;
+  pauseLocate: () => void;
 }
 
 /**
@@ -49,7 +50,7 @@ export function useTreeKeyboard(deps: TreeKeyDeps) {
   const {
     flat, selected, setSelected, expanded, memberPaths, editing, cancelEdit,
     filter, filterOpen, setFilter, closeFilter, root, toggleFileMembers, toggle, toggleVisibleRow,
-    onOpen, isEditable, beginRename, askDelete,
+    onOpen, isEditable, beginRename, askDelete, pauseLocate,
   } = deps;
 
   const scrollTo = useCallback((path: string) => {
@@ -62,6 +63,7 @@ export function useTreeKeyboard(deps: TreeKeyDeps) {
     const act = treeKeyAction(key, flat, selected, new Set([...expanded, ...memberPaths]));
     if (!act) return false;
     if (act.kind === "select") {
+      pauseLocate();
       setSelected({ path: act.path, isDir: act.isDir });
       scrollTo(act.path);
     } else if (act.kind === "toggle") {
@@ -77,7 +79,7 @@ export function useTreeKeyboard(deps: TreeKeyDeps) {
       else onOpen(act.path);
     }
     return true;
-  }, [flat, selected, expanded, memberPaths, setSelected, scrollTo, toggleFileMembers, toggle, toggleVisibleRow, onOpen, root]);
+  }, [flat, selected, expanded, memberPaths, setSelected, scrollTo, toggleFileMembers, toggle, toggleVisibleRow, onOpen, root, pauseLocate]);
 
   const onKeyDown = useCallback((e: ReactKeyboardEvent) => {
     // IME 必须走真源 `isImeComposing`（含 keyCode===229）：组词中的第一个按键

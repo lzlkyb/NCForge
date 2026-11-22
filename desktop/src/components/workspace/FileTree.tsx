@@ -104,12 +104,24 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
     roots,
     hoist, packageView, activePath,
   );
+  // 清筛选的引用要稳定：它进了 locate 的依赖，每帧换新会让自动定位反复触发
+  const clearFilter = useCallback(() => setFilter(""), [setFilter]);
+  const pauseLocate = useTreeLocate(reveal, activePath, revealOnOpen, clearFilter);
+  const toggleProject = (path: string) => {
+    pauseLocate();
+    toggle(path);
+  };
   const toggleVisibleRow = (path: string, parent: string | null) => {
+    pauseLocate();
     if (packageView && packageIndexes.get(path) === null && !expanded.has(path)) void invalidatePackages([path], false, false);
     if (packageCompact(packageRoots, path, packageIndexes)) toggleRow(path, parent);
     else toggle(path);
   };
-  const { members, toggle: toggleMembers, closeAll: closeMembers } = useTreeMembers(packageView, dirs);
+  const { members, toggle: toggleMemberRows, closeAll: closeMembers } = useTreeMembers(packageView, dirs);
+  const toggleMembers = (path: string) => {
+    pauseLocate();
+    toggleMemberRows(path);
+  };
   const toggleFileMembers = (path: string) => {
     setSelected({ path, isDir: false });
     toggleMembers(path);
@@ -140,10 +152,6 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   // 关联工程只读，选中关联工程时从当前工作区根新建。
   const startCreate = (kind: NewEntryKind) =>
     beginCreate(selected && isEditable(selected.path) ? selected : { path: root, isDir: true }, kind);
-
-  // 清筛选的引用要稳定：它进了 locate 的依赖，每帧换新会让自动定位反复触发
-  const clearFilter = useCallback(() => setFilter(""), [setFilter]);
-  const pauseLocate = useTreeLocate(reveal, activePath, revealOnOpen, clearFilter);
 
   const { openNewJava, newJavaDialog } = useTreeNewJava({
     root, load, expand, setSelected, onCreated,
@@ -204,12 +212,12 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   const memberPaths = useMemo(() => new Set(members.keys()), [members]);
   const keys = useTreeKeyboard({
     flat, selected, setSelected, expanded, memberPaths, editing: !!editing, cancelEdit,
-    filter, filterOpen, setFilter, closeFilter, root, toggleFileMembers, toggle, toggleVisibleRow,
-    onOpen, isEditable, beginRename, askDelete,
+    filter, filterOpen, setFilter, closeFilter, root, toggleFileMembers, toggle: toggleProject, toggleVisibleRow,
+    onOpen, isEditable, beginRename, askDelete, pauseLocate,
   });
 
   const handlers = useTreeHandlers({
-    toggleRow: toggleVisibleRow, toggle, onOpen, onPin, openMenu, commitEdit, cancelEdit, setSelected, isEditable, toggleMembers,
+    toggleRow: toggleVisibleRow, toggle: toggleProject, onOpen, onPin, openMenu, commitEdit, cancelEdit, setSelected, isEditable, toggleMembers,
   });
 
   const ctx: TreeRowsCtx = useMemo(() => ({
@@ -233,6 +241,7 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   }), [dirs, expanded, selected?.path, marks, bookmarkCounts, filterFn, problemMarks.paths, problemMarks.packages,
     packageView, showCommitAuthors, compact, packageRoots, packageIndexes, hoist, members, isBcModule, bcNames, editing, editError, busy, handlers]);
 
+  // 原生滚动条也会发出 pointerdown，程序自身滚动树时则不会。
   return (
     <>
       <TreeHeader root={root} projectCount={projects?.length} canCollapse={collapseEnabled} onCollapseAll={collapseAll}
@@ -248,6 +257,8 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
         tabIndex={0}
         aria-activedescendant={selected && flat.some(row => row.path === selected.path) ? rowId(selected.path) : undefined}
         onKeyDown={keys.onKeyDown}
+        onPointerDownCapture={pauseLocate}
+        onWheelCapture={pauseLocate}
         onContextMenu={(e) => {
           // 空白处右键 = 对工作区根操作（新建到根下）
           if (e.target === e.currentTarget) openMenu(e, root, true);

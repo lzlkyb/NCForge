@@ -29,7 +29,7 @@ beforeEach(() => {
     }),
     closeFilter: vi.fn(), root: "D:/p",
     toggleFileMembers: vi.fn(), toggle: vi.fn(), toggleVisibleRow: vi.fn(),
-    onOpen: vi.fn(), isEditable: () => true, beginRename: vi.fn(), askDelete: vi.fn(),
+    onOpen: vi.fn(), isEditable: () => true, beginRename: vi.fn(), askDelete: vi.fn(), pauseLocate: vi.fn(),
   } as unknown as TreeKeyDeps;
   host = document.createElement("div");
   document.body.append(host);

@@ -21,12 +21,12 @@ export function useTreeLocate(
   clearFilter: () => void,
 ) {
   const pending = useRef<AbortController>();
-  const pausedFor = useRef<string | null>(null);
-  const [scrollRequest, setScrollRequest] = useState<{ path: string; signal: AbortSignal }>();
+  const settledFor = useRef<string | null>(null);
+  const [scrollRequest, setScrollRequest] = useState<{ path: string; automaticPath: string | null; signal: AbortSignal }>();
 
   const pauseUntilFileChanges = useCallback(() => {
     pending.current?.abort();
-    pausedFor.current = activePath;
+    settledFor.current = activePath;
   }, [activePath]);
 
   const locate = useCallback(
@@ -39,7 +39,7 @@ export function useTreeLocate(
         if (!path || signal.aborted || path.includes("://")) return;
         clearFilter();
         const rowPath = await reveal(path, explicit, signal);
-        if (rowPath && !signal.aborted) setScrollRequest({ path: rowPath, signal });
+        if (rowPath && !signal.aborted) setScrollRequest({ path: rowPath, automaticPath: explicit ? null : path, signal });
       };
       const timer = explicit ? undefined : window.setTimeout(() => void run(), REVEAL_DELAY_MS);
       if (explicit) void run();
@@ -52,18 +52,20 @@ export function useTreeLocate(
   );
 
   useEffect(() => {
-    // 索引就绪也会更新 reveal 的引用。收起后，只有换文件或重新打开自动定位才恢复自动展开。
-    if (pausedFor.current !== activePath || !enabled) pausedFor.current = null;
-    if (pausedFor.current === activePath) return;
-    if (!activePath || !enabled) return;
+    // 包结构就绪可以补做未完成的定位。已定位或已手动接管时，等下次文件切换。
+    if (settledFor.current !== activePath || !enabled) settledFor.current = null;
+    if (!activePath || !enabled || settledFor.current === activePath) return;
     return locate(activePath, false);
   }, [activePath, enabled, locate]);
 
   useEffect(() => {
-    const h = (e: Event) => void locate((e as CustomEvent<string>).detail, true);
+    const h = (e: Event) => {
+      settledFor.current = activePath;
+      void locate((e as CustomEvent<string>).detail, true);
+    };
     window.addEventListener(REVEAL_IN_TREE_EVENT, h);
     return () => window.removeEventListener(REVEAL_IN_TREE_EVENT, h);
-  }, [locate]);
+  }, [activePath, locate]);
 
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -71,8 +73,10 @@ export function useTreeLocate(
     // 树行提交且筛选视图恢复滚动位置后，才滚到目标行。
     if (scrollRequest && !scrollRequest.signal.aborted) {
       const row = document.getElementById(treeRowId(scrollRequest.path));
-      row?.scrollIntoView({ block: "nearest" });
-      if (!row || prefersReducedMotion() || isAppHidden()) return;
+      if (!row) return;
+      if (scrollRequest.automaticPath) settledFor.current = scrollRequest.automaticPath;
+      row.scrollIntoView({ block: "nearest" });
+      if (prefersReducedMotion() || isAppHidden()) return;
       row.dataset.located = "true";
       const clear = () => { window.clearTimeout(timer); delete row.dataset.located; scrollRequest.signal.removeEventListener("abort", clear); };
       const timer = window.setTimeout(clear, MOTION.enter);
