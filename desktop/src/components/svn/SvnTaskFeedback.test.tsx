@@ -27,3 +27,15 @@ it("a new write operation resets the wait and never carries scan progress into a
   await act(async () => root.render(<SvnTaskFeedback root="D:/p" fetching={false} scanned={null} busy={null} hasPrevious />));
   expect(host.textContent).toBe(""); expect(vi.getTimerCount()).toBe(0);
 });
+
+// 🔴 回归钉（上线就绪审计 P2-4）：版本控制操作没有取消入口，等多久没人说一声。
+// 说明必须落在 detail 行而不是 role="status" 的 label：静态文案进 live region
+// 会被反复播报。
+it("进行中明确告知无法中途停止，且不进入 live region", async () => {
+  await act(async () => root.render(<SvnTaskFeedback root="D:/p" fetching={false} scanned={null} busy="update" hasPrevious />));
+  expect(host.querySelector(".ui-task-detail")?.textContent).toContain("无法中途停止");
+  expect(host.querySelector('[role="status"]')?.textContent).not.toContain("无法中途停止");
+  await act(async () => root.render(<SvnTaskFeedback root="D:/p" fetching scanned={{ done: 1, total: 2, scanned: 5, module: "gl" }} busy={null} hasPrevious />));
+  expect(host.querySelector(".ui-task-detail")?.textContent).toContain("无法中途停止");
+  expect(host.querySelector(".ui-task-detail")?.textContent).toContain("当前模块：gl");
+});
