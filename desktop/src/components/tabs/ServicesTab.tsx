@@ -23,7 +23,7 @@ import { LaunchConfigPicker } from "../services/LaunchConfigPicker";
 import { sameSet } from "../services/HotwebsField";
 import { DevelopmentFlowProgress } from "../services/DevelopmentFlowProgress";
 import { useDevelopmentFlow } from "../../hooks/useDevelopmentFlow";
-import { useSelectedLaunchConfig } from "../../hooks/useLaunchConfigs";
+import { useSelectedLaunchConfig, useMiddlewareLaunch } from "../../hooks/useLaunchConfigs";
 import { cancelDevelopmentFlow } from "../../lib/developmentFlowSession";
 import { useServiceCommands } from "../../hooks/useServiceCommands";
 import { useClientService } from "../../hooks/useClientService";
@@ -31,10 +31,11 @@ import { useAppHidden } from "../../lib/appVisibility";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { errorToast } from "../../lib/errorToast";
 import { attachDebugger, detachDebugger, useDebugSnapshot } from "../../lib/debugSession";
-import { readClientDebugModePref, readDebugModePref, writeDebugModePref } from "../../lib/debugKeys";
+import { writeDebugModePref } from "../../lib/debugKeys";
 import { serviceNames, type ServiceSource } from "../../lib/servicePresentation";
 import { hotwebsProbe, ncHomeProbe, serverCommandLine, serverRevealLog, serverStatus, type LaunchPreview, type ServerState, type ServerStatus } from "../../lib/server";
-import { clientOverridesOf, middlewareOverridesOf, type LaunchConfig } from "../../lib/launchConfigs";
+import { clientOverridesOf, snapshotHeapOverride, type LaunchConfig } from "../../lib/launchConfigs";
+import { setDebugManual } from "../../lib/debugModeSession";
 import { HOTSWAP_STATUS_KEY, hotswapStatus } from "../../lib/hotswap";
 import { SERVICE_RESTART_EVENT, takeServiceRestartRequest } from "../../lib/servicePanel";
 import { ServiceContextBar } from "../services/ServiceContextBar";
@@ -58,7 +59,19 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   const changeUi = useCallback((patch: Partial<PanelUi>) => setUi(old => ({ ...old, ...patch })), []);
   const [generation, setGeneration] = useState(0);
   const bumpGeneration = useCallback(() => setGeneration(g => g + 1), []);
-  const [debugMode, setDebugMode] = useState(readDebugModePref);
+  // 选中的启动配置 → 本次启动的覆盖值（undefined = 默认，不覆盖任何参数）。
+  // 必须在 useClientService 之前读：客户端的调试开关也要按它解析。
+  const clientConfig = useSelectedLaunchConfig("client");
+  const clientOverrides = clientOverridesOf(clientConfig);
+  // 中间件的选中配置：「保存为配置」的堆快照要取它的覆盖值（见 snapshotHeapOverride），
+  // 不取服务状态里的生效堆——那会把全局默认固化成显式覆盖。
+  const middlewareConfig = useSelectedLaunchConfig("middleware");
+  // 中间件的生效调试开关与覆盖值：与任务链重启共用同一份解析（useMiddlewareLaunch）。
+  // 当场解析、不同步进 state——旧实现在「选中配置」那一刻同步，切 tab 回来 state
+  // 重置为偏好值而下拉还显示着「调试」配置，启动就不带 JDWP；删除选中项时也漏同步。
+  const middlewareLaunch = useMiddlewareLaunch();
+  const middlewareOverrides = middlewareLaunch.overrides;
+  const debugMode = middlewareLaunch.debug;
   const debug = useDebugSnapshot();
   const pollInterval = useMemo(servicePollInterval, []);
   const query = useQuery({ queryKey: ["server-status"], queryFn: serverStatus, refetchInterval: appHidden || !svcVisible ? false : pollInterval, retry: false });
@@ -68,7 +81,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   }, [queryClient]);
   const clearConfirm = useCallback(() => changeUi({ confirm: null }), [changeUi]);
   // 热替换状态按本次运行取：换了 runId 就是新 JVM，旧的过时标记自然作废。
-  const client = useClientService({ visible: svcVisible, appHidden });
+  const client = useClientService({ visible: svcVisible, appHidden, selectedConfig: clientConfig });
   // 两个 JVM 任一在跑就要查：客户端页的过时告警也读这份状态；换了任一边的 runId 都当新一次运行
   const anyRunning = status?.state === "running" || client.status?.state === "running";
   const hotswap = useQuery({ queryKey: [...HOTSWAP_STATUS_KEY, status?.runId ?? "", client.status?.runId ?? ""], queryFn: hotswapStatus, enabled: anyRunning, retry: false }).data ?? null;
@@ -82,13 +95,9 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   }, [askRestart]);
   const commands = useServiceCommands({ debugMode, refetch, patchState, onGeneration: bumpGeneration, onClearConfirm: clearConfirm });
   const flow = useDevelopmentFlow();
-  // 选中的启动配置 → 本次启动的覆盖值（undefined = 默认，不覆盖任何参数）。
-  const middlewareConfig = useSelectedLaunchConfig("middleware");
-  const clientConfig = useSelectedLaunchConfig("client");
-  const middlewareOverrides = middlewareOverridesOf(middlewareConfig);
-  const clientOverrides = clientOverridesOf(clientConfig);
-  // 「保存为配置」要存当前真实会怎么起：堆取状态里的生效值，web 应用取探针的生效名单，
-  // 与默认名单一致时存 null（跟随全局，默认名单调整后才能跟着走——与 HotwebsField 同规则）。
+  // 「保存为配置」要存当前真实的**覆盖关系**：堆取选中配置自身的覆盖值（没选中 = 跟随
+  // 全局，存 null；存生效值会把全局默认固化，以后默认调整配置不跟着走——P2-3），
+  // web 应用取探针的生效名单，与默认名单一致时存 null（同款规则，见 HotwebsField）。
   // 查询 key 与 ServiceConfig 完全相同，共用缓存不额外 IPC。
   const ncHome = useQuery({ queryKey: ["nc-home"], queryFn: () => ncHomeProbe(), staleTime: 30_000, retry: false });
   const hotwebs = useQuery({ queryKey: ["hotwebs"], queryFn: hotwebsProbe, enabled: !!ncHome.data, staleTime: 30_000, retry: false });
@@ -96,27 +105,14 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     id: "", name: "",
     target: {
       kind: "middleware",
-      heapMb: status?.heapMb ?? null,
+      heapMb: snapshotHeapOverride(middlewareConfig),
       hotwebs: hotwebs.data ? (sameSet(hotwebs.data.active, hotwebs.data.default) ? null : hotwebs.data.active) : null,
       debug: debugMode,
     },
   };
   const clientSnapshot: LaunchConfig = {
     id: "", name: "",
-    target: { kind: "client", heapMb: client.status?.heapMb ?? null, debug: client.debugMode },
-  };
-  /**
-   * 选中配置即按它的调试开关走；选回「默认（跟随全局配置）」= 回到用户自己的偏好。
-   *
-   * 两条纪律：① 配置的 debug 只作用于**本次生效**，不写 pref——把「这个工程要调试」
-   * 写进长期偏好，会让下次不选配置的启动也带着 JDWP；② 选回默认必须真的回退，
-   * 否则复选框还勾着、下次点启动仍是配置里那个值，界面上却写着「默认」。
-   */
-  const syncDebugFromConfig = (kind: "middleware" | "client", config: LaunchConfig | null) => {
-    const pref = kind === "client" ? readClientDebugModePref() : readDebugModePref();
-    const on = config && config.target.kind === kind ? config.target.debug : pref;
-    if (kind === "client") client.adoptDebugMode(on);
-    else setDebugMode(on);
+    target: { kind: "client", heapMb: snapshotHeapOverride(clientConfig), debug: client.debugMode },
   };
   const selected = ui.source === "client" ? client.status : status ?? null;
   const selectedFailed = ui.source === "client" ? client.isError : isError;
@@ -158,7 +154,11 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     debugMode: ui.source === "client" ? client.debugMode : debugMode,
     onStart: (forceDebug?: boolean) => {
       if (ui.source === "client") void client.start(forceDebug, clientOverrides);
-      else { if (forceDebug !== undefined) { setDebugMode(forceDebug); writeDebugModePref(forceDebug); } void commands.start(forceDebug, middlewareOverrides); }
+      else {
+        // 工具栏的「调试启动」是用户当场的明确选择：记本次会话覆盖并落偏好
+        if (forceDebug !== undefined) { setDebugManual("middleware", middlewareLaunch.selectionKey, forceDebug); writeDebugModePref(forceDebug); }
+        void commands.start(forceDebug, middlewareOverrides);
+      }
     }, onStop: requestStop, onRestart: () => changeUi({ confirm: { kind: "restart", source: ui.source } }),
     onRetry: () => void (ui.source === "client" ? client.refetch() : refetch()), debugAttached: selectedDebug.state === "attached", debugBusy: selectedDebug.busy !== null,
     onAttachDebug: () => attachDebug(false), onDetachDebug: () => attachDebug(true), workflowBusy: flow.running, tools };
@@ -180,7 +180,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
       </section>
       {ui.drawer && <ServiceDrawerPanel title={drawerTitle} onClose={() => changeUi({ drawer: null })}>
         {ui.drawer === "details" && <ServiceDetails source={ui.source} status={selected} failed={selectedFailed} onCommandLine={() => void showCommandLine()} onEditPort={() => changeUi({ portOpen: true })} />}
-        {ui.drawer === "config" && <><div className="sc-start-options"><label><input type="checkbox" checked={debugMode} onChange={e => { setDebugMode(e.target.checked); writeDebugModePref(e.target.checked); }} />中间件下次启动带调试</label><label><input type="checkbox" checked={client.debugMode} onChange={client.toggleDebugMode} />客户端下次启动带调试</label></div><h3>启动配置</h3><LaunchConfigPicker kind="middleware" label="中间件" snapshot={middlewareSnapshot} onSelected={c => syncDebugFromConfig("middleware", c)} /><LaunchConfigPicker kind="client" label="客户端" snapshot={clientSnapshot} onSelected={c => syncDebugFromConfig("client", c)} /><ServiceConfig status={status ?? null} running={!status || status.state !== "stopped"} clientStatus={client.status} clientRunning={!client.status || client.status.state !== "stopped"} onRefetch={() => void refetch()} onRefetchClient={() => void client.refetch()} /></>}
+        {ui.drawer === "config" && <><div className="sc-start-options"><label><input type="checkbox" checked={debugMode} onChange={e => { setDebugManual("middleware", middlewareLaunch.selectionKey, e.target.checked); writeDebugModePref(e.target.checked); }} />中间件下次启动带调试</label><label><input type="checkbox" checked={client.debugMode} onChange={client.toggleDebugMode} />客户端下次启动带调试</label></div><h3>启动配置</h3><LaunchConfigPicker kind="middleware" label="中间件" snapshot={middlewareSnapshot} /><LaunchConfigPicker kind="client" label="客户端" snapshot={clientSnapshot} /><ServiceConfig status={status ?? null} running={!status || status.state !== "stopped"} clientStatus={client.status} clientRunning={!client.status || client.status.state !== "stopped"} onRefetch={() => void refetch()} onRefetchClient={() => void client.refetch()} /></>}
         {ui.drawer === "deploy" && <MetaDeployCard defaultOpen />}
       </ServiceDrawerPanel>}
     </div></DockRegion>

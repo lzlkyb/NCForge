@@ -14,6 +14,9 @@ import {
 import type { ServerState } from "../lib/server";
 import { errorToast } from "../lib/errorToast";
 import { readClientDebugModePref, writeClientDebugModePref } from "../lib/debugKeys";
+import { debugModeSessionStore, debugSelectionKey, resolveDebug, setDebugManual } from "../lib/debugModeSession";
+import { useSessionStore } from "../lib/sessionStore";
+import type { LaunchConfig } from "../lib/launchConfigs";
 
 import { useServiceActions, type StartOverrides } from "./useServiceActions";
 
@@ -21,6 +24,8 @@ interface Options {
   /** 面板可见：不可见时不轮询（与中间件状态同一条约定）。 */
   visible: boolean;
   appHidden: boolean;
+  /** 当前选中的客户端启动配置（null = 「默认」）；它的调试开关优先于长期偏好。 */
+  selectedConfig: LaunchConfig | null;
 }
 
 /**
@@ -29,19 +34,22 @@ interface Options {
  * 和 `useServiceCommands` 分开而不是塞进同一个 hook：两个进程各有自己的 busy 锁，
  * 一边启动时不应该把另一边按钮也锁住。共享的只有「同帧同步锁防连点」这个模式。
  */
-export function useClientService({ visible, appHidden }: Options) {
-  /** 下次启动是否带 JDWP：与中间件的开关分开存（两个独立 JVM）。 */
-  const [debugMode, setDebugModeState] = useState(readClientDebugModePref);
-  /** 用户明确选择：改开关就连同偏好一起落盘。 */
-  const setDebugMode = useCallback((next: boolean) => { setDebugModeState(next); writeClientDebugModePref(next); }, []);
+export function useClientService({ visible, appHidden, selectedConfig }: Options) {
   /**
-   * 只改本次会话的开关，**不写偏好**。
+   * 下次启动是否带 JDWP：**当场解析**，不同步进 state。
    *
-   * 启动配置里的 `debug` 是「这个工程这么起」，不是用户的长期偏好：选中配置后
-   * 换回「默认」，开关必须回到用户自己的选择；把配置的值写进 pref 会让下一次
-   * 不选配置的启动也带着 JDWP。
+   * 优先级：本次会话的手动勾选 > 选中的启动配置 > 长期偏好。手动勾选按选中态
+   * 键控（见 `debugModeSession`），换配置自动作废。旧实现是「选中时同步进
+   * state」，切 tab 回来 state 重置成偏好值而下拉还显示着「调试」配置——
+   * 启动就不带 JDWP；现在没有任何可丢的同步步骤。
    */
-  const adoptDebugMode = useCallback((next: boolean) => setDebugModeState(next), []);
+  const manual = useSessionStore(debugModeSessionStore).client;
+  const debugMode = resolveDebug("client", selectedConfig, manual, readClientDebugModePref());
+  /** 用户明确选择：记本次会话覆盖，并按既有纪律把偏好一起落盘。 */
+  const setDebugMode = useCallback((next: boolean) => {
+    setDebugManual("client", debugSelectionKey(selectedConfig), next);
+    writeClientDebugModePref(next);
+  }, [selectedConfig]);
   /** 每次启动 +1，让日志面板换一代（后端启动时把旧日志轮转成 .1）。 */
   const [generation, setGeneration] = useState(0);
   const bumpGeneration = useCallback(() => setGeneration((g) => g + 1), []);
@@ -106,7 +114,6 @@ export function useClientService({ visible, appHidden }: Options) {
     revealLog,
     debugMode,
     setDebugMode,
-    adoptDebugMode,
     toggleDebugMode,
     generation,
   };

@@ -4,11 +4,15 @@ import {
   deleteLaunchConfig,
   duplicateLaunchConfig,
   listLaunchConfigs,
+  middlewareOverridesOf,
   saveLaunchConfig,
   type LaunchConfig,
   type LaunchKind,
+  type MiddlewareOverrides,
 } from "../lib/launchConfigs";
 import { clearLaunchSelection, launchSelectionStore, selectLaunchConfig } from "../lib/launchConfigSession";
+import { readDebugModePref } from "../lib/debugKeys";
+import { debugModeSessionStore, debugSelectionKey, resolveDebug } from "../lib/debugModeSession";
 import { useSessionStore } from "../lib/sessionStore";
 import { useWorkspaceSelector } from "../lib/workspaceSession";
 import { errorToast } from "../lib/errorToast";
@@ -33,12 +37,32 @@ export function useLaunchConfigList() {
   });
 }
 
-/** 当前选中的配置对象；id 解析不到（换过工程、配置被删）= 默认，返回 null。 */
+/**
+ * 当前选中的配置对象；id 解析不到（换过工程、配置被删）= 默认，返回 null。
+ */
 export function useSelectedLaunchConfig(kind: LaunchKind): LaunchConfig | null {
   const query = useLaunchConfigList();
   const selection = useSessionStore(launchSelectionStore);
   const id = selection[kind];
   return query.data?.configs.find((c) => c.id === id) ?? null;
+}
+
+/**
+ * 中间件本次启动的生效调试开关 + 覆盖值 + 选中态键。
+ *
+ * 抽屉的启动按钮、底部「开始开发」流程、任务链里的「重启 NC 服务」三条路径
+ * 共用这一份解析——少一条就会出现「抽屉里选了 8G 调试、任务链起的还是 4G」。
+ * 解析规则见 `lib/debugModeSession`（手动勾选 > 选中配置 > 长期偏好）；
+ * `selectionKey` 供手动勾选记录「本次会话临时覆盖」时标注生效的选中态。
+ */
+export function useMiddlewareLaunch(): { debug: boolean; overrides: MiddlewareOverrides | undefined; selectionKey: string } {
+  const config = useSelectedLaunchConfig("middleware");
+  const manual = useSessionStore(debugModeSessionStore).middleware;
+  return {
+    debug: resolveDebug("middleware", config, manual, readDebugModePref()),
+    overrides: middlewareOverridesOf(config),
+    selectionKey: debugSelectionKey(config),
+  };
 }
 
 /**

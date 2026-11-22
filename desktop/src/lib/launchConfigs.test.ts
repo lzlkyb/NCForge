@@ -7,6 +7,7 @@ import {
   launchSummary,
   middlewareOverridesOf,
   runConfigToJavaOptions,
+  snapshotHeapOverride,
   type LaunchConfig,
   type LaunchConfigList,
   type LaunchTarget,
@@ -58,11 +59,41 @@ describe("选中配置转启动覆盖值", () => {
     expect(middlewareOverridesOf(client())).toBeUndefined();
     expect(clientOverridesOf(middleware())).toBeUndefined();
   });
-  it("中间件覆盖同时带堆与 web 应用名单", () => {
-    expect(middlewareOverridesOf(middleware({ heapMb: 4096, hotwebs: ["ncchr"] }))).toEqual({ heapMb: 4096, hotwebs: ["ncchr"] });
+  it("中间件覆盖同时带堆、web 应用名单与调试开关", () => {
+    expect(middlewareOverridesOf(middleware({ heapMb: 4096, hotwebs: ["ncchr"] }))).toEqual({ heapMb: 4096, hotwebs: ["ncchr"], debug: false });
   });
-  it("客户端只带堆", () => {
-    expect(clientOverridesOf(client({ heapMb: 1024 }))).toEqual({ heapMb: 1024 });
+  /*
+   * 回归钉：覆盖值曾经只带堆与名单，debug 在覆盖链上被整条丢掉——下拉显示
+   * 「调试」配置而 server_start 实际不带 JDWP（界面承诺 ≠ 真实启动）。
+   */
+  it("中间件覆盖带 debug：true 时启动必须收 JDWP 参数", () => {
+    expect(middlewareOverridesOf(middleware({ debug: true }))).toEqual({ heapMb: null, hotwebs: null, debug: true });
+  });
+  it("客户端覆盖同时带堆与调试开关", () => {
+    expect(clientOverridesOf(client({ heapMb: 1024 }))).toEqual({ heapMb: 1024, debug: false });
+    expect(clientOverridesOf(client({ heapMb: 1024, debug: true }))).toEqual({ heapMb: 1024, debug: true });
+  });
+});
+
+describe("「保存为配置」的堆快照", () => {
+  /*
+   * 回归钉（2026-11-22 上线就绪审计 P2-3）：快照原来存服务状态里的**生效堆**。
+   * 没选配置时生效堆就是全局默认 ⇒ 存进去把默认固化成显式覆盖，以后全局调成 8G，
+   * 这份配置仍按 4G 起；选中「跟随全局」的配置时同样被固化成当时的默认值。
+   */
+  it("未选中配置：存 null（跟随全局），不固化生效堆", () => {
+    expect(snapshotHeapOverride(null)).toBeNull();
+  });
+  it("选中「跟随全局」的配置：照搬 null，仍跟着默认走", () => {
+    expect(snapshotHeapOverride(middleware({ heapMb: null }))).toBeNull();
+    expect(snapshotHeapOverride(client({ heapMb: null }))).toBeNull();
+  });
+  it("选中带显式堆的配置：取其覆盖值原样延续", () => {
+    expect(snapshotHeapOverride(middleware({ heapMb: 8192 }))).toBe(8192);
+    expect(snapshotHeapOverride(client({ heapMb: 768 }))).toBe(768);
+  });
+  it("Java 目标没有堆字段：恒 null", () => {
+    expect(snapshotHeapOverride(java())).toBeNull();
   });
 });
 

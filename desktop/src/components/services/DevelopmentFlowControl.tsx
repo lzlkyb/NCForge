@@ -41,6 +41,7 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
         <label><input type="checkbox" checked={draft.client} onChange={(e) => change("client", e.target.checked)} /><span>启动客户端</span></label>
       </div>
       <label className="development-option"><input type="checkbox" checked={draft.debug} onChange={(e) => change("debug", e.target.checked)} /><span>下次启动带调试</span></label>
+      {flow.debugFromConfigs.length > 0 && <p className="development-note">已选启动配置 {flow.debugFromConfigs.join("、")}：本次会带 JDWP 启动（与上方勾选叠加，不写回配置）。</p>}
       <label className="development-option"><input type="checkbox" checked={draft.autoAttach} disabled={!draft.debug} onChange={(e) => change("autoAttach", e.target.checked)} /><span>启动完成后自动附加调试器</span></label>
       <p className="development-note">已运行的服务保留当前参数。取消会停止本流程尚未完成的新启动，原有运行服务保留。编译前请先保存文件。</p>
       {error && <p className="development-error" role="alert">{error}</p>}

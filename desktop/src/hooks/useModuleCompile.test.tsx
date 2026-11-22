@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const mocks = vi.hoisted(() => ({ state: {} as Record<string, unknown>, all: vi.fn(), module: vi.fn(), cancel: vi.fn(), toast: vi.fn() }));
 vi.mock("../lib/workspaceSession", () => ({
   getSession: () => mocks.state,
@@ -14,6 +15,11 @@ vi.mock("../lib/compile", async importOriginal => {
 });
 vi.mock("../lib/commandRegistry", () => ({ registerCommands: () => () => {} }));
 vi.mock("../lib/ncTasks", () => ({ BUILTIN_TASKS: [], buildNcTaskRuntime: () => ({}), runTask: vi.fn(), setTaskRuntime: vi.fn() }));
+// 任务链的「重启 NC 服务」按选中的启动配置起（useMiddlewareLaunch），这里只 stub 掉 IPC
+vi.mock("../lib/launchConfigs", async importOriginal => ({
+  ...(await importOriginal<typeof import("../lib/launchConfigs")>()),
+  listLaunchConfigs: async () => ({ configs: [], notes: [], savedId: null }),
+}));
 vi.mock("../lib/autoCompileQueue", () => ({ setAutoCompileRunner: vi.fn() }));
 vi.mock("../lib/autoCompileRun", () => ({ runAutoCompile: vi.fn() }));
 vi.mock("../components/ui/toast", () => ({ toast: mocks.toast }));
@@ -32,7 +38,7 @@ beforeEach(async () => {
   mocks.cancel.mockResolvedValue(undefined);
   mocks.state = { root: "D:/p", activePath: "D:/p/X.java", tabs: [{ path: "D:/p/X.java", dirty: false }], compiling: false, compileResult: null, compileLog: [] };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => { root.render(<Harness />); });
+  await act(async () => { root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider>); });
 });
 afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); clearCompletedOperations(); });
 

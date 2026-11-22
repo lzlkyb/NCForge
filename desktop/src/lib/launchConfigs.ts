@@ -60,13 +60,21 @@ export interface LaunchConfigList {
   savedId: string | null;
 }
 
-/** 递给启动命令的覆盖值。缺省/undefined = 用全局配置。 */
+/**
+ * 递给启动命令的覆盖值。缺省/undefined = 用全局配置。
+ *
+ * `debug` 与堆、web 应用名单同权：选中的配置说带调试，启动与「开始开发」流程
+ * 就必须带 JDWP。曾经这里只有堆与名单，debug 在覆盖链上被整条丢掉——下拉显示
+ * 「调试」配置而真起进程不带 JDWP（界面承诺 ≠ 真实启动）。
+ */
 export interface MiddlewareOverrides {
   heapMb?: number | null;
   hotwebs?: string[] | null;
+  debug?: boolean;
 }
 export interface ClientOverrides {
   heapMb?: number | null;
+  debug?: boolean;
 }
 
 export const listLaunchConfigs = () => invoke<LaunchConfigList>("launch_config_list");
@@ -106,12 +114,28 @@ export function emptyLaunchConfig(kind: LaunchKind, name: string): LaunchConfig 
 export function middlewareOverridesOf(config: LaunchConfig | null): MiddlewareOverrides | undefined {
   if (!config || config.target.kind !== "middleware") return undefined;
   const t = config.target;
-  return { heapMb: t.heapMb, hotwebs: t.hotwebs };
+  return { heapMb: t.heapMb, hotwebs: t.hotwebs, debug: t.debug };
 }
 
 export function clientOverridesOf(config: LaunchConfig | null): ClientOverrides | undefined {
   if (!config || config.target.kind !== "client") return undefined;
-  return { heapMb: config.target.heapMb };
+  return { heapMb: config.target.heapMb, debug: config.target.debug };
+}
+
+/**
+ * 「保存为配置」快照里的堆覆盖值（2026-11-22 上线就绪审计 P2-3）：
+ * 选中配置取其自身的 heapMb（null = 跟随全局，照搬覆盖关系），没选中存 null。
+ *
+ * 🔴 不取服务状态里的**生效堆**：没选配置时生效堆就是全局默认，存进去会把默认
+ *    固化成显式覆盖——以后全局调整，这份配置仍按旧值起。hotwebs 的 sameSet 是
+ *    同款规则：与默认一致时不覆盖，才能跟着默认走。选中配置自身有显式值时，
+ *    由配置自己的 heapMb 原样延续。
+ */
+export function snapshotHeapOverride(selected: LaunchConfig | null): number | null {
+  if (selected?.target.kind === "middleware" || selected?.target.kind === "client") {
+    return selected.target.heapMb;
+  }
+  return null;
 }
 
 /** Java 运行配置 ↔ 运行面板的文本态配置。 */

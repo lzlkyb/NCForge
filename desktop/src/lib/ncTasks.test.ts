@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addTask,
   BUILTIN_TASKS,
+  buildNcTaskRuntime,
   listTasks,
   loadCustomTasks,
   removeTask,
@@ -11,6 +12,9 @@ import {
   type NcTask,
   type TaskRuntime,
 } from "./ncTasks";
+
+const mocks = vi.hoisted(() => ({ serverStart: vi.fn(async () => "run"), serverStop: vi.fn(async () => "stopped" as const) }));
+vi.mock("./server", () => ({ serverStart: mocks.serverStart, serverStop: mocks.serverStop }));
 
 const ROOT = "C:\\work\\aier";
 
@@ -148,4 +152,37 @@ it("补丁和重启步骤的结果不冒充打包完成或服务就绪",async()=
   const {getOperations}=await import("./operations");
   await runTask(task(["patch","restart"]),runtime());
   const all=getOperations(),last=all[all.length-1];expect(last.detail).toContain("请选择文件并生成补丁包");expect(last.detail).toContain("重启请求已接受");
+});
+
+describe("任务链的「重启 NC 服务」按当前启动配置起", () => {
+  const compile = { compileActive: async () => true, compileAll: async () => true };
+  beforeEach(() => { mocks.serverStart.mockClear(); mocks.serverStop.mockClear(); mocks.serverStop.mockResolvedValue("stopped"); });
+
+  /*
+   * 回归钉（P1-1 同类）：任务链的重启曾经只读长期偏好调用 serverStart——选中
+   * 8G/调试配置时，抽屉起的带覆盖值，任务链起的还是全局 4G 无调试。
+   */
+  it("选中的配置（堆 + 名单 + 调试）原样传给 serverStart", async () => {
+    const rt = buildNcTaskRuntime(compile, () => ({ debug: true, heapMb: 8192, hotwebs: ["ncchr"] }));
+    expect(await rt.restart()).toBe(true);
+    expect(mocks.serverStart).toHaveBeenCalledWith(true, { heapMb: 8192, hotwebs: ["ncchr"] });
+  });
+  it("没选配置（getter 返回 undefined）= 回归路径，只读偏好不覆盖", async () => {
+    localStorage.setItem("ncforge-debug-mode", "1");
+    const rt = buildNcTaskRuntime(compile, () => undefined);
+    expect(await rt.restart()).toBe(true);
+    expect(mocks.serverStart).toHaveBeenCalledWith(true, { heapMb: undefined, hotwebs: undefined });
+  });
+  it("老调用方不给 getter 时行为不变（偏好 + 全局配置）", async () => {
+    const rt = buildNcTaskRuntime(compile);
+    expect(await rt.restart()).toBe(true);
+    expect(mocks.serverStart).toHaveBeenCalledWith(false, { heapMb: undefined, hotwebs: undefined });
+  });
+  it("getter 在重启那一刻求值：编译几分钟里选择变了按新的来", async () => {
+    let debug = false;
+    const rt = buildNcTaskRuntime(compile, () => ({ debug }));
+    debug = true;
+    expect(await rt.restart()).toBe(true);
+    expect(mocks.serverStart).toHaveBeenCalledWith(true, expect.anything());
+  });
 });

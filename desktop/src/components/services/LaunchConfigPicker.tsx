@@ -29,7 +29,7 @@ export function LaunchConfigPicker({
   label: string;
   /** 「保存为配置」的当前真实值，由调用方按各自状态拼。 */
   snapshot: LaunchConfig;
-  /** 选中变化后的副作用：同步调试开关 / 回填 Java 表单。 */
+  /** 选中变化后的副作用（Java 运行面板用它回填表单；服务抽屉的调试开关是渲染时解析的，不靠它）。 */
   onSelected?: (config: LaunchConfig | null) => void;
 }) {
   const { configs, selected, notes, select, save, duplicate, remove } = useLaunchConfigs(kind);
@@ -37,6 +37,8 @@ export function LaunchConfigPicker({
   const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const duplicatingRef = useRef(false);
 
   const choose = (id: string) => {
     const config = configs.find((c) => c.id === id) ?? null;
@@ -72,12 +74,21 @@ export function LaunchConfigPicker({
     }
   };
   const confirmDuplicate = async () => {
-    if (!selected) return;
-    const created = await duplicate(selected.id);
-    if (created) {
-      select(created.id);
-      onSelected?.(created);
-      toast(`已复制为「${created.name}」`, "success");
+    // 与保存同款三件套：复制没有命名弹窗可拦，连点两下就会建出两份配置
+    // （后端每次调用都真复制一条，选中项还会被第二条顶掉）。
+    if (!selected || duplicatingRef.current) return;
+    duplicatingRef.current = true;
+    setDuplicating(true);
+    try {
+      const created = await duplicate(selected.id);
+      if (created) {
+        select(created.id);
+        onSelected?.(created);
+        toast(`已复制为「${created.name}」`, "success");
+      }
+    } finally {
+      duplicatingRef.current = false;
+      setDuplicating(false);
     }
   };
 
@@ -86,7 +97,7 @@ export function LaunchConfigPicker({
       <div className="flex flex-wrap items-center gap-2 py-1.5">
         <span className="shrink-0 text-muted-foreground">{label}</span>
         <select
-          className="h-[26px] min-w-0 max-w-[240px] flex-1 rounded-[var(--r-control)] border border-border bg-transparent px-2 text-xs text-foreground"
+          className="h-[var(--h-control)] min-w-0 max-w-[240px] flex-1 rounded-[var(--r-control)] border border-border bg-transparent px-2 text-xs text-foreground"
           value={selected?.id ?? ""}
           onChange={(event) => choose(event.target.value)}
         >
@@ -102,7 +113,7 @@ export function LaunchConfigPicker({
         </button>
         {selected && (
           <>
-            <button type="button" className="wb-status-btn" onClick={() => void confirmDuplicate()}>
+            <button type="button" className="wb-status-btn" disabled={duplicating} onClick={() => void confirmDuplicate()}>
               复制
             </button>
             <button type="button" className="wb-status-btn" onClick={() => setRemoving(true)}>
@@ -130,7 +141,7 @@ export function LaunchConfigPicker({
         <label className="block text-sm text-muted-foreground">
           名称
           <input
-            className="mt-1 block h-[30px] w-full rounded-md border border-border bg-transparent px-2 text-[13px] text-foreground"
+            className="mt-1 block h-[var(--h-control)] w-full rounded-md border border-border bg-transparent px-2 text-[13px] text-foreground"
             value={naming ?? ""}
             placeholder="例如：中间件 8G · 全量 web"
             onChange={(event) => setNaming(event.target.value)}

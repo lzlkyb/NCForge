@@ -63,6 +63,109 @@ fn shutdown_无条件调用是无害noop() {
     assert_ne!(status().state, "ready", "shutdown 之后不许仍处于 ready");
 }
 
+// ───────────────────────── 环境指纹：廉价段 / 全量（P2-1） ─────────────────────────
+
+/// 合成一份 resolver 环境：文件真落在临时目录里，`stamp` 才有东西可读。
+fn env_fixture(dir: &Path) -> ResolverEnv {
+    let java = dir.join("ufjdk").join("bin").join("java.exe");
+    let bridge = dir.join("ecj-bridge").join("ncecj.jar");
+    let plugins = dir.join("plugins");
+    std::fs::create_dir_all(java.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(bridge.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::write(&java, b"jdk").unwrap();
+    std::fs::write(&bridge, b"jar").unwrap();
+    let shadow = dir.join("lang").join("shadow");
+    std::fs::create_dir_all(&shadow).unwrap();
+    std::fs::write(shadow.join(".classpath"), b"<classpath/>").unwrap();
+    let plugin = plugins.join("a.jar");
+    std::fs::write(&plugin, b"plugin").unwrap();
+    ResolverEnv {
+        java,
+        bridge,
+        plugins: vec![plugin],
+        config_dir: dir.to_path_buf(),
+        workspace_root: dir.join("ws"),
+        nc_root: dir.join("nchome"),
+    }
+}
+
+/// 结构契约：廉价段必须是全量指纹的前段。`ensure_worker` 靠「廉价不变就复用」
+/// 短路，两段对不上就会漏换代（前缀含了 plugins）或白白重算。
+#[test]
+fn 廉价段是全量指纹的前段() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = env_fixture(dir.path());
+    let full = env_key(&env);
+    assert!(
+        full.starts_with(&env_cheap_key(&env)),
+        "全量 = 廉价段 + \"|\" + plugins 段，对不上就没法用廉价段挡刀"
+    );
+    assert!(full.contains("a.jar"), "全量必须含 plugins 段");
+}
+
+/// 影子工程 `.classpath` 的 mtime 变化必须被廉价段抓到：jdt.ls 重生成影子工程后
+/// classpath 会变，resolver 不能拿旧 classpath 解析新工作区。只改 mtime 不改内容，
+/// 钉的是 `stamp` 的 nanos 段真在读 mtime（不是只比 size）。
+#[test]
+fn 影子classpath的mtime变动_廉价段跟着变() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = env_fixture(dir.path());
+    let before = env_cheap_key(&env);
+    let cp = shadow_cp_file(&env);
+    let f = std::fs::OpenOptions::new().write(true).open(&cp).unwrap();
+    f.set_times(
+        std::fs::FileTimes::new().set_modified(
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(86_400),
+        ),
+    )
+    .unwrap();
+    assert_ne!(
+        env_cheap_key(&env),
+        before,
+        "mtime 变而指纹不变 = 拿着旧 classpath 解析新工作区"
+    );
+}
+
+/// 🔴 刻意接受的缺口，钉住别回退：插件 jar 原地替换（mtime/size 变）而影子工程没动
+/// 时，廉价段不变 ⇒ 不换代。这正是 P2-1 要消灭的形状——把 plugins 挪回「每次查询
+/// 都算」，Ctrl+悬停扫一行就是十几次几百-stat 的锁内等待。NC home 换组件必然伴随
+/// jdt.ls 重启或切工作区，两条都会变指纹；纯热替换 jar 不重启不值得那个价。
+#[test]
+fn 插件jar原地替换_廉价段不追_全量仍能发现() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = env_fixture(dir.path());
+    let cheap_before = env_cheap_key(&env);
+    let key_before = env_key(&env);
+    std::fs::write(dir.path().join("plugins").join("a.jar"), b"plugin-v2").unwrap();
+    assert_eq!(
+        env_cheap_key(&env),
+        cheap_before,
+        "廉价段刻意不追插件热替换（换代路径仍会发现）"
+    );
+    assert_ne!(env_key(&env), key_before, "全量指纹必须能发现插件变了");
+}
+
+/// 切工作区 / 换 NC home / 换 JDK / 换桥 jar：廉价段必须变。这些是高频且必须
+/// 立即换代的——旧 worker 的 classpath 对不上新工作区，答案是别处符号的。
+#[test]
+fn 根路径与jdk_桥jar变动_廉价段跟着变() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = env_cheap_key(&env_fixture(dir.path()));
+    let mut env = env_fixture(dir.path());
+    env.workspace_root = dir.path().join("ws2");
+    assert_ne!(env_cheap_key(&env), before, "切工作区要换代");
+    let mut env = env_fixture(dir.path());
+    env.nc_root = dir.path().join("nchome2");
+    assert_ne!(env_cheap_key(&env), before, "换 NC home 要换代");
+    let mut env = env_fixture(dir.path());
+    env.java = dir.path().join("ufjdk").join("bin").join("java21.exe");
+    assert_ne!(env_cheap_key(&env), before, "换 JDK 要换代");
+    let mut env = env_fixture(dir.path());
+    env.bridge = dir.path().join("ecj-bridge").join("ncecj2.jar");
+    assert_ne!(env_cheap_key(&env), before, "换桥 jar 要换代");
+}
+
 fn live_env() -> Option<(PathBuf, PathBuf, Vec<PathBuf>)> {
     let home = [
         PathBuf::from("D:/ncc/1909home"),

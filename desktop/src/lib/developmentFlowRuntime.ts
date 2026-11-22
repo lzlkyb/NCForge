@@ -37,11 +37,14 @@ export function developmentRuntime(root: string, compileAll?: () => Promise<bool
       // 覆盖值来自流程开始时的启动配置选择，只在本次启动生效（与抽屉里的启动按钮
       // 同一条路径），不写回全局配置。放工厂闭包而不是 start 参数：executeDevelopmentFlow
       // 不该知道启动配置的存在。
+      // debug 与流程设置里的勾选取或：配置说带调试就必须带 JDWP——曾经覆盖值只带
+      // 堆与 web 名单，配置的 debug 在流程里被整条丢掉，「开始开发」起来的目标
+      // 附加不上调试器。
       if (target === "middleware") {
         const own = overrides?.middleware;
-        return serverStart(debug, { skipDeploy: true, requestId, heapMb: own?.heapMb, hotwebs: own?.hotwebs });
+        return serverStart(debug || own?.debug === true, { skipDeploy: true, requestId, heapMb: own?.heapMb, hotwebs: own?.hotwebs });
       }
-      return clientStart(debug, { requestId, heapMb: overrides?.client?.heapMb });
+      return clientStart(debug || overrides?.client?.debug === true, { requestId, heapMb: overrides?.client?.heapMb });
     },
     stop: (target, expectedRunId) => target === "middleware" ? serverStop(expectedRunId) : clientStop(expectedRunId),
     attach: (target) => attachDebugger(target === "middleware" ? "server" : "client"),

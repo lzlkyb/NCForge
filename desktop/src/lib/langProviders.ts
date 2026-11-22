@@ -20,6 +20,15 @@ import { registerJavaCompletion } from "./javaCompletion";
 import { navigationHover, registerNavigationCommand } from "./navigationHover";
 import { invoke } from "./tauri";
 import { context, type Ctx } from "./langProviderContext";
+import {
+  GATE_THROTTLE_MS,
+  createTrailingThrottle,
+  lightDefinitionCacheKey,
+  ttlGet,
+  ttlSet,
+  type CancelToken,
+  type TtlEntry,
+} from "./langDefinitionGate";
 export { context, type Ctx } from "./langProviderContext";
 
 type Model = ReturnType<typeof monaco.editor.createModel>;
@@ -71,26 +80,18 @@ function markdown(doc: unknown): { value: string } | undefined {
 type Loc = { uri: ReturnType<typeof monaco.Uri.parse>; range: ReturnType<typeof toMonacoRange> };
 
 /**
- * 轻量模式的跳转：jdt.ls 不可用（关闭 / 还没就绪 / 文件不在当前模块）时，
- * 按 ① 声明索引 → ② 精确解析（开关默认关）→ ③ 按类名搜工作区源码 的顺序问。
- *
- * ① 覆盖**源码 + jar 两侧**：jar 里的类返回 `jdt://` 地址，点开走既有的反编译标签页
- * （`registerEditorOpener` 拦截）。② 补 ① 答不了的（继承成员、精确接收者）。
- * ③ 内容搜索只覆盖源码 —— 这也是加索引的主要动机。
+ * 按类名缓存搜索结果（③ 是整工作区扫描，最贵的一跳）。Ctrl+悬停会扫过大量单词，
+ * 没有缓存就是每个单词一次全盘扫描；工作区里的类声明短时间内不会变。
+ * 键不带位置——类名在全工作区的声明与光标位置无关，与下面按位置拆键的
+ * `lightLocCache` 分工不同。
  */
-/**
- * 按类名缓存搜索结果。Monaco 在按住 Ctrl 移动鼠标时会对经过的每个单词调 provideDefinition，
- * 没有缓存就是每个单词一次全工作区扫描。工作区里的类声明短时间内不会变。
- */
-const LIGHT_CACHE_MS = 30_000;
-/** 缓存条目上限：Ctrl+悬停会扫过大量单词，不设上限就是长会话里的线性泄漏。 */
-const LIGHT_CACHE_MAX = 200;
-const lightCache = new Map<string, { at: number; hits: Promise<SearchHit[] | null> }>();
+const lightCache = new Map<string, TtlEntry<SearchHit[] | null>>();
 
 function searchDeclarations(word: string): Promise<SearchHit[] | null> {
   const key = `${workspaceEpoch()}:${getSession().root}:${word}`;
-  const cached = lightCache.get(key);
-  if (cached && Date.now() - cached.at < LIGHT_CACHE_MS) return cached.hits;
+  const now = Date.now();
+  const cached = ttlGet(lightCache, key, now);
+  if (cached) return cached;
   const hits = searchWorkspace({
     text: declarationPattern(word),
     regex: true,
@@ -100,20 +101,47 @@ function searchDeclarations(word: string): Promise<SearchHit[] | null> {
   })
     .then((r) => r.hits)
     .catch(() => null);
-  lightCache.set(key, { at: Date.now(), hits });
-  // Map 保持插入顺序：超上限就淘汰最早插入的那条
-  if (lightCache.size > LIGHT_CACHE_MAX) {
-    const oldest = lightCache.keys().next().value;
-    if (oldest !== undefined) lightCache.delete(oldest);
-  }
+  ttlSet(lightCache, key, hits, now);
   return hits;
 }
 
+/**
+ * 整条轻量链（①②③）的结果缓存：Ctrl+悬停会对同一个单词反复问。
+ * 位置与版本都进键——别处同名符号的答案不会张冠李戴，判据见 `lightDefinitionCacheKey`。
+ */
+const lightLocCache = new Map<string, TtlEntry<Loc[] | null>>();
+
+/**
+ * 轻量模式的跳转：jdt.ls 不可用（关闭 / 还没就绪 / 文件不在当前模块）时，
+ * 按 ① 声明索引 → ② 精确解析（开关默认关）→ ③ 按类名搜工作区源码 的顺序问。
+ *
+ * ① 覆盖**源码 + jar 两侧**：jar 里的类返回 `jdt://` 地址，点开走既有的反编译标签页
+ * （`registerEditorOpener` 拦截）。② 补 ① 答不了的（继承成员、精确接收者）。
+ * ③ 内容搜索只覆盖源码 —— 这也是加索引的主要动机。
+ */
 async function lightDefinition(model: Model, pos: Pos): Promise<Loc[] | null> {
   const epoch = workspaceEpoch(), version = model.getVersionId();
   const path = pathOfModel(model);
   const root = getSession().root;
   if (!path || !root || !path.toLowerCase().endsWith(".java")) return null;
+
+  const now = Date.now();
+  const key = lightDefinitionCacheKey({
+    epoch, root, path, version, resolver: bindingResolverEnabled(), line: pos.lineNumber, column: pos.column,
+  });
+  const cached = ttlGet(lightLocCache, key, now);
+  if (cached) return cached;
+  const hits = lightDefinitionQuery(model, pos);
+  ttlSet(lightLocCache, key, hits, now);
+  return hits;
+}
+
+/** 真正的 ①②③ 链。入口 `lightDefinition` 管缓存键与在途共享，这里一次只问一遍。 */
+async function lightDefinitionQuery(model: Model, pos: Pos): Promise<Loc[] | null> {
+  const epoch = workspaceEpoch(), version = model.getVersionId();
+  const path = pathOfModel(model);
+  const root = getSession().root;
+  if (!path || !root) return null;
 
   // 先问 Phase 1 声明索引：毫秒级、行号来自 AST（jdt.ls 没就绪时索引已经能答）。
   // 没建好 / 没命中一律返回空数组 —— 后端刻意不报错，这里直接落到下面的内容搜索。
@@ -183,6 +211,44 @@ async function lightDefinition(model: Model, pos: Pos): Promise<Loc[] | null> {
   });
 }
 
+/**
+ * provideDefinition 的节流闸。模块级：窗口跨调用延续，与编辑器实例无关
+ * （要省的是跨进程请求与全盘扫描的总量，不是单个编辑器里的次数）。
+ */
+const definitionGate = createTrailingThrottle<Loc[] | null>(GATE_THROTTLE_MS);
+
+/** 真正干活的那次定义查询；节流与缓存都在外层（definitionGate / lightDefinition）。 */
+async function defineAt(model: Model, position: Pos, token: CancelToken): Promise<Loc[] | null> {
+  const version = model.getVersionId(), epoch = workspaceEpoch(), capability = langCapabilityEpoch();
+  const current = () => !token.isCancellationRequested && !model.isDisposed() && version === model.getVersionId() && epoch === workspaceEpoch() && capability === langCapabilityEpoch();
+  const ctx = await context(model, position);
+  if (!ctx) return lightDefinition(model, position);
+  const res = await ask<unknown>("textDocument/definition", ctx);
+  if (!current()) return null;
+  const out: Loc[] = [];
+  for (const t of toTargets(res)) {
+    if (!current()) return null;
+    // jar 内的类：先把源码取来建好只读 model，Monaco 才能解析这个目标。
+    // peek 身份：用户多半只是看一眼 peek 窗口，不成标签页，model 走预览队列按上限淘汰
+    if (t.uri.startsWith("jdt://")) {
+      try {
+        await loadJdtSource(t.uri, true);
+      } catch {
+        continue;
+      }
+    }
+    const uri = monaco.Uri.parse(t.uri);
+    rememberUri(uri.toString(), t.uri);
+    out.push({ uri, range: toMonacoRange(t.range) });
+  }
+  if (!current()) return null;
+  // jdt.ls 给了空结果（类不在 classpath / 该模块没链上 / 光标不在可解析符号上）时，
+  // 退回声明索引 + 内容搜索。索引查询是本地二分（微秒级），而「Ctrl+点击什么都不发生」
+  // 正是 NC 工程里最常见、也最让人怀疑工具坏了的失败态。
+  if (out.length === 0) return lightDefinition(model, position);
+  return out;
+}
+
 let registered = false;
 
 /** 注册一次（幂等）。需在 Monaco 初始化之后、第一个编辑器创建之前调用。 */
@@ -247,36 +313,9 @@ export function registerLangProviders(): void {
   });
 
   monaco.languages.registerDefinitionProvider("java", {
-    provideDefinition: async (model, position, token) => {
-      const version = model.getVersionId(), epoch = workspaceEpoch(), capability = langCapabilityEpoch();
-      const current = () => !token.isCancellationRequested && !model.isDisposed() && version === model.getVersionId() && epoch === workspaceEpoch() && capability === langCapabilityEpoch();
-      const ctx = await context(model, position);
-      if (!ctx) return lightDefinition(model, position);
-      const res = await ask<unknown>("textDocument/definition", ctx);
-      if (!current()) return null;
-      const out: Loc[] = [];
-      for (const t of toTargets(res)) {
-        if (!current()) return null;
-        // jar 内的类：先把源码取来建好只读 model，Monaco 才能解析这个目标。
-        // peek 身份：用户多半只是看一眼 peek 窗口，不成标签页，model 走预览队列按上限淘汰
-        if (t.uri.startsWith("jdt://")) {
-          try {
-            await loadJdtSource(t.uri, true);
-          } catch {
-            continue;
-          }
-        }
-        const uri = monaco.Uri.parse(t.uri);
-        rememberUri(uri.toString(), t.uri);
-        out.push({ uri, range: toMonacoRange(t.range) });
-      }
-      if (!current()) return null;
-      // jdt.ls 给了空结果（类不在 classpath / 该模块没链上 / 光标不在可解析符号上）时，
-      // 退回声明索引 + 内容搜索。索引查询是本地二分（微秒级），而「Ctrl+点击什么都不发生」
-      // 正是 NC 工程里最常见、也最让人怀疑工具坏了的失败态。
-      if (out.length === 0) return lightDefinition(model, position);
-      return out;
-    },
+    // 节流在入口：Ctrl 扫过一行会对每个单词调一次，窗口内只放行第一次 + 末尾补跑最后一次。
+    // 判据与「不兑现」的取舍见 langDefinitionGate.createTrailingThrottle。
+    provideDefinition: (model, position, token) => definitionGate(() => defineAt(model, position, token), token),
   });
 
   // F12 / Ctrl+点击跳到另一个文件时，Monaco 自己不会换标签，交给文件页打开。

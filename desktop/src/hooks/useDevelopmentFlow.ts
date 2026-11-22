@@ -22,6 +22,12 @@ export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Pr
     saveDevelopmentOptions(root, options);
     developmentFlowStore.set({ prefsVersion: developmentFlowStore.get().prefsVersion + 1 });
   };
+  // 选中的配置里指定了调试的（按目标）：流程启动会带上 JDWP，与上方勾选取或。
+  // 只作展示——不让「开始开发」对话框里的复选框说谎。
+  const debugFromConfigs = [
+    middlewareConfig?.target.kind === "middleware" && middlewareConfig.target.debug ? `中间件「${middlewareConfig.name}」` : null,
+    clientConfig?.target.kind === "client" && clientConfig.target.debug ? `客户端「${clientConfig.name}」` : null,
+  ].filter((name): name is string => name !== null);
   return {
     root, config, snapshot,
     running: snapshot.state === "running" || snapshot.state === "cancelling",
@@ -30,5 +36,6 @@ export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Pr
       client: clientOverridesOf(clientConfig),
     }),
     cancel: () => cancelDevelopmentFlow(), save, dismiss: dismissDevelopmentResult,
+    debugFromConfigs,
   };
 }

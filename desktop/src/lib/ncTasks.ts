@@ -157,6 +157,19 @@ export interface TaskRuntime {
   patch: () => Promise<boolean>;
 }
 
+/**
+ * 「重启 NC 服务」这一步的启动参数。
+ *
+ * 必须是**读取时求值**的 getter：任务链可能先编译几分钟，启动配置的选择
+ * 随时会变，且抽屉与任务链要按同一份生效值起（选中 8G 调试配置时，
+ * 任务链起的不能还是 4G 无调试）。缺省 = 不覆盖（全局配置 + 长期偏好）。
+ */
+export interface TaskRestartLaunch {
+  debug: boolean;
+  heapMb?: number | null;
+  hotwebs?: string[] | null;
+}
+
 let runtime: TaskRuntime | null = null;
 
 export function setTaskRuntime(rt: TaskRuntime | null): void {
@@ -166,6 +179,7 @@ export function setTaskRuntime(rt: TaskRuntime | null): void {
 /** 编译动作来自 `useModuleCompile`，其余在这里接好；调用方只需给两个编译入口。 */
 export function buildNcTaskRuntime(
   compile: Pick<TaskRuntime, "compileActive" | "compileAll">,
+  launch?: () => TaskRestartLaunch | undefined,
 ): TaskRuntime {
   return {
     ...compile,
@@ -189,7 +203,10 @@ export function buildNcTaskRuntime(
           toast("上一次启动还没完成，等一秒再试", "warning");
           return false;
         }
-        await serverStart(readDebugModePref());
+        // 与抽屉的启动按钮同一份生效值（选中启动配置时按它起）：任务链的重启
+        // 曾经只读长期偏好，选中 8G/调试配置时这里起的还是 4G 无调试。
+        const own = launch?.();
+        await serverStart(own?.debug ?? readDebugModePref(), { heapMb: own?.heapMb, hotwebs: own?.hotwebs });
         toast(outcome === "idle" ? "服务先前已退出，本次启动请求已接受" : "重启请求已接受，正在加载模块", "success");
         return true;
       } catch (e) {

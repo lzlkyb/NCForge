@@ -28,24 +28,32 @@ pub async fn lang_fast_definition(
     line: u32,
     character: u32,
 ) -> Result<Value, AppError> {
-    let empty = || Ok(serde_json::json!([]));
     let (root, nc_home) = {
         let cfg = state.config.read().await;
         (cfg.workspace_root.clone(), cfg.nc_home.clone())
     };
     let Some(root) = root else {
-        return empty();
+        return Ok(serde_json::json!([]));
     };
     let root = PathBuf::from(root);
     let file = PathBuf::from(&path);
-    if !file.is_file() {
-        return empty();
-    }
-    // 命中即答；没建好就顺手起一次后台构建（当次回空，前端退回内容搜索）
-    let Some(loaded) = crate::fast_decl::lookup_or_kick(&app, state.inner(), &root, nc_home) else {
-        return empty();
-    };
-    let locs = crate::fast_decl::definition(&loaded, &file, line, character, &root);
+    // 同步 fs 整段移出 async worker：每次解析要整读当前文件，再按目标个数各整读
+    // 一次目标文件做行号校正（`fixed_line` / `fixed_member_line`）。Ctrl 扫过单词时
+    // 每次调用都在 tokio 线程上做几十毫秒磁盘 IO，会把每秒一次的状态轮询一起拖住
+    // ——与 build_state / launch 的同一条纪律：慢的一步放锁外、放 worker 外。
+    let st = state.inner().clone();
+    let locs = tauri::async_runtime::spawn_blocking(move || {
+        if !file.is_file() {
+            return Vec::new();
+        }
+        // 命中即答；没建好就顺手起一次后台构建（当次回空，前端退回内容搜索）
+        let Some(loaded) = crate::fast_decl::lookup_or_kick(&app, &st, &root, nc_home) else {
+            return Vec::new();
+        };
+        crate::fast_decl::definition(&loaded, &file, line, character, &root)
+    })
+    .await
+    .unwrap_or_default();
     // 没命中**不记日志也不提示**：Ctrl+悬停会扫过大量单词，一次一条会把日志写成噪音。
     // 要排查索引质量直接看 types.idx 的规模，不要在这里逐条记。
     Ok(serde_json::json!(locs))

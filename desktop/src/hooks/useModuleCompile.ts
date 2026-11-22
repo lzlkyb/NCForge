@@ -27,6 +27,7 @@ import {
   runTask,
   setTaskRuntime,
 } from "../lib/ncTasks";
+import { useMiddlewareLaunch } from "./useLaunchConfigs";
 import { beginOperation } from "../lib/operations";
 import { failureText } from "../lib/friendlyError";
 import { captureCompileSources, stampCompileResult } from "../lib/compileFreshness";
@@ -242,8 +243,10 @@ export function useModuleCompile() {
 
   // 命令面板里的「编译全部模块」在这里登记：它不依赖任何页面状态，
   // 挂在文件页里反而会多传一层。闭包经 ref 取最新（effect 只跑一次）。
-  const live = useRef({ compileActive, compileAll });
-  live.current = { compileActive, compileAll };
+  // 任务链的「重启 NC 服务」也要按当前选中的启动配置起：与抽屉同一份生效值。
+  const middlewareLaunch = useMiddlewareLaunch();
+  const live = useRef({ compileActive, compileAll, middlewareLaunch });
+  live.current = { compileActive, compileAll, middlewareLaunch };
   useEffect(() => {
     // 任务菜单与命令面板里的任务命令都走同一份运行时：两个编译入口来自本 hook，
     // 投送/重启/补丁在 ncTasks 里接好
@@ -251,6 +254,9 @@ export function useModuleCompile() {
       buildNcTaskRuntime({
         compileActive: () => live.current.compileActive(),
         compileAll: () => live.current.compileAll(),
+      }, () => {
+        const own = live.current.middlewareLaunch;
+        return own.overrides ? { debug: own.debug, heapMb: own.overrides.heapMb, hotwebs: own.overrides.hotwebs } : { debug: own.debug };
       }),
     );
     const off = registerCommands([

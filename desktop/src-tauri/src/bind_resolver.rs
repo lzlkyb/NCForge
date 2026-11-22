@@ -161,6 +161,10 @@ struct Holder {
     worker: Option<Arc<Bridge>>,
     /// worker 对应的环境指纹；变即换代（旧 worker 退掉、重新 init）。
     key: String,
+    /// `key` 的廉价段（`env_cheap_key`）。resolve 每次查询都持锁走 `ensure_worker`，
+    /// 先用它挡一刀：不变就连 `env_key` 都不算（P2-1：全量指纹要对 plugins 逐个
+    /// stat，几百次系统调用不该发生在每次悬停查询的锁内）。
+    cheap: String,
     /// init 用的 classpath，与 key 一起换（解析影子工程 XML 不便宜，不能每次查询重算）。
     entries: Vec<PathBuf>,
     /// init 是否已在这条进程上发过。进程被杀 / 自退后置 false。
@@ -182,6 +186,7 @@ fn holder() -> &'static Mutex<Holder> {
         Mutex::new(Holder {
             worker: None,
             key: String::new(),
+            cheap: String::new(),
             entries: Vec::new(),
             inited: false,
             failures: 0,
@@ -276,6 +281,10 @@ pub fn resolve(env: &ResolverEnv, file: &Path, offset: usize) -> Option<Hit> {
 ///    768MB 的进程纯属浪费，还会让 resolver 永远退不掉（每次保存都续命）。
 ///    环境换过（切工作区）同理——旧 worker 的缓存对不上新工作区，下一个 resolve
 ///    会连 worker 一起换掉，不用在这儿管它。
+///
+/// 环境判定用廉价段（与 `ensure_worker` 同一把刀）：全量指纹的 plugins 逐个 stat
+/// 不该发生在每次 Ctrl+S 的锁内（P2-1）。廉价段不变而插件被热替换时这里会多发
+/// 一次 invalidate——无害，作废缓存从来不是错。
 pub fn invalidate(env: &ResolverEnv, paths: &[PathBuf]) {
     let mut h = lock_holder();
     if let Some(at) = h.retry_at {
@@ -283,7 +292,7 @@ pub fn invalidate(env: &ResolverEnv, paths: &[PathBuf]) {
             return; // 退避中没有引擎，没什么可作废
         }
     }
-    if h.worker.is_none() || !h.inited || h.key != env_key(env) {
+    if h.worker.is_none() || !h.inited || h.cheap != env_cheap_key(env) {
         return;
     }
     let Some(worker) = h.worker.clone() else {
@@ -356,7 +365,15 @@ pub fn status() -> Status {
 
 /// 取出（必要时重建）当前环境的 worker。`None` = 环境不可用（已记 `last_error`，
 /// **不记退避**：缺 NC home / 缺 jar 不花钱，下次点击再试）。
+///
+/// 🔴 每次查询都持 HOLDER 锁走这里，所以「环境没变」的判定必须便宜（P2-1）：
+///    先用 `env_cheap_key`（5 个 stamp）挡一刀，命中就连 `env_key` 都不算——
+///    全量指纹要对 plugins 逐个 stat，真实工程是几百次系统调用。
 fn ensure_worker(h: &mut Holder, env: &ResolverEnv) -> Option<Arc<Bridge>> {
+    let cheap = env_cheap_key(env);
+    if h.worker.is_some() && h.cheap == cheap {
+        return h.worker.clone();
+    }
     let key = env_key(env);
     if h.key != key || h.worker.is_none() {
         if !env.java.is_file() {
@@ -408,6 +425,8 @@ fn ensure_worker(h: &mut Holder, env: &ResolverEnv) -> Option<Arc<Bridge>> {
         h.entries = entries;
         h.inited = false;
     }
+    // 换代路径（或 worker 曾在退避/空闲时被砍）都要刷新廉价段：下一刀才能挡住。
+    h.cheap = cheap;
     h.worker.clone()
 }
 
@@ -495,12 +514,37 @@ fn trim_loop() {
 
 // ───────────────────────── 环境指纹与 classpath ─────────────────────────
 
-/// 环境指纹。便宜（几个 stat + 字符串拼接）：每个查询都算，算完跟 Holder 里的比。
+/// 环境指纹的**廉价段**：两个根路径 + java/bridge/影子 `.classpath` 五个 stamp。
+///
+/// 每个查询都算（`ensure_worker` 持锁调它）：几个 stat + 字符串拼接，量级可以忽略。
+/// 它变了意味着工作区 / NC home / JDK / 影子工程真换了——必须换代重算 classpath。
+/// 它是 `env_key` 的前缀，所以「廉价段不变」时全量指纹只可能差在 plugins 上。
+fn env_cheap_key(env: &ResolverEnv) -> String {
+    format!(
+        "{}|{}|{}|{}|{}",
+        env.workspace_root.display(),
+        env.nc_root.display(),
+        crate::ecj_worker::stamp(&env.java),
+        crate::ecj_worker::stamp(&env.bridge),
+        crate::ecj_worker::stamp(&shadow_cp_file(env)),
+    )
+}
+
+/// 环境指纹全量 = 廉价段 + plugins 逐个 stamp。
+///
+/// 🔴 只在**换代路径**上算（`ensure_worker` 里廉价段没挡住才走到）：真实工程
+///    plugins 是几百个 jar，每个一次 `fs::metadata`，而 resolve 每次查询都持锁。
+///    2026-11-22 上线就绪审计 P2-1：原来每个查询都算全量，Ctrl+悬停扫一行就是
+///    十几次几百-stat 的锁内等待。
 ///
 /// 含影子工程 `.classpath` 的 mtime/size：jdt.ls 重生成影子工程（换模块 / 换
 /// NC home）后 classpath 会变，指纹必须跟着变，否则 resolver 拿着旧 classpath
 /// 解析新工作区。文件不存在时 `stamp` 退回路径字面量——从「没有」变成「有」
 /// 同样会变指纹（兜底路径用到一半、jdt.ls 起来了，能切过去）。
+///
+/// 已知缺口（刻意接受）：plugins 里的 jar 被原地替换（mtime/size 变）而影子工程
+/// 没动时，廉价段不变 ⇒ 不换代。NC home 换组件必然伴随 jdt.ls 重启或切工作区，
+/// 两条都会变指纹；纯热替换 jar 不重启的场景不值得每次查询几百次 stat。
 fn env_key(env: &ResolverEnv) -> String {
     let plugins = env
         .plugins
@@ -508,14 +552,7 @@ fn env_key(env: &ResolverEnv) -> String {
         .map(|p| crate::ecj_worker::stamp(p))
         .collect::<Vec<_>>()
         .join(";");
-    format!(
-        "{}|{}|{}|{}|{plugins}|{}",
-        env.workspace_root.display(),
-        env.nc_root.display(),
-        crate::ecj_worker::stamp(&env.java),
-        crate::ecj_worker::stamp(&env.bridge),
-        crate::ecj_worker::stamp(&shadow_cp_file(env)),
-    )
+    format!("{}|{plugins}", env_cheap_key(env))
 }
 
 fn shadow_cp_file(env: &ResolverEnv) -> PathBuf {
