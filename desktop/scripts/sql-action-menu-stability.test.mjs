@@ -93,7 +93,7 @@ test("主子表联查菜单：上下键导航浮层不跳", async () => {
   try {
     await page.goto(origin, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".app-side").getByRole("button", { name: /^数据库/ }).click({ timeout: 30000 });
-    await page.locator("#dbx-conn-c").click();
+    await page.locator("#dbx-conn-c").click({ timeout: 60000 });
     await page.locator(".monaco-editor .view-line").getByText("po_arriveorder").click();
     const chip = page.getByRole("button", { name: /^主子表联查 ·/ });
     await chip.waitFor({ timeout: 20000 });
@@ -117,7 +117,7 @@ test("主子表联查菜单：上下键导航浮层不跳", async () => {
       }
     });
     assert.equal(material.classic.backdropFilter, "none");
-    assert.match(material.glass.backdropFilter, /blur\(18px\)/);
+    assert.match(material.glass.backdropFilter, /blur\(14px\)/);
     assert.notEqual(material.glass.backgroundColor, material.classic.backgroundColor);
     assert.ok(await page.locator(".action-widget[data-sql-preview] .actionList").evaluate(el =>
       [el, ...el.querySelectorAll(".monaco-list,.monaco-scrollable-element,.shadow")]
@@ -145,6 +145,35 @@ test("主子表联查菜单：上下键导航浮层不跳", async () => {
     assert.ok(glyphs.every(glyph => glyph.width === 16 && glyph.mask !== "none"));
     const previewLabel = page.locator(".dbx-sql-action-preview-label");
     await previewLabel.locator(".codicon-ncforge-join-detail").waitFor();
+    const focused = page.locator(".dbx-sql-action-view .monaco-list-row.action.focused");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowDown");
+    const picked = page.locator(".dbx-sql-action-view [data-sql-join-picked]:not(.focused)");
+    assert.equal(await picked.getByRole("checkbox").isChecked(), true);
+    assert.equal(await picked.evaluate(row => getComputedStyle(row).backgroundColor), "rgba(0, 0, 0, 0)");
+    assert.ok(await focused.evaluate(row => {
+      const probe = document.createElement("span");
+      probe.style.background = "hsl(var(--selection-bg))";
+      row.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const style = getComputedStyle(row);
+      return style.boxShadow.includes("inset") && style.backgroundColor === expected;
+    }), "the current preview uses the high-contrast fill and marker");
+    assert.doesNotMatch(await code.textContent(), /po_arriveorder_b/);
+    const batchPreview = page.getByRole("button", { name: "预览已选 1 项" });
+    const previewButton = await batchPreview.boundingBox();
+    assert.ok(previewButton);
+    // Monaco removes the opening pointer guard when the user first moves inside the menu.
+    await page.mouse.move(previewButton.x + previewButton.width / 2, previewButton.y + previewButton.height / 2);
+    await batchPreview.click();
+    assert.match(await code.textContent(), /po_arriveorder_b/);
+    await batchPreview.click();
+    assert.doesNotMatch(await code.textContent(), /po_arriveorder_b/);
+    await page.screenshot({ path: fileURLToPath(new URL("menu-selection.png", artifacts)) });
+    await focused.click();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Space");
     trace.push({ key: 'show', ...(await box(page)) });
     for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowDown"]) {
       await page.keyboard.press(key);

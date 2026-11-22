@@ -130,12 +130,13 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
   getRows: () => MenuRow[], setRows: (choices: SqlCodeAction[], added: SqlJoinPresentation[]) => void, hide: (cancelled: boolean) => void) {
   const doc = widget.ownerDocument;
   const picked = new Set<SqlJoinPresentation>();
-  let source = batch.source, added = batch.added, showAdded = false, revision = 0;
+  let source = batch.source, added = batch.added, showAdded = false, previewPicked = false, revision = 0;
   let choices = getRows().flatMap(row => row.item?.action.ncforgeJoin?.mode === "append" ? [row.item.action] : []);
   let focused = choices[0]?.ncforgeJoin;
   const sourceBar = doc.createElement("div"), sourceLabel = doc.createElement("label");
   const sourceSelect = batch.sources.length > 1 ? doc.createElement("select") : doc.createElement("code");
   const history = doc.createElement("button"), apply = doc.createElement("button"), applyLabel = doc.createElement("span");
+  const selectionPreview = doc.createElement("button");
   const placement = doc.createElement("div");
   sourceBar.className = "dbx-sql-join-source";
   sourceLabel.append("关联来源", sourceSelect);
@@ -147,16 +148,17 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
     }
     sourceSelect.value = String(source);
   } else sourceSelect.textContent = batch.sources[0]?.label ?? "";
-  history.type = apply.type = "button";
+  history.type = apply.type = selectionPreview.type = "button";
   history.className = "dbx-sql-join-added";
   apply.className = "dbx-sql-join-apply";
+  selectionPreview.className = "dbx-sql-join-added";
   const enter = doc.createElement("kbd");
   enter.textContent = "Enter"; enter.setAttribute("aria-hidden", "true");
   apply.append(applyLabel, enter);
   const space = doc.createElement("span"), key = doc.createElement("kbd");
   key.textContent = "Space"; space.append(key, "勾选");
   view.footer.querySelector("[data-sql-apply]")?.replaceWith(space);
-  view.footer.append(apply);
+  view.footer.append(selectionPreview, apply);
   placement.className = "dbx-sql-join-placement";
   placement.textContent = batch.clause ? "插入到 " + batch.clause + " 前" : "追加到当前查询的关联末尾";
   view.panel.append(placement);
@@ -164,8 +166,10 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
   widget.dataset.sqlJoinBatch = "";
   widget.append(sourceBar);
   const display = (status?: "loading" | "error") => {
-    const items = picked.size ? [...picked] : focused ? [focused] : [];
-    const selection = picked.size ? "已选 " + picked.size + " 条关联"
+    // Browsing updates the candidate preview while Apply still uses the checked set.
+    const batchPreview = picked.size > 0 && (previewPicked || !focused);
+    const items = batchPreview ? [...picked] : focused ? [focused] : [];
+    const selection = batchPreview ? "已勾选 " + picked.size + " 条关联"
       : focused && [focused.table, focused.rootColumns.join(" + ")].join(" · ");
     const origins = [...new Set(items.map(item => item.relationSource).filter(Boolean))];
     const note = [items.some(item => item.mayRepeatRows) && "主表行可能重复", selection,
@@ -173,14 +177,21 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
     placement.hidden = !items.length || !!status;
     apply.disabled = !items.length || !!status;
     applyLabel.textContent = picked.size ? "添加 " + picked.size + " 条关联" : "添加关联";
+    selectionPreview.hidden = !picked.size || !!status;
+    selectionPreview.textContent = "预览已选 " + picked.size + " 项";
+    selectionPreview.setAttribute("aria-pressed", String(batchPreview));
     history.hidden = !added.length;
     history.textContent = "已添加（" + added.length + "）";
     history.setAttribute("aria-expanded", String(showAdded));
     view.update({ text: status === "loading" ? "正在读取关联…" : status === "error" ? "暂时无法读取此表的关联"
       : items.length ? batch.preview(items) : "当前来源没有可添加的关联",
     status: status ?? (items.length ? undefined : "empty"), note: note || undefined,
-    icon: !picked.size && focused ? `ncforge-join-${focused.icon}` : undefined }, "主子表联查", "追加 LEFT JOIN");
+    icon: !batchPreview && focused ? `ncforge-join-${focused.icon}` : undefined }, "主子表联查", "追加 LEFT JOIN");
   };
+  selectionPreview.addEventListener("click", () => {
+    previewPicked = !previewPicked;
+    display();
+  });
   function sync(row: HTMLElement, item?: SqlJoinPresentation) {
     const checked = !!item && picked.has(item);
     const check = row.querySelector<HTMLInputElement>(".dbx-sql-join-check");
@@ -209,10 +220,15 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
     } else data.check?.remove();
     sync(data.container, item || undefined);
   };
-  const focus = (item?: SqlJoinPresentation) => { focused = item; if (!picked.size) display(); };
+  const focus = (item?: SqlJoinPresentation) => {
+    if (focused === item) return;
+    focused = item;
+    if (!previewPicked) display();
+  };
   const toggle = (item?: SqlJoinPresentation) => {
     if (!item) return;
     if (!picked.delete(item)) picked.add(item);
+    if (!picked.size) previewPicked = false;
     focused = item;
     list.domNode.querySelectorAll<HTMLElement>(".monaco-list-row[data-sql-join-row]").forEach(row =>
       sync(row, getRows()[Number(row.dataset.index)]?.item?.action.ncforgeJoin));
@@ -257,7 +273,7 @@ function wireJoinBatch(batch: SqlJoinBatch, widget: HTMLElement, list: ActionLis
     if (!(sourceSelect instanceof HTMLSelectElement)) return;
     const request = ++revision;
     source = Number(sourceSelect.value);
-    picked.clear(); focused = undefined; added = []; choices = []; showAdded = false;
+    picked.clear(); focused = undefined; added = []; choices = []; showAdded = previewPicked = false;
     setRows([], []);
     display("loading");
     try {
