@@ -170,8 +170,14 @@ jobs:
       # 未使用依赖：误报登记在 src-tauri/Cargo.toml 的 cargo-machete.metadata。
       - name: cargo-machete（未使用依赖）
         uses: taiki-e/install-action@cargo-machete
+      # 启动耗时。🔴 在 CI 上必然跳过：runner 没有 boot-history.jsonl，且基线带
+      # 机器指纹（跨机不可比）。它守的是开发机——本地 pre-push 跑到时才有数字。
+      # 放进 CI 是为了让「清单 ↔ workflow」的一致性断言保持成立，不是为了在 runner 上量。
+      - name: 启动耗时门槛
+        run: node scripts/gate.mjs --only boot-budget
+        working-directory: desktop
       # cargo fmt --check 在本轮之前 CI 里根本不存在（只有那个从未安装过的钩子跑它），
-      # 于是格式可以连着十次 push 都没人管。最便宜的检查，放最前。
+      # 于是格式可以连着十次 push 都没人管。最便宜的 Rust 检查，紧跟 boot-budget。
       - name: cargo fmt --check
         run: node scripts/gate.mjs --only fmt
         working-directory: desktop

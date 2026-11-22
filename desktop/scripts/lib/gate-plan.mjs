@@ -121,6 +121,14 @@ export const STEPS = [
     why: "启动时长是「轻量 + 速度」唯一能被用户直接感知的指标，而毁掉它只要在 setup 里写 5 行 read_dir；开发机盘热目录小，肉眼看不出。门禁扫 main.rs 的 fn main 段（含 setup / on_window_event / run 闭包）：禁目录遍历，并要求 boot_timing 起点是第一句。纯文件扫描。",
   },
   {
+    id: "boot-budget",
+    name: "启动耗时门槛（同机滚动基线）",
+    cwd: "desktop",
+    argv: ["npm", "run", "boot:check"],
+    scopes: ["win"],
+    why: "启动时长是用户唯一直接感知的性能指标，而它能被一次「顺手读个配置」毁掉，review 时看不出来。判据是本机 boot-history.jsonl 最近 10 次的中位数 vs boot-budget.json，按 dev / 安装版分组（两者相差 4 倍，混算会让基线在 2s 与 9s 间跳）。🔴 CI 上必然跳过：runner 没有历史文件，且基线带机器指纹，指纹不符只提示不判红——它守的是开发机，不是 CI。",
+  },
+  {
     id: "fmt",
     name: "cargo fmt --check",
     cwd: "desktop/src-tauri",

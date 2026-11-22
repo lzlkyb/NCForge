@@ -1,0 +1,16 @@
+# 固定 stable 通道并预装门禁需要的组件（从 cc-bridge 抄来的做法，2026-11-22）。
+#
+# 🔴 位置说明：放在 desktop/ 而不是 desktop/src-tauri/ —— rustup 是从**当前目录**
+# 逐级向上找 toolchain 文件，不是在 Cargo.toml 旁边找。门禁与 pre-push 都在
+# desktop/ 下跑（`node scripts/rust-gate.mjs` 内部 cargo 的 cwd 是 src-tauri，向上
+# 也能命中本文件）；放在 src-tauri/ 反而漏掉在 desktop/ 直接跑 cargo 的场合。
+#
+# 不锁具体版本：CI 四个 job 全是 `dtolnay/rust-toolchain@stable`，本地跟随 stable
+# 才不会出现「本地能编、CI 不能编」的版本漂移。需要复现历史问题时用
+# `rustup override set <version>`（只影响本机，不进仓库）。
+#
+# 只声明 channel 与 components：`rustfmt` / `clippy` 是 §8 门禁的两项，缺了
+# `cargo fmt` 与 `cargo clippy` 会直接报错，而错误信息指向工具链维护，不像门禁问题。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

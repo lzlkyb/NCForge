@@ -9,7 +9,7 @@
  */
 /** src-tauri/src/config.rs:24 · 枚举 */
 export type ShadowMode = "flat" | "single";
-/** src-tauri/src/commands/system.rs:61 · request */
+/** src-tauri/src/commands/system.rs:63 · request */
 export interface ConfigPatch {
   autostart_enabled?: boolean;
   deploy_on_start?: boolean;

@@ -17,11 +17,13 @@ use crate::state::AppState;
 ///
 /// 顺手落一条历史（`boot-history.jsonl`）：release 构建没有控制台，不落盘的话
 /// 「启动变慢了」只能靠感觉。写盘失败被吞掉，不影响返回值。
+///
+/// 落盘走 `append_history_once`：整页刷新会再调一次本命令，而历史窗口只有 40 条。
 #[tauri::command]
 pub fn boot_report(state: tauri::State<'_, Arc<AppState>>, ms: f64) -> Option<u64> {
     let total = crate::boot_timing::first_frame(ms);
     if total.is_some() {
-        crate::boot_timing::append_history(&state.config_dir);
+        crate::boot_timing::append_history_once(&state.config_dir);
     }
     total
 }

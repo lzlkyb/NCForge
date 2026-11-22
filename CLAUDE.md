@@ -110,6 +110,21 @@ node scripts/gate.mjs --only rust-test   # = rust-gate test --no-default-feature
 
 **JS 产物体积预算**（`scripts/check-bundle-size.mjs` + `bundle-budget.json`）带 **5% 余量**：`--update` 自动按「实际 × 1.05 向上取整到 10KB」写预算，**不要手工贴着实际值写**——那会让正常开发涨 1~2KB 就把发版构建打红（2026-11-05 v0.1.2 与 11-07 的 mac 补发构建两次踩中）。余量只防日常增长误伤，真拖进大依赖（几百 KB 级）依然会被拦住。
 
+**启动路径的定量目标**（2026-11-22 定）：
+
+| 形态 | 目标 | 本机实测（2026-11-22） |
+| --- | --- | --- |
+| 安装版 / 内嵌 dist：exe 启动 → 前端首帧 | **≤ 2000 ms** | 1675 / 1692 / 1947 ms |
+| `npm run dev`：cargo 秒过 → 首帧 | **≤ 8000 ms** | 6099 / 6440 ms（cargo 有编译那趟 2513 ms） |
+
+**dev 那一行要连读**：首帧快慢取决于 preheat 是被 cargo 编译期吸收、还是与窗口抢 CPU。cargo 有活干时 preheat 藏在编译期里，窗口 2.5s 就出来；cargo 秒过时两者并行，首帧落在 6~6.5s。**别拿 2.5s 当常态**——日常改前端代码走的正是后一条路。
+
+判据只认 `boot-history.jsonl`（`boot_timing::append_history_once` 每次启动落一条，按 `mode` 分 `dev` / `app` 两组），**不认任务管理器、不认感觉**。门禁 `boot-budget`（`npm run boot:check`，在 `win` scope）取各形态最近 10 次的中位数比 `scripts/boot-budget.json`，超 20% 红。**基线文件不入库**（`.gitignore` 已忽略，机器相关的数字对别人没意义），新机器第一次校验前跑 `npm run boot:update`；文件缺失或指纹（主机名）不符时只跳过、不判红。**改启动路径后必须真启动一次应用**，否则历史里没有样本，门禁只会打印「样本不足」。
+
+🔴 **dev 首帧的大头是 vite 的 `transformIndexHtml` 首次调用（实测 8.2s，tailwind 懒初始化），不是 dep 预打包、也不是 monaco**。`vite.config.ts` 的 `ncforge-preheat-html` 插件把它挪到 cargo 编译期间执行 ⇒ 首帧 10.3s → 2.5s。**删掉这个插件，每次 dev 首帧回退 8 秒**，而它自己只会留一行 `[preheat]` 日志。挂载点必须是 `configureServer` **返回的 post 钩子**——在本体里 `httpServer` 还是 null，`once("listening")` 永远不触发（已踩）。四个已证伪的路子别再试：`optimizeDeps.exclude: ["monaco-editor"]`（首开编辑器 1.6→3.3s）、BFS 递归预热模块图（抢 CPU，首帧 7.1→23.3s）、tailwind `@source not "../target"`（无效）、`server.warmup`（预热模块而非 HTML）。
+
+🔴 **采启动样本的 exe 必须来自 `npx tauri build --debug --no-bundle`，不能用 `cargo build` 的产物**：后者出的 exe（58MB）启动即静默退出、一条历史都不写，白等一轮（2026-11-22 踩过）。tauri CLI 那一步的资源嵌入 / config 合并是它能跑起来的前提。采样方式是「启动 → 轮询 `boot-history.jsonl` 新增一行 → 立刻关闭」，一轮 3 次，`npm run boot:update` 按形态各取中位数。
+
 ### 8.1 常驻循环 / 后台任务的硬性检查项（每新增一个就过一遍）
 
 新增或修改任何 `loop` / 周期任务 / 事件消费循环时，**逐条回答**：
@@ -167,6 +182,7 @@ node scripts/rust-gate.mjs clippy --all-targets --no-default-features -- -D warn
   2. `deps` 下 `.exe/.pdb/.rlib/.rmeta` 按「去掉 16 位 hash 后的同 base，只留 mtime 最新一份」删；
   3. `build` 下同一 crate 的多个 `-<hash>` 目录只留最新（旧目录约 36MB/份）。
 - 🔴 **dev 在跑时 `cargo test` 必红**：Windows 不允许替换正在运行的 `target/debug/nc-forge.exe`，cargo 以 `failed to remove file … (os error 5)` 退出。别当成代码问题——先 `Get-Process nc-forge` 与 `Win32_Process` 的 `ParentProcessId` 确认是不是有人开着 `cargo run` / `tauri dev`。
+- 🔴 **安装版在跑时 `npm run dev` 会「假死」**：`tauri-plugin-single-instance` 无条件注册，dev 的 exe 一启动就把**已存在的安装版窗口**提到前台、自己退出。现象是「dev 看着起来了，但窗口是旧的、`boot-history.jsonl` 不多一行、热更新无效」。启动 dev 前先 `taskkill //F //IM nc-forge.exe`。这与上一条是同一个单实例锁的两面（2026-11-22 从 cc-bridge 的同款规则学来，它记的是同一个现象）。
 
 #### 8.3.4 测试临时目录：不许落系统盘，不许造大文件
 
