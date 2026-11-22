@@ -94,7 +94,7 @@ export function SearchBar({
             aria-label="搜索工程文件内容"
             autoFocus
             {...(Input === "textarea" ? { rows: 2 } : { list: "ncforge-search-history" })}
-            className={`w-full rounded-md border-0 bg-transparent pl-8 pr-8 text-[13px] transition-colors placeholder:text-muted-foreground ${Input === "textarea" ? "resize-none py-1" : "h-[30px]"}`}
+            className={`w-full rounded-md border-0 bg-transparent pl-8 pr-8 text-[13px] transition-colors placeholder:text-muted-foreground ${Input === "textarea" ? "resize-none py-1" : "h-[var(--h-control)]"}`}
           />
           {/* 搜索词历史：datalist 是最省事的原生下拉，不用自己画浮层 */}
           <datalist id="ncforge-search-history">
