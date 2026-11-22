@@ -1,5 +1,6 @@
 import { monaco } from "./monacoSetup";
 import { connOf, rtOf, sqlColumnEpoch, sqlTabOf } from "./dbStore";
+import { tableListOf } from "./sqlTableList";
 import { sqlAssistColumns as readAssistColumns, sqlFieldIdentifiers } from "./sqlAssistColumns";
 import { connectionKey } from "./dbResultContext";
 import { tabIdOfModel } from "./sqlModels";
@@ -43,6 +44,7 @@ const scopesSeen = new Map<string, string>();
 const mixed = (name: string) => /[a-z]/.test(name) && /[A-Z]/.test(name);
 const normalized = (name: string) => mixed(name) ? name : name.toLowerCase();
 const tableCatalogCache = new WeakMap<readonly object[], ReturnType<typeof buildTableCatalog>>();
+
 function buildTableCatalog(list: readonly { name: string; kind: string }[], names: Readonly<Record<string, string>> | undefined) {
   const entries = list.map(table => ({
     ...table, normalized: normalized(table.name), zh: names?.[table.name.toLowerCase()] ?? "",
@@ -133,7 +135,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
   // 一旦进了 SELECT 投影 / WHERE，列表要留给字段。
   // 🔴 判据不能用 `analysis.scopes.length === 0`：脚本里前面写过语句就永远不为 0。
   const bare = !sqlScopeAt(analysis, offset);
-  const tableList = rt?.tables ?? Object.keys(rt?.schema?.tables ?? {}).map(name => ({ name, kind: "TABLE" }));
+  const tableList = tableListOf(rt);
   let catalog = tableCatalogCache.get(tableList);
   if (!catalog || catalog.names !== rt?.ncNames) {
     catalog = buildTableCatalog(tableList, rt?.ncNames);

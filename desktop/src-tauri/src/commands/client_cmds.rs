@@ -23,6 +23,7 @@ use crate::launch;
 use crate::nc_home::{self, NcHome, ServerEndpoints};
 use crate::server::{self, ServerProcess, ServerRun, StopOutcome};
 use crate::state::AppState;
+use crate::status_probe;
 
 /// 一次增量读的上限（与中间件一致）。
 const LOG_CHUNK: u64 = 256 * 1024;
@@ -199,13 +200,6 @@ fn build_status(cfg: &AppConfig, config_dir: &Path, s: Snap, ep: &ServerEndpoint
     }
 }
 
-fn endpoints_for(home: Option<&NcHome>) -> ServerEndpoints {
-    match home {
-        Some(h) => nc_home::read_endpoints(Path::new(&h.root)),
-        None => ServerEndpoints::fallback(nc_home::SERVER_PROP.to_string()),
-    }
-}
-
 /// 当前客户端状态（前端在服务面板可见时每秒轮询）。
 #[tauri::command]
 pub async fn client_status(state: tauri::State<'_, Arc<AppState>>) -> Result<ClientStatus, String> {
@@ -222,8 +216,18 @@ pub async fn client_status(state: tauri::State<'_, Arc<AppState>>) -> Result<Cli
         } else {
             cfg.nc_home.as_deref()
         };
-        let home = nc_home::resolve(configured_home).ok();
-        let ep = endpoints_for(home.as_ref());
+        // 🔴 这是每秒一轮的轮询：`resolve`（canonicalize + 数几百个模块目录）和
+        // `read_endpoints`（读 prop.xml）都必须走缓存，否则一个面板开着就每秒扫两遍盘。
+        // 规则见 `status_probe` 模块头；客户端用独立实例（它与服务端的 home 可以不同）。
+        let now = std::time::Instant::now();
+        let mut probe = status_probe::lock_client();
+        let root = probe.home_root(configured_home, now, || {
+            nc_home::resolve(configured_home)
+                .ok()
+                .map(|h| PathBuf::from(h.root))
+        });
+        let ep = probe.endpoints(root.as_deref(), nc_home::read_endpoints);
+        drop(probe);
         Ok(build_status(&cfg, &st.config_dir, snap, &ep))
     })
     .await
@@ -634,9 +638,13 @@ mod tests {
         assert!(!log_path(dir).ends_with("middleware.log"));
     }
 
+    /// 定位不到 NC home 时端点必须回落默认并标「不是从配置读的」。
+    ///
+    /// `client_status` 已改走 `ProbeCache::endpoints(None, …)`（它内部就是这一支），
+    /// 所以这里直接钉住 `ServerEndpoints::fallback` 的契约。
     #[test]
     fn 没有_nc_home_时端点回落默认() {
-        let ep = endpoints_for(None);
+        let ep = ServerEndpoints::fallback(String::new());
         assert_eq!(ep.http_port, nc_home::DEFAULT_HTTP_PORT);
         assert!(!ep.from_config);
     }

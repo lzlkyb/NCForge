@@ -58,3 +58,24 @@ it("需重审筛选只显示过期审查，重审后更新列表与数量", () =
   expect(host.querySelectorAll(".vc-fn")).toHaveLength(0);
   expect(chip.textContent).toBe("需重审0");
 });
+
+it("审查进度不计构建产物：已审的 ignored 文件不算完成", () => {
+  const workspace = "C:/svn-ignored-progress";
+  const item = (name: string, ignored: boolean) => ({
+    path:`${workspace}/${name}.java`,rel:`${name}.java`,module:"m",letter:"M",status:"modified",revision:1,isDir:false,ignored,
+  } as ChangeItem);
+  const items = [item("A", false), item("B", true)];
+  const view = { groups:[{ module:"m",items }], shown:1,total:2,ignored:1 };
+  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
+  dispose = () => { act(() => root.unmount()); host.remove(); };
+  const paint = (reviewed: Set<string>) => act(() => root.render(
+    <ChangeList root={workspace} view={view} reviewed={reviewed} selected={null} loading={false}
+      error={null} showIgnored={false} onToggleIgnored={vi.fn()} onSelect={vi.fn()} />,
+  ));
+  // 底部那颗「已审 done/total」：构建产物不进分母，也不该因为被标记过就进分子。
+  const progress = () => [...host.querySelectorAll(".vc-chip")].map(b => b.textContent).find(t => t?.startsWith("已审"));
+  paint(new Set([keyOf(items[1].path)]));
+  expect(progress()).toBe("已审 0/1");
+  paint(new Set([keyOf(items[0].path), keyOf(items[1].path)]));
+  expect(progress()).toBe("已审 1/1");
+});

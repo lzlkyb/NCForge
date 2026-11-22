@@ -1935,8 +1935,13 @@ fn load_cache(dir: &Path, url: &str, user: &str) -> Option<db_schema::SchemaCach
 
 /// 进程内表结构缓存副本：悬停/核对高频调用 load_cache 会每次全量读盘+解析数 MB JSON。
 /// 以「双候选路径 + 各自 mtime」为键复用 Arc；db_schema_sync 落盘改 mtime 自动失效。
-static SCHEMA_MEMO: std::sync::Mutex<Option<(String, std::sync::Arc<db_schema::SchemaCache>)>> =
-    std::sync::Mutex::new(None);
+///
+/// 🔴 为什么是**多条**而不是一个槽：测试库与生产库两个标签页来回切时，单槽必然 miss，
+/// 每次都要重解析数 MB JSON。而 key 里带 mtime ⇒ 每次落盘都生成新 key、旧 key 永不
+/// 命中，所以必须有容量上限，否则长开的进程会一直涨（每份缓存可达几十 MB）。
+const SCHEMA_MEMO_SLOTS: usize = 4;
+static SCHEMA_MEMO: std::sync::Mutex<Vec<(String, std::sync::Arc<db_schema::SchemaCache>)>> =
+    std::sync::Mutex::new(Vec::new());
 
 fn load_cache_cached(
     dir: &Path,
@@ -1960,16 +1965,21 @@ fn load_cache_cached(
         secondary.display(),
         stamp(&secondary)
     );
-    if let Ok(g) = SCHEMA_MEMO.lock() {
-        if let Some((k, c)) = g.as_ref() {
-            if k == &key {
-                return Some(c.clone());
-            }
+    // `Vec` 当小 LRU 用：命中就挪到末尾，常用的那条不会被「最旧」淘汰掉。
+    if let Ok(mut g) = SCHEMA_MEMO.lock() {
+        if let Some(pos) = g.iter().position(|(k, _)| k == &key) {
+            let hit = g.remove(pos);
+            let arc = hit.1.clone();
+            g.push(hit);
+            return Some(arc);
         }
     }
     let arc = std::sync::Arc::new(load_cache(dir, url, user)?);
     if let Ok(mut g) = SCHEMA_MEMO.lock() {
-        *g = Some((key, arc.clone()));
+        if g.len() >= SCHEMA_MEMO_SLOTS {
+            g.remove(0);
+        }
+        g.push((key, arc.clone()));
     }
     Some(arc)
 }
@@ -2420,6 +2430,50 @@ fn rel_of(abs: &str, root: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// 两个库来回切时前一个的解析结果必须还在（单槽缓存在这里必然 miss）。
+    ///
+    /// 判据用 `Arc::ptr_eq`：命中才可能是同一个分配，未命中一定会重新 parse 出新 Arc。
+    #[test]
+    fn 表结构缓存能同时留住多个库且按_lru_淘汰() {
+        let dir = crate::test_support::tmp("schema-memo");
+        let write = |url: &str, table: &str| {
+            let cache = super::db_schema::SchemaCache::build(
+                url,
+                "u",
+                1,
+                &[(table.to_string(), "C1".to_string(), "VARCHAR2".to_string())],
+            );
+            super::db_schema::save(&super::db_schema::cache_path(&dir, url, "u"), &cache).unwrap();
+        };
+        let urls: Vec<String> = (0..super::SCHEMA_MEMO_SLOTS + 1)
+            .map(|i| format!("jdbc:oracle:thin:@127.0.0.1:1521:db{i}"))
+            .collect();
+        for (i, url) in urls.iter().enumerate() {
+            write(url, &format!("TB{i}"));
+        }
+
+        // 两个库交替访问：都必须命中，不能互相把对方挤掉
+        let a1 = super::load_cache_cached(&dir, &urls[0], "u").unwrap();
+        let b1 = super::load_cache_cached(&dir, &urls[1], "u").unwrap();
+        let a2 = super::load_cache_cached(&dir, &urls[0], "u").unwrap();
+        assert!(
+            std::sync::Arc::ptr_eq(&a1, &a2),
+            "两个库来回切不该丢掉前一个的缓存"
+        );
+        assert!(a1.tables.contains_key("tb0"), "拿到的必须是本库的表");
+        assert!(b1.tables.contains_key("tb1"));
+
+        // 灌到超过上限：最久未用的被淘汰，再访问只能重新解析（新分配）
+        for url in urls.iter() {
+            super::load_cache_cached(&dir, url, "u").unwrap();
+        }
+        let a3 = super::load_cache_cached(&dir, &urls[0], "u").unwrap();
+        assert!(
+            !std::sync::Arc::ptr_eq(&a1, &a3),
+            "超出容量后最久未用的该被淘汰"
+        );
+    }
+
     #[test]
     fn result_execution_protocol_keeps_legacy_prefix() {
         let legacy = super::exec_args("select 1 from dual", 500, 30, true, None);

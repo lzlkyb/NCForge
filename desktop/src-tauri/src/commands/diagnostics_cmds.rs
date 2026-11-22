@@ -32,35 +32,44 @@ pub fn diagnostics_preview(state: tauri::State<'_, Arc<AppState>>) -> Vec<PlanIt
 ///
 /// 落盘目录优先取系统「下载」目录；拿不到时退回配置目录，保证导出不会因为
 /// 解析路径失败而整个失败。
+///
+/// 🔴 **必须是 async + `spawn_blocking`**：`collect` 要把最多 8 份日志读进内存，
+/// `write_zip` 再逐条 Deflate，都是阻塞 IO/CPU。Tauri 的同步命令跑在主线程，
+/// 而 `middleware.log` 几百 MB 很常见——同步写法会让用户点完导出后整个界面冻住，
+/// 直到压缩结束（曾经就是同步的）。
 #[tauri::command]
-pub fn export_diagnostics(
+pub async fn export_diagnostics(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     ui: Option<UiSnapshot>,
     include: Option<Vec<String>>,
     out_dir: Option<String>,
 ) -> Result<String, AppError> {
-    let entries = diagnostics::collect(
-        &state.config_dir,
-        &ui.unwrap_or_default(),
-        include.as_deref(),
-    );
-    // 全勾掉时导出一个只有 README 的空包没有意义，直接报错让人看清。
-    if entries.is_empty() {
-        return Err(
-            AppError::input("diagnostics.empty", "没有勾选任何内容").with_hint("至少勾一项再导出")
-        );
-    }
+    let config_dir = state.config_dir.clone();
+    // `app.path()` 需要 `&self`，借不进 'static 闭包，所以在进入阻塞段之前先解析好。
     let dir = match out_dir.filter(|s| !s.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
         None => app
             .path()
             .download_dir()
-            .unwrap_or_else(|_| state.config_dir.clone()),
+            .unwrap_or_else(|_| config_dir.clone()),
     };
-    let path = diagnostics::write_zip(&dir, &entries)
-        .map_err(|d| AppError::env("diagnostics.zipFailed", d))?;
-    Ok(path.to_string_lossy().into_owned())
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, AppError> {
+        let entries =
+            diagnostics::collect(&config_dir, &ui.unwrap_or_default(), include.as_deref());
+        // 全勾掉时导出一个只有 README 的空包没有意义，直接报错让人看清。
+        if entries.is_empty() {
+            return Err(AppError::input("diagnostics.empty", "没有勾选任何内容")
+                .with_hint("至少勾一项再导出"));
+        }
+        let path = diagnostics::write_zip(&dir, &entries)
+            .map_err(|d| AppError::env("diagnostics.zipFailed", d))?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    // 线程 panic 也归到「打包失败」：前端已有这条 code 的文案，不必新增一条契约。
+    .map_err(|e| AppError::env("diagnostics.zipFailed", format!("打包线程异常退出：{e}")))?
 }
 
 /// 在资源管理器里定位刚导出的包。

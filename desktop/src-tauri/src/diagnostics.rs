@@ -14,7 +14,7 @@
 //! `export_diagnostics`），不偷偷打包。
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use zip::write::SimpleFileOptions;
@@ -79,6 +79,46 @@ pub const GENERATED: &[(&str, &str)] = &[
     ("README.txt", "说明：有什么、没有什么、发给谁"),
 ];
 
+/// 单个日志源进包的大小上限。
+///
+/// 🔴 为什么要封顶：`middleware.log` 在 NC 长时间开着时能长到几百 MB 甚至 GB，而
+/// [`collect`] 原本是整份 `fs::read` 再逐条 Deflate。不封顶时点一次「导出诊断包」要
+/// 占几百 MB 峰值内存、压缩几秒到几十秒，产出的 zip 也大概率超出工单/邮箱附件限制。
+///
+/// 🔴 保留的是**尾部**：排障看的是「最近发生了什么」，头部只是启动横幅。
+/// 32 MiB 的依据：轮转后的两份合计最多 64 MiB，已远超一次排障所需。
+pub const MAX_LOG_BYTES: u64 = 32 * 1024 * 1024;
+
+/// 读一份日志；超过 `max` 字节时只保留尾部，并在开头补一行截断说明。
+///
+/// 🔴 截断点可能落在多字节字符中间，所以跳过开头的 UTF-8 续字节（`10xxxxxx`）。
+/// 否则用户解压后第一行是乱码，会反过来以为是我们的编码有 bug。
+fn read_log_capped(path: &Path, max: u64) -> Option<Vec<u8>> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let len = meta.len();
+    if len <= max {
+        return fs::read(path).ok();
+    }
+    let mut file = fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(len - max)).ok()?;
+    let mut tail = Vec::with_capacity(max as usize);
+    file.read_to_end(&mut tail).ok()?;
+    let skip = tail.iter().take_while(|b| (**b & 0xC0) == 0x80).count();
+    let tail = &tail[skip..];
+    let mut out = format!(
+        "[NCForge 诊断包] 此日志原大小 {:.1} MB，超过 {} MB 上限，仅保留最后 {:.1} MB（排障看最近的记录）。\n",
+        len as f64 / (1024.0 * 1024.0),
+        max / (1024 * 1024),
+        tail.len() as f64 / (1024.0 * 1024.0),
+    )
+    .into_bytes();
+    out.extend_from_slice(tail);
+    Some(out)
+}
+
 const README: &str = "\
 NCForge 诊断包
 ==============
@@ -93,6 +133,7 @@ NCForge 诊断包
   state.json     界面档位（密度/外观/主题）、打开的标签数、
                  工程路径的哈希与末级目录名
   logs/          应用日志（界面错误、NC 客户端输出、中间件输出）
+                 超过 32 MB 的日志只保留最后 32 MB，并在文件开头标注
   crashes/       后端崩溃记录（含调用栈）
   manifest.txt   这份清单
   README.txt     本文件
@@ -182,7 +223,8 @@ pub fn collect(
             continue;
         }
         // 🔴 只读白名单里这一条，不 read_dir：目录里多出来的东西永远进不了包。
-        if let Ok(bytes) = fs::read(config_dir.join(src.file)) {
+        // 🔴 封顶只截内容、不增删条目——`preview` 与 `collect` 的条目集合必须一致（有测试钉住）。
+        if let Some(bytes) = read_log_capped(&config_dir.join(src.file), MAX_LOG_BYTES) {
             out.push((src.in_zip.to_string(), bytes));
         }
     }
@@ -353,6 +395,37 @@ mod tests {
             !names.iter().any(|n| n.ends_with(".9")),
             "轮转序号也必须在白名单里显式列出"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 超大日志只留尾部，且截断点不能把多字节字符劈成乱码。
+    /// 🔴 与「预览与打包条目一致」互补：条目不许增删，但内容可以截——截下来的必须是原文后缀。
+    #[test]
+    fn 超大日志保留尾部且不劈开多字节字符() {
+        let dir = tmp("diag-cap");
+        fs::create_dir_all(dir.join("logs")).unwrap();
+        // 9 字节 × 90 = 810 字节，每个汉字占 3 字节 ⇒ 200 字节处必然劈在字符中间
+        let body = "警告：".repeat(90);
+        fs::write(dir.join("logs/middleware.log"), &body).unwrap();
+        let got = read_log_capped(&dir.join("logs/middleware.log"), 200).expect("必须读到");
+        let text = String::from_utf8(got).expect("截断后仍须是合法 UTF-8");
+        let (head, tail) = text.split_once('\n').expect("必须有一行截断说明");
+        assert!(head.contains("仅保留最后"), "缺截断说明：{head}");
+        assert!(body.ends_with(tail), "截断后的正文必须是原文后缀");
+        assert!(tail.len() <= 200, "正文不能超过上限，实际 {}", tail.len());
+        assert!(!tail.is_empty(), "尾部不能为空");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 未超限时一个字节都不该改（截断说明只在真截断时出现）。
+    #[test]
+    fn 未超限的日志原样打包() {
+        let dir = tmp("diag-nocap");
+        fs::create_dir_all(dir.join("logs")).unwrap();
+        let body = b"plain log line\n";
+        fs::write(dir.join("logs/client.log"), body).unwrap();
+        let got = read_log_capped(&dir.join("logs/client.log"), 1024).unwrap();
+        assert_eq!(got, body);
         fs::remove_dir_all(&dir).unwrap();
     }
 

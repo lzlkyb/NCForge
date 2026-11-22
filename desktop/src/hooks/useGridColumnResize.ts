@@ -29,20 +29,53 @@ export function useGridColumnResize({ columns, rows, ws, widths, setWidths, onWi
     const start = widths[k];
     dragCleanup.current?.();
     setResizing(true);
-    const finish = () => {
+    const widthAt = (clientX: number) => Math.max(40, Math.min(900, start + clientX - startX));
+    // 🔴 pointermove 每帧可能来好几次（高刷鼠标、触控板），每次 setState 都会让整张
+    // 可见网格重渲染。用 rAF 合并成一帧一次：同一个渲染帧里只保留最新的指针位置。
+    let raf = 0;
+    let pendingX = startX;
+    const removeListeners = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
+    };
+    const finish = () => {
+      removeListeners();
       dragCleanup.current = null;
+      // 🔴 尚未结算的那一帧必须先算出来再落盘：松手时 `widthRef` 里是**上一帧**的宽度，
+      // 直接读它会把差一帧的值写进布局（自动宽度就这么被固化错了）。
+      const pending = raf !== 0;
+      if (pending) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
       setResizing(false);
+      const finalWidth = pending ? widthAt(pendingX) : widthRef.current[k];
+      if (pending) {
+        setWidths(w => {
+          const next = w.map((x, i) => (i === k ? finalWidth : x));
+          widthRef.current = next;
+          return next;
+        });
+      }
       // 宽度没变（误点、双击 fit 的第一下）就别写布局，否则自动宽度会被固化成手调值。
-      if (widthRef.current.length && widthRef.current[k] !== start) onWidths(k, widthRef.current[k]);
+      if (finalWidth !== undefined && finalWidth !== start) onWidths(k, finalWidth);
     };
     const move = (e: PointerEvent) => {
       // 指针被系统取消（Alt+Tab、触控笔离开、拖出窗口）时 pointerup 不触发；
       // buttons 归零是最后一道兜底，否则「手早松了，鼠标再动列宽还在变」。
       if (e.buttons === 0) return finish();
-      setWidths(w=> {const next=w.map((x,i)=>i===k?Math.max(40,Math.min(900,start+e.clientX-startX)):x);widthRef.current=next;return next;});
+      pendingX = e.clientX;
+      if (raf !== 0) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const w = widthAt(pendingX);
+        setWidths(prev => {
+          const next = prev.map((x, i) => (i === k ? w : x));
+          widthRef.current = next;
+          return next;
+        });
+      });
     };
     dragCleanup.current = finish;
     window.addEventListener("pointermove", move);

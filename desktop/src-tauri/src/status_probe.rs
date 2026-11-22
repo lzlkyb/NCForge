@@ -1,6 +1,7 @@
-//! 服务状态轮询的探测缓存。
+//! 服务 / 客户端状态轮询的探测缓存。
 //!
-//! 服务面板展开时 1 秒一轮、状态栏 5 秒一轮。以前每轮都要：
+//! 服务面板展开时 1 秒一轮、状态栏 5 秒一轮；客户端面板同样 1 秒一轮。
+//! 以前每轮都要：
 //! - `nc_home::resolve`：canonicalize + 数一遍 modules 下几百个子目录；
 //! - 读并解析 `ierp/bin/prop.xml`；
 //! - fork 一次 `netstat -ano`（实测约 30ms）。
@@ -135,6 +136,18 @@ static CACHE: Mutex<ProbeCache> = Mutex::new(ProbeCache::new());
 /// 进程内唯一的一份。状态轮询本来就是串行的，持锁期间做探测不会卡别人。
 pub fn lock() -> MutexGuard<'static, ProbeCache> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 客户端面板专用的一份，**不能与服务端共用**。
+///
+/// 两个面板可能同时开着，而它们看的 NC home 不一定相同（客户端在跑时用**进程启动时**
+/// 记下的 home，服务端用当前配置）。共用一份缓存就会互相覆盖 `home`/`endpoints` 的键，
+/// 两个面板都退回「每秒重新定位一次」——花了缓存的复杂度，一分钱没省。
+static CLIENT_CACHE: Mutex<ProbeCache> = Mutex::new(ProbeCache::new());
+
+/// 客户端状态轮询用的缓存。规则与 [`lock`] 完全一致，只是实例独立。
+pub fn lock_client() -> MutexGuard<'static, ProbeCache> {
+    CLIENT_CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]

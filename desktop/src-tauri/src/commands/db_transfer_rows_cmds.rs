@@ -29,6 +29,12 @@ use crate::state::AppState;
 
 /// 一批多少行提交一次。太大则中途失败丢得多，太小则提交次数太多拖慢。
 const BATCH: usize = 200;
+/// 一条 `INSERT ALL` 里拼多少行。
+///
+/// 🔴 原来是**逐行一次 `exec`**：`BATCH` 只控提交粒度，20 万行 = 20 万次 Oracle 往返，
+/// 同城 1 ms/次也要三分多钟，跨机房更久。改批量后同样的批只发 2 次往返。
+/// 100 行的理由与导入侧一致（见 `db_import_cmds::INSERT_ALL_ROWS`）。
+const INSERT_ALL_ROWS: usize = 100;
 /// 源表每页取多少行。与导出同量级：一页几百行不会把内存顶起来。
 const PAGE: &str = "500";
 /// 单条 insert 的超时。
@@ -330,7 +336,7 @@ async fn transfer_inner(
     Ok((copied, batches, cleared, canceled))
 }
 
-/// 把攒下的行逐条写进目标库，然后提交。返回写成功的行数。
+/// 把攒下的行写进目标库，然后提交。返回写成功的行数。
 async fn flush(
     app: &tauri::AppHandle,
     dst: &(String, Arc<EngineHandle>),
@@ -339,18 +345,37 @@ async fn flush(
     rows: &mut Vec<Vec<Option<String>>>,
     transfer_id: u64,
 ) -> Result<usize, String> {
+    let batch = std::mem::take(rows);
     let mut done = 0usize;
-    for row in rows.drain(..) {
-        let sql = insert_sql(target, plan, &row);
+    for chunk in batch.chunks(INSERT_ALL_ROWS) {
+        let sql = insert_sql_all(target, plan, chunk).expect("chunk 非空");
         match call(dst.1.clone(), "exec", vec![sql], T_EXEC).await {
-            Ok(_) => done += 1,
-            Err(e) => {
-                let _ = call(dst.1.clone(), "rollback", vec![], T_EXEC).await;
-                let _ = app.emit(
-                    "db:transfer-progress",
-                    serde_json::json!({ "rows": done, "failed": true, "transferId": transfer_id }),
-                );
-                return Err(format!("第 {} 行写入失败，本批已回滚：{e}", done + 1));
+            Ok(_) => done += chunk.len(),
+            Err(batch_err) => {
+                // 🔴 `INSERT ALL` 是单条语句 ⇒ 它失败时这一块一行都没进库，回退逐行不会重复插。
+                // 回退只为拿到「第几行、为什么错」——搬运失败时用户只有这个线索。
+                let mut hit: Option<(usize, String)> = None;
+                for row in chunk {
+                    let one = insert_sql(target, plan, row);
+                    match call(dst.1.clone(), "exec", vec![one], T_EXEC).await {
+                        Ok(_) => done += 1,
+                        Err(e) => {
+                            hit = Some((done + 1, e));
+                            break;
+                        }
+                    }
+                }
+                if let Some((line_no, e)) = hit {
+                    let _ = call(dst.1.clone(), "rollback", vec![], T_EXEC).await;
+                    let _ = app.emit(
+                        "db:transfer-progress",
+                        serde_json::json!({ "rows": done, "failed": true, "transferId": transfer_id }),
+                    );
+                    return Err(format!("第 {line_no} 行写入失败，本批已回滚：{e}"));
+                }
+                // 逐行全成、批量失败 ⇒ 这条 `INSERT ALL` 本身不被支持（版本限制/语句过长），
+                // 数据已经按行写进去了。降级继续，不能让功能因此不可用。
+                let _ = batch_err;
             }
         }
     }
@@ -364,11 +389,9 @@ async fn flush(
     Ok(done)
 }
 
-/// 一条 insert。值按目标列类型走 `literal`，与导入/导出同一套日期与数字写法。
-pub fn insert_sql(target: &str, plan: &TransferPlan, row: &[Option<String>]) -> String {
-    let cols: Vec<String> = plan.pairs.iter().map(|p| ident(&p.to)).collect();
-    let vals: Vec<String> = plan
-        .pairs
+/// 一行的 `values (...)`。单行与批量共用，保证两处字面量规则一致。
+fn insert_values(plan: &TransferPlan, row: &[Option<String>]) -> String {
+    plan.pairs
         .iter()
         .enumerate()
         .map(|(i, p)| match row.get(i).and_then(|v| v.as_deref()) {
@@ -376,12 +399,43 @@ pub fn insert_sql(target: &str, plan: &TransferPlan, row: &[Option<String>]) -> 
             Some(s) if !s.is_empty() => literal(Some(s), &p.ty),
             _ => "null".to_string(),
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// 一条 insert。值按目标列类型走 `literal`，与导入/导出同一套日期与数字写法。
+pub fn insert_sql(target: &str, plan: &TransferPlan, row: &[Option<String>]) -> String {
+    let cols: Vec<String> = plan.pairs.iter().map(|p| ident(&p.to)).collect();
     format!(
         "insert into {target} ({}) values ({})",
         cols.join(", "),
-        vals.join(", ")
+        insert_values(plan, row)
     )
+}
+
+/// 多行合成一条 `INSERT ALL`；空切片返回 `None`。
+///
+/// 用 `INSERT ALL ... SELECT 1 FROM DUAL` 而不是多值 `VALUES`：Oracle 23c 才支持后者，
+/// 现场多为 11g/12g/19c。
+pub fn insert_sql_all(
+    target: &str,
+    plan: &TransferPlan,
+    rows: &[Vec<Option<String>>],
+) -> Option<String> {
+    if rows.is_empty() {
+        return None;
+    }
+    let cols: Vec<String> = plan.pairs.iter().map(|p| ident(&p.to)).collect();
+    let cols = cols.join(", ");
+    let mut sql = String::from("insert all");
+    for row in rows {
+        sql.push_str(&format!(
+            " into {target} ({cols}) values ({})",
+            insert_values(plan, row)
+        ));
+    }
+    sql.push_str(" select 1 from dual");
+    Some(sql)
 }
 
 /// 过滤条件只拼在 `where` 后面，所以分号必须挡掉（多语句），DML 开头也挡掉
@@ -593,6 +647,59 @@ mod tests {
             "insert into \"NC65\".\"BD_MATERIAL\" (\"ID\", \"MAKEDATE\", \"MEMO\") values \
              (7, to_date('2026-11-08 10:00:00', 'YYYY-MM-DD HH24:MI:SS'), null)"
         );
+    }
+
+    /// 批量拼装：一条 `INSERT ALL` 装多行，中间不能有分号。
+    /// 🔴 桥的 `exec` 只执行一条语句——中间多个分号会让后面的行被静默丢掉。
+    #[test]
+    fn 批量拼装是一条_insert_all() {
+        let p = TransferPlan {
+            pairs: vec![
+                ColumnPair {
+                    from: "ID".into(),
+                    to: "ID".into(),
+                    ty: "NUMBER".into(),
+                },
+                ColumnPair {
+                    from: "MEMO".into(),
+                    to: "MEMO".into(),
+                    ty: "VARCHAR2".into(),
+                },
+            ],
+            skipped: vec![],
+            extra: vec![],
+            lobs: vec![],
+        };
+        let sql = insert_sql_all(
+            "\"NC65\".\"BD_MATERIAL\"",
+            &p,
+            &[
+                vec![Some("1".into()), Some("甲".into())],
+                vec![Some("2".into()), None],
+            ],
+        )
+        .expect("非空行必须拼得出来");
+        assert_eq!(
+            sql,
+            "insert all into \"NC65\".\"BD_MATERIAL\" (\"ID\", \"MEMO\") values (1, '甲') \
+             into \"NC65\".\"BD_MATERIAL\" (\"ID\", \"MEMO\") values (2, null) select 1 from dual"
+        );
+        assert!(!sql.contains(';'), "语句中间不能有分号：{sql}");
+    }
+
+    #[test]
+    fn 空批次不拼出没有_into_的语句() {
+        let p = TransferPlan {
+            pairs: vec![ColumnPair {
+                from: "ID".into(),
+                to: "ID".into(),
+                ty: "NUMBER".into(),
+            }],
+            skipped: vec![],
+            extra: vec![],
+            lobs: vec![],
+        };
+        assert_eq!(insert_sql_all("T", &p, &[]), None);
     }
 
     #[test]

@@ -107,6 +107,10 @@ windows = { version = "0.56", features = [
   "Win32_System_JobObjects",
   "Win32_System_Threading",
   "Win32_System_Diagnostics_ToolHelp",
+  # 端口轮询：GetExtendedTcpTable 直接读系统监听表（netstat 内部就是它），
+  # 一次 syscall 约 0.1ms；fork netstat 要 30ms，而服务面板每秒轮询一次。
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinSock",
   # SVN 凭据：复用用户已缓存的密码需要 DPAPI 解密（CryptProtectData / CryptUnprotectData）
   "Win32_Security_Cryptography",
 ] }

@@ -14,20 +14,32 @@ import { clearSvnPicked, isSvnCommittable, selectSvnReviewed, undoSvnSelection, 
 export function ChangeList({ view, reviewed, outdated, selected, loading, error, onSelect, showIgnored, onToggleIgnored, root = "", picked = new Set<string>(), busy = false, onOpenFile, onMarkReqAll }: { view: ChangesView; reviewed: Set<string>; outdated?: ReadonlySet<string>; selected: string | null; loading: boolean; error: string | null; onSelect: (item: ChangeItem) => void; showIgnored: boolean; onToggleIgnored: () => void; root?: string; picked?: ReadonlySet<string>; busy?: boolean; onOpenFile?: (path: string) => void; onMarkReqAll?: (reqId: string, items: ChangeItem[], blocks: Map<string, FileBlocks>) => void }) {
   const prefs = useSvnListPrefs(root), list = useRef<HTMLDivElement>(null), reqs = useRequirements();
   const { selectionUndo } = useSvnDraft(root);
-  const reviewedCount = view.groups.reduce((sum,group) => sum + group.items.filter(it => isSvnCommittable(it) && reviewed.has(keyOf(it.path))).length,0);
-  const byReq = prefs.groupBy === "req", hasReqs = reqs.view.reqs.some(r => r.status === "open");
+  const byReq = prefs.groupBy === "req", hasReqs = useMemo(() => reqs.view.reqs.some(r => r.status === "open"), [reqs.view.reqs]);
   const initialScroll = useRef(prefs.scroll);
   const groups = useMemo(() => svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,picked,outdated),[view,prefs,showIgnored,reviewed,picked,outdated]);
   // 按需求分组时模块折叠不生效（折叠的是需求组，在 ReqGroupRows 里管）。
   const visibleFiles = useMemo(() => groups.filter(group => byReq || !prefs.closed.includes(group.module)).flatMap(group => group.items), [groups, prefs.closed, byReq]);
-  const selectedRow = visibleFiles.find(item => selected !== null && keyOf(item.path) === keyOf(selected))?.path;
-  const tabStop = selectedRow ?? visibleFiles[0]?.path;
+  // 选中行与 tabStop 一起算：几千项时这个 find 不该每次渲染都跑一遍（滚动、输入搜索词都会触发渲染）。
+  const { selectedRow, tabStop } = useMemo(() => {
+    const hit = selected === null ? null : keyOf(selected);
+    const row = hit === null ? undefined : visibleFiles.find(item => keyOf(item.path) === hit)?.path;
+    return { selectedRow: row, tabStop: row ?? visibleFiles[0]?.path };
+  }, [visibleFiles, selected]);
+  // 「选择已审 N」的可用数：只数能进提交清单的文件。原来是一趟 reduce+filter，每次渲染都跑。
+  const reviewedCount = useMemo(() => {
+    let n = 0;
+    for (const group of view.groups) for (const item of group.items) if (isSvnCommittable(item) && reviewed.has(keyOf(item.path))) n++;
+    return n;
+  }, [view, reviewed]);
+  // ignored 过滤只取决于 view；进度只取决于过滤后的分组与 reviewed。两级 memo 让「标记一条已审」
+  // 只重扫一遍进度，而不是把整份分组重建一次（原写法每次渲染都 map+filter 出全新的组和数组）。
+  const markableView = useMemo(() => ({ ...view, groups: view.groups.map(g => ({ ...g, items: g.items.filter(it => !it.ignored) })) }), [view]);
+  const progress = useMemo(() => reviewProgress(markableView, reviewed), [markableView, reviewed]);
   // 筛选片计数一趟算完并记住：输入搜索词、滚动等无关渲染不再把几千行过 7 遍
   const counts = useMemo(() => svnFilterCounts(view.groups.flatMap(g => g.items).filter(it => showIgnored || !it.ignored),reviewed,picked,outdated),[view,showIgnored,reviewed,picked,outdated]);
   const chips: (keyof typeof SVN_FILTERS)[] = ["all","unreviewed","outdated","picked"];
   if (counts.conflict) chips.push("conflict");
   if (!chips.includes(prefs.filter)) chips.push(prefs.filter);
-  const progress = reviewProgress({ ...view, groups: view.groups.map(g => ({ ...g, items: g.items.filter(it => !it.ignored) })) },reviewed);
   useEffect(() => { const el = list.current; if (el) el.scrollTop = initialScroll.current; return () => { if (el) setSvnListPrefs(root,{scroll:el.scrollTop}); }; },[root]); // 滚动只在离开时落盘，避免每个滚动帧写本地存储。
   // 设计稿拍板 2：用户没亲手选过分组方式时，第一次出现需求就自动切到按需求。
   useEffect(() => { if (root && hasReqs && !prefs.groupChosen && !byReq) setSvnListPrefs(root,{groupBy:"req"}); },[root,hasReqs,prefs.groupChosen,byReq]);

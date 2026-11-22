@@ -268,6 +268,8 @@ pub async fn server_status(state: tauri::State<'_, Arc<AppState>>) -> Result<Ser
             pid: snap.pid,
         };
         let owner = probe.owner(endpoints.http_port, proc, now, || {
+            // Windows 上 `port_owner` 已改走系统 TCP 表（一次 syscall），不再 fork netstat；
+            // 启动期每秒一次也不会空转。见 `server::tcp_listener_pid`。
             server::port_owner(endpoints.http_port)
         });
         drop(probe);

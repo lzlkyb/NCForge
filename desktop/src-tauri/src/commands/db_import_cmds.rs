@@ -30,6 +30,18 @@ use crate::state::AppState;
 const MAX_FAILS: usize = 200;
 /// 单批最多多少行。前端按这个切批，批太大一条命令里全是拼接的 SQL。
 const MAX_BATCH: usize = 1000;
+/// 一条 `INSERT ALL` 里拼多少行。
+///
+/// 🔴 为什么要批量：原来是**每行一次 `exec` 往返**（拼 SQL → 线程跳转 → Oracle 往返）。
+/// 同城 1~2 ms/次 ⇒ 1000 行 2~4 秒，跨机房 10 ms/次 ⇒ 1000 行十几秒。
+///
+/// 🔴 为什么是 `INSERT ALL` 而不是「多值 VALUES」：Oracle 要到 23c 才支持
+/// `VALUES (...), (...)`，现场绝大多数是 11g/12g/19c。`INSERT ALL ... SELECT 1 FROM DUAL`
+/// 全版本可用，且仍是**一条语句**，语句级原子性让「整批要么全进要么全不进」的语义不变。
+///
+/// 100 行而不是 1000：语句越长解析成本越高，部分版本几百行后会报 ORA-00913；
+/// 100 行已能拿到两个数量级的往返收益，余量留给列数特别宽的表。
+const INSERT_ALL_ROWS: usize = 100;
 /// 会话名序号，避免两次导入撞同一个临时会话。
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -77,6 +89,15 @@ pub struct ImportOut {
     pub ms: u64,
 }
 
+/// 记一条失败行。超过 [`MAX_FAILS`] 之后只置截断标记——坏文件可能每一行都错。
+fn note_fail(failed: &mut Vec<ImportFail>, truncated: &mut bool, line: usize, error: String) {
+    if failed.len() < MAX_FAILS {
+        failed.push(ImportFail { line, error });
+    } else {
+        *truncated = true;
+    }
+}
+
 /// 标识符加双引号：表里存的就是大写，加引号是大小写敏感的，正好对得上；
 /// 内部的双引号按 SQL 规则翻倍，列名再怪也不会把语句拼坏。
 fn ident(raw: &str) -> String {
@@ -89,10 +110,9 @@ fn ident_path(raw: &str) -> String {
     raw.split('.').map(ident).collect::<Vec<_>>().join(".")
 }
 
-/// 一批 insert 的 SQL 预览（单测与错误信息用）。
-pub fn build_insert(table: &str, columns: &[ImportCol], row: &[Option<String>]) -> String {
-    let cols: Vec<String> = columns.iter().map(|c| ident(&c.name)).collect();
-    let vals: Vec<String> = columns
+/// 一行的 `values (...)` 部分。单行预览与批量拼装共用，保证两处的字面量规则一致。
+fn values_of(columns: &[ImportCol], row: &[Option<String>]) -> String {
+    columns
         .iter()
         .enumerate()
         .map(|(i, c)| {
@@ -107,13 +127,50 @@ pub fn build_insert(table: &str, columns: &[ImportCol], row: &[Option<String>]) 
                 _ => "null".to_string(),
             }
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// 一批 insert 的 SQL 预览（单测与错误信息用）。
+pub fn build_insert(table: &str, columns: &[ImportCol], row: &[Option<String>]) -> String {
+    let cols: Vec<String> = columns.iter().map(|c| ident(&c.name)).collect();
     format!(
         "insert into {} ({}) values ({})",
         ident_path(table),
         cols.join(", "),
-        vals.join(", ")
+        values_of(columns, row)
     )
+}
+
+/// 把一批行拼成一条 `INSERT ALL`。空切片返回 `None`（不该拼出没有 INTO 的语句）。
+///
+/// ```sql
+/// insert all
+///   into "T" ("A", "B") values (1, 'x')
+///   into "T" ("A", "B") values (2, 'y')
+/// select 1 from dual
+/// ```
+pub fn build_insert_all(
+    table: &str,
+    columns: &[ImportCol],
+    rows: &[Vec<Option<String>>],
+) -> Option<String> {
+    if rows.is_empty() {
+        return None;
+    }
+    let target = ident_path(table);
+    let cols: Vec<String> = columns.iter().map(|c| ident(&c.name)).collect();
+    let cols = cols.join(", ");
+    let mut sql = String::from("insert all");
+    for row in rows {
+        // 每个 INTO 子句之间不能有分号，分号只属于整条语句的结束（这里刻意不加）。
+        sql.push_str(&format!(
+            " into {target} ({cols}) values ({})",
+            values_of(columns, row)
+        ));
+    }
+    sql.push_str(" select 1 from dual");
+    Some(sql)
 }
 
 #[tauri::command]
@@ -198,23 +255,49 @@ pub async fn db_import_rows(
     let mut truncated = false;
     let mut aborted = false;
 
-    for (i, row) in rows.iter().enumerate() {
-        let sql = build_insert(&table, &req.columns, row);
+    // 按块走 `INSERT ALL`；整块失败才回退逐行，把「文件第几行、错在哪」还回来。
+    let mut at = 0usize;
+    while at < rows.len() {
+        let end = (at + INSERT_ALL_ROWS).min(rows.len());
+        let chunk = &rows[at..end];
+        let sql = build_insert_all(&table, &req.columns, chunk).expect("chunk 非空");
         match call(bridge.clone(), "exec", vec![sql], Duration::from_secs(120)).await {
-            Ok(_) => inserted += 1,
-            Err(e) => {
-                if failed.len() < MAX_FAILS {
-                    failed.push(ImportFail {
-                        line: start + i,
-                        error: e,
-                    });
-                } else {
-                    truncated = true;
+            Ok(_) => {
+                inserted += chunk.len();
+                at = end;
+            }
+            Err(batch_err) => {
+                // 🔴 `INSERT ALL` 是单条语句 ⇒ 它失败时这一块**一行都没进库**，
+                // 回退逐行不会造成重复插入。回退的唯一目的是定位到具体行。
+                let failed_before = failed.len();
+                let mut ok_in_chunk = 0usize;
+                for (k, row) in chunk.iter().enumerate() {
+                    let one = build_insert(&table, &req.columns, row);
+                    match call(bridge.clone(), "exec", vec![one], Duration::from_secs(120)).await {
+                        Ok(_) => {
+                            inserted += 1;
+                            ok_in_chunk += 1;
+                        }
+                        Err(e) => {
+                            note_fail(&mut failed, &mut truncated, start + at + k, e);
+                            if !skip_errors {
+                                aborted = true;
+                                break;
+                            }
+                        }
+                    }
                 }
-                if !skip_errors {
-                    aborted = true;
+                if aborted {
                     break;
                 }
+                // 整块一行都没成 ⇒ 不是「某几行数据坏」而是语句本身有问题（表不存在、
+                // 无权限、列类型全不匹配）。逐行错误只是同一问题的回声，留一条批量错误
+                // 原文更可读，也免得把 MAX_FAILS 名额喂给噪音。
+                if ok_in_chunk == 0 && failed.len() > failed_before {
+                    failed.truncate(failed_before);
+                    note_fail(&mut failed, &mut truncated, start + at, batch_err);
+                }
+                at = end;
             }
         }
     }
@@ -406,6 +489,36 @@ mod tests {
         // 空串在 Oracle 里就是 NULL；写成 '' 会让人以为存了空串
         let sql = build_insert("T", &cols(), &[Some("1".into()), Some("".into()), None]);
         assert!(sql.ends_with("values (1, null, null)"), "{sql}");
+    }
+
+    /// 批量拼装：一条 `INSERT ALL` 装多行。
+    /// 🔴 中间**不能有分号**——桥的 `exec` 只执行一条语句，多一个分号就等于后面的行
+    /// 全被丢掉，表现为「导入说成功、库里只有第一行」，最难查。
+    #[test]
+    fn 批量拼装是一条_insert_all() {
+        let sql = build_insert_all(
+            "AIER633.T",
+            &cols(),
+            &[
+                vec![Some("1".into()), Some("甲".into()), None],
+                vec![Some("2".into()), Some("乙".into()), None],
+            ],
+        )
+        .expect("非空行必须拼得出来");
+        assert!(sql.starts_with("insert all "), "{sql}");
+        assert_eq!(sql.matches(" into ").count(), 2, "{sql}");
+        assert!(sql.ends_with(" select 1 from dual"), "{sql}");
+        assert!(!sql.contains(';'), "语句中间不能有分号：{sql}");
+        // 两行的值都要在，别只拼了第一行
+        assert!(
+            sql.contains("(1, '甲', null)") && sql.contains("(2, '乙', null)"),
+            "{sql}"
+        );
+    }
+
+    #[test]
+    fn 空批次不拼出没有_into_的语句() {
+        assert_eq!(build_insert_all("T", &cols(), &[]), None);
     }
 
     #[test]

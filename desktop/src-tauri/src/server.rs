@@ -70,10 +70,13 @@ pub fn name_unknown(name: &str) -> bool {
 /// 查谁在 LISTEN 这个端口。查不到返回 None（端口空闲，或系统查询工具不可用）。
 ///
 /// 为什么不用「connect 成功即占用」：连接成功只能说明有人接，拿不到 PID，
-/// 而用户要的正是「是哪个进程占着，能不能关掉」。
+/// 而用户要的正是「是哪个进程占着，能不能关掉」。**而且本机实测 `connect_timeout`
+/// 对空闲的回环端口返回 `TimedOut` 而不是 `ConnectionRefused`**（node 那边是
+/// ECONNREFUSED），所以连「端口空着」都判不出来，这条路走不通。
 ///
-/// 平台差异收在 `port_pid` / `process_name` 两个函数里：Windows 用系统自带的
-/// `netstat -ano` + `tasklist`，macOS 用同样自带的 `lsof` + `ps`，都不需要装东西。
+/// 平台差异收在 `port_pid` / `process_name` 两个函数里：Windows 先读系统 TCP 表
+/// （`GetExtendedTcpTable`，与 netstat 同一个 API），失败才退回 netstat；macOS 用
+/// 自带的 `lsof` + `ps`，都不需要装东西。
 ///
 /// 进程名走 `process_name_cached`：一次查询实测 170ms（`netstat` 才 30ms），
 /// 而状态是每秒轮询的——不缓存等于每秒空转掉小半个核。**要拿它做安全判定
@@ -87,8 +90,23 @@ pub fn port_owner(port: u16) -> Option<PortOwner> {
 }
 
 /// 只查占着端口的 PID，不查进程名（省掉查进程名那次 fork）。查不到返回 None。
+///
+/// Windows 上走 [`tcp_listener_pid`]：一次 syscall 读系统监听表，**替代 fork
+/// `netstat -ano`**。这不是微优化——服务面板展开时每秒一轮，启动期（30~120 秒）
+/// 端口还多半空着，以前每一轮都要起一个进程并解析全机连接表。
+/// 只有 API 本身失败（极罕见）才退回 netstat，保证功能不退化。
 #[cfg(windows)]
 pub fn port_pid(port: u16) -> Option<u32> {
+    match tcp_listener_pid(port) {
+        // 表查成功：命中就是它；没命中说明两个地址族都没人监听，不必再起进程。
+        Ok(hit) => hit,
+        Err(()) => port_pid_netstat(port),
+    }
+}
+
+/// 走 `netstat -ano` 的老路。只在 [`tcp_listener_pid`] 失败时兜底。
+#[cfg(windows)]
+fn port_pid_netstat(port: u16) -> Option<u32> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let out = Command::new("netstat")
@@ -112,6 +130,85 @@ pub fn port_pid(port: u16) -> Option<u32> {
         }
     }
     None
+}
+
+/// 读系统 TCP 监听表，返回该端口上的 PID。
+///
+/// `Ok(None)` = 查成功、两个地址族都没人在听（端口真空闲）；`Err(())` = 查询本身
+/// 失败，调用方应退回 netstat。**这个区分是关键**：把「空闲」也当成失败去 fork
+/// netstat，这个优化就等于没做。
+#[cfg(windows)]
+fn tcp_listener_pid(port: u16) -> Result<Option<u32>, ()> {
+    use windows::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCP6TABLE_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
+        TCP_TABLE_OWNER_PID_LISTENER,
+    };
+    use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+
+    /// 一次查询的原始缓冲。`GetExtendedTcpTable` 的返回值是 WIN32_ERROR
+    /// （0 = NO_ERROR），第一次传空指针只为拿到所需字节数。
+    fn table(af: u32) -> Result<Vec<u32>, ()> {
+        let mut size = 0u32;
+        unsafe {
+            GetExtendedTcpTable(None, &mut size, false, af, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        }
+        if size == 0 {
+            // 表里一条都没有（机器上没有任何监听），不是错误。
+            return Ok(Vec::new());
+        }
+        // 🔴 用 Vec<u32> 而不是 Vec<u8>：结构体里有 u32，字节切片的对齐只有 1，
+        // 强转成 `*const MIB_*TABLE` 属于未对齐解引用。
+        let mut buf: Vec<u32> = vec![0; (size as usize).div_ceil(4)];
+        let rc = unsafe {
+            GetExtendedTcpTable(
+                Some(buf.as_mut_ptr() as *mut _),
+                &mut size,
+                false,
+                af,
+                TCP_TABLE_OWNER_PID_LISTENER,
+                0,
+            )
+        };
+        if rc != 0 {
+            return Err(());
+        }
+        Ok(buf)
+    }
+
+    /// `dwLocalPort` 的低 16 位是网络字节序的端口。
+    fn local_port(raw: u32) -> u16 {
+        u16::from_be(raw as u16)
+    }
+
+    let v4 = table(AF_INET.0 as u32)?;
+    if !v4.is_empty() {
+        // SAFETY: `table` 返回的缓冲由系统按 MIB_TCPTABLE_OWNER_PID 布局写入，
+        // 长度按 API 回报的 size 分配，对齐至少 4 字节。
+        unsafe {
+            let t = &*(v4.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
+            let rows = std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize);
+            for row in rows {
+                if local_port(row.dwLocalPort) == port {
+                    return Ok(Some(row.dwOwningPid));
+                }
+            }
+        }
+    }
+    // v6 单独一张表：java 可能只绑 `[::]`，只查 v4 会把它判成「端口空闲」。
+    let v6 = table(AF_INET6.0 as u32)?;
+    if !v6.is_empty() {
+        // SAFETY: 同上，缓冲由系统按 MIB_TCP6TABLE_OWNER_PID 布局写入。
+        unsafe {
+            let t = &*(v6.as_ptr() as *const MIB_TCP6TABLE_OWNER_PID);
+            let rows = std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize);
+            for row in rows {
+                if local_port(row.dwLocalPort) == port {
+                    return Ok(Some(row.dwOwningPid));
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// macOS / Linux：`lsof -t` 直接只输出 PID，比 `netstat` 好解析。
@@ -254,6 +351,17 @@ pub fn port_reachable(port: u16, address: Option<&str>) -> bool {
         // `0.0.0.0` / `::` 表示绑所有网卡，这时连回环一样能通
         .filter(|ip| !ip.is_unspecified())
         .unwrap_or(IpAddr::from([127, 0, 0, 1]));
+    // 🔴 本机地址在 Windows 上改读系统监听表，不走 connect：连**空闲**回环端口时
+    // Windows 返回的是 `TimedOut` 而不是 `ConnectionRefused`（已实测），一次要白等
+    // 满下面这个 200ms 超时。客户端状态是每秒轮询的，而端口没起来正是大部分时间——
+    // 等于每秒烧掉 200ms 的阻塞线程。
+    //
+    // 只在 Windows 上换：unix 连空闲端口会立即被拒，connect 本就不慢；而那边的
+    // `port_pid` 要 fork 一次 `lsof`，换过去反而更贵。
+    #[cfg(windows)]
+    if ip.is_loopback() {
+        return port_pid(port).is_some();
+    }
     TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_millis(200)).is_ok()
 }
 
@@ -667,6 +775,30 @@ fn now_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 快路径的两个方向都要对：
+    /// - 正在 listen 的端口必须查到**自己的 PID**（判错就等于就绪永远发现不了）；
+    /// - 空闲端口必须返回 `Ok(None)` 而**不是** `Err`——返回 Err 会让调用方白 fork
+    ///   一次 netstat，启动期每秒一次，这个优化就等于没做。
+    #[cfg(windows)]
+    #[test]
+    fn 系统_tcp_表认得监听端口与空闲端口() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        assert_eq!(
+            tcp_listener_pid(port),
+            Ok(Some(std::process::id())),
+            "正在 listen 的端口必须查到自己的 PID"
+        );
+        drop(l);
+        // listener 关闭在 Windows 上不是同步生效的，给内核表一小段传播时间。
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert_eq!(
+            tcp_listener_pid(port),
+            Ok(None),
+            "空闲端口要返回 Ok(None)：返回 Err 会让调用方白 fork 一次 netstat"
+        );
+    }
 
     /// `lsof -t` 每行一个 PID；空行、提示语、被截断的日志都不能当成 PID。
     #[test]
