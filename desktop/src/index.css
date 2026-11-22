@@ -22,8 +22,11 @@
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring-soft: cubic-bezier(0.34, 1.4, 0.64, 1);
   --ease-spring-subtle: cubic-bezier(0.34, 1.3, 0.64, 1);
-  /* P2-8：循环 / 光晕 / 采样三类语义时长，按语义映射硬编码值 */
-  --dur-loop: 1.15s;
+  /* P2-8：循环 / 光晕 / 采样三类语义时长，按语义映射硬编码值。
+     --dur-loop 取 2s：Stanford 2025 三组实验（1400+ 人）的「中速区间下沿」，
+     2–5s/圈在感知速度、喜爱度、等待留存上全面胜过更快的循环（方案见
+     docs/NCForge-等待体验全面重构-方案-2026-11-19.md）。 */
+  --dur-loop: 2s;
   --dur-halo: 2.1s;
   --dur-sample: 250ms;
   /* 几何令牌（--h-* / --gap-* / --r-*）统一在文末「几何档位矩阵」分区定义，此处不再重复。 */
@@ -1331,7 +1334,8 @@ pre, code, .font-mono { font-variant-ligatures: none; }
 }
 .upd-readout .ur-sweep {
   width: 34%;
-  animation: upd-sweep var(--dur-loop, 1.15s) var(--ease-standard) infinite;
+  /* 兜底字面量与 :root 的 --dur-loop 保持一致（单一真源：改 token 必须同步这里） */
+  animation: upd-sweep var(--dur-loop, 2s) var(--ease-standard) infinite;
 }
 /* 速率段：等宽数字 + 定宽 68px。250ms 一跳的数字若不定宽，整条会左右抽动 ——
    68px 是实测值：最短态「—」与最长态「↓ 999.9 MB/s」(66.9px) 同宽。 */
