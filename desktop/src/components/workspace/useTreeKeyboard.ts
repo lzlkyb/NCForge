@@ -113,7 +113,7 @@ export function useTreeKeyboard(deps: TreeKeyDeps) {
     }
     // 选中行被收起或被筛掉时看不见它，改名 / 删除没有可操作的目标
     if (!selected || !flat.some((row) => row.path === selected.path)) return;
-    // 关联工程只读：F2 / Del 在后端必被拒，这里直接不接
+    // 不在任何显示工程根下的路径（NC home、jar 内虚拟文件）：写了后端也必拒，这里直接不接
     if (!isEditable(selected.path)) return;
     if (e.key === "F2") {
       e.preventDefault();

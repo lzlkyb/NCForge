@@ -70,6 +70,7 @@ mod type_search_cmds;
 mod update;
 mod upm_cmds;
 mod vo_map_cmds;
+mod workspace_allowlist;
 mod workspace_cmds;
 mod workspace_edit_cmds;
 

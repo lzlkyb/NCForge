@@ -26,13 +26,15 @@ export function buildTreeMenu({
   target: { path: string; isDir: boolean };
   root: string;
   /**
-   * 这一项是否可写（默认 true）。关联工程的根不在当前工作区白名单里：
-   * 新建 / 改名 / 删除都会被后端拒绝，菜单里就不该摆出来。
+   * 这一项是否可写（默认 true）。判据是「在不在任一显示工程根下」
+   * （`FileTree` 的 `isEditable`）：v4 起同级工程也能新建 / 改名 / 删除；
+   * 工作区外的路径（NC home、jar 内虚拟文件）后端会拒，菜单里就不该摆出来。
    */
   canEdit?: boolean;
   /**
-   * 右键目标所属的模块名（`lib/ncModule::moduleOf`）；`null` = 不在工作区的任何模块里
-   * （工作区根、关联工程的文件），此时不显示编译项——后端也一定会拒。
+   * 右键目标所属的模块名（`lib/ncModule::moduleOf`，只按范围 root 算）；
+   * `null` = 不在编译范围的任何模块里（工作区根、别工程的文件），此时不显示
+   * 编译项——编译 / SVN / 元数据仍只归范围工程，后端也一定会拒。
    */
   module?: string | null;
   onOpen: (path: string) => void;

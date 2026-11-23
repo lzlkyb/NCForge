@@ -135,9 +135,10 @@ export function FileTree({ root, projects, workspaceProjects, activePath, onOpen
     toggleMembers(path);
   };
   const bookmarkCounts = useMemo(() => countBookmarks(bookmarks), [bookmarks]);
+  // 可写范围 = 任一显示工程根（v4：同级工程可写，后端白名单同步放宽）
   const isEditable = useCallback(
-    (path: string) => isUnderPath(path, root),
-    [root],
+    (path: string) => roots.some((r) => isUnderPath(path, r)),
+    [roots],
   );
   const { editing, editError, busy, beginRename, cancelEdit, commitEdit,
     pendingDelete, askDelete, confirmDelete, cancelDelete, startCreate,
@@ -241,7 +242,9 @@ export function FileTree({ root, projects, workspaceProjects, activePath, onOpen
   // 原生滚动条也会发出 pointerdown，程序自身滚动树时则不会。
   return (
     <>
-      <TreeHeader root={root} projectCount={projects?.length} canCollapse={collapseEnabled} onCollapseAll={collapseAll}
+      <TreeHeader root={root} projectCount={rows.length}
+        compiledCount={projects?.filter((p) => p.root).length ?? 0}
+        canCollapse={collapseEnabled} onCollapseAll={collapseAll}
         onCreateFile={() => startCreate("file")} onCreateDir={() => startCreate("dir")} />
       <TreeViewFilters mode={mode} onToggle={toggleMode} />
       <TreeQuickFilter root={root} onNavigate={keys.navigate} />

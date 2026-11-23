@@ -1,8 +1,9 @@
 //! 工作区文件命令：选定工程根目录、列目录、读/写文本文件、新建/重命名/删除。
 //!
-//! 所有路径都先过 `security::path::resolve_safe_path`（白名单 = 当前工作区根），
-//! 前端传 `..` 或结构上越界的路径会被拒绝。真正的 IO 都在 `workspace.rs`（纯逻辑，可单测），
-//! 这里只做「解析路径 + 转发 + 放进阻塞线程」。
+//! 所有路径都先过 `security::path::resolve_safe_path`（白名单 = 工作区工程清单，
+//! 见 `allowed_project_roots`），前端传 `..` 或结构上越界的路径会被拒绝。
+//! 真正的 IO 都在 `workspace.rs`（纯逻辑，可单测），这里只做「解析路径 + 转发 +
+//! 放进阻塞线程」。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,6 +17,8 @@ use crate::encoding_reg::{self, EncodingMark, EncodingRegistry};
 use crate::security::path::display_path;
 use crate::state::AppState;
 use crate::workspace::{self, DirItem, Eol, FileContent, NewEntryKind, TextEncoding};
+
+use super::workspace_allowlist::allowed_project_roots;
 
 /// 换工作区时把文件监听跟着换掉（旧监听 Drop 即停）。
 ///
@@ -69,10 +72,15 @@ async fn workspace_root(state: &AppState) -> Result<String, String> {
         .ok_or_else(|| "尚未选择工作区目录".to_string())
 }
 
-/// 把前端传来的路径解析成工作区内的真实路径（空路径 = 工作区根本身）。
+/// 把前端传来的路径解析成**工作区工程清单**内的真实路径（空路径 = 工作区根本身）。
 ///
 /// async：内部走 `spawn_blocking`。canonicalize 是同步磁盘操作，在命令体里逐个
 /// 文件跑会把 IPC 层堵住（审查报告 D2）。
+///
+/// 白名单与树顶显示集合同一份（`allowed_project_roots`）：多工程树把工作区里的
+/// 工程并排显示，同级工程从「只读浏览」变成可新建 / 改名 / 删除（设计稿 v4 卡 5），
+/// 读写关卡必须同步放宽，否则树上能点、后端必拒。当前工程内走快路（同
+/// `resolve_tree_read_path`），跨工程才取全量清单。
 async fn resolve_in_workspace(state: &AppState, requested: &str) -> Result<PathBuf, String> {
     let root = workspace_root(state).await?;
     let target = if requested.is_empty() {
@@ -80,52 +88,22 @@ async fn resolve_in_workspace(state: &AppState, requested: &str) -> Result<PathB
     } else {
         requested
     };
-    crate::security::path::resolve_safe_path_async(target.to_string(), vec![root], Vec::new(), true)
+    // 当前工程内的写操作是绝大多数：先按单根快路解析，失败（不存在 / 越界）再落到全量清单
+    if std::path::Path::new(target).starts_with(&root) {
+        if let Ok(path) = crate::security::path::resolve_safe_path_async(
+            target.to_string(),
+            vec![root.clone()],
+            Vec::new(),
+            true,
+        )
         .await
-}
-
-/// 只读浏览的白名单：当前工作区 + **工作区工程清单**里各工程的根。
-///
-/// 文件树把工作区里的工程并排显示，展开其它工程时也要能列目录；但新建/改名/删除/写文件
-/// 仍只认当前工作区（`resolve_in_workspace`）——浏览不等于能改别人的工程。
-///
-/// 口径与树顶显示集合同一份（`workspace_projects::merge`）：闭包 + 工作区候选。
-/// 这里**不套 working set**——它只决定树上显不显示一行，而读白名单要盖住
-/// 「藏了但标签还开着」的工程，否则切一下 working set 就读不了已打开的文件。
-///
-/// `pub(crate)`：`nc_manifest_cmds` 取每个工程根的 manifest.xml 时用同一份白名单，
-/// 不能再自己拼一遍（两处规则迟早走偏）。
-pub(crate) async fn allowed_read_roots(state: &AppState) -> Vec<String> {
-    let cfg = state.config.read().await.clone();
-    let Some(primary) = cfg.workspace_root.clone() else {
-        return Vec::new();
-    };
-    let primary_path = PathBuf::from(&primary);
-    if !primary_path.is_dir() {
-        return vec![primary];
-    }
-    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
-    let configured = cfg.workspace_dir.clone();
-    let fallback = primary.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut roots = vec![primary];
-        let workspace =
-            crate::workspace_projects::workspace_dir_of(&primary_path, configured.as_deref());
-        for p in
-            crate::workspace_projects::merge(&primary_path, &overrides, workspace.as_deref(), None)
         {
-            let Some(root) = p.root else { continue };
-            if !PathBuf::from(&root).is_dir() {
-                continue;
-            }
-            if !roots.iter().any(|r| r.eq_ignore_ascii_case(&root)) {
-                roots.push(root);
-            }
+            return Ok(path);
         }
-        roots
-    })
-    .await
-    .unwrap_or_else(|_| vec![fallback])
+    }
+    let roots = allowed_project_roots(state).await;
+    crate::security::path::resolve_safe_path_async(target.to_string(), roots, Vec::new(), true)
+        .await
 }
 
 /// 树顶要显示的工程清单（Eclipse Package Explorer 口径）。
@@ -199,7 +177,7 @@ async fn resolve_tree_read_path(state: &AppState, path: String) -> Result<PathBu
             return Ok(path);
         }
     }
-    let roots = allowed_read_roots(state).await;
+    let roots = allowed_project_roots(state).await;
     crate::security::path::resolve_safe_path_async(target, roots, Vec::new(), true).await
 }
 
@@ -377,7 +355,7 @@ pub async fn fs_java_outline_source(
     state: tauri::State<'_, Arc<AppState>>,
     path: String,
 ) -> Result<String, String> {
-    let roots = allowed_read_roots(&state).await;
+    let roots = allowed_project_roots(&state).await;
     let file =
         crate::security::path::resolve_safe_path_async(path, roots, Vec::new(), true).await?;
     tauri::async_runtime::spawn_blocking(move || {

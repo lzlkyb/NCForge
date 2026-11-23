@@ -234,8 +234,8 @@ export function SearchResults({
                 <span className="truncate text-[12px] font-semibold">{sec.project}</span>
                 <span className="truncate text-[11px] text-muted-foreground" title={sec.root}>{sec.root}</span>
                 {currentRoot && sec.root.toLowerCase() === currentRoot.toLowerCase() && (
-                  <span className="wb-project-badge" data-current>
-                    当前
+                  <span className="wb-project-badge" title="编译 / SVN / 元数据范围 = 这个工程">
+                    范围
                   </span>
                 )}
                 <span className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">

@@ -74,9 +74,6 @@ html :is(input[type="checkbox"],input[type="radio"],input[type="range"]):focus-v
 .app-shell .wb-tree-list:focus-visible {
   outline-color: hsl(var(--focus-border));
 }
-.app-shell .wb-row-project[data-current]:not([data-selected]) {
-  background: hsl(var(--selection-hover));
-}
 html .app-shell .app-side-item[data-active],
 html[data-ui-style="glass"] .app-shell .app-side-item[data-active],
 .app-shell .wb-settings-nav-group > button[aria-current]:not([aria-current="false"]) {

@@ -21,8 +21,9 @@ export interface TreeMenuTarget {
 /**
  * 文件树的右键菜单：位置状态、菜单项构造与「复制路径」。
  *
- * 从 `FileTree` 抽出来是因为组件体量门禁；顺带让菜单的只读判断（`canEdit`）
- * 只有一处入口——关联工程的文件不允许新建/改名/删除，后端也必拒。
+ * 从 `FileTree` 抽出来是因为组件体量门禁；顺带让菜单的可写判断（`canEdit`）
+ * 只有一处入口——可写范围 = 任一**显示工程**根（`isEditable`），工作区外的
+ * 路径（NC home、jar 内虚拟文件）后端必拒，菜单里就不该摆出来。
  */
 export function useTreeMenu({
   root,

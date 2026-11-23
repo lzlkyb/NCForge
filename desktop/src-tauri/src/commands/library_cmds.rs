@@ -210,7 +210,7 @@ pub async fn read_library_file(
     archive: bool,
 ) -> Result<LibraryText, String> {
     let (home, _, _) = paths(&state).await?;
-    let project_roots = super::workspace_cmds::allowed_read_roots(&state).await;
+    let project_roots = super::workspace_allowlist::allowed_project_roots(&state).await;
     let config_dir = state.config_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut allowed = project_roots.clone();

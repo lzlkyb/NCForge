@@ -13,14 +13,17 @@ import "../../reading-tools.css";
 export function TreeHeader({
   root,
   projectCount = 1,
+  compiledCount = 0,
   canCollapse,
   onCollapseAll,
   onCreateFile,
   onCreateDir,
 }: {
   root: string;
-  /** 关联工程数（含当前）。>1 时在标题下说清「编译 / SVN 只作用于当前」 */
+  /** 树顶工程行数（工作区口径，Eclipse Package Explorer）。>1 时在标题下说明范围。 */
   projectCount?: number;
+  /** 参与编译的工程数（依赖闭包里能解析出根的条目数）。0 = 闭包没读出来，不摆这段。 */
+  compiledCount?: number;
   canCollapse: boolean;
   onCollapseAll: () => void;
   onCreateFile: () => void;
@@ -76,7 +79,8 @@ export function TreeHeader({
       </div>
       {projectCount > 1 && (
         <div className="wb-tree-scope">
-          当前 <b>{baseName(root) || root}</b> · 编译 / SVN 只作用于它 · 共 {projectCount} 个关联工程
+          编译 / SVN 范围 <b>{baseName(root) || root}</b> · 共 {projectCount} 个工程
+          {compiledCount > 0 && <> · {compiledCount} 个参与编译</>}
         </div>
       )}
     </>

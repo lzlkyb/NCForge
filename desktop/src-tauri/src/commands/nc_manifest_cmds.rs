@@ -29,7 +29,7 @@ pub(super) async fn resolve_root(
             .clone()
             .ok_or_else(|| "尚未选择工作区目录".to_string())?,
     };
-    let roots = super::workspace_cmds::allowed_read_roots(state).await;
+    let roots = super::workspace_allowlist::allowed_project_roots(state).await;
     if roots.is_empty() {
         return Err("尚未选择工作区目录".to_string());
     }
