@@ -40,9 +40,9 @@ const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
  *   结果还一直跳。回车或按「搜索」才真正执行——Eclipse 的 Ctrl+H 也是这个模型。
  * - **范围与文本选项常显**：浮层内的文件过滤与替换放在「更多」。
  * - **点命中打开文件并定位行**：调用方通过 `onOpenFile` 接到文件页的打开管道。
- * - **默认搜全部关联工程**：依赖链上的改动（接口在 A 工程、调用在 B 工程）是 NC
- *   二开的日常，只搜当前工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对当前
- *   工作区开放——一次改写多个工程不可撤销，确认框也列不清跨工程的改动面。
+ * - **默认搜全部显示工程**：工作区里的工程互相引用（接口在 A 工程、调用在 B 工程）是 NC
+ *   二开的日常，只搜范围工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对范围
+ *   工程开放——一次改写多个工程不可撤销，确认框也列不清跨工程的改动面。
  *
  * 条件栏在 `search/SearchBar`，结果区在 `search/SearchResults`；本文件只做取数与接线。
  * 组件保持「纯内容」：浮层负责入口输入与焦点，本组件负责条件与结果。
@@ -55,7 +55,7 @@ export function SearchTab({
   onOpenLibraryFile = hit => requestSearchOpen({ kind: "library", hit }),
   embedded = false,
 }: {
-  /** 关联工程（含当前工作区）；「全部工程」搜索与结果分组都靠它。 */
+  /** 显示工程清单（工作区口径，Eclipse Package Explorer）；「全部工程」的芯片数字、范围工程名都靠它。 */
   embedded?: boolean;
   projects: LinkedProject[];
   onOpenFile: (path: string, line: number, column?: number) => void;
@@ -170,10 +170,12 @@ export function SearchTab({
   // 替换必须禁用。否则确认框拿旧工作区的改动面骗人，实际改写的是新工作区的文件。
   const stale =
     isSingleScope(form.scope) && form.outcomeRoot !== null && form.outcomeRoot !== root;
-  // 组件范围与当前工程一样只碰当前工作区：替换、编辑匹配都按这条路开放
+  // 组件范围与范围工程一样只碰范围工程根：替换、编辑匹配都按这条路开放
   const single = isSingleScope(form.scope);
 
   const projectCount = projects.filter((p) => p.root).length;
+  // 范围工程名：芯片提示、单工程结果的归属头都用它。清单里没有（会话根换了、
+  // 清单还没读到）时取目录名，别显示空白。
   const currentName =
     projects.find((p) => p.root && root && p.root.toLowerCase() === root.toLowerCase())?.name ??
     (root ? baseName(root) : "");
@@ -230,6 +232,7 @@ export function SearchTab({
           loading={loading}
           onOpen={open}
           resolvePath={resolvePath}
+          ownerName={single ? currentName : undefined}
           onEdit={
             single && root && !stale && !loading && !form.outcome?.truncated && !form.outcome?.cancelled && form.outcomeOptions && sameSearchCriteria(form.outcomeOptions, buildOptions(form)) ? () => setEditing(true) : undefined
           }

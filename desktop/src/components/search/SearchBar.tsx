@@ -35,9 +35,9 @@ export function SearchBar({
   form: SearchForm;
   history: string[];
   loading: boolean;
-  /** 可搜索的关联工程数（含当前，磁盘上存在的才计）。 */
+  /** 可搜索的显示工程数（含范围工程，磁盘上存在的才计）。 */
   projectCount: number;
-  /** 当前工作区名字，用于「当前工程」范围的提示。 */
+  /** 范围工程名字，用于「范围工程」范围的提示。 */
   currentName: string;
   /** 业务组件清单（manifest）；空 = 「按组件」不可用。 */
   components: ComponentOption[];
@@ -62,12 +62,12 @@ export function SearchBar({
   // 当前范围的短说明：底部那行要一直看得见「现在搜的是哪儿」，别让人对着旧结果猜
   const scopeHint =
     form.scope === "all"
-      ? "全部关联工程 · 逐个扫描"
+      ? "全部显示工程 · 逐个扫描"
       : form.scope === "component" && form.component
         ? `组件 ${form.component} · 只搜这个模块`
         : currentName
-          ? `当前工程 ${currentName}`
-          : "当前工作区";
+          ? `范围工程 ${currentName}`
+          : "范围工程";
 
   return (
     <div className={`${embedded ? "qp-search-options " : ""}flex-shrink-0 border-b border-border bg-card px-3 pb-2 pt-3`}>
@@ -85,10 +85,10 @@ export function SearchBar({
             onPaste={(e) => pasteSearchText(e, form.query, query => update({ query }))}
             placeholder={
               form.scope === "all"
-                ? "搜索全部关联工程（回车）"
+                ? "搜索全部显示工程（回车）"
                 : form.scope === "component" && form.component
                   ? `在组件 ${form.component} 里搜索（回车）`
-                  : "搜索当前工程（回车）"
+                  : "搜索范围工程（回车）"
             }
             spellCheck={false}
             aria-label="搜索工程文件内容"
@@ -127,7 +127,7 @@ export function SearchBar({
           on={form.scope === "all"}
           disabled={form.replacing}
           onClick={() => onScope("all")}
-          title="当前工程 + .classpath 依赖链上的全部工程（默认）"
+          title="工作区里的全部显示工程（默认）"
         >
           全部工程{projectCount > 0 ? ` ${projectCount}` : ""}
         </ScopeChip>
@@ -135,9 +135,9 @@ export function SearchBar({
           on={form.scope === "current"}
           disabled={form.replacing}
           onClick={() => onScope("current")}
-          title="只搜当前工作区（可替换、可编辑匹配）"
+          title="只搜编译范围所在工程（可替换、可编辑匹配）"
         >
-          当前工程
+          范围工程
         </ScopeChip>
         <ComponentScopeMenu
           options={components}

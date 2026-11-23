@@ -10,13 +10,13 @@ import type { LibraryOutcome } from "./libraryFiles";
 import { cancelSearch } from "./search";
 
 /**
- * 搜索范围：全部关联工程 / 当前工作区 / 当前工作区里的某个业务组件。
+ * 搜索范围：全部显示工程 / 范围工程 / 范围工程里的某个业务组件。
  *
- * 默认全部工程：依赖链上的改动（接口在 A 工程、调用在 B 工程）是 NC 二开的日常，
- * 只搜当前工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对当前工作区开放——
- * 一次改写多个工程不可撤销，且确认框列不清跨工程改动面。
+ * 默认全部工程：工作区里的工程互相引用（接口在 A 工程、调用在 B 工程）是 NC
+ * 二开的日常，只搜范围工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对范围
+ * 工程开放——一次改写多个工程不可撤销，且确认框列不清跨工程改动面。
  *
- * `component` 是 `current` 的收窄（同样只碰当前工作区），范围由 manifest 决定，
+ * `component` 是 `current` 的收窄（同样只碰范围工程根），范围由 manifest 决定，
  * 见 `lib/searchScope`。
  */
 export type SearchScope = "all" | "current" | "component";
@@ -44,7 +44,7 @@ export interface SearchForm {
   caseSensitive: boolean;
   wholeWord: boolean;
   regex: boolean;
-  /** 搜索范围：默认全部关联工程。 */
+  /** 搜索范围：默认全部显示工程。 */
   scope: SearchScope;
   /**
    * 组件范围选中的组件目录名（manifest 的 `name`）。
@@ -208,7 +208,7 @@ export function resetSearchForm(): void {
   form = {
     ...form,
     // 组件属于旧工作区的 manifest：留着它，新工程里同名的目录会被当成「刚选的组件」。
-    // 没有组件可言的「组件范围」也退回「当前工程」——否则芯片是灰的、实际却在搜整个工作区。
+    // 没有组件可言的「组件范围」也退回「范围工程」——否则芯片是灰的、实际却在搜整个工程。
     component: null,
     scope: form.scope === "component" ? "current" : form.scope,
     outcome: null,
@@ -232,8 +232,8 @@ export function resetSearchForm(): void {
 /**
  * 换搜索范围 / 换组件：连旧结果一起清掉。
  *
- * 不清的话会出现最坏的一种界面：切到「全部工程」后屏幕上是当前工程的结果，汇总行
- * 却按全部工程口径念；反过来，切回「当前工程」后替换入口对着上一次全部工程的结果
+ * 不清的话会出现最坏的一种界面：切到「全部工程」后屏幕上是范围工程的结果，汇总行
+ * 却按全部工程口径念；反过来，切回「范围工程」后替换入口对着上一次全部工程的结果
  * 开确认框——它没有 outcome，替换按钮其实是禁用的，但用户看到的是「搜到了却替换不了」。
  *
  * 组件范围同理：从 `bill` 切到 `gl` 后屏幕上的命中属于 `bill`，而替换会拿新的 `dirs`

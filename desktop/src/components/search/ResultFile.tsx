@@ -5,7 +5,7 @@ import type { ResultFileGroup, ResultHit } from "../../lib/searchResults";
 import { buildSearchPreview } from "../../lib/searchPreview";
 import { resultHitKey } from "../../lib/searchNavigation";
 
-/** 一个文件的命中组（标题行 + 逐行命中）。当前范围与全部工程共用。 */
+/** 一个文件的命中组（标题行 + 逐行命中）。单工程范围与全部工程共用。 */
 export function ResultFile({
   group,
   collapsed,

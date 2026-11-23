@@ -17,7 +17,7 @@ const groups: Record<Source, PaletteGroup> = {
   body: "正文", library: "正文",
 };
 const labels: Record<Source, string> = {
-  files: "文件", linked: "关联工程文件", libraryNames: "依赖库名称", types: "类型", document: "当前文件符号", symbols: "工作区符号",
+  files: "文件", linked: "显示工程文件", libraryNames: "依赖库名称", types: "类型", document: "当前文件符号", symbols: "工作区符号",
   commands: "命令", body: "工程正文", library: "依赖库正文",
 };
 
@@ -103,7 +103,7 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
         ranges: on === "name" ? ranges : undefined,
         run: () => (ctx.run.projectFile ?? ctx.run.file)(entry.path, 1, 1),
       })));
-      return { items, note: outcome.errors?.length || outcome.truncated ? "关联工程文件未查全" : "" };
+      return { items, note: outcome.errors?.length || outcome.truncated ? "显示工程文件未查全" : "" };
     }), execute("libraryNames", async () => {
       const outcome = await searchLibraryFiles(options, true, `${id}:names`);
       return { items: outcome.items.map(hit => libraryItem(hit, ctx)), note: outcome.error ? "依赖库名称查询失败" : outcome.building ? "依赖库目录准备中" : "" };

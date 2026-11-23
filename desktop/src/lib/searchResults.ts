@@ -43,7 +43,7 @@ export interface SearchResultView {
 
 /** 把两种范围的结果整理成同一份展示模型。没有结果（还没搜 / 报错）返回 null。 */
 export function buildResultView(form: SearchForm): SearchResultView | null {
-  // 「当前工程」与「组件」都是单工作区结果：只差搜索时传的 `dirs`，展示模型一样
+  // 「范围工程」与「组件」都是单工程结果：只差搜索时传的 `dirs`，展示模型一样
   if (form.scope !== "all") {
     const o = form.outcome;
     if (!o) return null;

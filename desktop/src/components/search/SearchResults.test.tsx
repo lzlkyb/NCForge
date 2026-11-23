@@ -76,6 +76,20 @@ it("previews use the source result's project root, do not open an editor, and di
   expect(host.querySelector('[aria-label="源码上下文预览"]')).toBeNull();
 });
 
+it("范围工程范围的结果带一行归属头（工程名 + 工程根，同全部工程的工程段样式）", async () => {
+  form = { ...getSearchForm(), scope: "current", outcome: outcome(), outcomeRoot: "D:/p", query: "match" };
+  await act(async () => root.render(
+    <SearchResults form={form} update={() => {}} loading={false} onOpen={open} ownerName="newar"
+      resolvePath={hit => `${hit.root ?? form.outcomeRoot}/${hit.path}`} />,
+  ));
+  const header = host.querySelector(".sr-project");
+  expect(header?.textContent).toContain("newar");
+  expect(header?.textContent).toContain("D:/p");
+  expect(header?.textContent).toContain("3 处");
+  // 归属头不挡命中行：三条命中照旧
+  expect(host.querySelectorAll("[data-hit-key]")).toHaveLength(3);
+});
+
 // 10000 条命中在单跑时 0.35s，但整套并行跑 jsdom 抢 CPU 会顶到默认 5s 超时（实测 pre-push 偶发红）。
 // 这里显式放宽：用例要验的是「大结果只渲染窗口内节点」，不是性能。
 it("bounds large-result DOM and reveals a keyboard-selected last hit", async () => {

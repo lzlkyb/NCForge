@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
+use crate::config::AppConfig;
 use crate::search::{self, ReplaceOutcome, SearchGate, SearchOptions, SearchOutcome};
 use crate::state::AppState;
 
@@ -199,20 +200,23 @@ pub struct ProjectFiles {
     pub files: Vec<String>,
 }
 
+/// 工作区文件清单（「转到文件」用）。
+///
+/// `linked` = 顺带列出**全部显示工程**的文件（与树顶同一份 `merge` 口径）：
+/// 以前是 `.classpath` 闭包，同级工程在快速打开里根本找不到。主工程自己的文件
+/// 由不带 `linked` 的那次调用提供，这里只列别的工程，避免同一条路径两个来源。
 #[tauri::command]
 pub async fn search_list_files(
     state: tauri::State<'_, Arc<AppState>>,
     linked: Option<bool>,
 ) -> Result<FileList, String> {
-    let cfg = state.config.read().await;
+    // 整份克隆： guard 在这条语句结束就放掉，spawn_blocking 里不持锁
+    let cfg = state.config.read().await.clone();
     let root = cfg
         .workspace_root
         .clone()
         .ok_or_else(|| "尚未选择工作区目录".to_string())?;
-    let overrides = linked
-        .unwrap_or(false)
-        .then(|| crate::eclipse_cp::active_overrides(&cfg.linked_overrides));
-    drop(cfg);
+    let linked = linked.unwrap_or(false);
     let root = PathBuf::from(root);
     let cache_dir = state.config_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -222,8 +226,8 @@ pub async fn search_list_files(
             projects: vec![],
             errors: vec![],
         };
-        if let Some(overrides) = overrides {
-            let (roots, errors) = linked_search_roots(&root, &overrides);
+        if linked {
+            let (roots, errors) = workspace_search_roots(&cfg);
             result.errors = errors;
             for (name, root) in roots {
                 let (files, cut) = search::list_files(Path::new(&root));
@@ -240,23 +244,43 @@ pub async fn search_list_files(
     .map_err(|e| format!("后台任务失败: {e}"))
 }
 
-fn linked_search_roots(
-    primary: &Path,
-    overrides: &[crate::eclipse_cp::LinkedOverride],
-) -> (Vec<(String, String)>, Vec<String>) {
+/// 默认范围的搜索根：**工作区里的全部显示工程**。
+///
+/// 口径与文件树顶、元数据索引同一份（`workspace_projects::merge`，见
+/// `bmf_cmds::roots()`）：以前这里是 `.classpath` 闭包，`newar` 的 `.classpath`
+/// 一条 `/X` 引用都没有，闭包里只有它自己——芯片上写着「全部工程 8」、实际只搜
+/// 1 个，数字与行为对不上号。停用的工程也搜：树照样显示它（徽标「已停用」），
+/// 「全部显示工程」不该比树少一行。
+///
+/// 主工程不在返回值里：调用方自己插到首位（名字取目录名，与树顶行一致）。
+fn workspace_search_roots(cfg: &AppConfig) -> (Vec<(String, String)>, Vec<String>) {
+    let Some(primary) = cfg.workspace_root.clone() else {
+        return (Vec::new(), Vec::new());
+    };
+    let primary_path = PathBuf::from(&primary);
+    let workspace =
+        crate::workspace_projects::workspace_dir_of(&primary_path, cfg.workspace_dir.as_deref());
     let mut roots: Vec<(String, String)> = Vec::new();
     let mut errors = Vec::new();
-    for project in crate::eclipse_cp::projects(primary, overrides)
-        .into_iter()
-        .filter(|p| !p.disabled && p.origin != "primary")
-    {
-        let Some(root) = project.root.filter(|root| Path::new(root).is_dir()) else {
+    for project in crate::workspace_projects::merge(
+        &primary_path,
+        &crate::eclipse_cp::active_overrides(&cfg.linked_overrides),
+        workspace.as_deref(),
+        cfg.project_working_set.as_deref(),
+    ) {
+        let Some(root) = project.root else {
             errors.push(format!("{}：工程目录不可用", project.name));
             continue;
         };
-        if !root.eq_ignore_ascii_case(&primary.to_string_lossy())
-            && !roots.iter().any(|(_, r)| r.eq_ignore_ascii_case(&root))
-        {
+        if crate::workspace_projects::same_root(&root, &primary) {
+            continue;
+        }
+        if !Path::new(&root).is_dir() {
+            errors.push(format!("{}：工程目录不可用", project.name));
+            continue;
+        }
+        // merge 已按工程根去重；这里再挡一次大小写变体，同一个根不搜两遍
+        if !roots.iter().any(|(_, r)| r.eq_ignore_ascii_case(&root)) {
             roots.push((project.name, root));
         }
     }
@@ -328,14 +352,15 @@ pub struct ProjectsSearchOutcome {
     pub cancelled: bool,
 }
 
-/// 搜索依赖闭包里的全部工程（默认范围）。
+/// 搜索工作区里的全部显示工程（默认范围）。
 ///
 /// 逐个工程跑同一套 `search_with_budget`：并行读多个工程会把机械盘打满，
-/// 而且结果顺序不稳定；串行的代价由总预算兜住。工程根仍由后端从 `.classpath`
-/// 解析，前端不能传任意路径进来。
+/// 而且结果顺序不稳定；串行的代价由总预算兜住。工程清单由后端按
+/// `workspace_projects::merge` 解析（与文件树顶、元数据索引同一份口径），
+/// 前端不能传任意路径进来。
 ///
-/// 不接受 `dirs`（按组件范围）：manifest 的组件只属于**当前工作区**，把它套到
-/// 依赖工程上会得到「每个工程都少搜一堆文件」的静默错范围。宁可明确拒绝。
+/// 不接受 `dirs`（按组件范围）：manifest 的组件只属于**范围工程**，把它套到
+/// 别的工程上会得到「每个工程都少搜一堆文件」的静默错范围。宁可明确拒绝。
 #[tauri::command]
 pub async fn search_projects(
     app: tauri::AppHandle,
@@ -347,7 +372,7 @@ pub async fn search_projects(
 ) -> Result<ProjectsSearchOutcome, String> {
     let request = gate().register(source.as_deref());
     if !options.dirs.is_empty() {
-        return Err("按组件搜索只支持当前工作区，请把范围切到「当前工程」或「组件」".to_string());
+        return Err("按组件搜索只支持范围工程，请把范围切到「范围工程」或「组件」".to_string());
     }
     let cfg = state.config.read().await.clone();
     let primary = cfg
@@ -355,7 +380,6 @@ pub async fn search_projects(
         .clone()
         .ok_or_else(|| "尚未选择工作区目录".to_string())?;
     let primary_path = PathBuf::from(&primary);
-    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
     let cache = state.config_dir.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -365,7 +389,7 @@ pub async fn search_projects(
         resolve_overlay(&primary_path, &mut options, overlay_refs)?;
         crate::content_pack::ensure_primary(&primary_path, &cache);
         Ok(request.run(|cancel| {
-            let (mut roots, mut errors) = linked_search_roots(&primary_path, &overrides);
+            let (mut roots, mut errors) = workspace_search_roots(&cfg);
             let name = primary_path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -439,6 +463,77 @@ fn options_for_project(options: &SearchOptions, root: &str, primary: &str) -> Se
         selected.priority.clear();
     }
     selected
+}
+
+#[cfg(test)]
+mod workspace_search_roots_tests {
+    use super::*;
+
+    /// 在临时目录下建若干「工程」（含 `.project`，可选 `.classpath`），返回主工程路径。
+    fn make_projects(tag: &str, names: &[(&str, bool)]) -> PathBuf {
+        let ws = crate::test_support::tmp(tag);
+        for (name, with_cp) in names {
+            let p = ws.join(name);
+            std::fs::create_dir_all(&p).unwrap();
+            std::fs::write(p.join(".project"), "<projectDescription/>").unwrap();
+            if *with_cp {
+                std::fs::write(p.join(".classpath"), "<classpath/>").unwrap();
+            }
+        }
+        ws.join(names[0].0)
+    }
+
+    fn cfg_with(primary: &Path) -> AppConfig {
+        AppConfig {
+            workspace_root: Some(primary.to_string_lossy().into_owned()),
+            ..Default::default()
+        }
+    }
+
+    /// 默认范围 = 工作区里的全部显示工程。`newar` 的 `.classpath` 一条 `/X`
+    /// 引用都没有，闭包口径下「全部工程」实际只搜自己——同级工程必须都在
+    /// （本批的回归测试：芯片数字与真实搜索范围对齐）。
+    #[test]
+    fn roots_cover_all_displayed_projects_not_just_closure() {
+        let primary = make_projects(
+            "search-ws-roots",
+            &[
+                ("newar", true),
+                ("EyePortal", true),
+                ("pm", true),
+                ("db", false),
+            ],
+        );
+        let (roots, errors) = workspace_search_roots(&cfg_with(&primary));
+        let names: Vec<&str> = roots.iter().map(|(n, _)| n.as_str()).collect();
+        // 主工程不进返回值（调用方自己插首位）；其余按目录名，大小写不敏感
+        assert_eq!(names, vec!["db", "EyePortal", "pm"]);
+        assert!(errors.is_empty());
+        // 没有 .classpath 的工程照样搜得到：树也显示它（徽标「无 .classpath」）
+        assert!(roots.iter().any(|(n, _)| n == "db"));
+    }
+
+    /// working set 配了就对搜索生效：只搜名单里的 + 主工程（主工程由调用方补）。
+    #[test]
+    fn working_set_narrows_search_roots() {
+        let primary = make_projects(
+            "search-ws-set",
+            &[("newar", true), ("EyePortal", true), ("pm", true)],
+        );
+        let mut cfg = cfg_with(&primary);
+        cfg.project_working_set = Some(vec!["pm".to_string()]);
+        let (roots, _errors) = workspace_search_roots(&cfg);
+        let names: Vec<&str> = roots.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["pm"]);
+    }
+
+    /// 没选工作区时返回空（调用方已经先报过「尚未选择工作区目录」）。
+    #[test]
+    fn no_workspace_root_returns_empty() {
+        let (roots, errors) = workspace_search_roots(&AppConfig::default());
+        assert!(roots.is_empty());
+        assert!(errors.is_empty());
+    }
 }
 
 #[cfg(test)]

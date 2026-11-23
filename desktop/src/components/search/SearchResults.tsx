@@ -9,6 +9,7 @@ import {
 import { buildResultView, groupByProject, type ResultHit } from "../../lib/searchResults";
 import { VirtualSearchRows } from "./VirtualSearchRows";
 import { ResultFile } from "./ResultFile";
+import { SearchProjectHeader } from "./SearchProjectHeader";
 import { nextSearchEntry, resultHitKey, searchEntries } from "../../lib/searchNavigation";
 import { SourceContextPreview } from "../workspace/SourceContextPreview";
 import { useSearchResultScroll } from "../../hooks/useSearchResultScroll";
@@ -22,7 +23,9 @@ import { SearchResultViewport } from "./SearchResultViewport";
  * 完整内容点开后在编辑器里看。宽度不够时汇总行换行，不做横向滚动。
  *
  * 「全部工程」结果按工程分段：同一个 `util.java` 可能同时出现在两个工程里，
- * 不标工程的话两段完全一样，点开哪个全凭猜。当前工程的结果不分段（就一个工程）。
+ * 不标工程的话两段完全一样，点开哪个全凭猜。「范围工程」范围只搜一个工程，
+ * 但 v4 起工作区里并排显示着多个工程，结果也要带一行归属头（`ownerName`）——
+ * 否则「这堆命中到底是谁家的」在 8 个工程的局面下分不清。
  */
 export function SearchResults({
   form,
@@ -33,6 +36,7 @@ export function SearchResults({
   resolvePath,
   embedded = false,
   supplements,
+  ownerName,
 }: {
   supplements?: ReactNode;
   embedded?: boolean;
@@ -43,6 +47,8 @@ export function SearchResults({
   /** 打开「编辑匹配」轻量多缓冲；结果过期或没工作区时由调用方不传。 */
   onEdit?: () => void;
   resolvePath?: (hit: ResultHit) => string | null;
+  /** 范围工程名（单工程范围的结果归属；「全部工程」自带工程段，不用传）。 */
+  ownerName?: string;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const view = useMemo(() => buildResultView(form), [form]);
@@ -87,12 +93,18 @@ export function SearchResults({
 
   const noHits = view !== null && view.summary.hits === 0;
   const currentRoot = view?.outcomeRoot;
-  // 空态文案要说清「回车会搜哪儿」：组件范围下「整个工作区」是错的
+  // 空态文案要说清「回车会搜哪儿」：组件范围下不能念成范围工程的名字
   const scopeLabel = all
-    ? "全部关联工程"
+    ? "全部显示工程"
     : form.scope === "component" && form.component
       ? `组件 ${form.component}`
-      : "整个工作区";
+      : "范围工程";
+
+  // 单工程范围的归属头：与「全部工程」的工程段同一枚组件、同一套信息——
+  // 工程名 + 工程根。没有结果时不画（空态自己会解释范围）。
+  const ownerHeader = !all && ownerName && groups.length > 0 ? (
+    <SearchProjectHeader project={ownerName} root={currentRoot ?? undefined} hits={view?.summary.hits ?? 0} />
+  ) : null;
 
   return (
     <SearchResultViewport embedded={embedded} expanded={expanded} onClose={() => setExpandedIdentity(null)}>
@@ -123,7 +135,7 @@ export function SearchResults({
             <button
               type="button"
               onClick={onEdit}
-              title="把全部命中行放进一张可编辑预览，改完一次写回（仅当前工程）"
+              title="把全部命中行放进一张可编辑预览，改完一次写回（仅范围工程）"
               className="text-[12px] font-semibold text-primary hover:underline"
             >
               编辑匹配
@@ -172,16 +184,16 @@ export function SearchResults({
               loading
                 ? "搜索中…"
                 : all
-                  ? "输入关键字，回车搜索全部关联工程"
+                  ? "输入关键字，回车搜索全部显示工程"
                   : `输入关键字，回车搜索${scopeLabel}`
             }
             hint={
               loading
                 ? all
-                  ? "正在逐个扫描关联工程；机械盘上可能要几十秒"
+                  ? "正在逐个扫描显示工程；机械盘上可能要几十秒"
                   : "首次要读几千个文件，冷缓存约 20 秒；同样的词再搜一次通常不到 2 秒"
                 : all
-                  ? "默认搜索当前工程与 .classpath 依赖链上的工程；替换只对「当前工程」开放"
+                  ? "默认搜索工作区里的全部显示工程；替换只对「范围工程」开放"
                   : "支持正则（.*）、整词、文件过滤；搜索词历史会留最近 10 条"
             }
           />
@@ -191,7 +203,7 @@ export function SearchResults({
           // 超时才是真问题：这时「没有找到」是假话，后面的文件根本没读。
           <Empty
             title="已扫描的文件中没有找到匹配"
-            hint={`搜索范围未查全。已扫描 ${view.summary.filesScanned} 个文件，可${all ? "切到「当前工程」或" : ""}增加文件过滤（如 *.java）后重试。`}
+            hint={`搜索范围未查全。已扫描 ${view.summary.filesScanned} 个文件，可${all ? "切到「范围工程」或" : ""}增加文件过滤（如 *.java）后重试。`}
           />
         )}
 
@@ -200,7 +212,7 @@ export function SearchResults({
             title={`没有找到 “${form.outcomeQuery ?? form.query.trim()}”`}
             hint={
               all
-                ? `已搜索 ${view.summary.projects} 个工程。可以切到「当前工程」缩小范围${
+                ? `已搜索 ${view.summary.projects} 个工程。可以切到「范围工程」缩小范围${
                     view.errors.length > 0 ? "；另有工程读取失败，命中可能没进来" : ""
                   }`
                 : form.include.trim()
@@ -225,23 +237,22 @@ export function SearchResults({
           </div>
         )}
 
-        {entries.length > 200 ? <VirtualSearchRows groups={groups} all={all} collapsed={form.collapsed} listRef={listRef} selectedKey={selected?.key} onToggle={toggleCollapse} onOpen={(g,h) => { choose(g,h); onOpen(h); }} onPreview={resolvePath ? (g,h) => choose(g,h,true) : undefined} /> : <>
+        {entries.length > 200 ? (
+          <>
+            {ownerHeader}
+            <VirtualSearchRows groups={groups} all={all} collapsed={form.collapsed} listRef={listRef} selectedKey={selected?.key} onToggle={toggleCollapse} onOpen={(g,h) => { choose(g,h); onOpen(h); }} onPreview={resolvePath ? (g,h) => choose(g,h,true) : undefined} />
+          </>
+        ) : (
+          <>
         {all &&
           sections.map((sec) => (
             <section key={sec.root} aria-label={`工程 ${sec.project}`}>
-              <div className="sr-project flex items-center gap-1.5 border-b border-border bg-muted/40 px-3 py-1">
-                <Icon name="folder" size={13} className="flex-shrink-0 text-muted-foreground" />
-                <span className="truncate text-[12px] font-semibold">{sec.project}</span>
-                <span className="truncate text-[11px] text-muted-foreground" title={sec.root}>{sec.root}</span>
-                {currentRoot && sec.root.toLowerCase() === currentRoot.toLowerCase() && (
-                  <span className="wb-project-badge" title="编译 / SVN / 元数据范围 = 这个工程">
-                    范围
-                  </span>
-                )}
-                <span className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">
-                  {sec.hits} 处
-                </span>
-              </div>
+              <SearchProjectHeader
+                project={sec.project}
+                root={sec.root}
+                hits={sec.hits}
+                scope={currentRoot != null && sec.root.toLowerCase() === currentRoot.toLowerCase()}
+              />
               {sec.groups.map((g) => (
                 <ResultFile
                   key={g.key}
@@ -256,6 +267,7 @@ export function SearchResults({
             </section>
           ))}
 
+        {!all && ownerHeader}
         {!all &&
           groups.map((g) => (
             <ResultFile
@@ -268,7 +280,8 @@ export function SearchResults({
               onPreview={resolvePath ? hit => choose(g, hit, true) : undefined}
             />
           ))}
-        </>}
+          </>
+        )}
         {supplements}
       </div>
       {previewPath && selected && <SourceContextPreview path={previewPath} line={selected.hit.line} identity={identity} originLabel="搜索结果" onOpen={() => onOpen(selected.hit)} onClose={() => setSelection({ identity, key: selected.key, preview: false })} />}
