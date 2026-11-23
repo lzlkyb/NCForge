@@ -72,7 +72,7 @@ pub fn merge(
     for p in eclipse_cp::projects(primary, overrides) {
         let Some(root) = p.root.clone() else { continue };
         let key = root.replace('\\', "/").to_lowercase();
-        if seen.iter().any(|k| *k == key) {
+        if seen.contains(&key) {
             continue;
         }
         seen.push(key);
@@ -91,10 +91,10 @@ pub fn merge(
                 }
                 candidates.push((name, dir));
             }
-            candidates.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+            candidates.sort_by_key(|a| a.0.to_lowercase());
             for (name, dir) in candidates {
                 let key = dir.to_string_lossy().replace('\\', "/").to_lowercase();
-                if seen.iter().any(|k| *k == key) {
+                if seen.contains(&key) {
                     continue;
                 }
                 seen.push(key);
@@ -134,7 +134,6 @@ pub fn merge(
         });
     }
 
-    let mut out = out;
     // ④ 主工程强制第一
     hoist_primary(&mut out, primary);
 
@@ -156,7 +155,7 @@ pub fn merge(
                 .file_name()
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            keep.iter().any(|k| *k == name)
+            keep.contains(&name)
         });
     }
     out
