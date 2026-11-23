@@ -632,6 +632,46 @@ pre, code, .font-mono { font-variant-ligatures: none; }
    定位，再叠 13px 内边距避开两端的节点圆（节点 26px）——原子类表达不了。 */
 
 /* ===================================================================
+   工程关系徽标（多工程树工程行 + 元数据分组头共用）
+   ===================================================================
+
+   放在 index.css 而不是 workspace.css：元数据页不引 workspace.css（那 125KB 是
+   文件页的壳子样式），两边都要用同一枚徽标——复制一份必然对不上号。
+
+   说的是「它和编译范围的关系」，不是工程自身的属性：范围工程在树上不带徽标
+   （同 Eclipse，普通工程行没有任何修饰），在元数据分组头反过来带「范围」——
+   那边四组摆在一起，看不出哪组是当前范围就没法用。三档描边/底色对应来路，
+   默认灰底给「依赖 / 已提前」。 */
+.wb-project-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.wb-project-badge[data-tone="ws"] {
+  background: transparent;
+  border: 1px dashed hsl(var(--border-strong));
+  color: hsl(var(--muted-foreground));
+}
+.wb-project-badge[data-tone="nocp"] {
+  background: transparent;
+  border: 1px dashed hsl(var(--warning));
+  color: hsl(var(--warning-ink));
+}
+.wb-project-badge[data-tone="off"] {
+  background: hsl(var(--destructive) / .12);
+  color: hsl(var(--destructive-ink));
+}
+
+/* ===================================================================
    更新徽章系列（Header 上的状态融合 pill）
    =================================================================== */
 

@@ -191,36 +191,6 @@
 .wb-row[data-kind="package"] .wb-row-tail { flex:0 0 auto; max-width:100%; }
 html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
 
-.wb-project-badge {
-  margin-left: auto;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-/* 工程行徽标：说的是「它和编译范围的关系」，不是工程自身的属性。
-   范围工程那行不带徽标（同 Eclipse）；三档描边/底色对应来路，默认灰底给「依赖 / 已提前」。 */
-.wb-project-badge[data-tone="ws"] {
-  background: transparent;
-  border: 1px dashed hsl(var(--border-strong));
-  color: hsl(var(--muted-foreground));
-}
-.wb-project-badge[data-tone="nocp"] {
-  background: transparent;
-  border: 1px dashed hsl(var(--warning));
-  color: hsl(var(--warning-ink));
-}
-.wb-project-badge[data-tone="off"] {
-  background: hsl(var(--destructive) / .12);
-  color: hsl(var(--destructive-ink));
-}
 /* Keep the diagnostic action separate from file type and SVN metadata. */
 .wb-tree-problem-tools {
   gap: 4px;

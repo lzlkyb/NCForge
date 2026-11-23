@@ -4,6 +4,8 @@ import { normalizeBmfPath } from "../../lib/bmfPath";
 import { severityCounts } from "../../lib/bmfSummary";
 import { selectedMetaEntity, semanticPane, type MetaEditorState } from "../../lib/metaEditor";
 import { draftChanged, newMetaDraft } from "../../lib/metaDraft";
+import { useTreeProjects } from "../../hooks/useTreeProjects";
+import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { useMetaDraft } from "../../hooks/useMetaDraft";
 import { useMetaDocuments } from "../../hooks/useMetaDocuments";
 import { useMetaLayout } from "../../hooks/useMetaLayout";
@@ -33,6 +35,11 @@ export function MetaTab() {
   const scanSeq = useRef({ value: 0 });
   const docs = useMetaDocuments();
   const layout = useMetaLayout();
+  // 左栏分组要按「所属工程」：拿树顶行同一份工作区清单（缓存 / TTL / epoch 失效
+  // 都只有一份，拆成两个 hook 必然分叉）。`workspace_projects` 读失败时 hook 自行
+  // 退回依赖闭包，元数据页至少还是原来的多工程形态。
+  const root = useWorkspaceSelector((s) => s.root) ?? null;
+  const { workspaceProjects } = useTreeProjects(root);
   // 专注只改变停靠方式；复用同一棵内容树，保留文档草稿和表格位置。
   const resourceDrawer = layout.resourceDrawer || panels.focused;
   const inspectorDrawer = layout.inspectorDrawer || panels.focused;
@@ -98,8 +105,8 @@ export function MetaTab() {
   const entity = detail && doc ? selectedMetaEntity(detail, doc.ui.selection) : null;
   const emptyIndex = idx.data?.entries.length === 0;
   const emptyDescription = resourceDrawer ? "打开资源栏，查找或新建 BMF 组件。"
-    : idx.loading ? "正在索引工作区和链接工程的 BMF 组件…"
-    : emptyIndex ? "工作区和链接工程中没有找到 BMF 组件。"
+    : idx.loading ? "正在索引工作区各工程的 BMF 组件…"
+    : emptyIndex ? "工作区的显示工程中没有找到 BMF 组件。"
     : idx.data ? "从左侧资源栏选择一个 BMF 组件。"
     : "组件索引暂不可用，请重新索引。";
   return <DockRegion region="document"><div className="meta-page meta-workbench" ref={layout.ref}
@@ -109,7 +116,7 @@ export function MetaTab() {
     style={{ "--meta-resource-width": `${layout.widths.resource}px`, "--meta-inspector-width": `${layout.widths.inspector}px` } as CSSProperties}
     onKeyDown={(e) => { if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!locked) void reviewDraft(); } }}>
     <MetaPanel side="resource" label="元数据资源" drawer={resourceDrawer} open={panels.resources} onClose={() => setPanels((s) => ({ ...s, resources: false }))}>
-      <MetaTree entries={idx.data?.entries ?? []} selected={doc?.entry.path ?? null} search={search} onSearch={setSearch}
+      <MetaTree entries={idx.data?.entries ?? []} projects={workspaceProjects} root={root} selected={doc?.entry.path ?? null} search={search} onSearch={setSearch}
         onSelect={(entry) => { if (!locked) { docs.open(entry); setPanels((s) => ({ ...s, resources: false })); } }}
         onRefresh={() => void scan(true)} onNew={() => setPanels((s) => ({ ...s, new: true }))} refreshing={idx.loading}
         elapsedMs={idx.data?.elapsedMs ?? 0} cached={idx.data?.cached ?? 0} warnings={idx.data?.warnings ?? []}

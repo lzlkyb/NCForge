@@ -176,7 +176,10 @@ fn hoist_primary(out: &mut Vec<LinkedProject>, primary: &Path) {
 }
 
 /// 工程根比较：Windows 大小写不敏感、分隔符可能混用（与 `resolvableProjects` 同口径）。
-fn same_root(a: &str, b: &str) -> bool {
+///
+/// `pub(crate)`：`commands::bmf_cmds::roots()` 要把「主工程」从合并结果里认出来，
+/// 那边的判据必须和这里逐字相同——两处各写一份规范化，迟早对不上。
+pub(crate) fn same_root(a: &str, b: &str) -> bool {
     a.replace('\\', "/").trim_end_matches('/').to_lowercase()
         == b.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }

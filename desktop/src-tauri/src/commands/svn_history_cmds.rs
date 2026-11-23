@@ -318,11 +318,10 @@ fn wc_root_of(file: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// 元数据页只认工作区与链接工程内的文件：历史命令不接受任意本地路径。
+/// 元数据页只认工作区与显示工程内的文件：历史命令不接受任意本地路径。
 fn checked_target(cfg: &AppConfig, path: &str) -> Result<(PathBuf, PathBuf), String> {
-    let primary = super::bmf_cmds::primary_root(cfg)?;
-    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
-    let allowed: Vec<PathBuf> = super::bmf_cmds::roots(&primary, &overrides)
+    super::bmf_cmds::primary_root(cfg)?;
+    let allowed: Vec<PathBuf> = super::bmf_cmds::roots(cfg)
         .into_iter()
         .map(|r| r.path)
         .collect();

@@ -1,4 +1,5 @@
 import type { BmfDetail, BmfEntry } from "../../lib/bmf";
+import type { LinkedProject } from "../../lib/linkedProjects";
 import type { MetaSelection } from "../../lib/metaEditor";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -8,13 +9,19 @@ import { MetaOutline } from "./MetaOutline";
 import { TaskFeedback } from "../ui/TaskFeedback";
 
 /**
- * 元数据页左栏：按「来源 → 模块」分组的组件清单。
+ * 元数据页左栏：按「所属工程 → 组件」分组的清单。
  *
  * 分组而不是平铺：同一个组件名在依赖工程和主工作区里都可能存在，
  * 平铺时用户分不清点开的是哪一份——发布前拿错文件是这里最贵的错误。
+ *
+ * v4：分组键从「来源 / 模块」换成「**所属工程**」，与文件树顶行、搜索范围同一份
+ * 工作区清单（设计稿 §7）。范围工程那组带「范围」徽标——元数据的新建 / 发布
+ * 都只认它，四组摆在一起必须看得出谁是当前范围。
  */
 export function MetaTree({
   entries,
+  projects,
+  root,
   selected,
   search,
   onSearch,
@@ -31,6 +38,10 @@ export function MetaTree({
   onSelectObject,
 }: {
   entries: BmfEntry[];
+  /** 工作区工程清单（`workspace_projects`，树顶行同一份）。 */
+  projects: LinkedProject[];
+  /** 编译 / SVN / 元数据范围根。 */
+  root: string | null;
   selected: string | null;
   search: string;
   onSearch: (v: string) => void;
@@ -73,7 +84,7 @@ export function MetaTree({
           className="h-7 border-0 bg-transparent px-1 text-[12px] focus-visible:ring-0"
         />
       </div>
-      <MetaResourceList entries={entries} selected={selected} search={search} locked={locked} onSelect={onSelect} />
+      <MetaResourceList entries={entries} projects={projects} root={root} selected={selected} search={search} locked={locked} onSelect={onSelect} />
       {detail && selection && onSelectObject && <MetaOutline detail={detail} selection={selection} locked={locked} onSelect={onSelectObject} />}
       {warnings.length > 0 && (
         <details className="meta-warn-list">

@@ -60,7 +60,12 @@
 .meta-group + .meta-group {
   margin-top: 6px;
 }
+/* 分组头按「所属工程」分组（v4 多工程）：工程名 + 关系徽标 + 组件数。
+   徽标复用 index.css 的 `.wb-project-badge`（与文件树工程行同一枚），不另造一套。 */
 .meta-group-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 6px;
   font-size: 10.5px;
   letter-spacing: 0.02em;
@@ -68,6 +73,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.meta-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.meta-group-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .meta-entry {
   display: flex;

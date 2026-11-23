@@ -30,19 +30,39 @@ use crate::nc_home;
 use crate::security::path::resolve_safe_path;
 use crate::state::AppState;
 
-/// 索引范围：主工作区 + 所有链接工程的根目录。
+/// 索引与读写范围：主工作区 + 同一份工作区工程清单（`workspace_projects::merge`）。
 ///
-/// NC home 的 `modules` 不扫：那是安装目录，组件以万计，索引一次要几十秒；
+/// 与文件树顶行**同一份数据**：树上显示几个工程，元数据就索引几个、就能写几个。
+/// 以前用的是 `.classpath` 依赖闭包——`newar` 的 `.classpath` 一条 `/X` 引用都没有，
+/// 闭包里只有它自己一行，同级工程的 BMF 全都扫不到（设计稿 v4 §7）。
+///
+/// NC home 的 `modules` 仍不扫：那是安装目录，组件以万计，索引一次要几十秒；
 /// POC 阶段看的是「自己工程里正在改的那几个 BMF」。
-pub(super) fn roots(primary: &Path, overrides: &[eclipse_cp::LinkedOverride]) -> Vec<RootSpec> {
+///
+/// `cfg` 没有工作区时返回空——调用方各自决定是报错还是按空集继续。
+pub(super) fn roots(cfg: &AppConfig) -> Vec<RootSpec> {
+    let Ok(primary) = primary_root(cfg) else {
+        return Vec::new();
+    };
+    let workspace =
+        crate::workspace_projects::workspace_dir_of(&primary, cfg.workspace_dir.as_deref());
+    let projects = crate::workspace_projects::merge(
+        &primary,
+        &eclipse_cp::active_overrides(&cfg.linked_overrides),
+        workspace.as_deref(),
+        cfg.project_working_set.as_deref(),
+    );
     let mut out = vec![RootSpec {
         origin: "工作区".to_string(),
-        path: primary.to_path_buf(),
+        path: primary.clone(),
     }];
-    for p in eclipse_cp::projects(primary, overrides) {
+    for p in projects {
         let Some(root) = p.root else { continue };
         let path = PathBuf::from(root);
-        if out.iter().any(|r| r.path == path) {
+        let norm = path.to_string_lossy();
+        if crate::workspace_projects::same_root(&norm, &primary.to_string_lossy())
+            || out.iter().any(|r| r.path == path)
+        {
             continue;
         }
         out.push(RootSpec {
@@ -63,11 +83,11 @@ pub(super) fn primary_root(cfg: &AppConfig) -> Result<PathBuf, String> {
     Ok(PathBuf::from(raw))
 }
 
-/// 写操作的白名单：工作区 + 链接工程。NC 安装目录不在其中。
+/// 写操作的白名单：工作区 + 全部显示工程。NC 安装目录不在其中。
 pub(super) fn safe_write_path(cfg: &AppConfig, requested: &str) -> Result<PathBuf, String> {
-    let primary = primary_root(cfg)?;
-    let overrides = eclipse_cp::active_overrides(&cfg.linked_overrides);
-    let allowed: Vec<String> = roots(&primary, &overrides)
+    // 没开工作区时先给「去选工程」的提示，别让「白名单是空的」那条报错冒名
+    primary_root(cfg)?;
+    let allowed: Vec<String> = roots(cfg)
         .into_iter()
         .map(|r| r.path.to_string_lossy().into_owned())
         .collect();
@@ -131,9 +151,9 @@ pub async fn bmf_index_scan(
         let cfg = state.config.read().await.clone();
         (cfg, state.config_dir.clone())
     };
-    let primary = primary_root(&cfg)?;
-    let overrides = eclipse_cp::active_overrides(&cfg.linked_overrides);
-    let list = roots(&primary, &overrides);
+    // 没开工作区时先报「去选工程」，别静默返回一份空索引
+    primary_root(&cfg)?;
+    let list = roots(&cfg);
     let force = force.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         let key = memo_key(&list);
@@ -224,17 +244,7 @@ pub async fn bmf_doc_detail(
 }
 
 pub(super) fn semantic_roots(cfg: &AppConfig) -> Vec<PathBuf> {
-    let mut list = primary_root(cfg)
-        .map(|primary| {
-            roots(
-                &primary,
-                &eclipse_cp::active_overrides(&cfg.linked_overrides),
-            )
-            .into_iter()
-            .map(|r| r.path)
-            .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let mut list = roots(cfg).into_iter().map(|r| r.path).collect::<Vec<_>>();
     if let Ok(home) = nc_home::resolve(cfg.nc_home.as_deref()) {
         list.push(PathBuf::from(home.root));
     }
@@ -589,12 +599,8 @@ pub async fn bmf_references(
 ) -> Result<bmf_refs::RefScan, String> {
     let root_paths: Vec<PathBuf> = {
         let cfg = state.config.read().await;
-        let primary = primary_root(&cfg)?;
-        let overrides = eclipse_cp::active_overrides(&cfg.linked_overrides);
-        roots(&primary, &overrides)
-            .into_iter()
-            .map(|r| r.path)
-            .collect()
+        primary_root(&cfg)?;
+        roots(&cfg).into_iter().map(|r| r.path).collect()
     };
     let target = PathBuf::from(path);
     tauri::async_runtime::spawn_blocking(move || {
@@ -809,6 +815,43 @@ mod tests {
         *INDEX_MEMO.lock().unwrap() = Some(("D:/w".to_string(), Instant::now(), Arc::new(dummy)));
         invalidate_bmf_index();
         assert!(INDEX_MEMO.lock().unwrap().is_none());
+    }
+
+    /// 索引范围走**工作区清单**而不是 `.classpath` 闭包（设计稿 v4 §7）：
+    /// 主工程一条 `/X` 引用都没写时，闭包里只有它自己，同级工程会整段消失。
+    #[test]
+    fn roots_含同级工程且主工程第一() {
+        use crate::config::AppConfig;
+        let temp = tempfile::tempdir().unwrap();
+        for name in ["newar", "EyePortal"] {
+            let dir = temp.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(".project"), b"<projectDescription/>").unwrap();
+        }
+        // 没有 `.project` 的目录不是工程，不该占一个根
+        std::fs::create_dir_all(temp.path().join("notes")).unwrap();
+        let cfg = AppConfig {
+            workspace_root: Some(temp.path().join("newar").to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let list = super::roots(&cfg);
+        let paths: Vec<String> = list
+            .iter()
+            .map(|r| r.path.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        assert!(paths[0].ends_with("newar"), "{paths:?}");
+        assert_eq!(list[0].origin, "工作区");
+        // 同级工程的 origin 用工程名：前端按它分组，用户认的是名字不是路径
+        assert!(paths[1].ends_with("EyePortal"), "{paths:?}");
+        assert_eq!(list[1].origin, "EyePortal");
+    }
+
+    /// 没开工作区时 roots 是空集而不是半份数据：调用方各自决定报错还是按空继续。
+    #[test]
+    fn roots_没有工作区时返回空() {
+        use crate::config::AppConfig;
+        assert!(super::roots(&AppConfig::default()).is_empty());
     }
 
     #[test]
