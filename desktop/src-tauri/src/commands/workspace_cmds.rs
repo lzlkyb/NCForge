@@ -10,6 +10,8 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::app_error::AppError;
+use crate::eclipse_cp::LinkedProject;
 use crate::encoding_reg::{self, EncodingMark, EncodingRegistry};
 use crate::security::path::display_path;
 use crate::state::AppState;
@@ -82,10 +84,14 @@ async fn resolve_in_workspace(state: &AppState, requested: &str) -> Result<PathB
         .await
 }
 
-/// 只读浏览的白名单：当前工作区 + 依赖闭包里各工程的根。
+/// 只读浏览的白名单：当前工作区 + **工作区工程清单**里各工程的根。
 ///
-/// 文件树把关联工程并排显示，展开其它工程时也要能列目录；但新建/改名/删除/写文件
+/// 文件树把工作区里的工程并排显示，展开其它工程时也要能列目录；但新建/改名/删除/写文件
 /// 仍只认当前工作区（`resolve_in_workspace`）——浏览不等于能改别人的工程。
+///
+/// 口径与树顶显示集合同一份（`workspace_projects::merge`）：闭包 + 工作区候选。
+/// 这里**不套 working set**——它只决定树上显不显示一行，而读白名单要盖住
+/// 「藏了但标签还开着」的工程，否则切一下 working set 就读不了已打开的文件。
 ///
 /// `pub(crate)`：`nc_manifest_cmds` 取每个工程根的 manifest.xml 时用同一份白名单，
 /// 不能再自己拼一遍（两处规则迟早走偏）。
@@ -99,10 +105,15 @@ pub(crate) async fn allowed_read_roots(state: &AppState) -> Vec<String> {
         return vec![primary];
     }
     let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
+    let configured = cfg.workspace_dir.clone();
     let fallback = primary.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut roots = vec![primary];
-        for p in crate::eclipse_cp::projects(&primary_path, &overrides) {
+        let workspace =
+            crate::workspace_projects::workspace_dir_of(&primary_path, configured.as_deref());
+        for p in
+            crate::workspace_projects::merge(&primary_path, &overrides, workspace.as_deref(), None)
+        {
             let Some(root) = p.root else { continue };
             if !PathBuf::from(&root).is_dir() {
                 continue;
@@ -115,6 +126,56 @@ pub(crate) async fn allowed_read_roots(state: &AppState) -> Vec<String> {
     })
     .await
     .unwrap_or_else(|_| vec![fallback])
+}
+
+/// 树顶要显示的工程清单（Eclipse Package Explorer 口径）。
+///
+/// 与 `tree_projects` 的区别是口径：那边是 `.classpath` 依赖闭包（`newar` 的
+/// `.classpath` 一条 `/X` 引用都没有 ⇒ 闭包里只有它自己一行），这边是**工作区目录里
+/// 有哪些带 `.project` 的目录**——同级工程 EyePortal / pm 由此补上，换主工程不丢。
+/// 主工程永远在且排第一（闭包解析失败也不能让树没有当前工程）。
+///
+/// `root` 可传用来「预演」：与 `linked_projects` 同一个理由——切换工作区有代价
+/// （jdt.ls 冷导 3~6 分钟），先看看那个工程下会列出什么再决定。
+#[tauri::command]
+pub async fn workspace_projects(
+    state: tauri::State<'_, Arc<AppState>>,
+    root: Option<String>,
+) -> Result<Vec<LinkedProject>, AppError> {
+    let cfg = state.config.read().await.clone();
+    let primary = match root.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()) {
+        Some(r) => PathBuf::from(r),
+        None => cfg
+            .workspace_root
+            .clone()
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                AppError::input("workspace.noRoot", "尚未选择工作区目录")
+                    .with_hint("先在顶栏选择工程目录，再打开资源树")
+            })?,
+    };
+    if !primary.is_dir() {
+        return Err(AppError::input(
+            "workspace.rootMissing",
+            format!("工作区目录不存在：{}", primary.display()),
+        )
+        .with_hint("确认目录仍然存在，或重新选择工程根"));
+    }
+    let configured = cfg.workspace_dir.clone();
+    let working_set = cfg.project_working_set.clone();
+    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace =
+            crate::workspace_projects::workspace_dir_of(&primary, configured.as_deref());
+        crate::workspace_projects::merge(
+            &primary,
+            &overrides,
+            workspace.as_deref(),
+            working_set.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| AppError::internal("workspace.projectsFailed", format!("后台任务失败: {e}")))
 }
 
 async fn resolve_tree_read_path(state: &AppState, path: String) -> Result<PathBuf, String> {

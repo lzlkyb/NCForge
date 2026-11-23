@@ -34,6 +34,7 @@ import { flattenTree, treeRowId as rowId } from "../../lib/treeNav";
 import { countBookmarks, useBookmarks } from "../../lib/bookmarks";
 import { useCompactPackages, useNcStructure, usePackageView, useRevealMode, useSvnAuthor } from "../../lib/treeViewPrefs";
 import { isUnderPath } from "../../lib/treeProjects";
+import { workspaceRows } from "../../lib/treeWorkspaceRows";
 import type { LinkedProject } from "../../lib/linkedProjects";
 
 const TreeSvnHistory = lazy(() => import("./TreeSvnHistory"));
@@ -41,10 +42,16 @@ const TreeSvnHistory = lazy(() => import("./TreeSvnHistory"));
 interface Props {
   root: string;
   /**
-   * 关联工程（含当前工作区）。多于一个时树把各工程并排显示；不给或只有一个时
-   * 保持原样（根目录本身不占行）。
+   * 关联工程（含当前工作区，`.classpath` 闭包口径）。只用来数「参与编译」的工程数
+   * ——树顶行源是 `workspaceProjects`。
    */
   projects?: LinkedProject[];
+  /**
+   * 工作区工程清单（含当前，Eclipse Package Explorer 口径）：**树顶行源**。
+   *
+   * 多于一个时树把各工程并排显示；不给或只有一个时保持原样（根目录本身不占行）。
+   */
+  workspaceProjects?: LinkedProject[];
   activePath: string | null;
   onOpen: (path: string, pos?: { line: number; column: number }) => void;
   /** 双击文件：固定预览标签。 */
@@ -68,7 +75,7 @@ interface Props {
  * 目录和 Java 成员按展开加载，避免首次打开大工程时预读全部源码。
  * 文件夹展开态和缓存放在 workspaceSession，切换侧栏后仍可复用。
  */
-export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
+export function FileTree({ root, projects, workspaceProjects, activePath, onOpen, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
   const viewActive = useViewActive();
   const [selected, setSelected] = useState<{ path: string; isDir: boolean } | null>(null);
   const [filter, setFilter, filterOpen, closeFilter] = useTreeFilterState(root);
@@ -80,11 +87,14 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   const svnAuthor = useSvnAuthor();
   const showCommitAuthors = packageView && svnAuthor && !!commitScope;
   const revealMode = useRevealMode();
-  const multi = (projects?.length ?? 0) > 1;
+  // 树顶行源：工作区工程清单（含前端兜底的去重 / 主工程第一），不是依赖闭包——
+  // `newar` 的 `.classpath` 一条 `/X` 引用都没有，闭包里只有它自己一行。
+  const rows = useMemo(() => workspaceRows(workspaceProjects ?? [], root), [workspaceProjects, root]);
+  const multi = rows.length > 1;
   // 稳定引用：它进了 useTreeLoad.reveal 的依赖，每帧换新会让自动定位反复触发
   const rootRows = useMemo(
-    () => (multi ? projects!.filter((p) => p.root).map((p) => ({ path: p.root!, label: p.name })) : []),
-    [multi, projects],
+    () => (multi ? rows.filter((p) => p.root).map((p) => ({ path: p.root!, label: p.name })) : []),
+    [multi, rows],
   );
   const roots = useMemo(
     () => (multi ? rootRows.map((r) => r.path) : [root]),
@@ -265,7 +275,7 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
         ) : mode === "problems" && !problemMarks.paths.size ? (
           <div className="wb-row-note" role="status">当前没有已报告的错误或警告</div>
         ) : multi ? (
-          <TreeProjectRows projects={projects} root={root} ctx={ctx} />
+          <TreeProjectRows projects={rows} root={root} ctx={ctx} />
         ) : (
           <TreeRows dir={root} depth={0} ctx={ctx} />
         )}

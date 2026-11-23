@@ -152,6 +152,7 @@ pub mod svn_view;
 pub mod watcher;
 mod watcher_rules;
 pub mod workspace;
+pub mod workspace_projects;
 pub mod workspace_types;
 pub mod xlsx_date;
 pub mod xlsx_read;

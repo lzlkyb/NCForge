@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多工程资源树 · 实施改动设计稿 v4</title>
+<style>
+:root{
+  --r-control:6px;
+  --background:210 10% 96.08%; --foreground:211.76 17.17% 19.41%; --card:0 0% 100%;
+  --primary:174.15 53.25% 30.20%; --secondary:195 13.33% 94.12%; --muted:200 11.11% 94.71%;
+  --muted-foreground:210 9.17% 42.75%; --accent:162 27.78% 92.94%; --border:205.71 12.28% 88.82%;
+  --border-strong:205 12% 55%;
+  --success:142 71% 45%; --success-ink:142 71% 28%;
+  --warning:25 95% 53%; --warning-ink:27 90% 35%;
+  --destructive:0 84% 60%; --destructive-ink:0 72% 40%;
+  --page:#edf0ee; --line-soft:#d8ded9; --shell:#fff;
+  --wb-icon-slate:color-mix(in srgb,hsl(var(--foreground)) 55%,hsl(210 24% 42%)); --wb-icon-cut:hsl(var(--card));
+}
+[data-theme="dark"]{
+  --background:214.29 12.73% 10.78%; --foreground:210 16.67% 90.59%; --card:213.33 12.33% 14.31%;
+  --primary:170.70 35.68% 60.98%; --secondary:212.73 11.83% 18.24%; --muted:212.73 11.83% 18.24%;
+  --muted-foreground:211.58 11.80% 68.43%; --accent:166.36 21.15% 20.39%; --border:210 11.67% 23.53%;
+  --border-strong:205 14% 48%;
+  --success:142 69% 58%; --success-ink:142 69% 65%;
+  --warning:27 96% 61%; --warning-ink:27 96% 68%;
+  --destructive:0 72% 71%; --destructive-ink:0 72% 76%;
+  --page:#12161a; --line-soft:#252b31; --shell:#1b2026;
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:hsl(var(--foreground));background:var(--page)}
+main{max-width:1280px;margin:auto;padding:20px clamp(10px,3vw,32px) 40px}
+button{font:inherit;color:inherit}
+code{font:12px/1.4 Consolas,monospace;padding:1px 4px;border-radius:3px;background:hsl(var(--muted))}
+.review{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+h1{font-size:17px;margin:0;font-weight:600}
+.sub{margin:4px 0 0;color:hsl(var(--muted-foreground));font-size:12px}
+.sub b{color:hsl(var(--foreground))}
+.controls{display:flex;gap:6px}
+.controls button{padding:4px 11px;border:1px solid hsl(var(--border));border-radius:5px;background:hsl(var(--card));cursor:pointer}
+.controls button:hover{border-color:hsl(var(--primary))}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 18px;font-size:12px;color:hsl(var(--muted-foreground))}
+.legend b{color:hsl(var(--foreground));font-weight:600}
+.tag{display:inline-block;padding:0 5px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.02em;vertical-align:1px}
+.tag[data-t="bad"]{background:hsl(var(--destructive)/.14);color:hsl(var(--destructive-ink))}
+.tag[data-t="ok"]{background:hsl(var(--success)/.16);color:hsl(var(--success-ink))}
+.tag[data-t="now"]{background:hsl(var(--muted));color:hsl(var(--muted-foreground))}
+.tag[data-t="wip"]{background:hsl(var(--primary)/.14);color:hsl(var(--primary))}
+
+/* ── 卡片布局 ── */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.grid.wide{grid-template-columns:repeat(auto-fit,minmax(470px,1fr))}
+.card{background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;padding:13px 14px}
+.card h2{margin:0 0 3px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.card .hint{margin:0 0 11px;font-size:11.5px;color:hsl(var(--muted-foreground))}
+.card .hint b{color:hsl(var(--foreground))}
+.callout{margin-top:9px;padding:8px 10px;border-radius:7px;font-size:12px;background:hsl(var(--destructive)/.08);border:1px solid hsl(var(--destructive)/.28);color:hsl(var(--destructive-ink))}
+.callout b{font-weight:600}
+.callout.ok{background:hsl(var(--success)/.09);border-color:hsl(var(--success)/.3);color:hsl(var(--success-ink))}
+.callout.wip{background:hsl(var(--primary)/.08);border-color:hsl(var(--primary)/.3);color:hsl(var(--primary))}
+
+/* ── 资源树 pane（复刻 .wb-* 规格） ── */
+.pane{background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.pane-title{display:flex;align-items:center;gap:6px;height:36px;padding:2px 6px 2px 12px;border-bottom:1px solid hsl(var(--border))}
+.pane-heading{display:flex;flex:1;align-items:center;gap:6px;min-width:0;font-size:12px}
+.vswitch{display:flex;gap:2px;padding:2px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--muted)/.5)}
+.vswitch span{min-width:26px;padding:2px 5px;border-radius:calc(var(--r-control) - 2px);font-size:11px;font-weight:600;text-align:center;color:hsl(var(--muted-foreground))}
+.vswitch .on{background:hsl(var(--card));color:hsl(var(--foreground));box-shadow:0 0 0 1px hsl(var(--border))}
+.acts{display:flex;gap:1px;color:hsl(var(--muted-foreground))}
+.acts i{display:block;width:24px;height:24px;border-radius:5px;background:currentColor;opacity:.5}
+.scope{display:flex;align-items:center;gap:4px;padding:3px 12px 5px;font-size:11px;color:hsl(var(--muted-foreground));border-bottom:1px solid hsl(var(--border))}
+.scope b{color:hsl(var(--foreground));font-weight:600}
+.tree{padding:5px 5px 8px;font-size:12.5px}
+.row{position:relative;display:flex;align-items:center;gap:5px;width:100%;height:27px;padding-inline:6px;border-radius:var(--r-control);white-space:nowrap}
+.row .ic{flex:none;color:hsl(var(--muted-foreground))}
+.row .dis{opacity:.78}
+.row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row .nm.dir{flex:1}
+.row:hover{background:hsl(var(--muted)/.55)}
+.row[data-sel]{background:hsl(var(--primary)/.16);box-shadow:inset 0 0 0 1px hsl(var(--primary)/.6)}
+.row .proj{color:var(--wb-icon-slate)}
+.row .fld{color:hsl(var(--muted-foreground))}
+.badge{margin-left:auto;flex:none;display:inline-flex;align-items:center;height:15px;padding:0 4px;border-radius:3px;background:hsl(var(--muted));color:hsl(var(--muted-foreground));font-size:10px;font-weight:700;letter-spacing:.02em}
+.badge[data-ws]{background:transparent;border:1px dashed hsl(var(--border-strong));color:hsl(var(--muted-foreground))}
+.badge[data-nocp]{background:transparent;border:1px dashed hsl(var(--warning));color:hsl(var(--warning-ink))}
+.badge[data-off]{background:hsl(var(--destructive)/.12);color:hsl(var(--destructive-ink))}
+.svn{margin-left:auto;flex:none;min-width:16px;padding:0 4px;font-size:11px;line-height:14px;text-align:center;font-variant-numeric:tabular-nums;border-radius:var(--r-control);color:hsl(var(--muted-foreground));background:hsl(var(--secondary))}
+.svn + .badge{margin-left:5px}
+.svn[data-tone="M"]{color:hsl(var(--warning-ink));background:hsl(var(--warning)/.16)}
+.note{padding:2px 6px;font-size:11.5px;color:hsl(var(--muted-foreground))}
+
+/* ── title 提示 ── */
+.tip{position:relative;max-width:330px;padding:6px 9px;border-radius:6px;background:hsl(var(--card));border:1px solid hsl(var(--border-strong)/.55);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:11.5px;line-height:1.5}
+.tip .p{font:11px/1.4 Consolas,monospace;color:hsl(var(--muted-foreground));word-break:break-all}
+.tip .d{margin-top:2px}
+
+/* ── 右键菜单 ── */
+.ctx{max-width:250px;border:1px solid hsl(var(--border));border-radius:9px;background:hsl(var(--card));box-shadow:0 8px 26px rgba(0,0,0,.18);overflow:hidden;padding:4px}
+.ctx .t{padding:4px 8px 5px;font-size:11px;color:hsl(var(--muted-foreground));border-bottom:1px solid hsl(var(--border));margin-bottom:4px;word-break:break-all}
+.ctx li{display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:5px;font-size:12px;list-style:none}
+.ctx li:hover{background:hsl(var(--muted)/.6)}
+.ctx li .k{margin-left:auto;font-size:10.5px;color:hsl(var(--muted-foreground))}
+.ctx li.danger{color:hsl(var(--destructive-ink))}
+.ctx li.off{color:hsl(var(--muted-foreground));opacity:.6}
+.ctx hr{border:0;border-top:1px solid hsl(var(--border));margin:4px 6px}
+.ctx ul{margin:0;padding:0}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp .cap{font-size:11px;color:hsl(var(--muted-foreground));margin-bottom:5px}
+.cmp .cap b{color:hsl(var(--foreground))}
+
+/* ── 免切换打开 ── */
+.open{border:1px solid hsl(var(--border));border-radius:7px;overflow:hidden;background:hsl(var(--muted)/.35)}
+.tabs{display:flex;gap:1px;padding:4px 5px 0;border-bottom:1px solid hsl(var(--border));background:hsl(var(--muted)/.5)}
+.tab{display:flex;align-items:center;max-width:132px;padding:4px 9px;border:1px solid hsl(var(--border));border-bottom:none;border-radius:5px 5px 0 0;background:hsl(var(--card));font-size:11.5px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab.on{color:hsl(var(--foreground));font-weight:600;box-shadow:inset 0 1px 0 hsl(var(--primary))}
+.statusbar{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:11px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden}
+.statusbar .own{flex:none;padding:0 5px;border-radius:3px;background:hsl(var(--primary)/.14);color:hsl(var(--primary));font-weight:700;font-size:10px}
+.statusbar .path{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.statusbar .sep{flex:1;min-width:8px}
+.statusbar .dim{flex:none;opacity:.85}
+
+/* ── 元数据分组 ── */
+.grp{border:1px solid hsl(var(--border));border-radius:7px;overflow:hidden}
+.grow{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px}
+.grow + .grow{border-top:1px solid hsl(var(--border)/.6)}
+.grow:hover{background:hsl(var(--muted)/.5)}
+.grow .gnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.grow .badge{margin-left:0}
+.grow .cnt{flex:none;font-size:11px;color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums}
+.grow.dim{color:hsl(var(--muted-foreground))}
+.grow.dim .gnm{font-weight:400}
+
+/* ── 搜索范围 ── */
+.sbar{border:1px solid hsl(var(--border));border-radius:7px;background:hsl(var(--card));padding:9px 10px}
+.sbar .q{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--muted)/.4);font-size:12px;color:hsl(var(--muted-foreground))}
+.sbar .q .go{margin-left:auto;padding:2px 9px;border-radius:5px;background:hsl(var(--primary));color:#fff;font-size:11px;font-weight:600}
+.sbar .row2{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:11.5px}
+.sbar .row2 .lb{color:hsl(var(--muted-foreground))}
+.chip{padding:2px 8px;border-radius:11px;border:1px solid hsl(var(--border));background:hsl(var(--card));font-size:11px;color:hsl(var(--muted-foreground))}
+.chip.on{border-color:hsl(var(--primary));background:hsl(var(--primary)/.12);color:hsl(var(--primary));font-weight:600}
+.sbar .hintline{margin-top:7px;font-size:11px;color:hsl(var(--muted-foreground))}
+.rrow{display:flex;align-items:center;gap:7px;padding:4px 9px;font-size:11.5px;border-top:1px solid hsl(var(--border)/.6)}
+.rrow:first-child{border-top:0}
+.rrow .f{font-weight:600;min-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .p{flex:1;min-width:0;color:hsl(var(--muted-foreground));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .ow{flex:none;padding:0 5px;border-radius:3px;background:hsl(var(--muted));color:hsl(var(--muted-foreground));font-size:10px;font-weight:700}
+.rrow .ln{flex:none;color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums}
+
+/* ── 设计要点 ── */
+.points{margin-top:26px;background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;padding:14px 16px}
+.points h2{margin:0 0 9px;font-size:13px;font-weight:600}
+.points ol{margin:0;padding-left:20px;font-size:12.5px}
+.points li{margin-bottom:6px}
+.points li:last-child{margin-bottom:0}
+.points b{font-weight:600}
+.footnote{margin:14px 2px 0;font-size:11.5px;color:hsl(var(--muted-foreground))}
+</style>
+</head>
+<body>
+<main>
+  <div class="review">
+    <div>
+      <h1>多工程资源树 · 实施改动设计稿 <span class="tag" data-t="now">v4</span></h1>
+      <p class="sub">范围 = 实施规划批次 2–5 真正落到界面上的部分 · 演示数据来自本机 <code>C:\work\aier</code>（8 个候选工程）· 静态稿，仅主题可切</p>
+      <p class="sub">v2 定形态，v3 定<b>文案与判据</b>：每条改动都能在稿子里看到「改前 → 改后」和它对应的代码位置。</p>
+      <p class="sub"><b>v4 变更</b>（对照 Eclipse Package Explorer 重校）：工程行<b>不再有「当前」徽标、不再高亮加粗</b>——Eclipse 不给任何工程打「当前」标记，编译 / SVN 范围改由标题栏说明行<b>视图级</b>表达；「正在看哪个工程」只看状态栏 owner chip。徽标只剩「与编译范围的关系」四档。</p>
+    </div>
+    <div class="controls"><button id="theme" type="button">深色</button></div>
+  </div>
+
+  <p class="legend">
+    <span><b>依赖</b> 灰底 · 在编译范围的类路径闭包里</span>
+    <span><b>工作区</b> 虚线描边 · 同级工程，看得见、可打开、不在编译范围</span>
+    <span><b>无 .classpath</b> 虚线警告色 · 优先级高于「工作区」</span>
+    <span><b>已停用</b> 红底 · 覆盖表停用：看得见，但不参与编译</span>
+    <span><b>无「当前」徽标</b> · 工程行彼此同构，范围只在标题栏说明行表达（同 Eclipse）</span>
+  </p>
+
+  <!-- ══ 1. 树顶行源 ══ -->
+  <section class="grid wide">
+    <div class="card">
+      <h2>1 · 树顶行源换成工作区工程清单 <span class="tag" data-t="wip">批次 2b</span></h2>
+      <p class="hint">行源从 <code>tree_projects</code>（依赖闭包）换成 <code>workspace_projects</code>（工作区目录 + <code>.project</code> 候选）。newar 的 <code>.classpath</code> 一条 <code>/X</code> 引用都没有，闭包里只有它自己一行；现在同级工程全部补上。<b>工程行彼此同构</b>：没有「当前」徽标、没有高亮加粗，编译 / SVN 范围只在下面说明行里说一次。</p>
+      <div class="pane">
+        <div class="pane-title">
+          <div class="pane-heading">资源管理器
+            <div class="vswitch"><span class="on">文件</span><span>包</span></div>
+          </div>
+          <div class="acts" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="scope">编译 / SVN 范围 <b>newar</b> · 共 <b>8</b> 个工程 · <b>1</b> 个参与编译</div>
+        <div class="tree">
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">newar</span>
+            <span class="svn" data-tone="M">4</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">aert</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">src</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">classes</span>
+          </div>
+          <div class="note" style="padding-left:20px">…共 30+ 个模块</div>
+
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">aierhh</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">aiertest</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">db</span>
+            <span class="badge" data-nocp>无 .classpath</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">epuip</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">EyePortal</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">avis</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">src</span>
+          </div>
+          <div class="note" style="padding-left:20px">…public / nc / ui / pub</div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">pm</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">TestBill</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="note" style="padding-left:6px">顺序 = 编译范围工程第一，其余按目录名（大小写不敏感，同 Eclipse）· 同级工程默认折叠 · 唯一带 SVN 计数的是范围工程（别的不是 0，是没统计）</div>
+        </div>
+      </div>
+      <div class="callout ok"><b>验收口径。</b>编译范围 = <code>newar</code> 时树顶 8 行：<code>newar → aierhh → aiertest → db → epuip → EyePortal → pm → TestBill</code>，8 行外观完全同构；点开 EyePortal / pm 能展开看文件，<code>db</code> 展开是空目录但不报错。</div>
+    </div>
+
+    <div class="card">
+      <h2>2 · 徽标与优先级 <span class="tag" data-t="wip">批次 2b</span></h2>
+      <p class="hint"><code>badgeOf</code> 的判定顺序就是优先级：<b>已停用</b> → <b>无 .classpath</b> → 来路标签（依赖 / 已提前 / 工作区）。「无 .classpath」是本次新增的一条：没有 <code>.classpath</code> 的工作区候选要说「无 .classpath」，而不是含糊的「工作区」。<b>v4 去掉「当前」档</b>：范围工程行不带徽标——同 Eclipse，普通工程没有任何修饰。</p>
+      <div class="tree" style="padding:0">
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">newar</span>
+          <span class="svn" data-tone="M">4</span>
+        </div>
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">EyePortal</span>
+          <span class="badge">依赖</span>
+        </div>
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">pm</span>
+          <span class="badge">已提前</span>
+        </div>
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">某个模块</span>
+          <span class="badge" data-off>已停用</span>
+        </div>
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">db</span>
+          <span class="badge" data-nocp>无 .classpath</span>
+        </div>
+        <div class="row" aria-level="1">
+          <span class="nm" style="flex:1">aierhh</span>
+          <span class="badge" data-ws>工作区</span>
+        </div>
+      </div>
+      <div class="callout"><b>徽标说的是「它和编译范围的关系」</b>，不是工程本身的属性：同一个 EyePortal，范围 = newar 时是「工作区」；范围换成 EyePortal，它自己那行不带徽标，它的依赖行才显示「依赖」。</div>
+    </div>
+  </section>
+
+  <!-- ══ 3. 工程行自身 ══ -->
+  <section class="grid wide">
+    <div class="card">
+      <h2>3 · 工程行 title 与 SVN 计数 <span class="tag" data-t="wip">批次 2d</span></h2>
+      <p class="hint">title 把「这个工程能干什么」写清楚；SVN 计数<b>只出现在编译范围工程行</b>——provider 只拿得到范围 root 的统计，别的行不是 0、是没统计（A5 老问题不扩大到 8 行上）。</p>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div>
+          <div class="row" aria-level="1" style="pointer-events:none">
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">newar</span>
+            <span class="svn" data-tone="M">4</span>
+          </div>
+          <div class="tip" style="margin-top:6px">
+            <div class="p">C:\work\aier\newar</div>
+            <div class="d">编译 / SVN / 元数据范围 = 这个工程（标题栏说明行同名）</div>
+          </div>
+        </div>
+        <div>
+          <div class="row" aria-level="1" style="pointer-events:none">
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">EyePortal</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="tip" style="margin-top:6px">
+            <div class="p">C:\work\aier\EyePortal</div>
+            <div class="d">同级工程：可浏览、可打开、可编辑；不参与编译（范围 = newar）</div>
+          </div>
+        </div>
+      </div>
+      <div class="callout"><b>改前</b>「关联工程：只读浏览，写操作请先切换工作区」——那句话描述的是一条已经不存在的路。<b>「正在看哪个工程」不靠行上的标记</b>：Eclipse 用 Link with Editor + 状态栏，我们用状态栏 owner chip（第 6 卡）。</div>
+    </div>
+
+    <div class="card">
+      <h2>4 · 标题栏说明行 <span class="tag" data-t="wip">批次 2d</span></h2>
+      <p class="hint"><code>TreeHeader</code> 的 <code>wb-tree-scope</code>：把「当前 X · 编译 / SVN 只作用于它 · 共 N 个关联工程」换成「编译 / SVN 范围 X · 共 N 个工程 · M 个参与编译」。这是<b>视图级设置</b>（对应 Eclipse 的 active working set），不是某个工程的属性。</p>
+      <div class="scope" style="border:1px solid hsl(var(--border));border-radius:7px;border-bottom:1px solid hsl(var(--border))">编译 / SVN 范围 <b>newar</b> · 共 <b>8</b> 个工程 · <b>1</b> 个参与编译</div>
+      <div class="scope" style="border:1px solid hsl(var(--border));border-radius:7px;margin-top:8px;color:hsl(var(--muted-foreground));opacity:.75">共 <b>3</b> 个关联工程　← 改前</div>
+      <div class="callout ok"><b>N 与 M 不同源。</b>N = <code>workspaceProjects</code>（树顶行数），M = 依赖闭包里能解析出根的条目数。换主工程时 M 会变、N 不变——这正是「显示范围」与「编译范围」解耦的可视化。Eclipse 里对应的表达是 active working set：范围是视图的事，工程行自己不带标记。</div>
+    </div>
+  </section>
+
+  <!-- ══ 5. 右键菜单 ══ -->
+  <section class="grid wide">
+    <div class="card">
+      <h2>5 · 右键菜单：同级工程从「只读」变成可写 <span class="tag" data-t="wip">批次 2c</span></h2>
+      <p class="hint"><code>isEditable</code> 从「命中范围 root」放宽到「命中任一显示工程根」，后端读写白名单同步扩成同一份工作区清单。别工程的目录现在能新建 / 改名 / 删除；<b>编译类菜单仍只对范围工程的模块显示</b>（<code>moduleOf</code> 只在范围 root 下算）。</p>
+      <div class="cmp">
+        <div>
+          <div class="cap"><b>编译范围工程</b> · newar\aert（改前改后一样）</div>
+          <div class="ctx">
+            <div class="t">newar\aert</div>
+            <ul>
+              <li>新建文件</li>
+              <li>新建 Java 类型…</li>
+              <li>新建文件夹</li>
+            </ul>
+            <hr>
+            <ul>
+              <li>编译模块 newar</li>
+              <li>清理并重编模块 newar</li>
+              <li>清理模块产物 newar</li>
+            </ul>
+            <hr>
+            <ul>
+              <li>重命名<span class="k">F2</span></li>
+              <li class="danger">删除<span class="k">Del</span></li>
+            </ul>
+            <hr>
+            <ul>
+              <li>复制路径</li>
+              <li>刷新此目录</li>
+            </ul>
+          </div>
+        </div>
+        <div>
+          <div class="cap"><b>同级工程</b> · EyePortal\avis\src　<span class="tag" data-t="ok">从禁用变可用</span></div>
+          <div class="ctx">
+            <div class="t">EyePortal\avis\src</div>
+            <ul>
+              <li>新建文件</li>
+              <li>新建 Java 类型…</li>
+              <li>新建文件夹</li>
+            </ul>
+            <hr>
+            <ul>
+              <li>重命名<span class="k">F2</span></li>
+              <li class="danger">删除<span class="k">Del</span></li>
+            </ul>
+            <hr>
+            <ul>
+              <li>复制路径</li>
+              <li>刷新此目录</li>
+            </ul>
+          </div>
+          <p class="hint" style="margin:7px 0 0">改前：新建项不摆出来，重命名 / 删除是禁用态（后端一定会拒）。没有「编译模块」——模块菜单照旧不出现。</p>
+        </div>
+      </div>
+      <div class="callout"><b>已知降级（A 步）。</b>保存别工程的文件<b>不触发自动编译</b>（<code>autoCompile</code> 仍按范围工程挡）；编译 / SVN / 元数据也仍按范围工程。要消掉这条降级得等批次 8 的影子工程按工作区生成。</div>
+    </div>
+  </section>
+
+  <!-- ══ 6. 免切换打开 ══ -->
+  <section class="grid wide">
+    <div class="card">
+      <h2>6 · 跨工程打开免切换 <span class="tag" data-t="wip">批次 3</span></h2>
+      <p class="hint">点开任何工程里的文件都是同一条管道：不关标签、不切工作区、<b>不弹任何框</b>。「正在看哪个工程」由状态栏 owner chip 表达——这是 Eclipse 模型里「活动工程」的唯一出口（Link with Editor + 状态栏），不是任何节点上的标记。</p>
+      <div class="open">
+        <div class="tabs">
+          <span class="tab">Module.java</span>
+          <span class="tab on">InvoicePanel.java</span>
+          <span class="tab">Module.java</span>
+        </div>
+        <div class="statusbar"><span class="own">EyePortal</span><span class="path">avis\src\public\nc\ui\pub\InvoicePanel.java</span><span class="sep"></span><span class="dim">编译 / SVN / 元数据范围 newar</span></div>
+      </div>
+      <div class="callout ok"><b>确认框整条退场。</b>「跨工程打开 · 确认框」卡片与 <code>SwitchProjectDialog</code> 的挂载点一并移除；搜索命中、问题跳转、Ctrl+点击同一规则。<b>Ctrl+点击跨工程符号暂时不可用</b>（已知降级，批次 8 消掉）。</div>
+    </div>
+
+    <div class="card">
+      <h2>7 · 元数据面板按工程分组 <span class="tag" data-t="wip">批次 4</span></h2>
+      <p class="hint">后端 <code>bmf_cmds::roots()</code> 口径从依赖闭包换成同一份工作区清单，前端按 <code>projectForPath</code> 分组。写白名单 <code>safe_write_path</code> 自动跟随（它调同一个 <code>roots()</code>）。</p>
+      <div class="grp">
+        <div class="grow"><span class="gnm">newar</span><span class="badge">范围</span><span class="cnt">142</span></div>
+        <div class="grow"><span class="gnm">EyePortal</span><span class="badge" data-ws>工作区</span><span class="cnt">38</span></div>
+        <div class="grow"><span class="gnm">pm</span><span class="badge" data-ws>工作区</span><span class="cnt">26</span></div>
+        <div class="grow dim"><span class="gnm">db</span><span class="badge" data-nocp>无 .classpath</span><span class="cnt">0</span></div>
+      </div>
+      <div class="callout"><b>「0」的工程照显示</b>，不假装有数据；在 EyePortal 组里新建元数据文件能写进去（白名单已放行），写在别处仍被拒。</div>
+    </div>
+  </section>
+
+  <!-- ══ 8. 搜索范围 ══ -->
+  <section class="grid wide">
+    <div class="card">
+      <h2>8 · 搜索默认搜全部显示工程 <span class="tag" data-t="wip">批次 5</span></h2>
+      <p class="hint">范围芯片的数据源从依赖闭包换成 <code>workspaceProjects</code>：newar 作主工程时，闭包里只有 1 个工程、显示工程有 8 个——芯片上的数字与 tooltip 说的必须是同一批。</p>
+      <div class="sbar">
+        <div class="q"><svg width="13" height="13" viewBox="0 0 16 16" style="flex:none;opacity:.6"><path d="M11.2 6.8a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 0 1 8.8 0zm-1.2 3.2 3.3 3.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>InvoicePanel</span><span class="go">搜索</span></div>
+        <div class="row2">
+          <span class="lb">范围</span>
+          <span class="chip on" title="工作区里的全部显示工程（默认）">全部工程 8</span>
+          <span class="chip" title="只搜编译范围所在工程（可替换、可编辑匹配）">范围工程</span>
+          <span class="chip" style="border-style:dashed">按组件 ▾</span>
+        </div>
+        <div class="hintline">全部显示工程 · 逐个扫描</div>
+      </div>
+      <div style="border:1px solid hsl(var(--border));border-radius:7px;margin-top:9px;overflow:hidden">
+        <div class="rrow"><span class="f">InvoicePanel.java</span><span class="p">avis\src\public\nc\ui\pub</span><span class="ow">EyePortal</span><span class="ln">:128</span></div>
+        <div class="rrow"><span class="f">InvoicePanelEx.java</span><span class="p">modules\billing\src\...</span><span class="ow">newar</span><span class="ln">:56</span></div>
+        <div class="rrow"><span class="f">InvoicePanelTest.java</span><span class="p">test\ui\pub</span><span class="ow">TestBill</span><span class="ln">:12</span></div>
+      </div>
+      <div class="callout"><b>范围工程也带所属工程名。</b>全部工程的结果本来就自带工程根；「范围工程」范围的结果以前不显示归属，8 个工程的局面下会分不清谁是谁。</div>
+    </div>
+
+    <div class="card">
+      <h2>9 · 本期不做（别当遗漏）</h2>
+      <p class="hint">下面几条都在规划里，但不在批次 2–5，界面<b>本期没有对应改动</b>：</p>
+      <div class="grp">
+        <div class="grow dim"><span class="gnm">版本控制面板按工程分组</span><span class="badge" data-ws>批次 9</span><span class="cnt">SVN 全链路单根</span></div>
+        <div class="grow dim"><span class="gnm">working set 裁剪浮层</span><span class="badge" data-ws>批次 7</span><span class="cnt">配置字段已就位</span></div>
+        <div class="grow dim"><span class="gnm">影子工程按工作区生成</span><span class="badge" data-ws>批次 8</span><span class="cnt">跨工程跳转 / 自动编译</span></div>
+        <div class="grow dim"><span class="gnm">「常用置顶」排序选项</span><span class="badge" data-ws>P2</span><span class="cnt">顺序仍按目录名</span></div>
+      </div>
+      <div class="callout wip"><b>SVN 计数为什么不按工程显示：</b>provider 只拿得到范围 root 的统计，硬给 8 行各填一个数字等于编数据。宁可空着。</div>
+    </div>
+  </section>
+
+  <section class="points">
+    <h2>设计要点（本轮范围）</h2>
+    <ol>
+      <li><b>行源换掉，闭包不换。</b>树读 <code>workspace_projects</code>；<code>tree_projects</code> 原样留给类路径 / 编译 / 「参与编译」计数，语义一点不动。同一个 hook 里取两份（<code>useTreeProjects</code>），缓存与失效逻辑只有一份。</li>
+      <li><b>徽标优先级：已停用 → 无 .classpath → 来路（依赖 / 已提前 / 工作区）。</b>「无 .classpath」是本次新增的一条，形状用虚线 + 警告色，和「工作区」的虚线灰 distinguishable。<b>v4 起没有「当前」徽标</b>：工程行彼此同构，编译范围只在标题栏说明行表达（同 Eclipse Package Explorer）。</li>
+      <li><b>SVN 计数只出现在范围工程行。</b>别的工程行不是 0、是没统计，宁可空着也不给误导性的 0。</li>
+      <li><b>可写范围放宽到「任一显示工程根」</b>，后端读写白名单同步（否则菜单点了会被后端拒）；<b>编译范围不放宽</b>——<code>moduleOf</code> / <code>autoCompile</code> 仍按范围工程，这是 A 步的已知降级。</li>
+      <li><b>跨工程打开不弹框、不切工作区、不清标签。</b>「正在看哪个工程」只由状态栏 <code>wb-status-owner</code> 表达（Eclipse = Link with Editor + 状态栏，不是节点属性）；tool 模式不显示（工具页没有活动文件）。</li>
+      <li><b>元数据与搜索同一份清单。</b>两边都用 <code>workspaceProjects</code>，不再各算一遍闭包——「树上 8 个、搜索 1 个」这种对不上号，本期不该再出现。</li>
+      <li><b>几何与配色零新增。</b>行高 27px、缩进 6 + 14·层深、圆角、徽标字号全部复刻现有 <code>.wb-*</code>；新样式只有三处：虚线警告徽标、状态栏 owner chip、结果行 owner 小签。</li>
+    </ol>
+  </section>
+
+  <p class="footnote">配套：<code>docs/代码区资源树-多工程显示与Eclipse工作区-实施规划-2026-11-23.md</code>（批次 2–5）、<code>docs/multi-project-tree-20261123/多工程资源树-设计稿.html</code>（v2 形态稿）。本稿为静态视觉稿（文案 / 徽标 / 判据 / 明暗两套 token 对齐 <code>index.css</code>），交互逻辑以规划文档为准。<b>v4</b> 起工程行去掉「当前」概念（对照 Eclipse Package Explorer 重校：范围是视图级设置，「活动工程」只在状态栏表达），未落地的条目集中在第 9 张卡，避免「没做」被误读成「漏了」。</p>
+</main>
+<script>
+var btn=document.getElementById('theme'),root=document.documentElement;
+btn.addEventListener('click',function(){
+  var dark=root.getAttribute('data-theme')==='dark';
+  root.setAttribute('data-theme',dark?'light':'dark');
+  btn.textContent=dark?'深色':'浅色';
+});
+</script>
+</body>
+</html>

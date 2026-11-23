@@ -45,6 +45,19 @@ export interface AppConfig {
    * 只放设置页自己拥有的单值字段，整表进来的话一次误传就把用户手写的覆盖清空了。
    */
   linked_overrides: LinkedOverride[];
+  /**
+   * 多工程显示的工作区目录（工程根平级存放的那个目录）。
+   * `null` = 用当前工程根的父目录。与 Rust `AppConfig` 同名字段一一对应。
+   *
+   * 🔴 刻意不进配置导入导出（`config_io::ExportableConfig`）：机器本地的目录布局，
+   * 导到别的机器只会指向不存在的路径。
+   */
+  workspace_dir: string | null;
+  /**
+   * 多工程树要显示的工程（存目录名）；`null` = 显示全部候选。
+   * 匹配不到的名字当作没配过（工程改名/换盘后不静默失效）。
+   */
+  project_working_set: string[] | null;
   /** 编译/启动前自动把工程 `META-INF` 元数据投送到 NCHOME（默认开）。 */
   deploy_on_start: boolean;
   /** 启动中间件时挂上热替换 agent（默认开，下次启动生效）。界面开关在设置 → 任务 → 热替换。 */

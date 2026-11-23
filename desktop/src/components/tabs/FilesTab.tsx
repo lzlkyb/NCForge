@@ -79,15 +79,18 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
   const setPanelOpen = (v: Updater<boolean>) => setSession({ panelOpen: v });
   const setPanelTab = (v: Updater<typeof panelTab>) => setSession({ panelTab: v });
 
-  // 标题栏的「新建文件 / 新建文件夹」按钮：交给文件树，由它决定建在哪个目录下
-  // 关联工程：多工程树、跨工程打开的确认框与「全部工程搜索」共用这一份列表
-  const { projects } = useTreeProjects(root ?? null);
+  // 标题栏的「新建文件 / 新建文件夹」按钮：交给文件树，由它决定建在哪个目录下。
+  // `projects` = 依赖闭包（「工程关联」页与「参与编译」计数用）；`workspaceProjects`
+  // = 工作区工程清单（树顶行源、跨工程打开的归属判定、全部工程搜索用）。
+  const { projects, workspaceProjects } = useTreeProjects(root ?? null);
 
   const session = useFileSession();
-  // 跨工程打开 / 切换工作区（含保存确认与确认框）统一在 hook 里
+  // 跨工程打开 / 切换工作区（含保存确认与确认框）统一在 hook 里。
+  // 归属判定用**工作区清单**：闭包里没有的同级工程（EyePortal / pm）也是自家工程，
+  // 不该弹出「不在任何关联工程里」。
   const { switchTarget, setSwitchTarget, applyRoot, openPath, switchAndOpen } = useProjectSwitch({
     root: root ?? null,
-    projects,
+    projects: workspaceProjects,
     queryClient,
     setRoot,
     openFile: session.openFile,
@@ -219,6 +222,7 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
         model={{
           root,
           projects,
+          workspaceProjects,
           activeTool,
           tabs,
           activePath,

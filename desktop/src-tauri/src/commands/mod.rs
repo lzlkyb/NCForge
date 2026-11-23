@@ -183,6 +183,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::set_workspace,
         $crate::commands::linked_projects,
         $crate::commands::tree_projects,
+        $crate::commands::workspace_projects,
         $crate::commands::project_dependencies,
         $crate::commands::reveal_dependency_source,
         $crate::commands::set_linked_overrides,

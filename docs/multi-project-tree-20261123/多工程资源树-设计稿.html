@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多工程资源树 · 设计稿（P1）</title>
+<style>
+:root{
+  --r-control:6px;
+  --background:210 10% 96.08%; --foreground:211.76 17.17% 19.41%; --card:0 0% 100%;
+  --primary:174.15 53.25% 30.20%; --secondary:195 13.33% 94.12%; --muted:200 11.11% 94.71%;
+  --muted-foreground:210 9.17% 42.75%; --accent:162 27.78% 92.94%; --border:205.71 12.28% 88.82%;
+  --border-strong:205 12% 55%;
+  --success:142 71% 45%; --success-ink:142 71% 28%;
+  --warning:25 95% 53%; --warning-ink:27 90% 35%;
+  --destructive:0 84% 60%; --destructive-ink:0 72% 40%;
+  --page:#edf0ee; --line-soft:#d8ded9; --shell:#fff;
+}
+[data-theme="dark"]{
+  --background:214.29 12.73% 10.78%; --foreground:210 16.67% 90.59%; --card:213.33 12.33% 14.31%;
+  --primary:170.70 35.68% 60.98%; --secondary:212.73 11.83% 18.24%; --muted:212.73 11.83% 18.24%;
+  --muted-foreground:211.58 11.80% 68.43%; --accent:166.36 21.15% 20.39%; --border:210 11.67% 23.53%;
+  --border-strong:205 14% 48%;
+  --success:142 69% 58%; --success-ink:142 69% 65%;
+  --warning:27 96% 61%; --warning-ink:27 96% 68%;
+  --destructive:0 72% 71%; --destructive-ink:0 72% 76%;
+  --page:#12161a; --line-soft:#252b31; --shell:#1b2026;
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:hsl(var(--foreground));background:var(--page)}
+main{max-width:1280px;margin:auto;padding:20px clamp(10px,3vw,32px) 40px}
+button{font:inherit;color:inherit}
+code{font:12px/1.4 Consolas,monospace;padding:1px 4px;border-radius:3px;background:hsl(var(--muted))}
+.review{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+h1{font-size:17px;margin:0;font-weight:600}
+.sub{margin:4px 0 0;color:hsl(var(--muted-foreground));font-size:12px}
+.controls{display:flex;gap:6px}
+.controls button{padding:4px 11px;border:1px solid hsl(var(--border));border-radius:5px;background:hsl(var(--card));cursor:pointer}
+.controls button:hover{border-color:hsl(var(--primary))}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 18px;font-size:12px;color:hsl(var(--muted-foreground))}
+.legend b{color:hsl(var(--foreground));font-weight:600}
+
+/* ── 三联稿 ── */
+.boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(272px,1fr));gap:16px;align-items:start}
+.board{margin:0}
+.board > figcaption{margin-top:9px;font-size:12px;color:hsl(var(--muted-foreground))}
+.board > figcaption b{display:block;color:hsl(var(--foreground));font-size:12.5px;font-weight:600;margin-bottom:2px}
+.tag{display:inline-block;padding:0 5px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.02em;vertical-align:1px}
+.tag[data-t="bad"]{background:hsl(var(--destructive)/.14);color:hsl(var(--destructive-ink))}
+.tag[data-t="ok"]{background:hsl(var(--success)/.16);color:hsl(var(--success-ink))}
+.tag[data-t="now"]{background:hsl(var(--muted));color:hsl(var(--muted-foreground))}
+
+/* ── 资源树 pane（复刻 .wb-* 规格） ── */
+.pane{background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.pane-title{display:flex;align-items:center;gap:6px;height:36px;padding:2px 6px 2px 12px;border-bottom:1px solid hsl(var(--border))}
+.pane-heading{display:flex;flex:1;align-items:center;gap:6px;min-width:0;font-size:12px}
+.vswitch{display:flex;gap:2px;padding:2px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--muted)/.5)}
+.vswitch span{min-width:26px;padding:2px 5px;border-radius:calc(var(--r-control) - 2px);font-size:11px;font-weight:600;text-align:center;color:hsl(var(--muted-foreground))}
+.vswitch .on{background:hsl(var(--card));color:hsl(var(--foreground));box-shadow:0 0 0 1px hsl(var(--border))}
+.acts{display:flex;gap:1px;color:hsl(var(--muted-foreground))}
+.acts i{display:block;width:24px;height:24px;border-radius:5px;background:currentColor;opacity:.5}
+.acts i:nth-child(1){-webkit-mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.1 5.5h3.7V2H2.1zM10.2 5.5h3.7V2h-3.7zM6.15 14h3.7v-3.7h-3.7zM4 5.5v2.4h8V5.5M8 7.9v2.4' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.1 5.5h3.7V2H2.1zM10.2 5.5h3.7V2h-3.7zM6.15 14h3.7v-3.7h-3.7zM4 5.5v2.4h8V5.5M8 7.9v2.4' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.acts i:nth-child(2){-webkit-mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.2 8A5.2 5.2 0 1 1 2.8 8a5.2 5.2 0 0 1 10.4 0zM8 1.4v3.1m0 7v3.1M1.4 8h3.1m7 0h3.1M8 7v2m-1-1h2' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E");mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.2 8A5.2 5.2 0 1 1 2.8 8a5.2 5.2 0 0 1 10.4 0zM8 1.4v3.1m0 7v3.1M1.4 8h3.1m7 0h3.1M8 7v2m-1-1h2' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E")}
+.acts i:nth-child(3){-webkit-mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.2 6.8a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 0 1 8.8 0zm-1.2 3.2 3.3 3.3' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E");mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.2 6.8a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 0 1 8.8 0zm-1.2 3.2 3.3 3.3' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E")}
+.acts i:nth-child(4){-webkit-mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='3.4' cy='8' r='1.1'/%3E%3Ccircle cx='8' cy='8' r='1.1'/%3E%3Ccircle cx='12.6' cy='8' r='1.1'/%3E%3C/svg%3E");mask:center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='3.4' cy='8' r='1.1'/%3E%3Ccircle cx='8' cy='8' r='1.1'/%3E%3Ccircle cx='12.6' cy='8' r='1.1'/%3E%3C/svg%3E")}
+.scope{display:flex;align-items:center;gap:4px;padding:3px 12px 5px;font-size:11px;color:hsl(var(--muted-foreground));border-bottom:1px solid hsl(var(--border))}
+.scope b{color:hsl(var(--foreground));font-weight:600}
+.tree{padding:5px 5px 8px;font-size:12.5px}
+.row{position:relative;display:flex;align-items:center;gap:5px;width:100%;height:27px;padding-inline:6px;border-radius:var(--r-control);white-space:nowrap}
+.row .ic{flex:none;color:hsl(var(--muted-foreground))}
+.row .dis{opacity:.78}
+.row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row .nm.dir{flex:1}
+.row:hover{background:hsl(var(--muted)/.55)}
+.row[data-current]{height:30px;margin-block:2px;font-weight:600;background:hsl(var(--primary)/.08)}
+.row[data-sel]{background:hsl(var(--primary)/.16);box-shadow:inset 0 0 0 1px hsl(var(--primary)/.6)}
+.row .proj{color:var(--wb-icon-slate)}
+:root{--wb-icon-slate:color-mix(in srgb,hsl(var(--foreground)) 55%,hsl(210 24% 42%));--wb-icon-cut:hsl(var(--card))}
+.row .fld{color:hsl(var(--muted-foreground))}
+.badge{margin-left:auto;flex:none;display:inline-flex;align-items:center;height:15px;padding:0 4px;border-radius:3px;background:hsl(var(--muted));color:hsl(var(--muted-foreground));font-size:10px;font-weight:700;letter-spacing:.02em}
+.badge[data-current]{background:hsl(var(--primary)/.14);color:hsl(var(--primary))}
+.badge[data-ws]{background:transparent;border:1px dashed hsl(var(--border-strong));color:hsl(var(--muted-foreground))}
+.svn{margin-left:auto;flex:none;min-width:16px;padding:0 4px;font-size:11px;line-height:14px;text-align:center;font-variant-numeric:tabular-nums;border-radius:var(--r-control);color:hsl(var(--muted-foreground));background:hsl(var(--secondary))}
+.svn + .badge{margin-left:5px}
+.svn[data-tone="M"]{color:hsl(var(--warning-ink));background:hsl(var(--warning)/.16)}
+.note{padding:2px 6px;font-size:12px;color:hsl(var(--muted-foreground))}
+.callout{margin-top:9px;padding:8px 10px;border-radius:7px;font-size:12px;background:hsl(var(--destructive)/.08);border:1px solid hsl(var(--destructive)/.28);color:hsl(var(--destructive-ink))}
+.callout b{font-weight:600}
+.callout.ok{background:hsl(var(--success)/.09);border-color:hsl(var(--success)/.3);color:hsl(var(--success-ink))}
+.pin{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:5px;border-radius:50%;background:hsl(var(--primary));color:hsl(var(--card));font-size:10px;font-weight:700;flex:none}
+
+/* ── 交互细节 ── */
+.details{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:26px}
+.card{background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;padding:13px 14px}
+.card h2{margin:0 0 3px;font-size:13px;font-weight:600}
+.card .hint{margin:0 0 11px;font-size:11.5px;color:hsl(var(--muted-foreground))}
+.tip{position:relative;max-width:250px;padding:6px 9px;border-radius:6px;background:hsl(var(--popover,var(--card)));border:1px solid hsl(var(--border-strong)/.55);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:11.5px;line-height:1.5}
+.tip .p{font:11px/1.4 Consolas,monospace;color:hsl(var(--muted-foreground));word-break:break-all}
+.tip .d{margin-top:2px}
+.dlg{max-width:330px;border:1px solid hsl(var(--border));border-radius:9px;background:hsl(var(--card));box-shadow:0 8px 26px rgba(0,0,0,.18);overflow:hidden}
+.dlg h3{margin:0;padding:9px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid hsl(var(--border))}
+.dlg .body{padding:11px 12px;font-size:12px}
+.dlg .body p{margin:0 0 7px}
+.dlg .body .file{font:11.5px/1.45 Consolas,monospace;padding:4px 7px;border-radius:5px;background:hsl(var(--muted));word-break:break-all}
+.dlg label{display:flex;align-items:center;gap:6px;margin-top:9px;color:hsl(var(--muted-foreground));font-size:11.5px}
+.dlg .foot{display:flex;justify-content:flex-end;gap:7px;padding:9px 12px;border-top:1px solid hsl(var(--border));background:hsl(var(--muted)/.4)}
+.dlg .foot button{padding:4px 11px;border-radius:5px;border:1px solid hsl(var(--border));background:hsl(var(--card));font-size:12px;cursor:pointer}
+.dlg .foot button.pri{border-color:transparent;background:hsl(var(--primary));color:hsl(var(--primary-foreground,#fff))}
+[data-theme="dark"] .dlg .foot button.pri{color:hsl(var(--primary-foreground))}
+.ws{max-width:280px;border:1px solid hsl(var(--border));border-radius:9px;background:hsl(var(--card));box-shadow:0 8px 26px rgba(0,0,0,.18);overflow:hidden}
+.ws h3{margin:0;padding:9px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid hsl(var(--border))}
+.ws ul{margin:0;padding:5px;list-style:none;max-height:212px;overflow:auto}
+.ws li{display:flex;align-items:center;gap:7px;padding:4px 7px;border-radius:5px;font-size:12px}
+.ws li:hover{background:hsl(var(--muted)/.6)}
+.ws li .b{margin-left:auto}
+.ws li[data-off]{color:hsl(var(--muted-foreground))}
+.ws .foot{display:flex;align-items:center;gap:8px;padding:8px 11px;border-top:1px solid hsl(var(--border));background:hsl(var(--muted)/.4);font-size:11.5px;color:hsl(var(--muted-foreground))}
+.ws .foot .sp{flex:1}
+.ws .foot button{padding:3px 9px;border-radius:5px;border:1px solid hsl(var(--border));background:hsl(var(--card));font-size:11.5px;cursor:pointer}
+
+/* ── 免切换打开 / 面板分组 ── */
+.open{border:1px solid hsl(var(--border));border-radius:7px;overflow:hidden;background:hsl(var(--muted)/.35)}
+.tabs{display:flex;gap:1px;padding:4px 5px 0;border-bottom:1px solid hsl(var(--border));background:hsl(var(--muted)/.5)}
+.tab{display:flex;align-items:center;max-width:132px;padding:4px 9px;border:1px solid hsl(var(--border));border-bottom:none;border-radius:5px 5px 0 0;background:hsl(var(--card));font-size:11.5px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab.on{color:hsl(var(--foreground));font-weight:600;box-shadow:inset 0 1px 0 hsl(var(--primary))}
+.statusbar{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:11px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden}
+.statusbar .own{flex:none;padding:0 5px;border-radius:3px;background:hsl(var(--primary)/.14);color:hsl(var(--primary));font-weight:700;font-size:10px}
+.statusbar .path{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.statusbar .sep{flex:1;min-width:8px}
+.statusbar .dim{flex:none;opacity:.85}
+.grp{border:1px solid hsl(var(--border));border-radius:7px;overflow:hidden}
+.grow{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px}
+.grow + .grow{border-top:1px solid hsl(var(--border)/.6)}
+.grow:hover{background:hsl(var(--muted)/.5)}
+.grow .gnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.grow .badge{margin-left:0}
+.grow .cnt{flex:none;font-size:11px;color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums}
+.grow .svn{margin-left:0}
+.grow.dim{color:hsl(var(--muted-foreground))}
+.grow.dim .gnm{font-weight:400}
+/* ── 设计要点 ── */
+.points{margin-top:26px;background:hsl(var(--card));border:1px solid var(--line-soft);border-radius:9px;padding:14px 16px}
+.points h2{margin:0 0 9px;font-size:13px;font-weight:600}
+.points ol{margin:0;padding-left:20px;font-size:12.5px}
+.points li{margin-bottom:6px}
+.points li:last-child{margin-bottom:0}
+.points b{font-weight:600}
+.footnote{margin:14px 2px 0;font-size:11.5px;color:hsl(var(--muted-foreground))}
+</style>
+</head>
+<body>
+<main>
+  <div class="review">
+    <div>
+      <h1>多工程资源树 · 设计稿 <span class="tag" data-t="now">v2</span></h1>
+      <p class="sub">P1「显示对齐 Eclipse」· 演示数据来自本机 <code>C:\work\aier</code>（8 个候选工程）· 静态稿，仅主题可切</p>
+      <p class="sub"><b>v2 变更：</b>同一工作区内的工程之间来回看、代码跳转<b>不弹任何框、不切工作区</b>；元数据面板 P1 一并按工程分组，版本控制面板改到 P2。</p>
+    </div>
+    <div class="controls"><button id="theme" type="button">深色</button></div>
+  </div>
+
+  <p class="legend">
+    <span><b>当前</b> 编译 / SVN / 元数据只作用于它</span>
+    <span><b>依赖</b> 在主工程类路径闭包里</span>
+    <span><b>工作区</b> 同级工程，看得见但不在编译范围</span>
+    <span>顺序 = 当前第一，其余按资源名（大小写不敏感，同 Eclipse）</span>
+  </p>
+
+  <section class="boards">
+
+    <figure class="board">
+      <div class="pane">
+        <div class="pane-title">
+          <div class="pane-heading">资源管理器
+            <div class="vswitch"><span class="on">文件</span><span>包</span></div>
+          </div>
+          <div class="acts" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="scope">当前 <b>EyePortal</b> · 编译 / SVN 只作用于它 · 共 3 个关联工程</div>
+        <div class="tree">
+          <div class="row" data-current aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">EyePortal</span>
+            <span class="badge" data-current>当前</span>
+            <span class="svn" data-tone="M">12</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">erm</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">src</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">classes</span>
+          </div>
+          <div class="note" style="padding-left:20px">…avis / pminv / aim / bill / gsp / basedoc / resources</div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">pm</span>
+            <span class="badge">依赖</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">newar</span>
+            <span class="badge">依赖</span>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>现状 · 主工程 = EyePortal</b><span class="tag" data-t="ok">截图复现</span> 闭包 = {EyePortal, pm, newar}，三行都在。</figcaption>
+    </figure>
+
+    <figure class="board">
+      <div class="pane">
+        <div class="pane-title">
+          <div class="pane-heading">资源管理器
+            <div class="vswitch"><span class="on">文件</span><span>包</span></div>
+          </div>
+          <div class="acts" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="tree">
+          <div class="row" data-current aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">newar</span>
+            <span class="badge" data-current>当前</span>
+            <span class="svn" data-tone="M">4</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">aert</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">src</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">classes</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">fa</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">riaam</span>
+          </div>
+          <div class="note" style="padding-left:20px">…共 30+ 个模块</div>
+        </div>
+      </div>
+      <div class="callout"><b>问题现场。</b>newar 的 <code>.classpath</code> 里没有一条 <code>/X</code> 引用 ⇒ 依赖闭包只有它自己 ⇒ <code>projects.length === 1</code> ⇒ 树按单工程渲染，连说明行都不显示。EyePortal / pm 明明是同级工程，却一行都没有。</div>
+      <figcaption><b>现状 · 主工程 = newar</b><span class="tag" data-t="bad">用户反馈</span> 「为什么我选 newar 不能这样显示」</figcaption>
+    </figure>
+
+    <figure class="board">
+      <div class="pane">
+        <div class="pane-title">
+          <div class="pane-heading">资源管理器
+            <div class="vswitch"><span class="on">文件</span><span>包</span></div>
+          </div>
+          <div class="acts" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="scope">当前 <b>newar</b> · 编译 / SVN 只作用于它 · 共 8 个工程 · 1 个参与编译</div>
+        <div class="tree">
+          <div class="row" data-current aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm">newar</span>
+            <span class="badge" data-current>当前</span>
+            <span class="svn" data-tone="M">4</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">aert</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">src</span>
+          </div>
+          <div class="row" aria-level="3" style="padding-left:34px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">classes</span>
+          </div>
+          <div class="row" aria-level="2" style="padding-left:20px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic fld" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M1 4a1 1 0 0 1 1-1h4l1.6 1.7H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M2.4 6h11.2" stroke="var(--wb-icon-cut)" stroke-width="1.1" opacity=".7"/></svg>
+            <span class="nm dir">fa</span>
+          </div>
+          <div class="note" style="padding-left:20px">…共 30+ 个模块</div>
+
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">aierhh</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">aiertest</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">db</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">epuip</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">EyePortal</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">pm</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="row" aria-level="1" style="padding-left:6px">
+            <svg class="ic dis" width="14" height="14" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg class="ic proj" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2.2h6l1.3 2.1h1.5A1.2 1.2 0 0 1 15 5.5v7.2a1.1 1.1 0 0 1-1.1 1.1H2.1A1.1 1.1 0 0 1 1 12.7V5.5a1.2 1.2 0 0 1 1.2-1.2h1.5z"/><path d="M2.6 8h10.8m-7 0v1.9h3.2V8" stroke="var(--wb-icon-cut)" stroke-width="1.12" fill="none" stroke-linejoin="round"/></svg>
+            <span class="nm dir">TestBill</span>
+            <span class="badge" data-ws>工作区</span>
+          </div>
+          <div class="note" style="padding-left:6px">同级工程默认折叠；展开只动它自己 · 显示子集可存 working set（P2）</div>
+        </div>
+      </div>
+      <div class="callout ok"><b>和 Eclipse 一致。</b>不再需要切换工作区就能看见并进入 EyePortal / pm——点开它们的文件直接打开，<b>不关标签、不弹框、不重建索引</b>；「1 个参与编译」说的是编译范围，不再是「要不要打断你」的理由。</div>
+      <figcaption><b>方案 · 主工程 = newar（P1）</b><span class="tag" data-t="ok">目标形态</span> 同一份 newar，8 行工程、2 处徽标差异全部来自合并规则</figcaption>
+    </figure>
+
+  </section>
+
+  <section class="details">
+    <div class="card">
+      <h2>工程行提示（title）</h2>
+      <p class="hint">把「这个工程能干什么」写在一眼可见的地方，不等用户点错一次才发现。</p>
+      <div class="tip">
+        <div class="p">C:\work\aier\EyePortal</div>
+        <div class="d">同级工程：可浏览、可搜索、可直接打开文件，<b>都不切工作区</b>；编译 / SVN / 元数据仍按当前工程 newar</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>跨工程打开 · 免切换（P1）</h2>
+      <p class="hint">点开任何工程里的文件都是同一条管道：不关标签、不切工作区、不弹任何框。</p>
+      <div class="open">
+        <div class="tabs">
+          <span class="tab">Module.java</span>
+          <span class="tab on">InvoicePanel.java</span>
+          <span class="tab">Module.java</span>
+        </div>
+        <div class="statusbar"><span class="own">EyePortal</span><span class="path">avis\src\public\nc\ui\pub\InvoicePanel.java</span><span class="sep"></span><span class="dim">编译 / SVN / 元数据按当前工程 newar</span></div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">搜索命中、Ctrl+点击、问题跳转同一规则。标签与导航按文件记录，切回 newar 的文件时原样还在；所属工程显示在状态栏，不靠猜。</p>
+    </div>
+
+    <div class="card">
+      <h2>元数据面板 · 按工程分组（P1）</h2>
+      <p class="hint">索引后端本就多根扫（<code>bmf_index_scan</code> 的 <code>roots()</code>）；P1 把口径从依赖闭包换成工作区工程清单，前端按工程分组。</p>
+      <div class="grp">
+        <div class="grow"><span class="gnm">newar</span><span class="badge" data-current>当前</span><span class="cnt">142</span></div>
+        <div class="grow"><span class="gnm">EyePortal</span><span class="badge">依赖</span><span class="cnt">38</span></div>
+        <div class="grow"><span class="gnm">pm</span><span class="badge">依赖</span><span class="cnt">26</span></div>
+        <div class="grow dim"><span class="gnm">db</span><span class="badge" data-ws>工作区</span><span class="cnt">0</span></div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">写操作白名单 <code>safe_write_path</code> 已是多根，写在别处照样被拒；「0」的工程照显示，不假装有数据。</p>
+    </div>
+
+    <div class="card">
+      <h2>版本控制 · 按工程分组（P2）</h2>
+      <p class="hint">SVN 全链路今天只认一个 root（<code>root_of</code> / <code>safe_path</code> 白名单 / <code>expectedRoot</code> / 写锁 / 备份目录），是独立一期，不塞进 P1。</p>
+      <div class="grp">
+        <div class="grow"><span class="gnm">newar</span><span class="badge" data-current>当前</span><span class="svn" data-tone="M">12</span></div>
+        <div class="grow"><span class="gnm">EyePortal</span><span class="badge">依赖</span><span class="svn" data-tone="M">7</span></div>
+        <div class="grow"><span class="gnm">pm</span><span class="badge">依赖</span><span class="svn" data-tone="M">3</span></div>
+        <div class="grow dim"><span class="gnm">db</span><span class="badge" data-ws>工作区</span><span class="svn">0</span></div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">提交按各自的工作副本执行（SVN 不能跨 wc 一次提交）；审查标记、草稿箱、备份目录都按工程分键。</p>
+    </div>
+
+    <div class="card">
+      <h2>working set 浮层（P2）</h2>
+      <p class="hint">工程多了之后的裁剪入口；存目录名，匹配不到就当没配过（显示全部）。</p>
+      <div class="ws">
+        <h3>选择要显示的工程</h3>
+        <ul>
+          <li data-off><input type="checkbox" checked disabled> newar <span class="b badge" data-current>当前</span></li>
+          <li><input type="checkbox" checked> EyePortal <span class="b badge">依赖</span></li>
+          <li><input type="checkbox" checked> pm <span class="b badge">依赖</span></li>
+          <li><input type="checkbox"> aierhh <span class="b badge" data-ws>工作区</span></li>
+          <li><input type="checkbox"> aiertest <span class="b badge" data-ws>工作区</span></li>
+          <li><input type="checkbox"> db <span class="b badge" data-ws>工作区</span></li>
+          <li><input type="checkbox"> epuip <span class="b badge" data-ws>工作区</span></li>
+          <li><input type="checkbox"> TestBill <span class="b badge" data-ws>工作区</span></li>
+        </ul>
+        <div class="foot"><span>共 8 个候选</span><span class="sp"></span><button type="button">全选</button><button type="button">仅闭包</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="points">
+    <h2>设计要点</h2>
+    <ol>
+      <li><b>行源换掉，闭包不换。</b>树读新的 <code>workspace_projects</code>（工作区目录 + <code>.project</code> 候选 + working set）；<code>tree_projects</code> 原样留给类路径 / 编译 / 「全部工程搜索」，语义一点不动。</li>
+      <li><b>跨工程打开不弹框、不切工作区。</b>同一工作区内的工程之间，看文件和代码跳转都走同一条 <code>openFile</code> 管道（它本来就没有 root 白名单）；要放宽的是树加载、定位、<code>isEditable</code> 这几处按单 root 的关卡，并把「文件属于哪个工程」显示在状态栏。</li>
+      <li><b>徽标三档，形状可分辨。</b>当前 = 实底主色；依赖 = 灰底；工作区 = <b>虚线描边</b>（看得见，但不在编译范围）。同一工程在 EyePortal 视图里是「依赖」，在 newar 视图里是「工作区」——徽标说的是「它和当前工程的关系」，不是工程本身的属性。</li>
+      <li><b>同级工程默认折叠</b>，展开只动自己（展开态按路径存，与现有 <code>expanded</code> / <code>expandedPackages</code> 分区不冲突）。</li>
+      <li><b>说明行换成「共 N 个工程 · M 个参与编译」。</b>M 交代的是编译范围，不再是「点开会打断你」的警告；working set 裁剪的对象也由它说明。</li>
+      <li><b>候选判据用 <code>.project</code>（Eclipse 的定义）</b>，所以 <code>db</code> 这种无关 Java 工程也会出现。噪音交给 working set 藏，不靠改判据把别人家的工程吞掉；<code>.classpath</code> 缺失的工程照显示，徽标写「无 .classpath」。</li>
+      <li><b>顺序 = 当前第一，其余按资源名、大小写不敏感</b>（同 Eclipse Package Explorer）。「常用置顶」留作 P2 选项，本期不做。</li>
+      <li><b>元数据面板 P1 一起按工程分组</b>：后端 <code>bmf_index_scan</code> / <code>safe_write_path</code> 已是多根（依赖闭包口径），P1 把口径换成工作区工程清单 + 前端分组。<b>非当前工程行不显示 SVN 计数</b>（provider 只拿得到当前 root，A5 老问题不扩大到 8 行上——宁可空着，也不给一个误导性的 0，当前行照旧）。</li>
+      <li><b>版本控制面板放 P2。</b>SVN 从取数到写操作全链路只认一个 root（<code>root_of</code> / <code>safe_path</code> / <code>expectedRoot</code> / 写锁 / 备份目录），要按工程分键才能按工程显示，与「影子工程按工作区生成」同一期做。</li>
+    </ol>
+  </section>
+
+  <p class="footnote">配套方案：<code>docs/代码区资源树-多工程显示与Eclipse工作区-方案-2026-11-23.md</code>。本稿为静态视觉稿（几何 / 徽标 / 文案 / 明暗两套 token 对齐 `index.css`），交互逻辑以方案文档为准；行高、缩进（6 + 14·层深）、圆角、徽标字号均按现有 <code>.wb-*</code> 规格复刻，未引入新色板。<b>v2</b> 起取消「跨工程打开确认框」：同一工作区内工程间不切换、不打断；元数据面板 P1 按工程分组，版本控制面板移入 P2。</p>
+</main>
+<script>
+var btn=document.getElementById('theme'),root=document.documentElement;
+btn.addEventListener('click',function(){
+  var dark=root.getAttribute('data-theme')==='dark';
+  root.setAttribute('data-theme',dark?'light':'dark');
+  btn.textContent=dark?'深色':'浅色';
+});
+</script>
+</body>
+</html>

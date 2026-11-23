@@ -60,16 +60,18 @@ export interface AppConfig {
   persistent_worker: boolean;
   build_parallel: number;
   linked_overrides: LinkedOverrideConfig[];
+  workspace_dir: string | null;
+  project_working_set: string[] | null;
 }
 
-/** src-tauri/src/config.rs:217 · response */
+/** src-tauri/src/config.rs:232 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:241 · response */
+/** src-tauri/src/config.rs:256 · response */
 export interface DbConnConfig {
   id: string;
   name: string;

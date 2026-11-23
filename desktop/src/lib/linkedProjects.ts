@@ -10,7 +10,7 @@ import type { CompileDiagnostic } from "./compile";
  */
 
 /** 工程在依赖链里的来路，决定界面上那枚标签的含义。 */
-export type ProjectOrigin = "primary" | "classpath" | "legacy" | "front";
+export type ProjectOrigin = "primary" | "classpath" | "legacy" | "front" | "workspace";
 
 export interface LinkedProject {
   name: string;
@@ -59,6 +59,8 @@ export const originLabel = (o: ProjectOrigin): string => {
       return "无 .classpath";
     case "front":
       return "已提前";
+    case "workspace":
+      return "工作区";
     default:
       return o;
   }

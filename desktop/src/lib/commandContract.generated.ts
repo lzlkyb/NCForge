@@ -323,6 +323,7 @@ export const TAURI_COMMANDS = [
   "svn_update",
   "tree_projects",
   "workspace_apply_edit",
+  "workspace_projects",
 ] as const;
 
 export type TauriCommand = (typeof TAURI_COMMANDS)[number];

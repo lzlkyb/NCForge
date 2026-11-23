@@ -205,6 +205,21 @@ pub struct AppConfig {
     /// 空表 = 完全按 `.classpath`（默认行为，与加这个字段之前一致）。
     #[serde(default)]
     pub linked_overrides: Vec<LinkedOverrideConfig>,
+    /// 多工程显示的**工作区目录**：工程根平级存放的那个目录。
+    ///
+    /// `None` = 用当前工程根的父目录（首次打开工程时由 `workspace_projects` 记下来）。
+    /// 记它的理由：工程可能被从别处拷贝进来，那时父目录不是工作区，链路会退化成单工程。
+    ///
+    /// 🔴 **刻意不进 `config_io::ExportableConfig`**：这是机器本地的目录布局信息，
+    /// 随配置包导到别的机器只会指向一台不存在的路径。别"顺手补全"导出。
+    #[serde(default)]
+    pub workspace_dir: Option<String>,
+    /// 多工程树要显示的工程（存**目录名**，与 `workspace_projects` 的候选同名）。
+    ///
+    /// `None` = 显示全部候选（默认行为，与加这个字段之前一致）。
+    /// 匹配不到的名字当作没配过（工程改名/换盘后不静默失效），见 `workspace_projects`。
+    #[serde(default)]
+    pub project_working_set: Option<Vec<String>>,
 }
 
 /// 一条工程关联覆盖。
@@ -396,6 +411,8 @@ impl Default for AppConfig {
             persistent_worker: true,
             build_parallel: 2,
             linked_overrides: Vec::new(),
+            workspace_dir: None,
+            project_working_set: None,
         }
     }
 }
@@ -488,5 +505,17 @@ mod tests {
         v.as_object_mut().unwrap().remove("persistent_worker");
         let cfg: AppConfig = serde_json::from_value(v).unwrap();
         assert!(cfg.persistent_worker);
+    }
+
+    /// 多工程显示的两个字段：老配置（缺这两个键）必须能反序列化，且都是 None
+    /// —— None 的语义就是「用默认行为」，与加字段之前完全一致。
+    #[test]
+    fn multi_project_fields_default_none_on_old_config() {
+        let mut v = serde_json::to_value(AppConfig::default()).unwrap();
+        v.as_object_mut().unwrap().remove("workspace_dir");
+        v.as_object_mut().unwrap().remove("project_working_set");
+        let cfg: AppConfig = serde_json::from_value(v).unwrap();
+        assert!(cfg.workspace_dir.is_none());
+        assert!(cfg.project_working_set.is_none());
     }
 }

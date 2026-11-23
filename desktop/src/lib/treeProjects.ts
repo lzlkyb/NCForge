@@ -11,6 +11,17 @@ import { filePathKey } from "./workspace";
  */
 export const treeProjects = () => invoke<LinkedProject[]>("tree_projects");
 
+/**
+ * 树顶要显示的工程清单（Eclipse Package Explorer 口径 = 工作区目录里的工程）。
+ *
+ * 与 `treeProjects()` 的区别是判据：那边是 `.classpath` 依赖闭包，`newar` 的
+ * `.classpath` 一条 `/X` 引用都没有 ⇒ 闭包里只有它自己一行，同级工程全丢；这边是
+ * 「工作区目录里有哪些带 `.project` 的目录」，换主工程也不丢。
+ * 主工程永远在且排第一。`root` 传了先看那个工程（预演，与 `linkedProjects` 同理由）。
+ */
+export const workspaceProjects = (root?: string) =>
+  invoke<LinkedProject[]>("workspace_projects", { root: root ?? null });
+
 /** 只保留磁盘上存在的工程根（`.classpath` 写了但目录不在的条目没有可展开的东西）。 */
 export function resolvableProjects(list: LinkedProject[]): LinkedProject[] {
   const seen = new Set<string>();
