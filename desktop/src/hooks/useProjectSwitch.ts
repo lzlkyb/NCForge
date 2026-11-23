@@ -1,21 +1,12 @@
-import { useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import { beginOperation, operationActive } from "../lib/operations";
+import { beginOperation } from "../lib/operations";
 import { toast } from "../components/ui/toast";
 import { applyWorkspace } from "../lib/switchWorkspace";
 import { requestOpenFile } from "../lib/openFileRequest";
-import { getDirectSwitch } from "../lib/projectSwitchPref";
 import { isUnderPath, projectForPath } from "../lib/treeProjects";
 import { ensureFilesSaved } from "../lib/terminatePreflight";
 import type { LinkedProject } from "../lib/linkedProjects";
 import { getHistoryRestorePath } from "../lib/historyRestoreGuard";
-
-export interface SwitchTarget {
-  project: LinkedProject;
-  path: string;
-  line?: number;
-  column?: number;
-}
 
 /**
  * 跨工程打开文件 / 切换工作区。
@@ -24,8 +15,11 @@ export interface SwitchTarget {
  * （文件树、搜索命中、最近工作区），而「保存 → 切工作区 → 打开」必须是同一个实现——
  * 分成两份必然出现「从搜索点进去忘了保存」这类分叉。
  *
- * 切换会关掉全部标签并重建 jdt.ls 索引，所以默认先确认；确认框里勾过「直接切换」
- * 之后才跳过（偏好同时暴露在文件树标题栏）。
+ * 🔴 v4 起「切换工作区」与「跨工程打开」是**两件事**，别再耦合成一条链路：
+ * 点开任何显示工程里的文件都走同一条管道——不关标签、不切工作区、不弹任何框，
+ * 「正在看哪个工程」由状态栏 owner chip 表达（Eclipse = Link with Editor + 状态栏）。
+ * 只有「最近工作区 / 打开其他工作区…」这些换目录的入口才真的切工作区
+ * （关标签、重建索引，代价真实，保留保存确认）。
  */
 export function useProjectSwitch({
   root,
@@ -40,12 +34,9 @@ export function useProjectSwitch({
   setRoot: (root: string) => void;
   openFile: (path: string, opts?: { preview?: boolean }) => Promise<boolean>;
 }) {
-  const [switchTarget, setSwitchTarget] = useState<SwitchTarget | null>(null);
-
   /**
    * 切工作区的唯一实现。返回值区分「成功」「用户取消保存」「失败」：
-   * `applyRoot` 对外只回报错误文案，跨工程打开则必须知道保存确认被取消——
-   * 否则会把取消当成成功，接着去打开一个属于旧工作区白名单外的路径。
+   * `applyRoot` 对外只回报错误文案。
    */
   const switchWorkspace = async (path: string): Promise<{ ok: boolean; message?: string }> => {
     if (getHistoryRestorePath()) return { ok: false, message: "正在恢复本地版本，请完成后再切换工程" };
@@ -75,22 +66,15 @@ export function useProjectSwitch({
     return r.message ?? null;
   };
 
-  const switchAndOpen = async (target: SwitchTarget) => {
-    if(operationActive("workspace.switch")) return;
-    setSwitchTarget(null);
-    if (!target.project.root) return;
-    const r = await switchWorkspace(target.project.root);
-    if (!r.ok) return;
-    // 用请求通道而不是直接调 openFile：切换后本组件的回调闭包还拿着旧会话，
-    // 请求通道会在新会话里消费这条打开请求（行号 / 列号也一起带上）。
-    requestOpenFile({ path: target.path, line: target.line, column: target.column });
-  };
-
   /**
-   * 在任意关联工程里打开文件。
+   * 在任意关联工程里打开文件：**同一条管道，不切工作区、不弹框**（v4 批次 3）。
    *
-   * 当前工程内的路径直接走原有管道；别的工程先切工作区再打开（切换会清掉标签，
-   * 所以必须等它完成）。默认弹确认框：关掉全部标签与重建索引的代价不该被隐藏。
+   * 当前工程内的路径直接走原有管道；别的显示工程（闭包里没有的同级工程也是自家
+   * 工程——归属判定用工作区清单）走请求通道：它会在当前会话里消费这条打开请求，
+   * 行号 / 列号一起带上。后端的读写白名单已放宽到同一份工作区清单，别工程的文件
+   * 读得到、也写得了（已知降级：保存不触发自动编译，编译 / SVN / 元数据仍按范围工程）。
+   *
+   * 不在任何显示工程里的路径仍然只提示：那种路径后端也会拒，硬开只会得到一个错误。
    */
   const openPath = (path: string, pos?: { line?: number; column?: number }) => {
     if (!root) return;
@@ -101,17 +85,12 @@ export function useProjectSwitch({
       else void openFile(path);
       return;
     }
-    const project = projectForPath(path, projects);
-    if (!project?.root) {
+    if (!projectForPath(path, projects)?.root) {
       toast("这个文件不在任何关联工程里", "warning");
       return;
     }
-    if (getDirectSwitch()) {
-      void switchAndOpen({ project, path, ...pos });
-      return;
-    }
-    setSwitchTarget({ project, path, ...pos });
+    requestOpenFile({ path, ...pos });
   };
 
-  return { switchTarget, setSwitchTarget, applyRoot, openPath, switchAndOpen };
+  return { applyRoot, openPath };
 }

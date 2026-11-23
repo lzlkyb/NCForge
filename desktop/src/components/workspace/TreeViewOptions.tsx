@@ -12,7 +12,6 @@ import {
   useRevealMode,
   type RevealMode,
 } from "../../lib/treeViewPrefs";
-import { toggleDirectSwitch, useDirectSwitch } from "../../lib/projectSwitchPref";
 import { useNcComponents } from "../../hooks/useNcComponents";
 
 const REVEAL_OPTIONS: { mode: RevealMode; label: string }[] = [
@@ -25,9 +24,6 @@ const REVEAL_OPTIONS: { mode: RevealMode; label: string }[] = [
  * 文件树的低频视图选项；自动定位的高频开关在树标题栏，三档档位在这里。
  * 「压缩中间包」默认开：单链目录合成一行（对标 IDEA Compact Middle Packages / Eclipse Flat）。
  *
- * 「跨工程直接切换」默认**关**：跨工程打开会关掉全部标签、重启 jdt.ls，首次要点确认。
- * 与其他设置收在同一菜单，勾选状态明确展示这个隐式行为。
- *
  * 「NC 结构视图」默认**关**，且有两处不可用：
  * - 工程没在 `manifest.xml` 登记业务组件：它靠那张表判断哪些模块该摊平，点了也不会有变化；
  * - **包视图**：包视图已经把源码根平铺到工程根（`bill/src/public` 本来就是一行），
@@ -36,7 +32,6 @@ const REVEAL_OPTIONS: { mode: RevealMode; label: string }[] = [
  */
 export function TreeViewOptions({ root, onClose }: { root?: string; onClose: () => void }) {
   const compact = useCompactPackages();
-  const direct = useDirectSwitch();
   const packageView = usePackageView();
   const nc = useNcStructure();
   const svnAuthor = useSvnAuthor();
@@ -63,9 +58,6 @@ export function TreeViewOptions({ root, onClose }: { root?: string; onClose: () 
           onClick={() => { setRevealMode(mode); onClose(); }} />
       ))}
       <p className="wb-tree-menu-note">「只选中」同步位置但不抢滚动；关闭后仍可在标签右键「在文件树中显示」。</p>
-      <MenuItem label="跨工程直接切换" checked={direct} trailing={direct ? <Icon name="check" size={16} /> : undefined}
-        onClick={() => { toggleDirectSwitch(); onClose(); }} />
-      <p className="wb-tree-menu-note">跨工程切换会关闭当前标签并重建代码索引。</p>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useContext, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import type { EncodingMark } from "../../lib/workspace";
+import { filePathKey, type EncodingMark } from "../../lib/workspace";
+import { projectForPath } from "../../lib/treeProjects";
 import type { TabMeta } from "../../lib/workspaceSession";
 import type { useFileSession } from "../../hooks/useFileSession";
 import { FileTree } from "./FileTree";
@@ -79,8 +80,8 @@ export interface FilePaneActions {
   setPanelOpen: (v: (open: boolean) => boolean) => void;
   applyRoot: (path: string) => Promise<string | null>;
   /**
-   * 在任意关联工程里打开文件。跨工程的会先保存 / 确认再切工作区；
-   * `pos` 用于搜索命中（行、列）。
+   * 在任意关联工程里打开文件。v4 起同一条管道：不切工作区、不弹框，
+   * 别工程的文件直接开（后端白名单已放宽）；`pos` 用于搜索命中（行、列）。
    */
   openPath: (path: string, pos?: { line?: number; column?: number }) => void;
   compileActive: () => void;
@@ -128,6 +129,17 @@ export function FilePaneSlots({
   } = actions;
 
   const splitTab = splitPath ? tabs.find((t) => t.path === splitPath) ?? null : null;
+  /**
+   * 「正在看哪个工程」（v4 批次 3）：活动文件属于**别**工程时，状态栏摆一个 owner
+   * chip——Eclipse 模型里「活动工程」的唯一出口（Link with Editor + 状态栏），
+   * 不是任何树行上的标记。未命中（jar 内 / 库文件）或就是范围工程时不摆。
+   */
+  const ownerProject = active ? projectForPath(active.path, workspaceProjects) : undefined;
+  const owner =
+    ownerProject?.root && filePathKey(ownerProject.root) !== filePathKey(root)
+      ? { name: ownerProject.name, path: ownerProject.root }
+      : null;
+
   // NC 服务停靠在代码页；工具文档需要完整阅读区域，跨页返回时由导航恢复面板。
   const servicesPanel = panelTab === "svc";
   /**
@@ -196,6 +208,7 @@ export function FilePaneSlots({
 
   const status = (
     <ShellStatusBar root={root} active={active} mark={activeMark} saving={saving}
+      owner={owner}
       panelOpen={panelOpen} onTogglePanel={() => setPanelOpen((v) => !v)}
       activeTool={activeTool}
       readFeedback={<FileReadFeedback root={root} onOpen={p=>p.startsWith("jdt://")?session.openJdt(p,1):session.openFile(p)}/>}/>

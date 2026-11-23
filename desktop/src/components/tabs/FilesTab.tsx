@@ -85,10 +85,11 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
   const { projects, workspaceProjects } = useTreeProjects(root ?? null);
 
   const session = useFileSession();
-  // 跨工程打开 / 切换工作区（含保存确认与确认框）统一在 hook 里。
-  // 归属判定用**工作区清单**：闭包里没有的同级工程（EyePortal / pm）也是自家工程，
-  // 不该弹出「不在任何关联工程里」。
-  const { switchTarget, setSwitchTarget, applyRoot, openPath, switchAndOpen } = useProjectSwitch({
+  // 跨工程打开 / 切换工作区统一在 hook 里。
+  // v4 起「跨工程打开」不再切工作区、不弹框：点开任何显示工程里的文件都是同一条
+  // 管道（见 useProjectSwitch.openPath）。归属判定用**工作区清单**：闭包里没有的
+  // 同级工程（EyePortal / pm）也是自家工程，不该弹出「不在任何关联工程里」。
+  const { applyRoot, openPath } = useProjectSwitch({
     root: root ?? null,
     projects: workspaceProjects,
     queryClient,
@@ -264,10 +265,7 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
       {services}
 
       <FilesTabDialogs
-        root={root}
         activePath={activePath}
-        tabs={tabs}
-        switchTarget={switchTarget}
         closingPath={closingPath}
         renameOpen={renameOpen}
         generateOpen={panels.generate}
@@ -276,10 +274,6 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
         onCloseGenerate={() => setPanels((p) => ({ ...p, generate: false }))}
         onCancelClose={session.cancelClose}
         onCloseTab={session.closeTab}
-        onCancelSwitch={() => setSwitchTarget(null)}
-        onConfirmSwitch={() => {
-          if (switchTarget) void switchAndOpen(switchTarget);
-        }}
       />
     </>
   );

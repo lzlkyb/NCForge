@@ -15,9 +15,9 @@ import type { ReactNode } from "react";
 /**
  * 外壳状态栏（工作台里只有这一条）。
  *
- * 左边是「你在哪」（工程 / 当前文件或当前工具页），中间是当前页的贡献
- * （编译、问题、SVN 改动、数据库连接，见 StatusContributions），右边是全局
- * 入口（NC 服务、底部面板）与代码页自己的编码 / 行尾 / 光标。
+ * 左边是「你在哪」（当前文件所属的别工程 chip / 当前文件或当前工具页），中间是
+ * 当前页的贡献（编译、问题、SVN 改动、数据库连接，见 StatusContributions），
+ * 右边是全局入口（NC 服务、底部面板）与代码页自己的编码 / 行尾 / 光标。
  *
  * 「Eclipse 按 GBK 读」这条只在树里标了号的 SQL 上出现：它的意义是提醒
  * 「用 Eclipse 编译这个文件会烂」，而工作台自己的产物是对的。
@@ -31,6 +31,7 @@ export function ShellStatusBar({
   onTogglePanel,
   activeTool,
   readFeedback,
+  owner,
 }: {
   root: string;
   active: TabMeta | null;
@@ -42,6 +43,11 @@ export function ShellStatusBar({
   /** 当前页 key：文件页展示编辑器信息，工具页只留全局信息 + 该页贡献。 */
   activeTool: string;
   readFeedback?: ReactNode;
+  /**
+   * 活动文件所属的**别**工程（v4 多工程）：「正在看哪个工程」的唯一表达，
+   * 对应 Eclipse 的 Link with Editor + 状态栏。null = 就是范围工程或没命中。
+   */
+  owner?: { name: string; path: string } | null;
 }) {
   // 光标自己订阅（lib/cursorStore）：它每秒可能变几十次，
   // 挂在父组件上会拖着整棵文件树一起重渲染。
@@ -57,6 +63,11 @@ export function ShellStatusBar({
         </>
       ) : (
         <>
+          {owner && (
+            <span className="wb-status-owner" title={owner.path}>
+              {owner.name}
+            </span>
+          )}
           <span className="wb-status-path" title={active ? libraryLocation(active.path) ?? active.path : undefined}>
             {active ? (libraryLocation(active.path) ?? (active.virtual ? `${active.name} · jar 内` : active.path)) : root}
           </span>

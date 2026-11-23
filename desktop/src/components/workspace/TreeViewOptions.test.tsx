@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TreeHeader } from "./TreeHeader";
 import { setCompactPackages, setRevealOnOpen, setNcStructure, setPackageView } from "../../lib/treeViewPrefs";
-import { setDirectSwitch } from "../../lib/projectSwitchPref";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,8 +17,6 @@ let root: Root;
 beforeEach(() => {
   setCompactPackages(true);
   setRevealOnOpen(true);
-  // 第三个开关默认关：跨工程切换代价大，先确认
-  setDirectSwitch(false);
   setPackageView(false);
   setNcStructure(false);
   localStorage.clear();
@@ -68,11 +65,8 @@ describe("树视图开关", () => {
     expect(option("自动定位")).toBeUndefined();
     expect(document.querySelectorAll('[aria-label="自动定位"]')).toHaveLength(1);
     const compact = option("压缩中间包");
-    const direct = option("跨工程直接切换");
     expect(compact).toBeTruthy();
-    expect(direct).toBeTruthy();
     expect(compact!.getAttribute("aria-checked")).toBe("true");
-    expect(direct!.getAttribute("aria-checked")).toBe("false");
     expect(option("NC 结构视图").disabled).toBe(true);
     expect(document.body.textContent).toContain("当前工程未登记 NC 业务组件");
   });
@@ -91,7 +85,6 @@ describe("树视图开关", () => {
     await openOptions();
     expect(option("压缩中间包").getAttribute("aria-checked")).toBe("true");
     expect(localStorage.getItem("ncforge.tree.compactPackages")).toBeNull();
-    expect(option("跨工程直接切换").getAttribute("aria-checked")).toBe("false");
     await openOptions();
     await act(async () => reveal.click());
     expect(reveal.getAttribute("aria-pressed")).toBe("true");
@@ -109,20 +102,6 @@ describe("树视图开关", () => {
     expect(option("压缩中间包").getAttribute("aria-checked")).toBe("false");
     expect(localStorage.getItem("ncforge.tree.compactPackages")).toBe("0");
     expect(byLabel("自动定位")!.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("跨工程直接切换默认关，点开后才落盘", async () => {
-    await renderHeader();
-    await openOptions();
-    const direct = option("跨工程直接切换");
-
-    await act(async () => direct.click());
-    await openOptions();
-    expect(option("跨工程直接切换").getAttribute("aria-checked")).toBe("true");
-    expect(localStorage.getItem("ncforge.tree.directSwitch")).toBe("1");
-    // 另外两个开关不受影响
-    expect(byLabel("自动定位")!.getAttribute("aria-pressed")).toBe("true");
-    expect(option("压缩中间包").getAttribute("aria-checked")).toBe("true");
   });
 
   it("包视图里 NC 结构不可用：源码根已经平铺，没有 src 层可摊平", async () => {
