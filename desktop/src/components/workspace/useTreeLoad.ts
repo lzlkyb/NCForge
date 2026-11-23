@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createDirRefresher } from "../../lib/dirRefresh";
 import { baseName, encodingMarks, joinPath, listDir, type DirItem } from "../../lib/workspace";
-import { chainFor, chainOpen, collapseChain } from "../../lib/treeCompact";
+import { collapseChain } from "../../lib/treeCompact";
 import { SRC_DIR, ncDepthOffset } from "../../lib/ncStructure";
 import { useTreeWatch } from "./useTreeWatch";
 import { useTreeReveal } from "./useTreeReveal";
+import { useTreeExpansion } from "./useTreeExpansion";
 import { pathKey } from "../../lib/treeSvn";
 import { isUnderPath } from "../../lib/treeProjects";
 import { getSession, setSession, setTree, useWorkspaceSelector } from "../../lib/workspaceSession";
 import { usePackageIndexes } from "../../hooks/usePackageIndexes";
-import { usePackageRoots } from "../../hooks/usePackageRoots";
+import {
+  invalidatePackageRoots,
+  packageRootsOf,
+  requestPackageRoots,
+  usePackageRoots,
+} from "../../hooks/usePackageRoots";
 import { usePackageWarmup } from "../../hooks/usePackageWarmup";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
 
@@ -43,12 +49,32 @@ export function useTreeLoad(
   const { dirs, marks } = tree;
   const [filteredTree, setFilteredTree] = useState<{ root: string; mode: "problems" | "changes"; expanded: Set<string> } | null>(null);
   const filtered = filteredTree?.root === root ? filteredTree : null;
-  const expanded = filtered?.expanded ?? tree.expanded;
-  const setMode = (mode: "problems" | "changes" | null) => setFilteredTree(mode ? { root, mode, expanded: tree.expanded } : null);
+  // 包视图有自己的展开态；没写过时回落到文件视图那一份，避免首次切换把树清空。
+  const viewExpanded = packageView ? tree.expandedPackages ?? tree.expanded : tree.expanded;
+  const expanded = filtered?.expanded ?? viewExpanded;
+  const setMode = useCallback((mode: "problems" | "changes" | null) => {
+    if (!mode) return setFilteredTree(null);
+    const current = getSession().tree;
+    const seed = packageView ? current.expandedPackages ?? current.expanded : current.expanded;
+    setFilteredTree({ root, mode, expanded: seed });
+  }, [root, packageView]);
   const filterMode = useRef(filtered?.mode ?? null);
   filterMode.current = filtered?.mode ?? null;
   const fallbackRoots = useMemo(() => [root], [root]);
-  const packageRoots = usePackageRoots(projectRoots ?? fallbackRoots, expanded, packageView);
+  const projects = projectRoots && projectRoots.length > 0 ? projectRoots : fallbackRoots;
+  // 不等 `expanded`：包视图的形状（源码根在哪）决定第一帧怎么画，越早开始越少变形
+  const packageRoots = usePackageRoots(projects, packageView);
+  /**
+   * 等包结构就绪再按它的投影定位。
+   *
+   * 不等的话，定位会在「还不知道哪些目录是源码根」时先按真实目录展开（`src → com →
+   * aier`），索引一到整棵树立刻变形——这就是「重新加载时先按文件视图、再变成包视图」。
+   */
+  const resolveRoots = useCallback(async () => {
+    if (!packageView) return undefined;
+    await requestPackageRoots(projects);
+    return packageRootsOf(projects);
+  }, [packageView, projects]);
   const { indexes: packageIndexes, ensure, invalidate } = usePackageIndexes(root, packageRoots, expanded, epoch);
   if (directoryReads?.root !== root || directoryReads.epoch !== epoch) {
     directoryReads = { root, epoch, pending: new Map() };
@@ -159,6 +185,11 @@ export function useTreeLoad(
   const refreshDirs = useCallback(
     (changed: string[], rescan: boolean) => {
       if (!rescan && changed.length === 0) return;
+      // `.classpath` 与 `manifest.xml` 都躺在工程根：根这一层有改动就重算源码根，
+      // 否则改了工程结构还得重启才生效。
+      if (rescan || changed.some(dir => projects.some(p => pathKey(p) === pathKey(dir)))) {
+        invalidatePackageRoots(projects);
+      }
       const wanted = rescan ? null : new Set(changed.map(pathKey));
       const todo: string[] = [];
       for (const dir of Object.keys(getSession().tree.dirs)) {
@@ -166,7 +197,7 @@ export function useTreeLoad(
       }
       void refresher.request(todo).catch(() => {});
     },
-    [refresher],
+    [refresher, projects],
   );
 
   useTreeWatch(refreshDirs, invalidate, packageView);
@@ -180,7 +211,7 @@ export function useTreeLoad(
     const cached = getSession().tree;
     const dir = cached.dirs[root];
     if (cached.root === root && (dir?.status === "ok" || dir?.status === "loading")) return;
-    setSession({ tree: { root, expanded: new Set([root]), dirs: {}, marks: {} } });
+    setSession({ tree: { root, expanded: new Set([root]), expandedPackages: new Set([root]), dirs: {}, marks: {} } });
     void load(root);
   }, [root, load]);
 
@@ -212,54 +243,10 @@ export function useTreeLoad(
     }
   }, [hoist, expanded, dirs, load]);
 
-  const setExpandedPaths = useCallback((paths: string[], open: boolean, mode = filterMode.current) => {
-    if (workspaceEpoch() !== epoch) return;
-    const update = (previous: Set<string>) => {
-      if (paths.every(path => previous.has(path) === open)) return previous;
-      const next = new Set(previous);
-      for (const path of paths) {
-        if (open) next.add(path);
-        else next.delete(path);
-      }
-      return next;
-    };
-    // 筛选视图复用目录缓存，展开状态独立于完整文件树。
-    if (mode) setFilteredTree(previous => {
-      if (previous?.root !== root || previous.mode !== mode) return previous;
-      const next = update(previous.expanded);
-      return next === previous.expanded ? previous : { ...previous, expanded: next };
-    });
-    else setTree(t => {
-      const next = update(t.expanded);
-      return next === t.expanded ? t : { ...t, expanded: next };
-    });
-  }, [epoch, root]);
-
-  const expand = (path: string) => setExpandedPaths([path], true);
-
-  const keepRootOpen = !packageView && (projectRoots?.length ?? 0) <= 1;
-  const hasBranches = (paths: Set<string>) => paths.size > (keepRootOpen && paths.has(root) ? 1 : 0);
-  const canCollapse = hasBranches(tree.expanded) || (filtered !== null && hasBranches(filtered.expanded));
-  const collapseBranches = useCallback(() => {
-    if (workspaceEpoch() !== epoch) return;
-    const expanded = new Set(keepRootOpen ? [root] : []);
-    // 筛选态有独立的展开记录，两处一起收起，退出筛选时才不会恢复旧分支。
-    setFilteredTree(previous => previous?.root === root ? { ...previous, expanded } : previous);
-    setTree(t => t.root === root ? { ...t, expanded } : t);
-  }, [epoch, keepRootOpen, root]);
-
-  /**
-   * 展开 / 收起一行。压缩模式下要动整条链：只删链尾的话，上一层在 `expanded` 里还开着，
-   * 下一帧又被 `chainOpen` 判成展开，看起来像「点了没反应」。
-   */
-  const toggleRow = (path: string, parent: string | null) => {
-    const chain = compact
-      ? chainFor(path, parent, dirs)
-      : { nodes: [path], label: path, tail: path };
-    const open = chainOpen(chain, expanded);
-    setExpandedPaths(chain.nodes, !open);
-    if (!open) void loadIfMissing(chain.tail);
-  };
+  const { expand, toggle, toggleRow, setExpandedPaths, collapseBranches, canCollapse } = useTreeExpansion({
+    root, epoch, packageView, compact, dirs, expanded, tree, filtered, filterMode,
+    setFilteredTree, loadIfMissing, projectCount: projectRoots?.length ?? 1,
+  });
 
   /**
    * 用可见层级对齐新建和重命名行。NC 结构视图摊平的 `src` 不占缩进。
@@ -270,19 +257,13 @@ export function useTreeLoad(
     return rel.split(/[\\/]/).filter(Boolean).length + ncDepthOffset(root, path, hoist);
   };
 
-  const toggle = (path: string) => {
-    const isOpen = expanded.has(path);
-    setExpandedPaths([path], !isOpen);
-    // 展开且还没加载过（或上次加载失败）才请求
-    if (!isOpen) void loadIfMissing(path);
-  };
-
   /** 从目录列表取实际名称，展开状态和滚动才能命中树渲染使用的路径。 */
   const reveal = useTreeReveal({
     root,
     epoch,
-    projectRoots,
+    projectRoots: projects,
     packageRoots,
+    resolveRoots,
     ensure,
     load,
     setExpandedPaths,

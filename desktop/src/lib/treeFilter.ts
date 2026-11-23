@@ -1,6 +1,9 @@
 import { useCallback } from "react";
 import { createSessionStore, useSessionStore, type SessionStore } from "./sessionStore";
 
+/** 底部「改动 N」胶囊点一下切到「只看改动」；树是订阅方（见 FileTree）。 */
+export const TOGGLE_CHANGES_EVENT = "ncforge-tree-toggle-changes";
+
 interface TreeFilter { text: string; open: boolean }
 const filters = new Map<string, SessionStore<TreeFilter>>();
 export function treeFilterFor(root: string) {

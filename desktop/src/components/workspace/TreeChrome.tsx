@@ -42,6 +42,33 @@ export function TreeFilterBar({
   );
 }
 
+/**
+ * 目标被筛选挡住时的提示条。
+ *
+ * 自动定位不再清筛选词（那是用户正在输入的内容），所以「定位了但看不见」必须
+ * 说出来，并给一个一次到位的动作：清筛选 + 退出只看改动/问题 + 显式定位。
+ */
+export function TreeFilterNotice({
+  path,
+  onLocate,
+  onDismiss,
+}: {
+  path: string;
+  onLocate: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="wb-tree-notice" role="status">
+      <Icon name="filter" size={12} />
+      <span className="wb-tree-notice-text" title={path}>筛选隐藏了 {baseName(path)}</span>
+      <button type="button" className="wb-tree-notice-action" onClick={onLocate}>清除筛选并定位</button>
+      <button type="button" className="wb-icon-btn" aria-label="忽略定位提示" title="忽略" onClick={onDismiss}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
+  );
+}
+
 export function TreeViewFilters({ mode, onToggle }: {
   mode: "problems" | "changes" | null;
   onToggle: (mode: "problems" | "changes") => void;

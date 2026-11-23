@@ -53,7 +53,9 @@ export function usePackageIndexes(owner: string, roots: PackageRoots | undefined
     for (const source of new Set([...cache.getSnapshot().keys(), ...cache.pending.keys()])) {
       if (!rescan && !paths.some(path => isUnderPath(path, source) || isUnderPath(source, path))) continue;
       cache.dirty.add(source);
-      if (eager && getSession().tree.expanded.has(source)) void ensure(source);
+      // 两个视图各有一份展开态：任一视图正开着这个源码根，都要立刻重扫。
+      const tree = getSession().tree;
+      if (eager && (tree.expanded.has(source) || tree.expandedPackages?.has(source))) void ensure(source);
     }
   }, [cache, ensure]);
 

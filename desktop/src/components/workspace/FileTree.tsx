@@ -9,33 +9,30 @@ import {
 } from "react";
 import { ContextMenu } from "./ContextMenu";
 import { TreeHeader } from "./TreeHeader";
-import { TreeDeleteConfirm, TreeViewFilters } from "./TreeChrome";
+import { TreeDeleteConfirm, TreeFilterNotice, TreeViewFilters } from "./TreeChrome";
 import { TreeRows, type TreeRowsCtx } from "./TreeRows";
 import { TreeSvnContext } from "./TreeSvnContext";
 import { PackageDependencies } from "./PackageDependencies";
 import { TreeProjectRows } from "./TreeProjectRows";
 import { TreeActivePath } from "./TreeActivePath";
 import { useTreeViewFilter } from "./useTreeViewFilter";
+import { useTreeViewRestore } from "./useTreeViewRestore";
 import { TreeQuickFilter } from "./TreeQuickFilter";
-import { useTreeFilterState } from "../../lib/treeFilter";
-import { useTreeDelete } from "./useTreeDelete";
-import { useTreeEdit } from "./useTreeEdit";
+import { useTreeFilterState, TOGGLE_CHANGES_EVENT } from "../../lib/treeFilter";
 import { useTreeMembers } from "../../hooks/useTreeMembers";
 import { useTreeLoad } from "./useTreeLoad";
 import { useTreeHandlers } from "./useTreeHandlers";
+import { useTreeActions } from "./useTreeActions";
 import { useTreeKeyboard } from "./useTreeKeyboard";
 import { packageCompact, packageDepthOffset } from "../../lib/packageTree";
 import { useNcComponents } from "../../hooks/useNcComponents";
-import { useTreeMenu } from "../../hooks/useTreeMenu";
 import { useProblemMarks, useProblemTreeFilter } from "../../hooks/useProblemMarks";
 import { useTreeLocate } from "../../hooks/useTreeLocate";
 import { registerCommands } from "../../lib/commandRegistry";
 import { useViewActive } from "../../lib/viewActivity";
-import type { NewEntryKind } from "../../lib/workspace";
-import { useTreeNewJava } from "../../hooks/useTreeNewJava";
 import { flattenTree, treeRowId as rowId } from "../../lib/treeNav";
 import { countBookmarks, useBookmarks } from "../../lib/bookmarks";
-import { useCompactPackages, useNcStructure, usePackageView, useRevealOnOpen, useSvnAuthor } from "../../lib/treeViewPrefs";
+import { useCompactPackages, useNcStructure, usePackageView, useRevealMode, useSvnAuthor } from "../../lib/treeViewPrefs";
 import { isUnderPath } from "../../lib/treeProjects";
 import type { LinkedProject } from "../../lib/linkedProjects";
 
@@ -82,7 +79,7 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   const { commitScope } = useContext(TreeSvnContext);
   const svnAuthor = useSvnAuthor();
   const showCommitAuthors = packageView && svnAuthor && !!commitScope;
-  const revealOnOpen = useRevealOnOpen();
+  const revealMode = useRevealMode();
   const multi = (projects?.length ?? 0) > 1;
   // 稳定引用：它进了 useTreeLoad.reveal 的依赖，每帧换新会让自动定位反复触发
   const rootRows = useMemo(
@@ -96,7 +93,7 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
   const bookmarks = useBookmarks(root);
   // manifest.xml 只用来给模块行打「业务组件」徽章、并决定 NC 结构视图摊不摊 `src`，
   // 不参与树的取数（见 lib/ncManifest / hooks/useNcComponents）
-  const { bcNames, isBcModule, hoist } = useNcComponents(roots, ncStructure && !packageView);
+  const { bcNames, isBcModule, hoist } = useNcComponents(roots, ncStructure);
   const { dirs, expanded, marks, mode, setMode, load, expand, toggle, toggleRow, depthOf, reveal,
     packageRoots, packageIndexes, invalidatePackages, canCollapse, collapseBranches } = useTreeLoad(
     root,
@@ -104,9 +101,10 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
     roots,
     hoist, packageView, activePath,
   );
-  // 清筛选的引用要稳定：它进了 locate 的依赖，每帧换新会让自动定位反复触发
-  const clearFilter = useCallback(() => setFilter(""), [setFilter]);
-  const pauseLocate = useTreeLocate(reveal, activePath, revealOnOpen, clearFilter);
+  // 自动定位的引用要稳定：它进了 locate 的依赖，每帧换新会让定位反复触发
+  const { pauseUntilFileChanges: pauseLocate, notice, dismissNotice, locateExplicit } = useTreeLocate(
+    reveal, activePath, revealMode, setSelected, viewActive,
+  );
   const toggleProject = (path: string) => {
     pauseLocate();
     toggle(path);
@@ -131,58 +129,46 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
     (path: string) => isUnderPath(path, root),
     [root],
   );
-  const { editing, editError, busy, beginCreate, beginRename, cancelEdit, commitEdit } = useTreeEdit({
+  const { editing, editError, busy, beginRename, cancelEdit, commitEdit,
+    pendingDelete, askDelete, confirmDelete, cancelDelete, startCreate,
+    newJavaDialog, menu, menuItems, openMenu, closeMenu, history, closeHistory } = useTreeActions({
     root,
     dirs,
     load,
     expand,
     depthOf: path => depthOf(path) + packageDepthOffset(packageRoots, path, packageIndexes),
-    onCreated,
-    onRenamed: (from, to) => { if (packageView) invalidatePackages([from, to]); onRenamed(from, to); },
-    onEntryCreated: path => { if (packageView) invalidatePackages([path]); },
+    selected,
     setSelected,
-  });
-  const { pendingDelete, askDelete, confirmDelete, cancelDelete } = useTreeDelete({
-    root,
-    load,
-    onDeleted: paths => { if (packageView) invalidatePackages(paths); onDeleted(paths); },
-    openPaths,
-    setSelected,
-  });
-  // 关联工程只读，选中关联工程时从当前工作区根新建。
-  const startCreate = (kind: NewEntryKind) =>
-    beginCreate(selected && isEditable(selected.path) ? selected : { path: root, isDir: true }, kind);
-
-  const { openNewJava, newJavaDialog } = useTreeNewJava({
-    root, load, expand, setSelected, onCreated,
-    onEntryCreated: path => { if (packageView) invalidatePackages([path]); },
-  });
-  const { menu, menuItems, openMenu, closeMenu, history, closeHistory } = useTreeMenu({
-    root,
-    marks: problemMarks.paths,
     isEditable,
+    openPaths,
+    problemPaths: problemMarks.paths,
     onOpen,
     onCompileModule,
     onCleanModule,
     onRebuildModule,
-    beginCreate,
-    onNewJavaType: openNewJava,
-    beginRename,
-    askDelete,
-    load,
-    setSelected,
+    onCreated,
+    onRenamed: (from, to) => { if (packageView) invalidatePackages([from, to]); onRenamed(from, to); },
+    onDeleted: paths => { if (packageView) invalidatePackages(paths); onDeleted(paths); },
+    onEntryCreated: path => { if (packageView) invalidatePackages([path]); },
   });
 
   // ---- 键盘与筛选 ----
 
   const textAndProblemFilter = useProblemTreeFilter(filter, mode === "problems", problemMarks);
   const { filterFn, treeList, toggleMode, scrollToTop, changeCount } = useTreeViewFilter(mode, setMode, textAndProblemFilter);
+  // 底部「改动 N」点一下就切到只看改动；只有代码页可见时才响应。
+  useEffect(() => {
+    const h = () => { if (viewActive) toggleMode("changes"); };
+    window.addEventListener(TOGGLE_CHANGES_EVENT, h);
+    return () => window.removeEventListener(TOGGLE_CHANGES_EVENT, h);
+  }, [toggleMode, viewActive]);
+  const rememberScroll = useTreeViewRestore(treeList, packageView, selected?.path ?? null);
   const flat = useMemo(
     () =>
       flattenTree(dirs, expanded, multi ? rootRows : root, {
         filter: filterFn,
         compact,
-        projectRows: multi || packageView,
+        projectRows: multi,
         hoist, packageRoots, packageIndexes, members: packageView ? members : undefined,
       }),
     [dirs, expanded, root, rootRows, multi, filterFn, compact, hoist, packageRoots, packageIndexes, packageView, members],
@@ -237,9 +223,10 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
     editing,
     editError,
     busy,
+    onReloadPackages: (source: string) => invalidatePackages([source], false, true),
     ...handlers,
   }), [dirs, expanded, selected?.path, marks, bookmarkCounts, filterFn, problemMarks.paths, problemMarks.packages,
-    packageView, showCommitAuthors, compact, packageRoots, packageIndexes, hoist, members, isBcModule, bcNames, editing, editError, busy, handlers]);
+    packageView, showCommitAuthors, compact, packageRoots, packageIndexes, hoist, members, isBcModule, bcNames, editing, editError, busy, handlers, invalidatePackages]);
 
   // 原生滚动条也会发出 pointerdown，程序自身滚动树时则不会。
   return (
@@ -248,6 +235,14 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
         onCreateFile={() => startCreate("file")} onCreateDir={() => startCreate("dir")} />
       <TreeViewFilters mode={mode} onToggle={toggleMode} />
       <TreeQuickFilter root={root} onNavigate={keys.navigate} />
+      {notice && <TreeFilterNotice path={notice}
+        onLocate={() => {
+          // 显式定位：退出「只看改动/问题」并清掉筛选词，否则目标还是被挡住。
+          closeFilter();
+          setMode(null);
+          locateExplicit(notice);
+        }}
+        onDismiss={dismissNotice} />}
       <TreeActivePath path={activePath}><div
         ref={treeList}
         className="wb-tree-list"
@@ -257,6 +252,7 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
         tabIndex={0}
         aria-activedescendant={selected && flat.some(row => row.path === selected.path) ? rowId(selected.path) : undefined}
         onKeyDown={keys.onKeyDown}
+        onScroll={rememberScroll}
         onPointerDownCapture={pauseLocate}
         onWheelCapture={pauseLocate}
         onContextMenu={(e) => {
@@ -268,8 +264,8 @@ export function FileTree({ root, projects, activePath, onOpen, onPin, onCreated,
           <div className="wb-row-note" role="status">当前没有可显示的 SVN 改动</div>
         ) : mode === "problems" && !problemMarks.paths.size ? (
           <div className="wb-row-note" role="status">当前没有已报告的错误或警告</div>
-        ) : multi || packageView ? (
-          <TreeProjectRows projects={multi ? projects : undefined} root={root} ctx={ctx} />
+        ) : multi ? (
+          <TreeProjectRows projects={projects} root={root} ctx={ctx} />
         ) : (
           <TreeRows dir={root} depth={0} ctx={ctx} />
         )}

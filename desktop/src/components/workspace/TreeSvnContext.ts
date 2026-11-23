@@ -1,5 +1,6 @@
 import { createContext, type ReactNode } from "react";
 import type { StatusLetter } from "../../lib/svn";
+import type { SvnDirCount } from "../../lib/treeSvn";
 import type { QueryClient } from "@tanstack/react-query";
 
 export interface TreeSvnCommitScope {
@@ -12,7 +13,7 @@ export interface TreeSvnCommitScope {
 
 export const TreeSvnContext = createContext<{
   files: Map<string, StatusLetter>;
-  directories: Map<string, number>;
+  directories: Map<string, SvnDirCount>;
   summary: ReactNode;
   commitScope?: TreeSvnCommitScope;
 }>({ files: new Map(), directories: new Map(), summary: null });

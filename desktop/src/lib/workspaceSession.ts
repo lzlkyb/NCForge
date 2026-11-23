@@ -22,6 +22,15 @@ export type TreeDirState =
 export interface TreeState {
   root: string | null;
   expanded: Set<string>;
+  /**
+   * 包视图自己的展开态。
+   *
+   * 两个视图组织方式不同（`src` 这一层在包视图里可见、包又是平铺的），共用一份
+   * `expanded` 会让切换视图后出现「看不见的展开态」：在包视图里展开的包路径，
+   * 回到文件视图后没有任何一行对得上。没写过时回落到 `expanded`，首次切换不至于
+   * 把树清空。
+   */
+  expandedPackages?: Set<string>;
   dirs: Record<string, TreeDirState>;
   /**
    * 编码标记（键 = 完整路径）。跟树缓存在一起：读一次就够，切页回来不重扫，

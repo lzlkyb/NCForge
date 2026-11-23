@@ -93,6 +93,8 @@ export interface TreeRowsCtx {
   onToggle: (tail: string, parent: string) => void;
   /** 展开 / 收起一个关联工程的根（多工程树；不走压缩链）。 */
   onProjectToggle: (path: string) => void;
+  /** 包索引读取失败后的「重试」：重新扫这个源码根。 */
+  onReloadPackages: (source: string) => void;
   /** 点开一个文件：选中它并请求打开（合并成一个稳定回调，行组件才能 memo）。 */
   onActivate: (path: string) => void;
   onPin?: (path: string) => void;
@@ -152,7 +154,12 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
   if (source === dir && ctx.packageIndexes?.get(dir) === undefined) {
     rows.push(<TreeRowNote key={`${dir}#index`} padLeft={notePad}>正在整理包列表…</TreeRowNote>);
   } else if (source === dir && ctx.packageIndexes?.get(dir) === null) {
-    rows.push(<TreeRowNote key={`${dir}#index-error`} padLeft={notePad}>包列表读取失败，已显示目录。</TreeRowNote>);
+    rows.push(
+      <TreeRowNote key={`${dir}#index-error`} padLeft={notePad}>
+        包列表读取失败，已按目录显示。
+        <button type="button" className="wb-tree-note-action" onClick={() => ctx.onReloadPackages(dir)}>重试</button>
+      </TreeRowNote>,
+    );
   } else if (kids.length === 0 && !creating) {
     rows.push(
       <TreeRowNote key={`${dir}#0`} padLeft={notePad}>

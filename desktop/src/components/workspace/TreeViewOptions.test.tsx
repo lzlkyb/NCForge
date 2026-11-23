@@ -86,7 +86,7 @@ describe("树视图开关", () => {
     expect(reveal.getAttribute("aria-pressed")).toBe("false");
     expect(reveal.title).toContain("已关闭");
     expect(byLabel("更多资源操作")!.getAttribute("aria-expanded")).toBe("false");
-    expect(localStorage.getItem("ncforge.tree.revealOnOpen")).toBe("0");
+    expect(localStorage.getItem("ncforge.tree.revealMode")).toBe("off");
     // 其他开关不受牵连
     await openOptions();
     expect(option("压缩中间包").getAttribute("aria-checked")).toBe("true");
@@ -96,7 +96,7 @@ describe("树视图开关", () => {
     await act(async () => reveal.click());
     expect(reveal.getAttribute("aria-pressed")).toBe("true");
     expect(reveal.title).toContain("已开启");
-    expect(localStorage.getItem("ncforge.tree.revealOnOpen")).toBe("1");
+    expect(localStorage.getItem("ncforge.tree.revealMode")).toBe("selectScroll");
   });
 
   it("点压缩中间包切成逐层并落盘", async () => {
@@ -125,7 +125,7 @@ describe("树视图开关", () => {
     expect(option("压缩中间包").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("有业务组件的文件视图可切 NC 结构，改成包视图后保留设置并说明限制", async () => {
+  it("包视图里 NC 结构不可用：源码根已经平铺，没有 src 层可摊平", async () => {
     h.ncReady = true;
     await renderHeader();
     await openOptions();
@@ -134,8 +134,29 @@ describe("树视图开关", () => {
     await openOptions();
     expect(option("NC 结构视图").getAttribute("aria-checked")).toBe("true");
     await act(async () => setPackageView(true));
+    await openOptions();
     expect(option("NC 结构视图").disabled).toBe(true);
+    // 勾选态跟着视图走：包视图里它是「点了没反应」的开关，不显示为开着
+    expect(option("NC 结构视图").getAttribute("aria-checked")).toBe("false");
+    expect(document.body.textContent).toContain("包视图已把源码根平铺到工程根");
+    // 设置保留：切回文件视图仍然开着
+    await act(async () => setPackageView(false));
+    await openOptions();
+    expect(option("NC 结构视图").disabled).toBe(false);
     expect(option("NC 结构视图").getAttribute("aria-checked")).toBe("true");
-    expect(document.body.textContent).toContain("切换文件视图后可使用 NC 结构");
+  });
+
+  it("自动定位三档在菜单里单选，与标题栏开关同源", async () => {
+    await renderHeader();
+    await openOptions();
+    expect(option("关闭（不跟随）").getAttribute("aria-checked")).toBe("false");
+    expect(option("只选中，不滚动").getAttribute("aria-checked")).toBe("false");
+    expect(option("选中并滚动").getAttribute("aria-checked")).toBe("true");
+    await act(async () => option("只选中，不滚动").click());
+    expect(localStorage.getItem("ncforge.tree.revealMode")).toBe("select");
+    expect(byLabel("自动定位")!.getAttribute("aria-pressed")).toBe("true");
+    await openOptions();
+    await act(async () => option("关闭（不跟随）").click());
+    expect(byLabel("自动定位")!.getAttribute("aria-pressed")).toBe("false");
   });
 });

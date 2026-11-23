@@ -20,10 +20,10 @@ export function useTreeViewFilter(
     savedScroll.current = null;
   }, [mode]);
 
-  const toggleMode = (next: FilterMode) => {
+  const toggleMode = useCallback((next: FilterMode) => {
     if (!mode) savedScroll.current = treeList.current?.scrollTop ?? 0;
     setMode(mode === next ? null : next);
-  };
+  }, [mode, setMode]);
   const filterFn: TreeRowsCtx["filter"] = useCallback((name, path, isDir, kind) =>
     baseFilter(name, path, isDir, kind) &&
     (mode !== "changes" || (isDir ? directories : files).has(pathKey(path))),

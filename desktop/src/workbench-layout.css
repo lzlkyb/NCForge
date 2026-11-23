@@ -148,8 +148,22 @@
 }
 
 .wb-svn-summary { display:flex; align-items:center; justify-content:space-between; padding:9px 12px; gap:8px; border-top:1px solid hsl(var(--border)); font-size:11px; color:hsl(var(--muted-foreground)); }
+.wb-svn-summary-main { display:inline-flex; align-items:center; gap:4px; min-width:0; }
+.wb-svn-summary[data-tone="bad"] .wb-svn-summary-main { color:hsl(var(--destructive-ink)); }
 .wb-svn-summary button { color:hsl(var(--primary)); }
-.wb-svn-count { margin-left:auto; font-size:11px; color:hsl(var(--muted-foreground)); }
+/* 底部「改动 83」：点一下 = 只看改动。数字与状态栏同源同口径。 */
+.wb-svn-chip { color:hsl(var(--warning-ink)); font-weight:600; text-decoration:underline dotted hsl(var(--muted-foreground)/.55); text-underline-offset:2px; }
+.wb-svn-chip:hover { text-decoration-style:solid; }
+.wb-svn-scanning { opacity:.75; }
+/* 行尾改动计数：语义色 + 数字气泡。颜色不是唯一信息（title/aria-description 都写着「N 个文件」）。 */
+.wb-svn-count { margin-left:auto; min-width:16px; padding:0 4px; font-size:11px; line-height:14px; text-align:center; font-variant-numeric:tabular-nums; border-radius:var(--r-control); color:hsl(var(--muted-foreground)); background:hsl(var(--secondary)); }
+.wb-svn-count[data-tone="M"] { color:hsl(var(--warning-ink)); background:hsl(var(--warning)/.16); }
+.wb-svn-count[data-tone="A"] { color:hsl(var(--success-ink)); background:hsl(var(--success)/.16); }
+.wb-svn-count[data-tone="C"],.wb-svn-count[data-tone="D"] { color:hsl(var(--destructive-ink)); background:hsl(var(--destructive)/.14); }
+/* 目标被筛选挡住：说清原因 + 一个一次到位的动作，不静默失败。 */
+.wb-tree-notice { display:flex; align-items:center; gap:6px; padding:3px 8px; font-size:12px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--warning)/.1); color:hsl(var(--warning-ink)); }
+.wb-tree-notice-text { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wb-tree-notice-action { flex:none; font-weight:600; text-decoration:underline; }
 
 /* 顶层 `wb-tabbar` 已拆掉：文件标签条进代码面（`.wb-file-tabs`）、工具标签条进文档面
    （`.wb-doc-tabs`）。以前两者是同一条 flex 行，数据库页里两套文档标签会并列。 */

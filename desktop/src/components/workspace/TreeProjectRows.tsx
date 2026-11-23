@@ -1,5 +1,5 @@
 import { Fragment, memo } from "react";
-import { TreeProjectRow } from "./TreeRow";
+import { TreeProjectRow } from "./TreeProjectRow";
 import { TreeRows, type TreeRowsCtx } from "./TreeRows";
 import { originLabel, type LinkedProject } from "../../lib/linkedProjects";
 import { baseName } from "../../lib/workspace";

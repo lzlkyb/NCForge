@@ -4,7 +4,7 @@ import { svnStatusLabel } from "../../lib/svn";
 import { TreeSvnContext } from "./TreeSvnContext";
 import { useTreeCommitAuthor } from "./TreeCommitAuthors";
 import { treeFileKind, type JavaTreeKind } from "../../lib/treeFileKind";
-import { pathKey } from "../../lib/treeSvn";
+import { pathKey, svnCountDescription, svnCountTitle } from "../../lib/treeSvn";
 import { WorkspaceGlyph } from "./WorkspaceGlyph";
 import { TreeTypeMarker } from "./TreeTypeMarker";
 import { ProblemBadge, problemDescription } from "./ProblemBadge";
@@ -20,74 +20,6 @@ import type { ProblemMark } from "../../lib/problemMarks";
  * 让几百上千行重渲染。props 全是原始值，`FileTree` 那边把回调做成了稳定引用
  * （`handlers` 的一次性外壳 + ref 取最新实现），所以比较真的能命中。
  */
-
-/**
- * 多工程树里的工程根行。
- *
- * 当前工程带「当前」标记：编译 / SVN / 搜索（当前范围）都只作用于它，
- * 别的工程是可浏览、只读的——点文件会先问要不要切换工作区。
- */
-export const TreeProjectRow = memo(function TreeProjectRow({
-  name,
-  path,
-  id,
-  level,
-  open,
-  selected,
-  current,
-  badge,
-  problem,
-  onToggle,
-  onContextMenu,
-}: {
-  name: string;
-  path: string;
-  id: string;
-  level: number;
-  open: boolean;
-  selected: boolean;
-  current: boolean;
-  /** 非当前工程显示来路（依赖 / 已提前 / 无 .classpath）；当前工程显示「当前」。 */
-  badge: string;
-  /** 当前工程根下（含更深层）的编译问题合计。 */
-  problem?: ProblemMark;
-  onToggle: (path: string) => void;
-  onContextMenu: (e: ReactMouseEvent, path: string, isDir: boolean) => void;
-}) {
-  const count = useContext(TreeSvnContext).directories.get(pathKey(path));
-  return (
-    <div
-      className="wb-row wb-row-project"
-      data-kind="project"
-      id={id}
-      role="treeitem"
-      tabIndex={-1}
-      aria-level={level}
-      aria-selected={selected}
-      aria-expanded={open}
-      aria-label={name}
-      aria-description={problemDescription(problem) || undefined}
-      data-current={current || undefined}
-      data-selected={selected || undefined}
-      onClick={() => onToggle(path)}
-      onContextMenu={(e) => onContextMenu(e, path, true)}
-      title={
-        current
-          ? `${path}\n当前工程：编译 / SVN 作用于它`
-          : `${path}\n关联工程：只读浏览，写操作请先切换工作区`
-      }
-    >
-      <WorkspaceGlyph name="right" size={14} className="wb-row-icon wb-row-disclosure" />
-      <WorkspaceGlyph name="project" tone="slate" />
-      <span className="wb-row-name">{name}</span>
-      <span className="wb-project-badge" data-current={current || undefined}>
-        {badge}
-      </span>
-      {!!count && <span className="wb-svn-count" title={`${count} 个文件有 SVN 变更`}>{count}</span>}
-      <ProblemBadge mark={problem} path={path} name={name} scope="branch" tabStop={selected} />
-    </div>
-  );
-});
 
 export const TreeDirRow = memo(function TreeDirRow({
   name,
@@ -128,6 +60,9 @@ export const TreeDirRow = memo(function TreeDirRow({
   const testRoot = sourceRoot && /(?:^|[\\/])test$/i.test(path);
   const kind = sourceRoot ? "source" : packageDir ? "package" : "folder";
   const split = sourceRoot ? name.indexOf("/") : packageDir ? name.lastIndexOf(".") + 1 : 0;
+  // 扁平包视图里子包是同级的独立行，本行只报「本包几个」，否则数字会比展开的多。
+  const shown = count ? (packageDir ? count.own : count.total) : 0;
+  const countTitle = count ? svnCountTitle(count, packageDir ? "package" : "dir") : undefined;
   return (
     <div
       className="wb-row"
@@ -143,7 +78,7 @@ export const TreeDirRow = memo(function TreeDirRow({
       onContextMenu={(e) => onContextMenu(e, path, true)}
       aria-expanded={open}
       aria-label={name}
-      aria-description={[testRoot && "测试源码根", problemDescription(problem)].filter(Boolean).join(" · ") || undefined}
+      aria-description={[testRoot && "测试源码根", svnCountDescription(count), problemDescription(problem)].filter(Boolean).join(" · ") || undefined}
       title={sourceRoot ? path : name}
     >
       <WorkspaceGlyph name="right" size={14} className="wb-row-icon wb-row-disclosure" />
@@ -162,7 +97,9 @@ export const TreeDirRow = memo(function TreeDirRow({
           BC
         </span>
       )}
-      {!!count && <span className="wb-svn-count" title={`${count} 个文件有 SVN 变更`}>{count}</span>}
+      {!!shown && (
+        <span className="wb-svn-count" data-tone={count?.worst} title={countTitle} aria-hidden="true">{shown}</span>
+      )}
       <ProblemBadge mark={problem} path={path} name={name} scope={packageDir ? "package" : "branch"} tabStop={selected} />
     </div>
   );

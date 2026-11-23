@@ -68,14 +68,33 @@ export async function loadPackageRoots(root: string): Promise<string[]> {
       || a.localeCompare(b));
 }
 
+/**
+ * 某一层要显示的子项。三条规则：
+ *
+ * 1. **工程根把整棵树的源码根平铺到这一层**（`pu/src/public`、`pu/resources` …）。
+ *    这正是「按包显示」与「按文件显示」肉眼可见的区别：不然工程根只是模块目录，
+ *    要和文件视图一样点三层才看得到包。
+ * 2. 源码根本身按包索引摊平：显示包（完整包名同级）与直接文件。
+ * 3. 包目录里只显示直接文件——更深的包已经在源码根那一层并列显示过了。
+ *
+ * 平铺的代价是中间层不再作为子行出现（`pu/src` 被过滤），否则就会变成空壳：
+ * 子项被搬走、自己又不是补回的那一层——那正是之前 `<模块>/src` 展开为空的根因。
+ */
 export function packageChildren(dir: string, items: DirItem[], opts: HoistOpts, roots?: PackageRoots, indexes?: PackageIndexes): TreeChild[] {
   const children = visibleChildren(dir, items, opts);
   if (!roots) return children;
   const source = sourceForPath(roots, dir);
   if (source && indexes) {
     const index = indexes.get(source);
+    // 索引还没到（`undefined`）：这一层先不铺开。
+    //
+    // 按文件形态铺开会得到 `com → aier → erp` 的嵌套目录，索引到了再整体变成平铺的
+    // 包——用户看到的就是「先按文件视图加载、然后变成包视图」。宁可空一拍（`TreeRows`
+    // 会显示「正在整理包列表…」），也不要画一棵形状错误的树。
+    // `null` = 扫描失败，那是另一种情况：回落真实目录，由 `TreeRows` 给错误行与重试。
+    if (index === undefined) return [];
     if (index !== null && dir === source) {
-      const packages = (index ?? []).map(entry => {
+      const packages = index.map(entry => {
         const path = indexedPath(source, entry);
         return {
           dir: dirName(path),
@@ -90,17 +109,38 @@ export function packageChildren(dir: string, items: DirItem[], opts: HoistOpts, 
       return children.filter(child => !child.item.isDir);
     }
   }
-  const owned = [...roots.values()].flat().filter(path => {
-    const parent = opts.dirs[dirName(path)];
-    return parent?.status !== "ok" || parent.items.some(i => i.isDir && key(i.name) === key(baseName(path)));
+  // 归属这个目录的工程（根互相嵌套时取最长的那个）
+  const owner = [...roots].filter(([project]) => isUnderPath(dir, project)).sort(([a], [b]) => b.length - a.length)[0];
+  const group = owner?.[1] ?? [];
+  if (!group.length) return children;
+  const hoisted = new Set(group.map(key));
+  /**
+   * 包视图只显示「源码根 → 包」这条主线。
+   *
+   * 凡是**自身就是源码根**、或**里面含有源码根**的目录都不再占行：它们的子项已经在工程根
+   * 平铺过了。留着只会变成空壳（`pu` / `pu/src` 展开什么都没有），比不显示更糟。
+   * 非源码目录（`classes`、`META-INF`）仍保留——那些东西切文件视图看更合适，但没理由藏掉。
+   */
+  const kept = children.filter(child => {
+    if (!child.item.isDir) return true;
+    const full = joinPath(child.dir, child.item.name);
+    return !hoisted.has(key(full)) && !group.some(root => isUnderPath(root, full));
   });
-  const regular = children.filter(({ dir: parent, item }) => !owned.some(p => key(p) === key(joinPath(parent, item.name))));
-  return [...(roots.get(dir) ?? []).filter(path => owned.includes(path)).map(path => ({
-    dir: dirName(path),
-    item: { name: baseName(path), isDir: true, size: 0 },
-    kind: "source" as const,
-    label: path.slice(dir.length + 1).replace(/\\/g, "/"),
-  })), ...regular];
+  if (!owner || key(owner[0]) !== key(dir)) return kept;
+  const base = dir.length + 1;
+  return [
+    ...group.map(path => ({
+      // `dir` 必须是**真实父目录**：渲染与键盘导航都用 `joinPath(dir, item.name)`
+      // 还原路径，填工程根会把它还原成 `工程根\src`（丢掉 `pu\src` 这一段）。
+      dir: dirName(path),
+      item: { name: baseName(path), isDir: true, size: 0 },
+      // 显示名带上从工程根起算的路径（`pu/src/public`）：平铺后「哪个模块的哪个角色」
+      // 只能靠这串字认出来，只留 `public` 会有一屏几十个同名行。
+      label: path.slice(base).replace(/\\/g, "/"),
+      kind: "source" as const,
+    })),
+    ...kept,
+  ];
 }
 
 export function packageCompact(roots: PackageRoots | undefined, path: string, indexes?: PackageIndexes): boolean {
@@ -111,13 +151,21 @@ export function packageCompact(roots: PackageRoots | undefined, path: string, in
     && baseName(root).toLowerCase() !== "resources" && isUnderPath(path, root));
 }
 
+/**
+ * 包视图把「源码根 → 包」压成一层：编辑行的缩进要按**显示层级**算，
+ * 真实层级里多出来的包路径段不占行。
+ *
+ * 两种折减：源码根自己被平铺在工程根下（显示层级恒为 1）；源码根内部被摊平的
+ * 包路径段（`a/b` 显示成一行 `a.b`）。
+ */
 export function packageDepthOffset(roots: PackageRoots | undefined, path: string, indexes?: PackageIndexes): number {
   if (!roots) return 0;
+  const relDepth = (base: string, under: string) => under.slice(base.length).split(/[\\/]/).filter(Boolean).length;
   for (const [project, group] of roots) for (const root of group) {
+    if (key(path) === key(root)) return 1 - relDepth(project, root);
     if (!isUnderPath(path, root)) continue;
-    const offset = 1 - root.slice(project.length).split(/[\\/]/).filter(Boolean).length;
     const projected = packageLocation(root, indexes?.get(root) ?? null, path);
-    return offset + (projected ? 1 - projected.slice(root.length).split(/[\\/]/).filter(Boolean).length : 0);
+    return projected ? 1 - relDepth(root, projected) : 0;
   }
   return 0;
 }

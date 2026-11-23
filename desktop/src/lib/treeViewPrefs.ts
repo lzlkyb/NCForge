@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  *
  * - `compactPackages`：`com → aier → erp` 这种「只有一个子目录」的链条压成一行
  *   （对标 IDEA Compact Middle Packages / Eclipse Flat）；
- * - `revealOnOpen`：右边打开文件时，左边自动展开并滚到那一行；
+ * - `revealMode`：右边打开文件时左边怎么跟随（见下）；
  * - `ncStructure`：NC 结构视图，业务组件模块的 `src` 层摊平（默认**关**：
  *   它依赖 `manifest.xml`，没有登记表的工程开了也不会有任何变化）。
  */
@@ -44,8 +44,62 @@ function createPref(key: string, def = true) {
 }
 
 const compactPref = createPref("ncforge.tree.compactPackages");
-const revealPref = createPref("ncforge.tree.revealOnOpen");
 const ncStructurePref = createPref("ncforge.tree.ncStructure", false);
+
+/**
+ * 自动定位三档（对齐 VS Code `explorer.autoReveal`）：
+ *
+ * - `off`：不动树；显式「在文件树中显示」仍可用；
+ * - `select`：展开祖先并**选中**目标行，但不滚动（`focusNoScroll`）；
+ * - `selectScroll`（默认）：展开 + 选中 + 需要时滚到可见。
+ *
+ * 旧键 `ncforge.tree.revealOnOpen`（"1"/"0"）只迁移一次：`1 → selectScroll`、
+ * `0 → off`。写入新键时顺手删旧键，免得以后有人改回旧值却发现不生效。
+ */
+export type RevealMode = "off" | "select" | "selectScroll";
+
+const REVEAL_MODE_KEY = "ncforge.tree.revealMode";
+const LEGACY_REVEAL_KEY = "ncforge.tree.revealOnOpen";
+
+function createRevealModePref() {
+  const read = (): RevealMode => {
+    try {
+      const raw = localStorage.getItem(REVEAL_MODE_KEY);
+      if (raw === "off" || raw === "select" || raw === "selectScroll") return raw;
+      const legacy = localStorage.getItem(LEGACY_REVEAL_KEY);
+      if (legacy === "0") return "off";
+      if (legacy === "1") return "selectScroll";
+    } catch {
+      // 隐私模式 / 存储被禁：用默认档
+    }
+    return "selectScroll";
+  };
+  let value = read();
+  // 「上次开着的档」：标题栏图标关掉再打开时回到这一档，而不是无条件回默认。
+  let lastEnabled: RevealMode = value === "off" ? "selectScroll" : value;
+  const listeners = new Set<() => void>();
+  const set = (next: RevealMode) => {
+    if (next !== "off") lastEnabled = next;
+    if (next === value) return;
+    value = next;
+    try {
+      localStorage.setItem(REVEAL_MODE_KEY, next);
+      localStorage.removeItem(LEGACY_REVEAL_KEY);
+    } catch {
+      // 本次会话仍生效，下次启动回默认
+    }
+    for (const l of listeners) l();
+  };
+  const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  };
+  return { get: () => value, set, subscribe, lastEnabled: () => lastEnabled };
+}
+
+const revealModePref = createRevealModePref();
 
 export const getCompactPackages = compactPref.get;
 export const setCompactPackages = compactPref.set;
@@ -54,11 +108,21 @@ export function useCompactPackages(): boolean {
   return useSyncExternalStore(compactPref.subscribe, compactPref.get);
 }
 
-export const getRevealOnOpen = revealPref.get;
-export const setRevealOnOpen = revealPref.set;
-export const toggleRevealOnOpen = () => revealPref.set(!revealPref.get());
+export const getRevealMode = revealModePref.get;
+export const setRevealMode = revealModePref.set;
+export function useRevealMode(): RevealMode {
+  return useSyncExternalStore(revealModePref.subscribe, revealModePref.get);
+}
+
+/** 布尔壳：供只想「开/关」的调用方与旧测试使用。 */
+export const getRevealOnOpen = () => revealModePref.get() !== "off";
+export const setRevealOnOpen = (on: boolean) => {
+  const mode = revealModePref.get();
+  revealModePref.set(on ? (mode === "off" ? revealModePref.lastEnabled() : mode) : "off");
+};
+export const toggleRevealOnOpen = () => setRevealOnOpen(revealModePref.get() === "off");
 export function useRevealOnOpen(): boolean {
-  return useSyncExternalStore(revealPref.subscribe, revealPref.get);
+  return useRevealMode() !== "off";
 }
 
 export const setNcStructure = ncStructurePref.set;

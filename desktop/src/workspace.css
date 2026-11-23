@@ -459,6 +459,8 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
 .wb-row[data-kind="source"] .wb-row-prefix { flex-shrink:0; max-width:62%; }
 .wb-row-note { padding-left: 28px; font-size: 12px; color: hsl(var(--muted-foreground)); }
 .wb-row-note[data-tone="bad"] { color: hsl(var(--destructive-ink)); }
+/* 说明行里的动作（包索引失败 → 重试）：不能只剩一句「失败了」。 */
+.wb-tree-note-action { margin-left: 6px; color: hsl(var(--primary)); text-decoration: underline; }
 
 /*
  * 编码标记：磁盘是 UTF-8，但 Eclipse 会按 GBK 读。

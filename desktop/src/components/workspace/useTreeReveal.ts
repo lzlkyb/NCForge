@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { filePathKey, joinPath } from "../../lib/workspace";
 import { isUnderPath } from "../../lib/treeProjects";
 import { getSession } from "../../lib/workspaceSession";
+import { pathKey } from "../../lib/treeSvn";
 import { packageLocation, sourceForPath, type PackageIndex, type PackageRoots } from "../../lib/packageTree";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
 
@@ -16,6 +17,13 @@ interface RevealDeps {
   projectRoots?: string[];
   /** 不传 = 包视图没开，整条「包目录」分支跳过。 */
   packageRoots: PackageRoots | undefined;
+  /**
+   * 包结构还没就绪时等它，返回就绪的源码根（文件视图下返回 undefined）。
+   *
+   * 必须等：否则会先按真实目录展开（`src → com → aier`），包索引一到整棵树变形，
+   * 看上去就是「先按文件视图加载、再变成包视图」。
+   */
+  resolveRoots: () => Promise<PackageRoots | undefined>;
   /** 包目录索引（懒建，失败返回 null）。 */
   ensure: (source: string) => Promise<PackageIndex | null>;
   load: (dir: string) => Promise<void>;
@@ -41,7 +49,7 @@ interface RevealDeps {
  * 调用方据此决定是「跳不过去」还是「跳到一个错的路径」。
  */
 export function useTreeReveal(deps: RevealDeps) {
-  const { root, epoch, projectRoots, packageRoots, ensure, load, setExpandedPaths, filterMode, setFilteredTree } = deps;
+  const { root, epoch, projectRoots, packageRoots, resolveRoots, ensure, load, setExpandedPaths, filterMode, setFilteredTree } = deps;
 
   return useCallback(
     async (path: string, explicit: boolean, signal: AbortSignal): Promise<string | null> => {
@@ -59,36 +67,48 @@ export function useTreeReveal(deps: RevealDeps) {
       const mode = explicit ? null : filterMode.current;
       if (explicit && filterMode.current) setFilteredTree(null);
       const openDirectory = async (dir: string) => {
+        // 定位可能被「全部折叠 / 用户手势 / 换文件」取消：取消后不许再改展开态。
+        if (!current()) return null;
         setExpandedPaths([dir], true, mode);
         if (getSession().tree.dirs[dir]?.status !== "ok") await load(dir);
+        if (!current()) return null;
         const state = getSession().tree.dirs[dir];
-        return current() && state?.status === "ok" ? state.items : null;
+        return state?.status === "ok" ? state.items : null;
       };
       let items = await openDirectory(owner);
       if (!items) return null;
-      const source = sourceForPath(packageRoots, path);
+      // 包结构可能还没到：等它就绪再决定「下一段是真实目录还是平铺的包」。
+      const rootsData = packageRoots ?? (await resolveRoots());
+      if (!current()) return null;
+      const source = sourceForPath(rootsData, path);
       const index = source ? await ensure(source) : null;
       if (!current()) return null;
       let cur = owner;
-      if (source && index) {
-        const packageDir = packageLocation(source, index, path);
-        items = await openDirectory(source);
-        if (!items) return null;
-        cur = packageDir ?? source;
-        if (packageDir) items = await openDirectory(packageDir);
-      }
-      const from = cur === owner ? 0 : cur.slice(owner.length).split(/[\\/]/).filter(Boolean).length;
-      for (let i = from; i < parts.length; i += 1) {
+      for (let i = 0; i < parts.length; i += 1) {
+        if (!current()) return null;
         const final = i === parts.length - 1;
-        const key = filePathKey(parts[i]);
-        const entry = items?.find(item => (final || item.isDir) && filePathKey(item.name) === key);
+        const name = filePathKey(parts[i]);
+        const entry = items?.find(item => (final || item.isDir) && filePathKey(item.name) === name);
         if (!entry) return null;
         cur = joinPath(cur, entry.name);
         if (final) return cur;
         items = await openDirectory(cur);
+        if (!items) return null;
+        // 走到 Java 源码根：包视图把它的包平铺到这一层，下一段真实目录并不作为子行出现。
+        // 直接按包索引跳到文件所在包，把源码根与包各展开一层。
+        if (source && index && pathKey(cur) === pathKey(source)) {
+          const packageDir = packageLocation(source, index, path);
+          if (packageDir) {
+            const inside = await openDirectory(packageDir);
+            if (!inside) return null;
+            const file = filePathKey(parts[parts.length - 1]);
+            const hit = inside.find(item => !item.isDir && filePathKey(item.name) === file);
+            return hit ? joinPath(packageDir, hit.name) : null;
+          }
+        }
       }
       return null;
     },
-    [load, projectRoots, root, epoch, packageRoots, ensure, setExpandedPaths, filterMode, setFilteredTree],
+    [load, projectRoots, root, epoch, packageRoots, resolveRoots, ensure, setExpandedPaths, filterMode, setFilteredTree],
   );
 }

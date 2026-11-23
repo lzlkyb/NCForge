@@ -4,16 +4,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { TreeSvnContext } from "./TreeSvnContext";
-import { pathKey } from "../../lib/treeSvn";
+import { pathKey, type SvnDirCount } from "../../lib/treeSvn";
 import { FileTree } from "./FileTree";
 import { listCommands } from "../../lib/commandRegistry";
-import { treeFilterFor } from "../../lib/treeFilter";
+import { TOGGLE_CHANGES_EVENT, treeFilterFor } from "../../lib/treeFilter";
 import { getSession, setSession } from "../../lib/workspaceSession";
 import { invalidateWorkspaceRequests } from "../../lib/workspaceEpoch";
 import {
   setCompactPackages,
   setNcStructure,
   setPackageView,
+  setRevealMode,
   setRevealOnOpen,
 } from "../../lib/treeViewPrefs";
 import { ViewActivityContext } from "../../lib/viewActivity";
@@ -64,6 +65,9 @@ const onCreated = vi.fn();
 const onRenamed = vi.fn();
 const onDeleted = vi.fn();
 const onCompileModule = vi.fn();
+
+/** 目录计数（本层 = 合计，除非用例显式区分）。 */
+const svnDir = (total: number, own = total): SvnDirCount => ({ total, own, byStatus: { M: total }, worst: "M" });
 
 const render = async (activePath: string | null = null, projects?: LinkedProject[], svn: React.ContextType<typeof TreeSvnContext> = { files: new Map(), directories: new Map(), summary: null }) => {
   await act(async () =>
@@ -141,6 +145,7 @@ beforeEach(() => {
   setCodeDiags([]);
   setCompactPackages(true);
   setRevealOnOpen(true);
+  setRevealMode("selectScroll");
   setNcStructure(false);
   setPackageView(false);
   invalidateWorkspaceRequests();
@@ -213,7 +218,7 @@ it("只看改动保留父目录，退出后恢复展开状态和滚动位置", a
   );
   await render(null, undefined, {
     files: new Map([[pathKey(MODULES + "/" + name), "M"]]),
-    directories: new Map([[pathKey(ROOT), 1], [pathKey(MODULES), 1]]),
+    directories: new Map([[pathKey(ROOT), svnDir(1)], [pathKey(MODULES), svnDir(1)]]),
     summary: null,
   });
   const list = container.querySelector<HTMLElement>('[role="tree"]')!;
@@ -238,7 +243,7 @@ it("有筛选时通过命令面板折叠，退出筛选也不会展开旧目录"
     ...getSession().tree.dirs, [MODULES]: { status: "ok", items: [{ name: "changed.txt", isDir: false, size: 1 }] },
   } } });
   await render(null, undefined, {
-    files: new Map([[pathKey(file), "M"]]), directories: new Map([[pathKey(ROOT), 1], [pathKey(MODULES), 1]]), summary: null,
+    files: new Map([[pathKey(file), "M"]]), directories: new Map([[pathKey(ROOT), svnDir(1)], [pathKey(MODULES), svnDir(1)]]), summary: null,
   });
   const list = container.querySelector<HTMLElement>('[role="tree"]')!;
   const filter = container.querySelector<HTMLButtonElement>('.wb-tree-problem-tools button[title*="SVN"]')!;
@@ -722,7 +727,7 @@ describe("自动定位", () => {
     if (cmd === "fs_encoding_marks") return [];
     return [];
   };
-  it("已定位的文件不会因后台包结构就绪再次滚动，切换文件后仍跟随", async () => {
+  it("包结构还没读完时先不定位，就绪后一次到位；切换文件后仍跟随", async () => {
     vi.useFakeTimers();
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     try {
@@ -736,10 +741,15 @@ describe("自动定位", () => {
       setPackageView(true);
       await render(`${ROOT}\\readme.txt`);
       await act(async () => vi.advanceTimersByTimeAsync(200));
-      expect(scroll.mock.contexts).toEqual([rowByExact("readme.txt")]);
-      scroll.mockClear();
+      // 包结构未就绪：先不按真实目录展开（那会在索引到达后让整棵树变形）
+      expect(scroll).not.toHaveBeenCalled();
+      expect(rowByExact("readme.txt")?.getAttribute("aria-selected")).toBe("false");
 
       await act(async () => finishRoots({ text: "<classpath/>" }));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      // 就绪后定位一次，不会因为结构第二次变化再滚一遍
+      expect(scroll.mock.contexts).toEqual([rowByExact("readme.txt")]);
+      scroll.mockClear();
       await act(async () => vi.advanceTimersByTimeAsync(200));
       expect(scroll).not.toHaveBeenCalled();
 
@@ -799,25 +809,34 @@ describe("自动定位", () => {
     vi.useFakeTimers();
     try {
       setPackageView(true);
+      // 先展开一个无关目录：单工程的根不占行（V4），没有它「全部折叠」是无事可做的禁用态
+      const rootState = getSession().tree.dirs[ROOT] as { status: "ok"; items: { name: string; isDir: boolean; size: number }[] };
+      setSession({ tree: { ...getSession().tree, dirs: { ...getSession().tree.dirs,
+        [ROOT]: { status: "ok", items: [...rootState.items, { name: "other", isDir: true, size: 0 }] },
+      } } });
       let finishRead!: (entries: { name: string; isDir: boolean; size: number }[]) => void;
       const pending = new Promise<Parameters<typeof finishRead>[0]>(resolve => { finishRead = resolve; });
       mocks.invoke.mockImplementation(async (cmd, args) => cmd === "fs_list_dir" && args.path === MODULES ? pending : []);
+      await render(null);
+      await click(rowByExact("other"));
       await render(FILE);
       await act(async () => vi.advanceTimersByTimeAsync(delay));
       expect(mocks.invoke.mock.calls.some(([cmd, args]) => cmd === "fs_list_dir" && args.path === MODULES)).toBe(delay > 0);
+      expect(collapseButton().disabled).toBe(false);
       await click(collapseButton());
       await act(async () => {
         finishRead([{ name: "A.java", isDir: false, size: 10 }]);
         await vi.advanceTimersByTimeAsync(200);
       });
-      expect(getSession().tree.expanded.size).toBe(0);
+      // 单工程没有工程根行：折叠后根保持展开，其余分支全收
+      expect(getSession().tree.expandedPackages).toEqual(new Set([ROOT]));
+      expect(rowByExact("modules")?.getAttribute("aria-expanded")).toBe("false");
       expect(rowByExact("A.java")).toBeNull();
       expect(container.querySelector('[aria-label="自动定位"]')?.getAttribute("aria-pressed")).toBe("true");
       await render(`${ROOT}\\readme.txt`);
       await act(async () => vi.advanceTimersByTimeAsync(200));
       expect(rowByExact("readme.txt")?.getAttribute("aria-current")).toBe("true");
       expect(rowByExact("modules")?.getAttribute("aria-expanded")).toBe("false");
-      await click(collapseButton());
       await act(async () => window.dispatchEvent(new CustomEvent("ncforge-reveal-in-tree", { detail: FILE })));
       expect(rowByExact("A.java")).toBeTruthy();
     } finally {
@@ -898,7 +917,7 @@ describe("自动定位", () => {
   it("自动定位保留变更筛选，手动定位退出筛选后滚到文件", async () => {
     const svn: React.ContextType<typeof TreeSvnContext> = {
       files: new Map([[pathKey(`${MODULES}\\Other.java`), "M"]]),
-      directories: new Map([[pathKey(ROOT), 1]]),
+      directories: new Map([[pathKey(ROOT), svnDir(1)]]),
       summary: null,
     };
     const target = `${ROOT}\\readme.txt`;
@@ -1432,8 +1451,9 @@ describe("包资源管理器", () => {
     const key = (name: string) => act(async () => tree.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
     await key("ArrowRight");
     expect(rowByExact("Demo")?.querySelector(".wb-tree-type-badge")?.textContent).toBe("类");
-    expect((rowByExact("Demo.java") as HTMLElement).style.getPropertyValue("--wb-tree-pad")).toBe("32px");
-    expect((rowByExact("Demo") as HTMLElement).style.getPropertyValue("--wb-tree-pad")).toBe("42px");
+    // 单工程不再有工程根行：层级整体少一层（V4）
+    expect((rowByExact("Demo.java") as HTMLElement).style.getPropertyValue("--wb-tree-pad")).toBe("22px");
+    expect((rowByExact("Demo") as HTMLElement).style.getPropertyValue("--wb-tree-pad")).toBe("32px");
     expect(rowByExact("count")?.getAttribute("aria-description")).toContain("字段");
     await key("ArrowRight");
     await key("ArrowRight");
@@ -1451,11 +1471,10 @@ describe("包资源管理器", () => {
     expect(rowByExact("unsaved()")).toBeTruthy();
     expect(mocks.invoke.mock.calls.filter(call => call[0] === "fs_java_outline_source")).toHaveLength(1);
     await click(collapseButton());
-    expect(rowByExact("Demo.java")).toBeNull();
-    expect(collapseButton().disabled).toBe(true);
-    await click(container.querySelector(".wb-row-project"));
+    // 单工程的根不占行，也没有「收起根」这件事：根的子项始终可见，成员行收起。
     expect(rowByExact("Demo.java")).toBeTruthy();
     expect(rowByExact("unsaved()")).toBeNull();
+    expect(collapseButton().disabled).toBe(true);
   });
 
   it("完整包名同级展示，展开和定位无需打开前缀目录", async () => {
@@ -1507,20 +1526,21 @@ describe("包资源管理器", () => {
     });
     expect(rowByExact("nccloud.itf.eye.portal.page")).toBeTruthy();
     const fileRow = rowByExact("Factory.java") as HTMLElement;
-    expect(fileRow.style.getPropertyValue("--wb-tree-pad")).toBe("52px");
+    // 源码根(1) → 包(2) → 文件(3)；单工程没有工程根行（V4）
+    expect(fileRow.style.getPropertyValue("--wb-tree-pad")).toBe("42px");
 
     await rightClick(fileRow);
     await click(menuItem("重命名"));
     const editor = () => container.querySelector<HTMLElement>(".wb-tree-edit");
-    expect(editor()?.style.getPropertyValue("--wb-tree-pad")).toBe("52px");
+    expect(editor()?.style.getPropertyValue("--wb-tree-pad")).toBe("42px");
     await act(async () => editor()?.querySelector("input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 
     await createFileFromToolbar();
-    expect(editor()?.style.getPropertyValue("--wb-tree-pad")).toBe("52px");
+    expect(editor()?.style.getPropertyValue("--wb-tree-pad")).toBe("42px");
     expect(editor()?.querySelector("input")?.getAttribute("placeholder")).toBe("文件名");
   });
 
-  it("平铺已验证的源码根，按需打开真实路径，切换后可从原目录访问", async () => {
+  it("源码根平铺在工程根：展开即见包，两个视图各存展开态", async () => {
     const j = (...parts: string[]) => [ROOT, ...parts].join("\\");
     const src = j("Bill", "src", "private");
     const file = `${src}\\A.java`;
@@ -1536,26 +1556,41 @@ describe("包资源管理器", () => {
       if (cmd === "nc_manifest") return { components: [{ name: "bill", dispname: "", roots: [] }], notes: [] };
       if (cmd === "fs_list_dir") return listings[args.path!] ?? [];
       if (cmd === "fs_encoding_marks") return [];
+      if (cmd === "fs_package_dirs") return [];
       throw new Error(cmd);
     });
     setPackageView(true);
     await render();
     const tree = container.querySelector('[role="tree"]')!;
     expect(tree.getAttribute("aria-label")).toBe("包资源管理器");
-    expect(rowByExact("Bill/src/private")?.getAttribute("aria-level")).toBe("2");
-    expect([...tree.querySelectorAll(".wb-row-name")].slice(1, 4).map(r => r.textContent)).toEqual(["Bill/src/public", "Bill/src/private", "Bill/resources"]);
-    expect(mocks.invoke).not.toHaveBeenCalledWith("fs_list_dir", { path: src });
+    // 源码根平铺到工程根：这才是「包视图」和「文件视图」第一眼就不一样的地方
+    expect(rowByExact("Bill/src/private")?.getAttribute("aria-level")).toBe("1");
+    // 中间层 `Bill` / `Bill/src` 都不占行（否则展开就是空壳：子项已经平铺上去了）
+    expect(rowByExact("Bill/src")).toBeNull();
+    expect(rowByExact("Bill")).toBeNull();
     await click(rowByExact("Bill/src/private"));
+    expect(rowByExact("A.java")?.getAttribute("aria-level")).toBe("2");
     await click(rowByExact("A.java"));
     expect(onOpen).toHaveBeenCalledWith(file);
     await act(async () => tree.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
-    expect(document.getElementById(tree.getAttribute("aria-activedescendant")!)?.textContent).toContain("Bill/src/private");
+    expect(document.getElementById(tree.getAttribute("aria-activedescendant")!)?.textContent).toContain("private");
+
+    // 收起后显式定位还能把它重新展开
     await click(rowByExact("Bill/src/private"));
+    expect(rowByExact("A.java")).toBeNull();
     await act(async () => window.dispatchEvent(new CustomEvent("ncforge-reveal-in-tree", { detail: file })));
     expect(rowByExact("A.java")).toBeTruthy();
-    expect(rowByExact("private")).toBeNull();
+
+    // 切到文件视图：文件视图有自己的展开态（此时只有根），不会串用包视图的展开
     await act(async () => setPackageView(false));
-    expect(rowByExact("Bill/src/private")).toBeNull();
+    expect(rowByExact("A.java")).toBeNull();
+    expect(rowByExact("Bill")).toBeTruthy();
+    await click(rowByExact("Bill"));
+    await click(rowByExact("src"));
+    await click(rowByExact("private"));
+    expect(rowByExact("A.java")).toBeTruthy();
+    // 切回包视图：回到离开时的样子（V5）
+    await act(async () => setPackageView(true));
     expect(rowByExact("A.java")).toBeTruthy();
   });
 });
@@ -1755,5 +1790,230 @@ describe("树键盘导航", () => {
     expect(box?.value).toBe("");
     await key("Escape");
     expect(container.querySelector(".wb-tree-quick-filter")).toBeNull();
+  });
+});
+
+describe("定位与计数的交互契约", () => {
+  const FILE = `${MODULES}\\A.java`;
+  const replyTree = async (cmd: string) => {
+    if (cmd === "fs_list_dir") return [{ name: "A.java", isDir: false, size: 10 }];
+    if (cmd === "fs_encoding_marks") return [];
+    if (cmd === "fs_package_dirs") return [];
+    return [];
+  };
+
+  it("自动定位会选中目标行；自动定位不闪描边，显式定位才闪", async () => {
+    mocks.invoke.mockImplementation(replyTree);
+    await render(FILE);
+    await waitReveal();
+    const row = rowByExact("A.java")!;
+    const tree = container.querySelector('[role="tree"]')!;
+    // 只滚不选，按 ↓ 会跳回上一次选中的行
+    expect(tree.getAttribute("aria-activedescendant")).toBe(row.id);
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.hasAttribute("data-located")).toBe(false);
+
+    await act(async () => window.dispatchEvent(new CustomEvent("ncforge-reveal-in-tree", { detail: FILE })));
+    expect(row.hasAttribute("data-located")).toBe(true);
+  });
+
+  it("自动定位不动筛选词；目标被筛选挡住时给一条可操作的提示", async () => {
+    mocks.invoke.mockImplementation(replyTree);
+    treeFilterFor(ROOT).set({ text: "readme", open: true });
+    await render(FILE);
+    await waitReveal();
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+    expect(treeFilterFor(ROOT).get().text).toBe("readme");
+    expect(rowByExact("A.java")).toBeNull();
+    const notice = container.querySelector(".wb-tree-notice");
+    expect(notice?.textContent).toContain("筛选隐藏了 A.java");
+
+    await click(notice!.querySelector(".wb-tree-notice-action")!);
+    await waitReveal();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(treeFilterFor(ROOT).get().text).toBe("");
+    expect(rowByExact("A.java")).toBeTruthy();
+    expect(container.querySelector(".wb-tree-notice")).toBeNull();
+  });
+
+  it("「只选中，不滚动」档：选中目标但不抢滚动", async () => {
+    setRevealMode("select");
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    mocks.invoke.mockImplementation(replyTree);
+    try {
+      await render(FILE);
+      await waitReveal();
+      const row = rowByExact("A.java")!;
+      expect(row.getAttribute("aria-selected")).toBe("true");
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it("切换视图：单工程两个视图都不显示工程根行，选中项跟着走", async () => {
+    await render();
+    await click(rowByExact("readme.txt"));
+    expect(rowByExact("readme.txt")!.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".wb-row-project")).toBeNull();
+    await act(async () => setPackageView(true));
+    expect(container.querySelector(".wb-row-project")).toBeNull();
+    expect(rowByExact("readme.txt")!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("计数徽章说明「本层 / 子项」，并给读屏一句话", async () => {
+    const svn: React.ContextType<typeof TreeSvnContext> = {
+      files: new Map([[pathKey(`${MODULES}\\A.java`), "M"]]),
+      directories: new Map([[pathKey(ROOT), svnDir(1, 0)], [pathKey(MODULES), svnDir(1, 1)]]),
+      summary: null,
+    };
+    setSession({ tree: { ...getSession().tree, expanded: new Set([ROOT, MODULES]), dirs: {
+      ...getSession().tree.dirs, [MODULES]: { status: "ok", items: [{ name: "A.java", isDir: false, size: 10 }] },
+    } } });
+    await render(null, undefined, svn);
+    const modules = rowByExact("modules")!;
+    const badge = modules.querySelector(".wb-svn-count")!;
+    expect(badge.textContent).toBe("1");
+    expect(badge.getAttribute("title")).toBe("1 个文件有本地改动（本层 1 · 子项 0）");
+    expect(badge.getAttribute("data-tone")).toBe("M");
+    expect(modules.getAttribute("aria-description")).toContain("1 个文件有本地改动");
+  });
+
+  it("扁平包视图：包行只报本包文件数（子包是同级独立行）", async () => {
+    const source = `${ROOT}\\src`;
+    const pkg = `${source}\\a`;
+    const inner = `${pkg}\\b`;
+    const dir = (name: string) => ({ name, isDir: true, size: 0 });
+    const file = (name: string) => ({ name, isDir: false, size: 1 });
+    const listings: Record<string, unknown[]> = {
+      [ROOT]: [dir("src")], [source]: [dir("a")], [pkg]: [dir("b"), file("A.java"), file("B.java")], [inner]: [file("C.java")],
+    };
+    setSession({ tree: { root: ROOT, dirs: { [ROOT]: { status: "ok", items: [dir("src")] } }, expanded: new Set([ROOT]), marks: {} } });
+    mocks.invoke.mockImplementation(async (cmd: string, args: { path?: string }) => {
+      if (cmd === "fs_read_file") return { text: '<classpath><classpathentry kind="src" path="src"/></classpath>' };
+      if (cmd === "nc_manifest") return { components: [] };
+      if (cmd === "fs_list_dir") return listings[args.path!] ?? [];
+      if (cmd === "fs_package_dirs") return [{ relative: "a", isPackage: true }, { relative: "a/b", isPackage: true }];
+      if (cmd === "fs_encoding_marks") return [];
+      throw new Error(cmd);
+    });
+    const svn: React.ContextType<typeof TreeSvnContext> = {
+      files: new Map([[pathKey(`${pkg}\\A.java`), "M"], [pathKey(`${inner}\\C.java`), "A"]]),
+      directories: new Map([
+        [pathKey(pkg), { total: 2, own: 2, byStatus: { M: 2 }, worst: "M" as const }],
+        [pathKey(inner), { total: 1, own: 1, byStatus: { A: 1 }, worst: "A" as const }],
+      ]),
+      summary: null,
+    };
+    setPackageView(true);
+    await render(null, undefined, svn);
+    await click(rowByExact("src"));
+    const a = rowByExact("a")!;
+    expect(a.querySelector(".wb-svn-count")?.textContent).toBe("2");
+    expect(rowByExact("a.b")?.querySelector(".wb-svn-count")?.textContent).toBe("1");
+  });
+
+  it("底部「改动 N」的事件把树切到只看改动，再发一次取消", async () => {
+    const svn: React.ContextType<typeof TreeSvnContext> = {
+      files: new Map([[pathKey(`${ROOT}\\readme.txt`), "M"]]),
+      directories: new Map([[pathKey(ROOT), svnDir(1)]]),
+      summary: null,
+    };
+    await render(null, undefined, svn);
+    const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"))!;
+    await act(async () => window.dispatchEvent(new Event(TOGGLE_CHANGES_EVENT)));
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => window.dispatchEvent(new Event(TOGGLE_CHANGES_EVENT)));
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("包视图里源码根已平铺，NC 结构开关不参与（`src` 层根本不存在）", async () => {
+    const bill = `${ROOT}\\bill`;
+    const dir = (name: string) => ({ name, isDir: true, size: 0 });
+    setSession({ tree: { root: ROOT, dirs: { [ROOT]: { status: "ok", items: [dir("bill")] } }, expanded: new Set([ROOT]), marks: {} } });
+    mocks.invoke.mockImplementation(async (cmd: string, args: { path?: string }) => {
+      if (cmd === "nc_manifest") return { components: [{ name: "bill", dispname: "", roots: [] }], notes: [] };
+      if (cmd === "fs_list_dir") return args.path === ROOT ? [dir("bill")] : args.path === bill ? [dir("src"), dir("resources")] : [dir("public"), dir("private")];
+      if (cmd === "fs_read_file") return { text: "<classpath/>" };
+      throw new Error(cmd);
+    });
+    setNcStructure(true);
+    setPackageView(true);
+    await render();
+    // 源码根直接平铺在工程根（这才是包视图的形状）
+    expect(rowByExact("bill/src/public")?.getAttribute("aria-level")).toBe("1");
+    expect(rowByExact("bill/src/private")?.getAttribute("aria-level")).toBe("1");
+    // 含源码根的 `bill` 也不再占行：展开它就是空壳
+    expect(rowByExact("bill")).toBeNull();
+  });
+});
+
+describe("包结构就绪前的形状", () => {
+  const PU = `${ROOT}\\pu`;
+  const SRC = `${PU}\\src`;
+  const dir = (name: string) => ({ name, isDir: true, size: 0 });
+
+  it("包索引未到时只给一行提示，不先铺成嵌套目录", async () => {
+    let finish!: (value: { relative: string; isPackage: boolean }[]) => void;
+    const pending = new Promise<Parameters<typeof finish>[0]>(resolve => { finish = resolve; });
+    const listings: Record<string, unknown[]> = {
+      [ROOT]: [dir("pu")],
+      [PU]: [dir("src")],
+      [SRC]: [dir("com"), { name: "A.java", isDir: false, size: 1 }],
+    };
+    setSession({ tree: {
+      root: ROOT, expanded: new Set([ROOT]), expandedPackages: new Set([ROOT]), marks: {},
+      dirs: { [ROOT]: { status: "ok", items: [dir("pu")] } },
+    } });
+    mocks.invoke.mockImplementation(async (cmd: string, args: { path?: string }) => {
+      if (cmd === "fs_read_file") return { text: '<classpath><classpathentry kind="src" path="pu/src"/></classpath>' };
+      if (cmd === "nc_manifest") return { components: [], notes: [] };
+      if (cmd === "fs_list_dir") return listings[args.path!] ?? [];
+      if (cmd === "fs_encoding_marks") return [];
+      if (cmd === "fs_package_dirs") return pending;
+      throw new Error(cmd);
+    });
+    setPackageView(true);
+    await render();
+    await act(async () => {}); // 等 .classpath 落地
+    // 源码根被平铺到工程根：`pu` 是纯包装层，不占行
+    expect(rowByExact("pu")).toBeNull();
+    await click(rowByExact("pu/src"));
+    // 索引还没到：这一层只显示进度。按目录铺开的话，下一拍会整体变成平铺的包，
+    // 用户看到的就是「先按文件视图加载，然后变成包视图」。
+    expect(container.textContent).toContain("正在整理包列表");
+    expect(rowByExact("com")).toBeNull();
+    await act(async () => { finish([{ relative: "com/aier/erp", isPackage: true }]); });
+    await act(async () => {});
+    expect(rowByExact("com")).toBeNull();
+    expect(rowByExact("com.aier.erp")).toBeTruthy();
+  });
+
+  it("切走再回来不重读 .classpath：第一帧就是包视图", async () => {
+    const reads = () => mocks.invoke.mock.calls
+      .filter(([cmd, args]) => cmd === "fs_read_file" && String((args as { path?: string })?.path ?? "").endsWith(".classpath")).length;
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "fs_read_file") return { text: "<classpath/>" };
+      if (cmd === "nc_manifest") return { components: [], notes: [] };
+      if (cmd === "fs_list_dir") return [];
+      if (cmd === "fs_encoding_marks") return [];
+      if (cmd === "fs_package_dirs") return [];
+      throw new Error(cmd);
+    });
+    setPackageView(true);
+    await render();
+    await act(async () => {});
+    expect(reads()).toBe(1);
+
+    // 切页会整棵卸载：源码根缓存在模块级，重挂载不该再等一次读盘
+    await act(async () => root.unmount());
+    container.remove();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await render();
+    await act(async () => {});
+    expect(reads()).toBe(1);
   });
 });
