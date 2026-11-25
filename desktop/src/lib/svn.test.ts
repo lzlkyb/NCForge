@@ -76,8 +76,10 @@ describe("reviewProgress", () => {
   ): ChangesView => ({
     groups: [
       {
+        root: "C:/ws",
         module: "pu",
         items: items.map((i) => ({
+          root: "C:/ws",
           path: i.path,
           rel: i.path.split("/").slice(-1)[0],
           module: "pu",
@@ -196,6 +198,7 @@ describe("friendlySvnError", () => {
 
 describe("sortChanges", () => {
   const item = (rel: string, mtimeMs: number | null, module = "pu"): ChangeItem => ({
+    root: "C:/ws",
     path: `C:/ws/${rel}`,
     rel,
     module,
@@ -206,7 +209,7 @@ describe("sortChanges", () => {
     ignored: false,
     mtimeMs,
   });
-  const group = (module: string, items: ChangeItem[]): ChangeGroup => ({ module, items });
+  const group = (module: string, items: ChangeItem[]): ChangeGroup => ({ root: "C:/ws", module, items });
 
   it("path 模式原样返回（后端已按路径排好）", () => {
     const gs = [group("pu", [item("b.java", 200), item("a.java", 100)])];

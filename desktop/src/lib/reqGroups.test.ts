@@ -4,7 +4,7 @@ import type { ChangeItem } from "./svn";
 import type { ReqView, Requirement, Touch } from "./requirements";
 
 const item = (path: string): ChangeItem => ({
-  path, rel: path.replace("C:/w/", ""), module: "pu", letter: "M", status: "modified",
+  root: "C:/w", path, rel: path.replace("C:/w/", ""), module: "pu", letter: "M", status: "modified",
   revision: 1, isDir: false, ignored: false,
 });
 const req = (id: string, extra: Partial<Requirement> = {}): Requirement => ({

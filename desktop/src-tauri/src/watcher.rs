@@ -24,7 +24,7 @@
 //! 的返回值（不带 `\\?\` 前缀）。`rescan` 为真时前端应把所有已读目录重读一遍
 //! （平台报了「事件可能丢失」）。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -36,7 +36,7 @@ use notify::{RecursiveMode, Watcher};
 use crate::security::path::display_path;
 use crate::watcher_rules::{
     is_ignored, is_java_change, is_java_path, is_library_path, is_review_change, is_review_path,
-    is_svn_watchable, needs_tree_refresh, svn_relevant, worth_queueing,
+    is_svn_watchable, needs_tree_refresh, owning_root, svn_relevant, worth_queueing,
 };
 
 /// 合并窗口：盖得住一次 SVN 更新 / 一次批量生成，又不至于让用户觉得「改完半天没反应」。
@@ -71,8 +71,12 @@ const EVENT_QUEUE: usize = 4096;
 
 /// 合并状态机（纯逻辑，时间由调用方传入，便于单测）。
 struct Batcher {
-    /// 监听的工作区根。SVN 脏标记要靠它把路径归到模块上。
+    /// 主工程根（工作区根）。除 SVN 外的通道都只认它：文件树、编译脏集、
+    /// 内容包、jdt.ls 通知全是工作区根口径的（多工程的编译归属是批次 C 的事）。
     root: PathBuf,
+    /// 所有被监听的工程根（主根 + 链接工程）。**只用于 SVN 脏标记的归属**：
+    /// 链接工程的改动要记在自己的账上（见 `flush`）。
+    roots: Vec<PathBuf>,
     pending: BTreeSet<PathBuf>,
     rescan: bool,
     /// 外部改动的 `.java`（绝对路径，已去重）
@@ -96,9 +100,11 @@ struct Batcher {
 }
 
 impl Batcher {
-    fn new(root: PathBuf) -> Self {
+    /// `root` = 主工程根；`roots` = 所有被监听的根（含主根，SVN 归属用）。
+    fn new(root: PathBuf, roots: Vec<PathBuf>) -> Self {
         Self {
             root,
+            roots,
             pending: BTreeSet::new(),
             rescan: false,
             java: BTreeSet::new(),
@@ -162,11 +168,15 @@ impl Batcher {
         }
         if is_svn_watchable(&ev.kind) {
             for p in &ev.paths {
-                if p.starts_with(root) && svn_relevant(p, root) && !self.svn.contains(p) {
-                    if self.svn.len() < MAX_SVN {
-                        self.svn.insert(p.clone());
-                    } else {
-                        self.svn_overflow = true;
+                // 归属根（最长匹配）：链接工程的路径也要进脏集。记到主根账上会让
+                // 主根的缓存多出不属于它的模块，而链接工程自己永远不脏。
+                if let Some(owner) = owning_root(&self.roots, p) {
+                    if svn_relevant(p, owner) && !self.svn.contains(p) {
+                        if self.svn.len() < MAX_SVN {
+                            self.svn.insert(p.clone());
+                        } else {
+                            self.svn_overflow = true;
+                        }
                     }
                 }
             }
@@ -211,12 +221,24 @@ impl Batcher {
         // SVN 脏标记先落地：它跟下面那几个通道是两回事，空批（只有 .txt 内容变了）
         // 也必须记下来，否则增量刷新会认为这个模块没变。
         if !self.svn.is_empty() || self.svn_overflow || self.rescan {
-            let paths: Vec<PathBuf> = self.svn.iter().cloned().collect();
-            crate::svn_status_cache::mark_dirty(
-                &self.root,
-                &paths,
-                self.svn_overflow || self.rescan,
-            );
+            let lost = self.svn_overflow || self.rescan;
+            // 按归属根分组记脏（最长匹配）：`mark_dirty` 自己按根分账，
+            // 传错根 = 脏标记记进了别人的缓存，那个根永远等不到自己的增量。
+            let mut by_root: BTreeMap<&Path, Vec<PathBuf>> = BTreeMap::new();
+            for p in &self.svn {
+                let owner = owning_root(&self.roots, p).unwrap_or(self.root.as_path());
+                by_root.entry(owner).or_default().push(p.clone());
+            }
+            for (owner, paths) in &by_root {
+                crate::svn_status_cache::mark_dirty(owner, paths, lost);
+            }
+            // 脏集合不完整（队列溢出 / 平台报可能丢失）时，**每个**根的「没脏」
+            // 结论都不成立——不知道丢的是哪个根的事件，只能全部退回全量。
+            if lost {
+                for r in &self.roots {
+                    crate::svn_status_cache::mark_dirty(r, &[], true);
+                }
+            }
             self.svn.clear();
             self.svn_overflow = false;
         }
@@ -328,20 +350,33 @@ pub struct WorkspaceWatcher {
 }
 
 impl WorkspaceWatcher {
-    /// 监听 `root` 整棵子树；`emit` 在后台线程里被调用，参数是一批去重后的父目录。
+    /// 监听主工程根与所有链接工程根（v2 多工程）；`emit` 在后台线程里被调用，
+    /// 参数是一批去重后的父目录。
+    ///
+    /// 主根监听失败是致命的（旧行为：返回 Err，调用方记日志后没有自动刷新）；
+    /// 链接工程失败只记日志——目录可能还没建起来，为它放弃整个监听不合理。
+    /// 链接工程与主根嵌套时事件会来两遍，各通道都是集合，天然去重。
     pub fn start(
-        root: PathBuf,
+        primary: PathBuf,
+        extra_roots: Vec<PathBuf>,
         emit: Arc<dyn Fn(WatchBatch) + Send + Sync>,
     ) -> Result<Self, String> {
+        // 去重（主根第一）；roots_of 已去重，这里防的是调用方传重
+        let mut roots: Vec<PathBuf> = Vec::new();
+        for r in std::iter::once(primary.clone()).chain(extra_roots) {
+            if !roots.contains(&r) {
+                roots.push(r);
+            }
+        }
         let (tx, rx) = mpsc::sync_channel::<notify::Event>(EVENT_QUEUE);
         // 队列满时丢掉的事件不能当没发生：记下来，合并线程据此改成全量重读
         let lost = Arc::new(AtomicBool::new(false));
         let lost_cb = Arc::clone(&lost);
-        let filter_root = root.clone();
+        let filter_roots = roots.clone();
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             match res {
                 // 先过滤再入队：内容变更（编译写 .class）与 .svn 写入占事件的绝大多数
-                Ok(ev) if worth_queueing(&ev, &filter_root) => match tx.try_send(ev) {
+                Ok(ev) if worth_queueing(&ev, &filter_roots) => match tx.try_send(ev) {
                     Ok(()) => {}
                     Err(mpsc::TrySendError::Full(ev)) => {
                         lost_cb.store(true, Ordering::Relaxed);
@@ -363,21 +398,31 @@ impl WorkspaceWatcher {
         })
         .map_err(|e| format!("无法创建文件监听：{e}"))?;
         watcher
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(|e| format!("无法监听工作区 {}：{e}", display_path(&root)))?;
-        // 版本控制页的增量缓存从这里开始记账。登记时会把「脏集合不可信」置上：
+            .watch(&primary, RecursiveMode::Recursive)
+            .map_err(|e| format!("无法监听工作区 {}：{e}", display_path(&primary)))?;
+        for r in &roots {
+            if r == &primary {
+                continue;
+            }
+            if let Err(e) = watcher.watch(r, RecursiveMode::Recursive) {
+                log::warn!("链接工程 {} 监听未启动：{e}", display_path(r));
+            }
+        }
+        // 版本控制页的增量缓存给**每个**根记账。登记时会把「脏集合不可信」置上：
         // 监听开始之前（应用没跑、切工作区期间）发生了什么谁也不知道。
-        crate::svn_status_cache::watch_root(&root);
+        for r in &roots {
+            crate::svn_status_cache::watch_root(r);
+        }
         // 编译脏集同理：启动 / 切工作区先作废，首轮 decide 全扫建基线后才可信。
-        crate::compile_dirty::invalidate(&root);
+        crate::compile_dirty::invalidate(&primary);
 
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
-        let batch_root = root.clone();
         std::thread::Builder::new()
             .name("nc-fs-watch".to_string())
             .spawn(move || {
-                let mut batch = Batcher::new(batch_root);
+                // add 的主根参数：非 SVN 通道仍只认主工程（工作区根口径）
+                let mut batch = Batcher::new(primary.clone(), roots);
                 loop {
                     if stop_thread.load(Ordering::Relaxed) {
                         break;
@@ -392,7 +437,7 @@ impl WorkspaceWatcher {
                     match next {
                         // 丢了事件时平台给的补偿信号（need_rescan）在 add 里并入：
                         // 宁可让前端重读一遍，也别一直显示旧树
-                        Ok(ev) => batch.add(&root, &ev, Instant::now()),
+                        Ok(ev) => batch.add(&primary, &ev, Instant::now()),
                         Err(RecvTimeoutError::Timeout) => batch.flush(&emit),
                         // 生产端（watcher 回调里的 tx）没了：循环自行结束，不空转
                         Err(RecvTimeoutError::Disconnected) => break,
@@ -611,7 +656,7 @@ mod tests {
     #[test]
     fn jar_改动置库脏标志_flush_后复位() {
         let r = root();
-        let mut b = Batcher::new(r.clone());
+        let mut b = Batcher::new(r.clone(), vec![r.clone()]);
         let content = K::Modify(ModifyKind::Data(DataChange::Content));
         b.add(&r, &ev(content, r.join("lib/a.jar")), Instant::now());
         assert!(b.library);
@@ -628,7 +673,7 @@ mod tests {
         let src = root().join("newar").join("src");
         assert!(worth_queueing(
             &ev(K::Create(CreateKind::File), src.join("A.java")),
-            &root()
+            &[root()]
         ));
         // 编译改 .class 内容、.svn 里的新建：都不进队列
         assert!(!worth_queueing(
@@ -636,7 +681,7 @@ mod tests {
                 K::Modify(ModifyKind::Data(DataChange::Content)),
                 src.join("A.class")
             ),
-            &root()
+            &[root()]
         ));
         // 外部改 .java 内容：树不用刷新，但必须送进队列让构建引擎知道
         assert!(worth_queueing(
@@ -644,7 +689,7 @@ mod tests {
                 K::Modify(ModifyKind::Data(DataChange::Content)),
                 src.join("A.java")
             ),
-            &root()
+            &[root()]
         ));
         // AI 改的非 .java 文本：树不用刷新，但要进审查时间线
         assert!(worth_queueing(
@@ -652,14 +697,14 @@ mod tests {
                 K::Modify(ModifyKind::Data(DataChange::Content)),
                 src.join("mapper").join("A.xml")
             ),
-            &root()
+            &[root()]
         ));
         assert!(worth_queueing(
             &ev(
                 K::Modify(ModifyKind::Data(DataChange::Content)),
                 src.join("init.sql")
             ),
-            &root()
+            &[root()]
         ));
         // 二进制内容（编译产物 / jar 内容）不进队列
         assert!(!worth_queueing(
@@ -667,7 +712,7 @@ mod tests {
                 K::Modify(ModifyKind::Data(DataChange::Content)),
                 src.join("A.class")
             ),
-            &root()
+            &[root()]
         ));
         // 属性变化（改时间戳）不算内容变更，不刷新树、不进审查时间线；
         // 但 SVN 的 modified 判据就是 mtime + size，`touch` 一下它就报 M，
@@ -677,15 +722,15 @@ mod tests {
                 K::Modify(ModifyKind::Metadata(MetadataKind::WriteTime)),
                 src.join("A.xml")
             ),
-            &root()
+            &[root()]
         ));
         assert!(!worth_queueing(
             &ev(K::Create(CreateKind::File), root().join(".svn").join("tmp")),
-            &root()
+            &[root()]
         ));
         // 平台说可能丢事件：必须送
         let lost = notify::Event::new(K::Other).set_flag(notify::event::Flag::Rescan);
-        assert!(worth_queueing(&lost, &root()));
+        assert!(worth_queueing(&lost, &[root()]));
     }
 
     /// SVN 脏集只收「可能让 `svn status` 变结论」的路径。
@@ -763,7 +808,7 @@ mod tests {
         let (tx, rx) = mpsc::channel::<WatchBatch>();
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |x| drop(tx.send(x)));
         let now = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         let f = root().join("newar").join("readme.txt");
         b.add(
             &root(),
@@ -788,7 +833,7 @@ mod tests {
     #[test]
     fn svn_路径过多时标成不完整() {
         let now = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         let src = root().join("newar").join("src");
         for i in 0..(MAX_SVN + 3) {
             b.add(
@@ -804,10 +849,47 @@ mod tests {
         assert!(b.svn_overflow, "装不下的路径不能静默丢掉");
     }
 
+    /// 多工程：链接工程的改动必须记在**它自己**的账上。
+    ///
+    /// 记到主根（工作区根）的后果是双向的：主根的缓存里多出不属于它的模块
+    /// （白扫一轮），而链接工程永远不脏（它的增量刷新永远等不到标记）。
+    #[test]
+    fn svn_脏标记按归属根分账() {
+        let primary = root();
+        let linked = PathBuf::from("C:\\aim");
+        let mut b = Batcher::new(primary.clone(), vec![primary.clone(), linked.clone()]);
+        let content = K::Modify(ModifyKind::Data(DataChange::Content));
+        b.add(
+            &primary,
+            &ev(content, primary.join("pu").join("A.java")),
+            Instant::now(),
+        );
+        b.add(
+            &primary,
+            &ev(content, linked.join("ic").join("B.java")),
+            Instant::now(),
+        );
+        let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(|_| {});
+        b.flush(&emit);
+        let main_dirty = crate::svn_status_cache::dirty_snapshot(&primary)
+            .modules
+            .expect("主根应该被记了脏");
+        assert!(main_dirty.contains("pu"), "主工程自己的模块照记");
+        assert!(!main_dirty.contains("ic"), "链接工程的模块不能记到主根账上");
+        let linked_dirty = crate::svn_status_cache::dirty_snapshot(&linked)
+            .modules
+            .expect("链接工程应该被记了脏");
+        assert_eq!(
+            linked_dirty,
+            BTreeSet::from(["ic".to_string()]),
+            "链接工程的模块记在它自己的账上"
+        );
+    }
+
     #[test]
     fn 持续事件最多合并一个截止期() {
         let t0 = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         let src = root().join("newar").join("src");
         // 每 100ms 来一个事件（比 DEBOUNCE 短，旧逻辑永远等不到超时）。
         // 用非 .java 的普通文件：.java 改动是 urgent，350ms 就会发（见下一个断言）。
@@ -855,7 +937,7 @@ mod tests {
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |x| drop(tx.send(x)));
         let src = root().join("newar").join("src");
         let now = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         for f in [
             "A.java",
             "mapper/B.xml",
@@ -901,7 +983,7 @@ mod tests {
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |x| drop(tx.send(x)));
         let src = root().join("newar").join("src");
         let now = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         for i in 0..(MAX_REVIEW + 5) {
             b.add(
                 &root(),
@@ -925,7 +1007,7 @@ mod tests {
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |x| drop(tx.send(x)));
         let src = root().join("newar").join("src");
         let now = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         b.add(
             &root(),
             &ev(
@@ -946,7 +1028,7 @@ mod tests {
         let now = Instant::now();
 
         // 新建 .java：文件集变了
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         b.add(
             &root(),
             &ev(K::Create(CreateKind::File), src.join("A.java")),
@@ -976,7 +1058,7 @@ mod tests {
     #[test]
     fn 持续溢出不会逐事件触发全量重读() {
         let t0 = Instant::now();
-        let mut b = Batcher::new(root());
+        let mut b = Batcher::new(root(), vec![root()]);
         let (tx, rx) = mpsc::channel::<WatchBatch>();
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |x| drop(tx.send(x)));
         for ms in 0..2000 {
@@ -1016,7 +1098,7 @@ mod tests {
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |batch| {
             let _ = tx.send(batch);
         });
-        let _watcher = WorkspaceWatcher::start(root.clone(), emit).unwrap();
+        let _watcher = WorkspaceWatcher::start(root.clone(), Vec::new(), emit).unwrap();
 
         // FSEvents（macOS）的事件流是异步就绪的：start 返回后立刻写一次文件，事件可能
         // 落在监听真正生效之前。固定 sleep 猜不中窗口，改成「写一次、等一小会儿」重试；
@@ -1048,7 +1130,7 @@ mod tests {
         let emit: Arc<dyn Fn(WatchBatch) + Send + Sync> = Arc::new(move |batch| {
             let _ = tx.send(batch);
         });
-        let _watcher = WorkspaceWatcher::start(root.clone(), emit).unwrap();
+        let _watcher = WorkspaceWatcher::start(root.clone(), Vec::new(), emit).unwrap();
 
         let svn = root.join(".svn");
         std::fs::create_dir_all(&svn).unwrap();

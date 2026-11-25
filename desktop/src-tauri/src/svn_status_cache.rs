@@ -6,7 +6,7 @@
 //! 已经用 notify 盯着整棵工作区，于是让它顺手维护「哪个模块脏了」。
 //!
 //! **三条安全底线，破了会静默漏改动 —— 那比慢严重得多：**
-//! 1. 只有**本进程**扫过的缓存才可信（[`StatusCache::usable`] 比 `session`）：
+//! 1. 只有**本进程**扫过的缓存才可信（[`StatusCache::session_ok`]）：
 //!    应用关着的时候 Eclipse / 命令行改成什么样 watcher 都看不见，跨进程复用缓存
 //!    等于把那些改动藏起来。
 //! 2. **丢过事件就必须全量**（`lost_at`）：队列溢出或平台报「事件可能丢失」之后，
@@ -16,6 +16,10 @@
 //!
 //! 模块的划分与 Java 桥一致：工作副本根算一个单元（模块名 `""`，只扫直接子项），
 //! 每个一级目录算一个。桥按同样的划分扫、按同样的名字回报，两边才能对得上。
+//!
+//! **多工程（v2，2026-11-24 拍板）**：一个缓存文件里按根分表（`roots`）。跨进程
+//! 仍然整体不可信（`session` 是全文件一份的）；根与根之间互不影响——主工程脏了
+//! 不会让链接工程重扫，反过来也一样。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -119,6 +123,29 @@ pub fn watch_root(root: &Path) {
     d.lost_at = Some(seq);
 }
 
+/// 登记一个「还没人盯过」的根（多工程：链接工程可能不在 watcher 的监听范围里，
+/// 或刚被导入还没重启监听）。**只在缺席时登记**：已登记过的根不动它——
+/// 每次都置「不可信」会让链接工程的每次刷新都退化成全量。
+///
+/// 没有这条的话，没登记过的根在 `dirty_snapshot` 里永远返回「必须全量」，
+/// 版本控制页每刷新一次就把每个链接工程各扫一遍（7.6 秒 × N）。
+pub fn ensure_watched(root: &Path) {
+    let mut map = match DIRTY.lock() {
+        Ok(m) => m,
+        Err(p) => p.into_inner(),
+    };
+    if !map.contains_key(root) {
+        let seq = next_seq();
+        map.insert(
+            root.to_path_buf(),
+            Dirty {
+                modules: BTreeMap::new(),
+                lost_at: Some(seq),
+            },
+        );
+    }
+}
+
 /// 记录一批「工作副本里有东西变了」的路径。`lost` = 这批事件不完整（队列溢出）。
 pub fn mark_dirty(root: &Path, paths: &[PathBuf], lost: bool) {
     if paths.is_empty() && !lost {
@@ -178,29 +205,60 @@ pub fn settle(root: &Path, point: u64) {
     }
 }
 
-/// 落盘的上次扫描结果。
+/// 落盘的上次扫描结果（多工程：一个文件，按根分表）。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusCache {
     /// 写这份缓存的进程会话号，见 [`session_id`]。
     pub session: u64,
-    /// 工作副本根（与 `svn_status` 里用的字符串同一形态）。
-    pub root: String,
+    /// 工作副本根（与 `svn_status` 里用的字符串同一形态）→ 该根的上次结果。
+    ///
+    /// `default` 是为了让上一版「单根」格式的旧文件（字段在顶层）解析成空表——
+    /// 旧格式一律当没有，缓存丢了只是慢一次，绝不值得报错。
+    #[serde(default)]
+    pub roots: BTreeMap<String, RootStatus>,
+}
+
+/// 一个根的缓存内容。
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootStatus {
     pub generated_at_ms: u64,
     /// 模块名 → 该模块上次的原始条目。
     pub modules: BTreeMap<String, Vec<RawEntry>>,
 }
 
 impl StatusCache {
-    /// 这份缓存能不能用来做增量。
-    pub fn usable(&self, root: &str) -> bool {
-        self.session == session_id() && self.root == root
-    }
-
-    pub fn empty(root: &str, generated_at_ms: u64) -> Self {
+    /// 空缓存（本进程会话）。
+    pub fn new_empty() -> Self {
         Self {
             session: session_id(),
-            root: root.to_string(),
+            roots: BTreeMap::new(),
+        }
+    }
+
+    /// 这份缓存是不是本进程写的。跨进程复用会把应用关着期间在 Eclipse /
+    /// 命令行里做的改动藏起来——那种缓存整体不能用。
+    pub fn session_ok(&self) -> bool {
+        self.session == session_id()
+    }
+
+    /// 某个根可用的缓存（本进程 + 该根扫过）。没有 = 这个根第一轮必须全量。
+    pub fn root_status(&self, root: &str) -> Option<&RootStatus> {
+        if !self.session_ok() {
+            return None;
+        }
+        self.roots.get(root)
+    }
+
+    pub fn entry_count(&self) -> usize {
+        self.roots.values().map(|r| r.entry_count()).sum()
+    }
+}
+
+impl RootStatus {
+    pub fn new(generated_at_ms: u64) -> Self {
+        Self {
             generated_at_ms,
             modules: BTreeMap::new(),
         }
@@ -412,7 +470,7 @@ mod tests {
 
     #[test]
     fn 缓存去掉被删除的模块_保留其他模块() {
-        let mut c = StatusCache::empty("C:/ws", 1);
+        let mut c = RootStatus::new(1);
         c.replace(
             &BTreeMap::from([
                 ("pu".to_string(), vec![raw("C:/ws/pu/A.java", "modified")]),
@@ -436,7 +494,7 @@ mod tests {
     fn 增量之后抹掉已改名的模块目录() {
         let root = crate::test_support::tmp("svn-cache-prune");
         std::fs::create_dir_all(root.join("pu")).expect("建模块目录");
-        let mut c = StatusCache::empty("ws", 1);
+        let mut c = RootStatus::new(1);
         c.replace(
             &BTreeMap::from([
                 (String::new(), vec![raw("ws/.module_prj", "modified")]),
@@ -457,21 +515,71 @@ mod tests {
     #[test]
     fn 落盘往返并区分会话() {
         let dir = crate::test_support::tmp("svn-cache-disk");
-        let mut c = StatusCache::empty("C:/ws", 7);
-        c.replace(
+        let mut c = StatusCache::new_empty();
+        let mut main = RootStatus::new(7);
+        main.replace(
             &BTreeMap::from([("pu".to_string(), vec![raw("C:/ws/pu/A.java", "modified")])]),
             7,
         );
+        c.roots.insert("C:/ws".to_string(), main);
         save(&dir, &c);
         let back = load(&dir).expect("应该读得回来");
-        assert_eq!(back.flatten().len(), 1);
-        assert_eq!(back.generated_at_ms, 7);
-        assert!(back.usable("C:/ws"));
-        assert!(!back.usable("C:/other"), "根不同不能用");
-        // 换个会话号（模拟上次运行留下的）就应该判不可用
+        assert_eq!(back.entry_count(), 1);
+        assert!(back.session_ok());
+        let got = back.root_status("C:/ws").expect("同会话同根应该有");
+        assert_eq!(got.generated_at_ms, 7);
+        assert_eq!(got.flatten().len(), 1);
+        assert!(back.root_status("C:/other").is_none(), "根不同不能用");
+        // 换个会话号（模拟上次运行留下的）就应该整体判不可用
         let mut other = back.clone();
         other.session = session_id().wrapping_add(1);
-        assert!(!other.usable("C:/ws"), "跨进程缓存不可信");
+        assert!(other.root_status("C:/ws").is_none(), "跨进程缓存不可信");
+    }
+
+    #[test]
+    fn 一个根的变化不碰另一个根的缓存() {
+        let mut c = StatusCache::new_empty();
+        let mut main = RootStatus::new(1);
+        main.replace(
+            &BTreeMap::from([("pu".to_string(), vec![raw("C:/ws/pu/A.java", "modified")])]),
+            1,
+        );
+        let mut linked = RootStatus::new(1);
+        linked.replace(
+            &BTreeMap::from([("ic".to_string(), vec![raw("C:/aim/ic/B.java", "modified")])]),
+            1,
+        );
+        c.roots.insert("C:/ws".to_string(), main);
+        c.roots.insert("C:/aim".to_string(), linked);
+        // 只重扫主工程的 pu 模块
+        let main_mut = c.roots.get_mut("C:/ws").unwrap();
+        main_mut.merge(
+            &BTreeSet::from(["pu".to_string()]),
+            &BTreeMap::from([("pu".to_string(), vec![raw("C:/ws/pu/A.java", "added")])]),
+            2,
+        );
+        assert_eq!(c.roots["C:/ws"].modules["pu"][0].status, "added");
+        assert_eq!(
+            c.roots["C:/aim"].modules["ic"][0].status, "modified",
+            "链接工程的缓存一个字节都不该动"
+        );
+    }
+
+    #[test]
+    fn ensure_watched_只登记缺席的根() {
+        let r = root("svn-cache-ensure");
+        // 没登记过：全量
+        assert_eq!(dirty_snapshot(&r).modules, None);
+        ensure_watched(&r);
+        // 登记之后第一轮全量（lost_at 刚置上）
+        let first = dirty_snapshot(&r);
+        assert_eq!(first.modules, None);
+        settle(&r, first.point);
+        // 已登记且扫过：增量（空脏集），不会再被打回全量
+        assert_eq!(dirty_snapshot(&r).modules, Some(BTreeSet::new()));
+        // 再 ensure 一次不动它：否则链接工程每次刷新都全量
+        ensure_watched(&r);
+        assert_eq!(dirty_snapshot(&r).modules, Some(BTreeSet::new()));
     }
 
     #[test]

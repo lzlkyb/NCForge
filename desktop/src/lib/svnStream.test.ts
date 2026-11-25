@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { emptyStream, reduceStream } from "./svnStream";
 import type { ChangeItem, ScanUnit } from "./svn";
 
-const unit = (epoch: number, module: string, ...items: ChangeItem[]): ScanUnit => ({ epoch, module, items });
+const unit = (epoch: number, module: string, ...items: ChangeItem[]): ScanUnit => ({ epoch, root: "C:/work", module, items });
 const item = (name: string, module: string): ChangeItem => ({
+  root: "C:/work",
   path: `C:/work/${module}/${name}.java`,
   rel: `${module}/${name}.java`,
   module,

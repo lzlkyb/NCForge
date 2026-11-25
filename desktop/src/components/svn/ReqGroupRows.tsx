@@ -78,7 +78,7 @@ export function ReqGroupRows(p: Props) {
   return <>
     {groups.map((g) => {
       const key = reqGroupKey(g.req.id), since = changedSincePackage(g, p.reqs);
-      return <SvnFileRows key={key} {...common} onSelect={(it) => { svnSession.set({ selectedReq: g.req.id }); p.onSelect(it); }} group={{ module: key, items: g.items }} title={g.req.name} closed={p.closed.includes(key)} onToggleGroup={() => toggle(key)}
+      return <SvnFileRows key={key} {...common} onSelect={(it) => { svnSession.set({ selectedReq: g.req.id }); p.onSelect(it); }} group={{ root: g.items[0]?.root ?? p.root, module: key, items: g.items }} title={g.req.name} closed={p.closed.includes(key)} onToggleGroup={() => toggle(key)}
         headExtra={since !== null ? <span className="vc-tag" data-tone="ship" title={since ? `出过包，之后又改了 ${since} 个文件` : "出过包，之后没有新改动"}>已出包{since ? ` +${since}` : ""}</span> : undefined}
         headAction={reqMenu(g.req, g.items)}
         rowExtra={(it) => {
@@ -86,7 +86,7 @@ export function ReqGroupRows(p: Props) {
           return <>{others && <span className="vc-tag" data-tone="mix" title={`这个文件也被「${others.map((id) => reqName(p.reqs, id)).join("」「")}」改过`}>混</span>}<BlockProgress fb={blocks.get(keyOf(it.path))} done={p.reviewed.has(keyOf(it.path))} reqId={g.req.id} /></>;
         }} />;
     })}
-    {unclaimed.length > 0 && <SvnFileRows {...common} onSelect={(it) => { svnSession.set({ selectedReq: "-" }); p.onSelect(it); }} group={{ module: UNCLAIMED_KEY, items: unclaimed }} title="未认领" muted closed={p.closed.includes(UNCLAIMED_KEY)} onToggleGroup={() => toggle(UNCLAIMED_KEY)}
+    {unclaimed.length > 0 && <SvnFileRows {...common} onSelect={(it) => { svnSession.set({ selectedReq: "-" }); p.onSelect(it); }} group={{ root: unclaimed[0]?.root ?? p.root, module: UNCLAIMED_KEY, items: unclaimed }} title="未认领" muted closed={p.closed.includes(UNCLAIMED_KEY)} onToggleGroup={() => toggle(UNCLAIMED_KEY)}
       headAction={claimMenu}
       rowExtra={(it) => {
         const src = fileSource(p.reqs, it.path);

@@ -71,8 +71,11 @@ pub struct StatusResult {
     /// 本次扫描中仍有改动、但审查依据已失效的路径。
     pub review_outdated: Vec<String>,
     /// 这一轮是不是增量：只重扫了脏模块，其余沿用上一轮结果。
+    ///
+    /// 多工程聚合口径：**任一个**根走了全量就是 `false`（那一轮确实全扫了）；
+    /// 全部根都走缓存 / 增量才是 `true`。
     pub incremental: bool,
-    /// 这一轮实际扫了几个模块（`Cached` 即一个模块都没脏时为 0）。
+    /// 这一轮实际扫了几个模块（`Cached` 即一个模块都没脏时为 0）。多工程 = 各根之和。
     pub modules_scanned: usize,
     /// 本轮扫描的纪元（进程内自增）。流式上屏的单元事件带同一个号：
     /// 前端据此丢掉「比已应用结果更旧」的扫描残余，并把新纪元的第一个单元
@@ -486,7 +489,10 @@ pub async fn svn_info(
 /// 扫描改动。构建产物也一并返回（带 `ignored` 标记），由界面决定显不显示——
 /// 让后端按界面开关重扫一遍，等于点一下「显示全部」等 7.6 秒。
 ///
-/// **增量**：`force=false` 时优先复用本进程上一轮的扫描结果，只重扫
+/// **多工程（v2）**：按 `roots_of` 的每个根各扫一遍（桥单线程，只能串行），
+/// 结果按工程分组回传，条目带所属工程根。
+///
+/// **增量**：`force=false` 时按根各自决策——优先复用本进程上一轮的结果，只重扫
 /// `svn_status_cache` 记下来的脏模块（详见那一坨注释）。`force=true` 走全量：
 /// 提交预检、更新 / 提交 / 撤销之后的复核都必须看到盘上的真实情况，这里省下的
 /// 几秒钟换一个「漏提交的文件」不值。
@@ -509,7 +515,7 @@ pub async fn svn_status(
     .map_err(|e| format!("扫描改动失败: {e}"))?
 }
 
-/// 一轮扫描的三种走法。
+/// 一轮扫描的三种走法（按根各自决策，见 [`plan_for`]）。
 enum ScanPlan {
     /// 全量：没有可用缓存，或 dirty 集合不可信。
     Full,
@@ -517,6 +523,22 @@ enum ScanPlan {
     Only(BTreeSet<String>),
     /// 一个模块都没脏：直接拿缓存当结论（0 秒）。
     Cached,
+}
+
+/// 一个根这一轮怎么扫。与旧单根版同口径，只是「缓存」变成按根取。
+fn plan_for(
+    cached: Option<&svn_status_cache::RootStatus>,
+    dirty: Option<&svn_status_cache::DirtyView>,
+) -> ScanPlan {
+    match (cached, dirty) {
+        (Some(_), Some(d)) => match &d.modules {
+            Some(m) if m.is_empty() => ScanPlan::Cached,
+            Some(m) => ScanPlan::Only(m.clone()),
+            None => ScanPlan::Full,
+        },
+        // 没缓存（第一次 / force / 上次运行留下的）或脏集合不可信
+        _ => ScanPlan::Full,
+    }
 }
 
 /// 桥一次 status 的返回。
@@ -546,6 +568,13 @@ fn next_scan_epoch() -> u64 {
     SCAN_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
 }
 
+/// 扫描改动（多工程，v2）：按 `roots_of` 的每个根各扫一遍，按工程分组回传。
+///
+/// **增量按根各自决策**：主工程脏了只重扫主工程，链接工程一个字节都不碰；
+/// 反过来同理。三条安全底线（跨进程缓存不可信 / 丢过事件必须全量 / 提交预检
+/// 永远全量）在 `svn_status_cache` 的注释里，这里只是按根执行。
+///
+/// 桥是单线程 readLine，多根只能**串行**——并行调桥等于自己把队列堵死。
 fn scan_status(
     app: &AppHandle,
     st: &Arc<AppState>,
@@ -555,86 +584,125 @@ fn scan_status(
     // 中毒恢复而非 unwrap：一次 panic 不该让之后的每次扫描都失败
     let _one_at_a_time = SCAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let epoch = next_scan_epoch();
-    let root = root_of(cfg)?;
+    let roots = roots_of(cfg)?;
     let bridge = bridge_for(app, st, cfg)?;
-    let root_s = crate::nc_home::strip_verbatim(&root).display().to_string();
-
-    // 上一轮的结果：只有「本进程写的 + 同一个根」才敢用。跨进程复用会把应用关着
-    // 期间在 Eclipse / 命令行里做的改动藏起来。
-    let cached = if force {
-        None
+    // 只扫真的是工作副本的根：导入的工程可能还没 checkout、目录可能已经没了。
+    // 为没有 .svn 的目录起一次桥调用只会换来一句 wc 错误，把整页带崩。
+    let wc_roots: Vec<PathBuf> = roots
+        .into_iter()
+        .filter(|r| r.join(".svn").is_dir())
+        .collect();
+    if wc_roots.is_empty() {
+        return Err("没有工程在 SVN 版本控制下（导入的工程根下都没有 .svn）".to_string());
+    }
+    // 上一轮的结果：只有「本进程写的」才敢用。跨进程复用会把应用关着期间在
+    // Eclipse / 命令行里做的改动藏起来。
+    let mut cache = if force {
+        StatusCache::new_empty()
     } else {
-        svn_status_cache::load(&st.config_dir).filter(|c| c.usable(&root_s))
-    };
-    // 起点序号无论如何都要取：全量扫完之后要靠它把「脏集合不可信」清成可信，
-    // 不然第一次全量之后会永远停在「必须全量」。
-    let dirty = if force {
-        None
-    } else {
-        Some(svn_status_cache::dirty_snapshot(&root))
-    };
-    let plan = match (&cached, &dirty) {
-        (Some(_), Some(d)) => match &d.modules {
-            Some(m) if m.is_empty() => ScanPlan::Cached,
-            Some(m) => ScanPlan::Only(m.clone()),
-            None => ScanPlan::Full,
-        },
-        // 没缓存（第一次 / force / 上次运行留下的）或脏集合不可信
-        _ => ScanPlan::Full,
+        svn_status_cache::load(&st.config_dir)
+            .filter(|c| c.session_ok())
+            .unwrap_or_else(StatusCache::new_empty)
     };
 
     let now = now_ms();
-    let mut cache = cached.unwrap_or_else(|| StatusCache::empty(&root_s, now));
     let mut scanned = 0i64;
     let mut modules_scanned = 0usize;
-    // 报给界面的「扫描于」：Cached 走法一个字节都没扫，报的必须是上一轮真正扫描的时间。
-    // 报 now 会让「扫描于 5 分钟前」显示成「刚刚」，`FreshnessBadge` 的陈旧变色也永远
-    // 不会触发——启动预热之后这条路径是常态，不修就等于一直在骗人。
-    let mut generated_at = now;
-    match &plan {
-        // 一个模块都没脏：cache 里就是结论，一个字节都不用扫
-        ScanPlan::Cached => {
-            generated_at = cache.generated_at_ms;
-        }
-        ScanPlan::Full => {
-            let got = fetch_status(app, &bridge, &root, epoch, None)?;
-            scanned = got.scanned;
-            modules_scanned = got.modules.len();
-            cache.replace(&by_module(&root, &got), now);
-        }
-        ScanPlan::Only(wanted) => {
-            // 增量只重扫脏模块。先把缓存里的完整清单推上屏：否则刷新途中列表
-            // 「只剩脏模块」，用户会以为其余改动消失了。随后每个脏模块的新条目
-            // 按路径盖掉这里的旧条目（前端合并时去重），最终结果再整份换规范序。
-            let cached = cache.flatten();
-            if !cached.is_empty() {
-                let _ = app.emit(
-                    "svn-scan-unit",
-                    serde_json::json!({
-                        "epoch": epoch,
-                        "module": "",
-                        "items": svn_view::items_for(&root, &cached),
-                    }),
-                );
+    // 有没有根走了全量（有 = 这一轮不是「只重扫脏模块」）。
+    let mut any_full = false;
+    // 有没有根真的扫了（没有 = 全部走缓存，不用落盘）。
+    let mut any_scanned = false;
+    // 报给界面的「扫描于」：取各根里**最旧**的那个。任一根是缓存结论时就报它
+    // 真正扫过的时间——报 now 会让「5 分钟前」显示成「刚刚」，FreshnessBadge
+    // 的陈旧变色永远不触发（启动预热之后这条路径是常态，不修就等于一直在骗人）。
+    let mut generated_at = u64::MAX;
+    let mut per_root: Vec<(PathBuf, Vec<RawEntry>)> = Vec::new();
+    for root in &wc_roots {
+        let root_s = crate::nc_home::strip_verbatim(root).display().to_string();
+        // 第一次见到的根（导入的新工程 / watcher 覆盖不到的链接工程）先登记：
+        // 没登记过 = 「没人盯着它」= 不敢信「没脏」，第一轮必须全量。登记过的不动，
+        // 否则已进入增量节奏的根每次刷新都被打回全量。
+        svn_status_cache::ensure_watched(root);
+        // 起点序号无论如何都要取：全量扫完之后要靠它把「脏集合不可信」清成可信，
+        // 不然第一次全量之后会永远停在「必须全量」。
+        let dirty = if force {
+            None
+        } else {
+            Some(svn_status_cache::dirty_snapshot(root))
+        };
+        let plan = plan_for(
+            if force {
+                None
+            } else {
+                cache.root_status(&root_s)
+            },
+            dirty.as_ref(),
+        );
+        let mut root_cache = if force {
+            svn_status_cache::RootStatus::new(now)
+        } else {
+            cache
+                .root_status(&root_s)
+                .cloned()
+                .unwrap_or_else(|| svn_status_cache::RootStatus::new(now))
+        };
+        match &plan {
+            // 一个模块都没脏：cache 里就是结论，一个字节都不用扫
+            ScanPlan::Cached => {
+                generated_at = generated_at.min(root_cache.generated_at_ms);
             }
-            let got = fetch_status(app, &bridge, &root, epoch, Some(wanted))?;
-            scanned = got.scanned;
-            modules_scanned = got.modules.len();
-            cache.merge(wanted, &by_module(&root, &got), now);
-            // 增量只碰脏模块：整目录改名 / 删除时旧名字不会出现在任何一次请求里，
-            // 不清掉就会留一个「已经不存在的模块」挂在改动列表上
-            cache.prune_missing(&root);
+            ScanPlan::Full => {
+                let got = fetch_status(app, &bridge, root, epoch, None)?;
+                scanned += got.scanned;
+                modules_scanned += got.modules.len();
+                root_cache.replace(&by_module(root, &got), now);
+                generated_at = generated_at.min(now);
+                any_full = true;
+                any_scanned = true;
+            }
+            ScanPlan::Only(wanted) => {
+                // 增量只重扫脏模块。先把缓存里的完整清单推上屏：否则刷新途中列表
+                // 「只剩脏模块」，用户会以为其余改动消失了。随后每个脏模块的新条目
+                // 按路径盖掉这里的旧条目（前端合并时按根+模块去重），最终结果再整份换规范序。
+                let cached = root_cache.flatten();
+                if !cached.is_empty() {
+                    let _ = app.emit(
+                        "svn-scan-unit",
+                        serde_json::json!({
+                            "epoch": epoch,
+                            "root": &root_s,
+                            "module": "",
+                            "items": svn_view::items_for(root, &cached),
+                        }),
+                    );
+                }
+                let got = fetch_status(app, &bridge, root, epoch, Some(wanted))?;
+                scanned += got.scanned;
+                modules_scanned += got.modules.len();
+                root_cache.merge(wanted, &by_module(root, &got), now);
+                // 增量只碰脏模块：整目录改名 / 删除时旧名字不会出现在任何一次请求里，
+                // 不清掉就会留一个「已经不存在的模块」挂在改动列表上
+                root_cache.prune_missing(root);
+                generated_at = generated_at.min(now);
+                any_scanned = true;
+            }
         }
+        if let Some(d) = &dirty {
+            svn_status_cache::settle(root, d.point);
+        }
+        let flat = root_cache.flatten();
+        cache.roots.insert(root_s, root_cache);
+        per_root.push((root.clone(), flat));
     }
-    if let Some(d) = &dirty {
-        svn_status_cache::settle(&root, d.point);
-    }
-    if !matches!(plan, ScanPlan::Cached) {
+    if any_scanned {
         svn_status_cache::save(&st.config_dir, &cache);
     }
 
-    let raw = cache.flatten();
-    let changes = svn_view::build_changes(&root, &raw);
+    let refs: Vec<(&Path, &[RawEntry])> = per_root
+        .iter()
+        .map(|(r, v)| (r.as_path(), v.as_slice()))
+        .collect();
+    let changes = svn_view::build_changes_multi(&refs);
     let has_conflict = changes
         .groups
         .iter()
@@ -659,11 +727,16 @@ fn scan_status(
     Ok(StatusResult {
         changes,
         scanned,
-        generated_at_ms: generated_at,
+        generated_at_ms: if generated_at == u64::MAX {
+            now
+        } else {
+            generated_at
+        },
         has_conflict,
         reviewed,
         review_outdated,
-        incremental: !matches!(plan, ScanPlan::Full),
+        // 任一根全量过，这一轮就不是「只重扫脏模块」
+        incremental: !any_full,
         modules_scanned,
         epoch,
     })
@@ -682,8 +755,13 @@ const SVN_WARMUP_DELAY_SECS: u64 = 8;
 /// 这里在启动后安静地扫一遍，结论落进 `svn_status_cache`；用户点进去时缓存可用、
 /// 脏集合为空，直接返回上一轮结论（0 秒）。
 ///
+/// 多工程：扫**每一个**是工作副本的已导入工程（方案 B6「启动全扫一次」）。
+/// `force=false` 就够：重启后缓存跨进程不可信，第一轮本来就是全量；而全量之后
+/// `settle` 会把脏集合置成可信，用户点进页面直接走缓存。传 `force=true` 反而
+/// 跳过 settle，用户第一次点进去还要再全量扫一遍。
+///
 /// 三条边界：
-/// - 根下没有 `.svn` 直接退出：普通目录不值得为它起一次 JVM。
+/// - 一个 `.svn` 都没有直接退出：普通目录不值得为它起一次 JVM。
 /// - 失败只记日志：预热失败不该在界面上留下任何痕迹，版本页自己会重扫。
 /// - 跟随 `prewarm_index` 总开关：关掉后台预热的人不想让这些任务占盘。
 pub fn spawn_prewarm_svn(app: AppHandle, state: Arc<AppState>) {
@@ -692,18 +770,16 @@ pub fn spawn_prewarm_svn(app: AppHandle, state: Arc<AppState>) {
         if !cfg.prewarm_index {
             return;
         }
-        let Ok(root) = root_of(&cfg) else {
+        let Ok(roots) = roots_of(&cfg) else {
             return;
         };
-        if !root.join(".svn").is_dir() {
+        if !roots.iter().any(|r| r.join(".svn").is_dir()) {
             return;
         }
         tokio::time::sleep(Duration::from_secs(SVN_WARMUP_DELAY_SECS)).await;
-        // 睡醒之后工作区可能已经换了：别拿旧配置给旧根预热
-        let current = state.config.read().await.workspace_root.clone();
-        if current.as_deref().map(Path::new) != Some(root.as_path()) {
-            return;
-        }
+        // 睡醒之后工作区 / 导入清单可能已经变了：拿旧配置给旧根预热只会白扫，
+        // 重新读一份（顺带覆盖「这 8 秒里导入了新工程」的情况）。
+        let cfg = state.config.read().await.clone();
         let st = Arc::clone(&state);
         match tauri::async_runtime::spawn_blocking(move || scan_status(&app, &st, &cfg, false))
             .await
@@ -745,6 +821,9 @@ fn by_module(root: &Path, got: &BridgeStatus) -> BTreeMap<String, Vec<RawEntry>>
 /// （见 `NcSvnBridge.status` 的注释）。这里把它们转成界面条目，随扫描纪元立刻
 /// 推给前端——用户先看到已扫完的模块，剩下的继续扫。**这只是上屏时机**：
 /// 最终结论仍然来自下面那份完整结果（顺序、去重、缓存合并都不受它影响）。
+///
+/// 多工程：两条事件都带 `root`（本次扫的是哪个工程）。前端流式合并按
+/// 「根 + 模块」定位组——两个工程可能有同名录目，只按模块会并错组。
 fn fetch_status(
     app: &AppHandle,
     bridge: &Bridge,
@@ -754,6 +833,9 @@ fn fetch_status(
 ) -> Result<BridgeStatus, String> {
     let root_s = crate::nc_home::strip_verbatim(root).display().to_string();
     let emitter = app.clone();
+    // 闭包要整份带走 root 字符串（move 语义），args 又要借 root_s——
+    // 提前克隆一份给闭包，否则 E0505（borrow 与 move 冲突）
+    let root_emit = root_s.clone();
     let mut args: Vec<&str> = vec![&root_s];
     let joined = only.map(|set| set.iter().cloned().collect::<Vec<_>>().join("\t"));
     if let Some(j) = &joined {
@@ -772,6 +854,7 @@ fn fetch_status(
                         "done": p.get("done").and_then(|x| x.as_u64()),
                         "total": p.get("total").and_then(|x| x.as_u64()),
                         "module": p.get("module").and_then(|x| x.as_str()),
+                        "root": &root_emit,
                     }),
                 );
             }
@@ -784,6 +867,7 @@ fn fetch_status(
                 "svn-scan-unit",
                 serde_json::json!({
                     "epoch": epoch,
+                    "root": &root_emit,
                     "module": p.get("module").and_then(|x| x.as_str()).unwrap_or(""),
                     "items": items,
                 }),

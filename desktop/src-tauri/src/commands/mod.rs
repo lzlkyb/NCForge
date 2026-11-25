@@ -71,7 +71,7 @@ mod update;
 mod upm_cmds;
 mod vo_map_cmds;
 mod workspace_allowlist;
-mod workspace_cmds;
+pub(crate) mod workspace_cmds;
 mod workspace_edit_cmds;
 mod workspace_projects_cmds;
 

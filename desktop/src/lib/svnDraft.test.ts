@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { acknowledgeSvnUnknown, clearSvnPicked, completeSvnDraft, getSvnDraft, isSvnCommittable, isSvnPicked, markSvnUnknown, selectSvnPaths, selectSvnReviewed, setSvnMessage, syncSvnDraft, toggleSvnPicked } from "./svnDraft";
 import { keyOf, type ChangeItem } from "./svn";
 let root = "", id = 0;
-const file = (name: string, patch: Partial<ChangeItem> = {}): ChangeItem => ({ path: `${root}/${name}`, rel: name, module: "a", letter: "M", status: "modified", revision: 1, isDir: false, ignored: false, ...patch });
+const file = (name: string, patch: Partial<ChangeItem> = {}): ChangeItem => ({ root, path: `${root}/${name}`, rel: name, module: "a", letter: "M", status: "modified", revision: 1, isDir: false, ignored: false, ...patch });
 beforeEach(() => { root = `C:/draft-test-${++id}`; localStorage.clear(); });
 
 describe("SVN 提交草稿", () => {

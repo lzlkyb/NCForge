@@ -3,11 +3,25 @@
 //! 只回答「这个事件 / 路径归哪条通道」：文件树刷新、外部 java 改动、可审查文本、
 //! SVN 脏集、库目录来源。不摸 OS、无状态；合并与发送仍在 watcher.rs。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 /// 不参与刷新的目录名（任意一级命中即跳过）。比较忽略大小写：
 /// Windows 上 `NC\.SVN\` 与 `.svn` 是同一个目录。
 const IGNORED_DIRS: [&str; 3] = [".svn", ".git", ".idea"];
+
+/// 路径归属哪个被监听的根（**最长匹配**）。
+///
+/// 多工程：链接工程可能是工作区根的兄弟（`C:/aim`），也可能是嵌套的子目录
+/// （`C:/nc/pminv` 同时又是独立工程）。SVN 脏标记必须记在**路径所属的那个根**
+/// 的账上——记到短根（工作区根）上，会让它的缓存里多出不属于它的模块，而链接
+/// 工程自己永远不脏（`svn_status_cache::mark_dirty` 按根分账）。
+pub fn owning_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a Path> {
+    roots
+        .iter()
+        .filter(|r| path.starts_with(r))
+        .max_by_key(|r| r.as_os_str().len())
+        .map(|r| r.as_path())
+}
 
 /// 这个事件值不值得送进队列：内容 / 属性变更、全在元数据目录里的，回调里就丢掉。
 /// 平台的「可能丢事件」信号无论如何都要送。
@@ -18,7 +32,10 @@ const IGNORED_DIRS: [&str; 3] = [".svn", ".git", ".idea"];
 /// **可审查文本文件的内容变更是另一个例外**：AI 工具 / 别的编辑器改 `.xml`、
 /// `.sql`、`.properties`、`.js` 时，审查时间线、改动色条、已审角标都要跟着更新，
 /// 不送的话这些改动对工作台完全不可见（只有 `.java` 能进自动编译那条线）。
-pub fn worth_queueing(ev: &notify::Event, root: &Path) -> bool {
+///
+/// `roots` 是所有被监听的工程根（多工程）：SVN 那条判据按路径的**归属根**
+/// 判 `svn_relevant`——链接工程自己的根下叫什么，只有它自己说得清。
+pub fn worth_queueing(ev: &notify::Event, roots: &[PathBuf]) -> bool {
     ev.need_rescan()
         || (needs_tree_refresh(&ev.kind) && ev.paths.iter().any(|p| !is_ignored(p)))
         || (is_java_change(&ev.kind) && ev.paths.iter().any(|p| is_java_path(p)))
@@ -26,7 +43,11 @@ pub fn worth_queueing(ev: &notify::Event, root: &Path) -> bool {
         // 版本控制页的增量刷新要知道「哪个模块脏了」。这条比前三条宽：SVN 的
         // modified 只认 mtime/size，`touch` 一下、改个 .txt 都算——它们进不了
         // 文件树与审查时间线，但不送进来增量就会漏掉这次改动。
-        || (is_svn_watchable(&ev.kind) && ev.paths.iter().any(|p| svn_relevant(p, root)))
+        || (is_svn_watchable(&ev.kind)
+            && ev
+                .paths
+                .iter()
+                .any(|p| owning_root(roots, p).is_some_and(|r| svn_relevant(p, r))))
 }
 
 /// SVN 脏集关心的事件：除了「读」都算。

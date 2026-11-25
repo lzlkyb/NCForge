@@ -21,7 +21,15 @@ use super::workspace_allowlist::allowed_project_roots;
 /// 换工作区时把文件监听跟着换掉（旧监听 Drop 即停）。
 ///
 /// 监听起不来不影响切目录：树还有展开与手动刷新，监听只决定「外部改动后要不要自动刷新」。
-pub fn restart_watcher(app: &tauri::AppHandle, state: &AppState, root: &str) {
+///
+/// v2 多工程：`extra_roots` 是链接工程的根（调用方按 `roots_of` 算好，去掉主根）。
+/// 它们也要监听——SVN 脏标记记在各自的账上，否则链接工程的改动永远不进增量。
+pub fn restart_watcher(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    root: &str,
+    extra_roots: Vec<PathBuf>,
+) {
     let handle = app.clone();
     let emit: Arc<dyn Fn(crate::watcher::WatchBatch) + Send + Sync> = Arc::new(move |batch| {
         // 顺带把外部改动的 `.java` 推给 jdt.ls：影子源根是 junction，它自己看不见
@@ -50,13 +58,30 @@ pub fn restart_watcher(app: &tauri::AppHandle, state: &AppState, root: &str) {
         }
     });
     *state.watcher.lock().unwrap_or_else(|e| e.into_inner()) =
-        match crate::watcher::WorkspaceWatcher::start(PathBuf::from(root), emit) {
+        match crate::watcher::WorkspaceWatcher::start(PathBuf::from(root), extra_roots, emit) {
             Ok(w) => Some(w),
             Err(e) => {
                 log::warn!("文件监听未启动：{e}");
                 None
             }
         };
+}
+
+/// 除主根以外的已导入工程根（给文件监听的额外监听目标用）。
+///
+/// 比较口径与 `svn_cmds::target_root` 的 `norm_root` 一致（大小写 / 分隔符不敏感）：
+/// `roots_of` 返回 canonicalize 过的路径，与调用方的 `shown` 可能差盘符大小写。
+/// 取不到清单（配置目录不存在等）时返回空——主根本身的监听不受影响。
+pub fn linked_roots_except(cfg: &crate::config::AppConfig, primary: &str) -> Vec<PathBuf> {
+    let norm = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let want = norm(primary);
+    match super::svn_cmds::roots_of(cfg) {
+        Ok(roots) => roots
+            .into_iter()
+            .filter(|r| norm(&display_path(r)) != want)
+            .collect(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// 当前工作区根；未选择时返回 Err，让前端引导用户先选目录。
@@ -234,7 +259,10 @@ pub async fn set_workspace(
             Ok(())
         })
         .await?;
-    restart_watcher(&app, &state, &shown);
+    // v2 多工程：换监听时把链接工程一起挂上（SVN 脏标记按根分账）
+    let cfg = state.config.read().await.clone();
+    let extras = linked_roots_except(&cfg, &shown);
+    restart_watcher(&app, &state, &shown, extras);
     // 预处理：工作区打开后就开始建类索引，第一次保存不至于撞上 index-cold
     super::compile_cmds::spawn_prewarm(state.inner().clone());
     // 类型索引同步预热：换工程后第一次「找类」也要秒开

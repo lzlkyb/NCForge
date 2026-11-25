@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pathKey, svnCountParts, svnStatusCounts, treeSvnIndex } from "./treeSvn";
 import type { ChangeItem } from "./svn";
 
-const item = (path: string, patch: Partial<ChangeItem> = {}): ChangeItem => ({ path, letter: "M", isDir: false, ignored: false, rel: path, module: "ic", revision: 1, status: "modified", ...patch });
+const item = (path: string, patch: Partial<ChangeItem> = {}): ChangeItem => ({ root: "C:/Work/NC", path, letter: "M", isDir: false, ignored: false, rel: path, module: "ic", revision: 1, status: "modified", ...patch });
 
 describe("file-tree SVN status", () => {
   it("规范路径、按目录汇总，并排除相邻工作区与忽略项", () => {

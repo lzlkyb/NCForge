@@ -63,6 +63,8 @@ export function viewCounts(groups: readonly { items: readonly ChangeItem[] }[]) 
  * 路径的旧条目，不去重就会屏幕上出现两行同一个文件。替换而不是追加也保证了
  * 「增量刷新先种下缓存清单、脏模块的新条目再盖旧条目」这套玩法成立。
  *
+ * 多工程：组定位口径是「根 + 模块」——两个工程可能有同名录目，只按模块会并错组。
+ *
  * **不排序**——扫描还没结束，排了下一批条目到来还是会变，纯浪费；最终结果到达时
  * 整份换成规范序（后端 build_changes 排好的）。
  */
@@ -79,9 +81,9 @@ export function mergeStreamedItems(view: ChangesView, items: readonly ChangeItem
       }
     }
     if (placed) continue;
-    const group = groups.find(g => g.module === it.module);
+    const group = groups.find(g => g.root === it.root && g.module === it.module);
     if (group) group.items.push(it);
-    else groups.push({ module: it.module, items: [it] });
+    else groups.push({ root: it.root, module: it.module, items: [it] });
   }
   return { groups, ...viewCounts(groups) };
 }

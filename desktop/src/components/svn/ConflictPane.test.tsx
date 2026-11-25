@@ -11,7 +11,7 @@ import { ConflictPane } from "./ConflictPane";
 import { setSession } from "../../lib/workspaceSession";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let dispose = () => {};
-const file = { path: "D:/conflict/A.java", rel: "A.java", module: "根目录", letter: "C" as const, status: "conflicted", revision: 2, isDir: false, ignored: false };
+const file = { root: "D:/conflict", path: "D:/conflict/A.java", rel: "A.java", module: "根目录", letter: "C" as const, status: "conflicted", revision: 2, isDir: false, ignored: false };
 const version = (role: string, revision: number, text: string) => ({ role, revision, text, name: `A.java.${role}`, encoding: "UTF-8", binary: false });
 const fixture = { treeConflict: false, propertyConflict: false, textConflict: true, mine: version("mine", -1, "my content"), base: version("base", 2, "old content"), theirs: version("theirs", 9, "server content"), workingReadable: true, workingHasMarkers: false };
 beforeEach(() => { setSession({ root: "D:/conflict" }); mocks.snapshot.mockReset(); mocks.keep.mockReset(); });

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { mergeStreamedItems, nextSvnUnreviewed, svnFilterCounts, svnVisibleGroups, viewCounts } from "./svnList";
 import { keyOf, type ChangeItem, type ChangesView } from "./svn";
-const item = (name: string, mtimeMs: number, letter: ChangeItem["letter"] = "M"): ChangeItem => ({ path: `C:/work/${name}.java`, rel: `${name}.java`, module: "module", mtimeMs, letter, revision: 1, status: "modified", isDir: false, ignored: false });
+const item = (name: string, mtimeMs: number, letter: ChangeItem["letter"] = "M"): ChangeItem => ({ root: "C:/work", path: `C:/work/${name}.java`, rel: `${name}.java`, module: "module", mtimeMs, letter, revision: 1, status: "modified", isDir: false, ignored: false });
 describe("SVN visible review queue", () => {
   it("uses filtered time order and never jumps into hidden files", () => {
     const [a,b,c] = [item("A",1),item("B",3),item("Other",2)];
-    const groups = svnVisibleGroups({ groups: [{ module: "module", items: [a,b,c] }], total: 3, shown: 3, ignored: 0 }, "all", ".java", "mtime", false, new Set(), new Set());
+    const groups = svnVisibleGroups({ groups: [{ root: "C:/work", module: "module", items: [a,b,c] }], total: 3, shown: 3, ignored: 0 }, "all", ".java", "mtime", false, new Set(), new Set());
     expect(groups[0].items.map(it => it.rel)).toEqual(["B.java","Other.java","A.java"]);
     const filtered = groups[0].items.filter(it => it.path !== c.path);
     expect(nextSvnUnreviewed(filtered,b.path,new Set(),b.path)?.path).toBe(a.path);
@@ -15,7 +15,7 @@ describe("SVN visible review queue", () => {
     const a = item("A",1), b = item("B",2), c = item("C",3);
     const items = [a,b,c], picked = new Set<string>(), reviewed = new Set<string>();
     const outdated = new Set([keyOf(a.path), keyOf(b.path)]);
-    const view = { groups:[{ module:"module",items }], total:3, shown:3, ignored:0 };
+    const view = { groups:[{ root: "C:/work", module:"module",items }], total:3, shown:3, ignored:0 };
     const visible = (filter: "outdated" | "unreviewed") =>
       svnVisibleGroups(view,filter,"","path",false,reviewed,picked,outdated).flatMap(group => group.items);
     expect(svnFilterCounts(items,reviewed,picked,outdated)).toMatchObject({outdated:2,unreviewed:1});
@@ -34,7 +34,7 @@ describe("流式上屏的条目合并", () => {
     ({ ...item(name, 1), path: `C:/work/${module}/${name}.java`, rel: `${module}/${name}.java`, module, ignored });
   const view = (groups: ChangesView["groups"]): ChangesView => ({ groups, ...viewCounts(groups) });
   it("同模块追加、新模块建组，计数立刻跟上", () => {
-    const first = view([{ module: "pu", items: [of("pu", "A")] }]);
+    const first = view([{ root: "C:/work", module: "pu", items: [of("pu", "A")] }]);
     const merged = mergeStreamedItems(first, [of("pu", "B")]);
     expect(merged.groups.map(g => g.module)).toEqual(["pu"]);
     expect(merged.groups[0].items.map(it => it.rel)).toEqual(["pu/A.java", "pu/B.java"]);
@@ -57,12 +57,20 @@ describe("流式上屏的条目合并", () => {
     // 增量刷新：先种缓存清单，脏模块的新条目盖掉同一路径的旧条目
     const stale = of("pu", "A");
     const fresh = { ...stale, revision: 42 };
-    const after = mergeStreamedItems(view([{ module: "pu", items: [stale] }]), [fresh]);
+    const after = mergeStreamedItems(view([{ root: "C:/work", module: "pu", items: [stale] }]), [fresh]);
     expect(after.groups[0].items).toHaveLength(1);
     expect(after.groups[0].items[0].revision).toBe(42);
   });
+  it("同名录目不同工程是两组：流式合并按根+模块定位", () => {
+    // 两个工程都有 hotspot 模块，只按模块会并成一组，界面分不清是谁的改动
+    const other = { ...of("pu", "A"), root: "C:/aim", path: "C:/aim/pu/A.java", rel: "pu/A.java" };
+    const merged = mergeStreamedItems(view([{ root: "C:/work", module: "pu", items: [of("pu", "A")] }]), [other]);
+    expect(merged.groups).toHaveLength(2);
+    expect(merged.groups.map(g => `${g.root}/${g.module}`)).toEqual(["C:/work/pu", "C:/aim/pu"]);
+    expect(merged).toMatchObject({ total: 2, shown: 2 });
+  });
   it("不改动传入的 view（React 状态下每次合并都必须是新对象）", () => {
-    const base = view([{ module: "pu", items: [of("pu", "A")] }]);
+    const base = view([{ root: "C:/work", module: "pu", items: [of("pu", "A")] }]);
     const snapshot = JSON.stringify(base);
     mergeStreamedItems(base, [of("pu", "B")]);
     expect(JSON.stringify(base)).toBe(snapshot);

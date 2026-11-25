@@ -168,6 +168,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let app_config = config::load_config(&config_dir);
             let startup_root = app_config.workspace_root.clone();
+            // v2 多工程：链接工程也挂监听（SVN 脏标记按根分账，见 watcher.rs）。
+            // 必须赶在 AppState::new 把 app_config  Move 掉之前算。
+            let startup_extras = startup_root
+                .as_deref()
+                .map(|root| commands::linked_roots_except(&app_config, root))
+                .unwrap_or_default();
             let app_state = AppState::new(app_config, config_dir.clone());
             app.manage(app_state.clone());
             app.manage(db_transfer_destination::DestinationRegistry::default());
@@ -176,7 +182,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 上次的工作区在启动时就挂上文件监听：树第一次列目录后，外部改动立即自动刷新。
             // 失败只记日志（没有自动刷新，展开 / 手动刷新照常可用）。
             if let Some(root) = startup_root {
-                commands::restart_watcher(app.handle(), &app_state, &root);
+                commands::restart_watcher(app.handle(), &app_state, &root, startup_extras);
                 // 上次的工作区直接预热类索引：用户打开就能保存编译
                 commands::spawn_prewarm(app_state.clone());
                 // 类型索引也一起建：第一次 Ctrl+T 找类不该让用户等扫盘

@@ -32,6 +32,7 @@ import { RightPane } from "./RightPane";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const FILE = {
+  root: "D:/work/newar",
   path: "D:\\work\\newar\\modules\\a\\src\\A.java",
   rel: "a/src/A.java",
   module: "a",

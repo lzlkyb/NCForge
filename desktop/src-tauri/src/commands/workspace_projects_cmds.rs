@@ -115,6 +115,7 @@ pub struct WorkspaceCandidate {
 /// 导入管理卡会标「目录已不存在」。
 #[tauri::command]
 pub async fn save_project_members(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     members: Vec<crate::config::ProjectMemberConfig>,
 ) -> Result<Vec<crate::config::ProjectMemberConfig>, AppError> {
@@ -152,5 +153,13 @@ pub async fn save_project_members(
         })
         .await
         .map_err(|e| AppError::internal("workspace.membersSaveFailed", e))?;
+    // 导入清单变了：监听的根集合也要跟着换（新导入工程的 SVN 脏标记从此刻才有人记）。
+    // 重启监听会把主根重新置「不可信」，下一轮版本控制页全量——导入是低频显式
+    // 动作，这个代价换来的是新工程立刻进入增量轨道。
+    let cfg = state.config.read().await.clone();
+    if let Some(root) = cfg.workspace_root.clone() {
+        let extras = super::workspace_cmds::linked_roots_except(&cfg, &root);
+        super::workspace_cmds::restart_watcher(&app, state.inner(), &root, extras);
+    }
     Ok(saved)
 }

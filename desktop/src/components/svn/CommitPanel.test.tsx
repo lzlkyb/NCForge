@@ -6,7 +6,7 @@ import { CommitPanel } from "./CommitPanel";
 import { getSvnDraft, syncSvnDraft, toggleSvnPicked } from "../../lib/svnDraft";
 import { keyOf, type ChangeItem } from "../../lib/svn";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const file = (name: string): ChangeItem => ({path:`C:/svn-ui/${name}.java`,rel:`module/src/${name}.java`,module:"module",letter:"M",status:"modified",revision:2,isDir:false,ignored:false});
+const file = (name: string): ChangeItem => ({root:"C:/svn-ui",path:`C:/svn-ui/${name}.java`,rel:`module/src/${name}.java`,module:"module",letter:"M",status:"modified",revision:2,isDir:false,ignored:false});
 let dispose = () => {}, sequence = 0;
 afterEach(() => dispose());
 function render(files = [file("A"),file("B")], outdated = new Set<string>(), withReviewed = true) {

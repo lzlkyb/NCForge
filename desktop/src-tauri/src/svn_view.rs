@@ -37,6 +37,11 @@ pub struct ChangeItem {
     pub rel: String,
     /// 所属模块（工作区下的第一段目录），根目录下的文件为「根目录」。
     pub module: String,
+    /// 所属工程的工作副本根（v2 多工程：按工程分组、流式合盒都靠它）。
+    ///
+    /// 同名录目的两个工程（`pminv` 与 `aim` 都有 `hotspot` 目录）只有它能区分；
+    /// 前端 `mergeStreamedItems` 的组匹配也从「按模块」改成「按根 + 模块」。
+    pub root: String,
     /// 状态字母：M A D ? C ! R G。
     pub letter: String,
     pub status: String,
@@ -59,6 +64,8 @@ pub struct ChangeItem {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeGroup {
     pub module: String,
+    /// 该组所属工程的工作副本根（与组内条目一致）。
+    pub root: String,
     pub items: Vec<ChangeItem>,
 }
 
@@ -185,12 +192,14 @@ fn fs_modified_ms(path: &str) -> Option<i64> {
 /// 分组排序在 [`build_changes`]；单独拆出来给流式上屏用：桥每扫完一个模块就推
 /// 一次该模块的原始条目，后端转成界面条目立刻发给前端，不等整轮扫完。
 pub fn items_for(root: &Path, raw: &[RawEntry]) -> Vec<ChangeItem> {
+    let root_s = crate::nc_home::strip_verbatim(root).display().to_string();
     raw.iter()
         .map(|e| {
             let p = Path::new(&e.path);
             let rel = relative(root, p);
             ChangeItem {
                 module: module_of(&rel),
+                root: root_s.clone(),
                 ignored: is_ignored(&rel, e.dir),
                 path: e.path.clone(),
                 letter: status_letter(&e.status).to_string(),
@@ -218,6 +227,7 @@ pub fn build_changes(root: &Path, raw: &[RawEntry]) -> ChangesView {
             Some(g) => g.items.push(item),
             None => groups.push(ChangeGroup {
                 module: item.module.clone(),
+                root: item.root.clone(),
                 items: vec![item],
             }),
         }
@@ -228,6 +238,26 @@ pub fn build_changes(root: &Path, raw: &[RawEntry]) -> ChangesView {
             .cmp(&a.items.len())
             .then_with(|| a.module.cmp(&b.module))
     });
+    counts(groups, raw.len())
+}
+
+/// 多工程视图（v2）：每个根各走一遍 [`build_changes`]，按 `roots` 的顺序拼接——
+/// **工程Major**：先是一个工程的各组，再是下一个工程的。同名录目的两个工程
+/// （`pminv` 与 `aim` 都有 `hotspot`）因此是两个独立的组，前端按 `root` 区分。
+///
+/// 计数是各根之和（`shown` / `total` / `ignored` 与单根版同一口径）。
+pub fn build_changes_multi(per_root: &[(&Path, &[RawEntry])]) -> ChangesView {
+    let mut groups: Vec<ChangeGroup> = Vec::new();
+    let mut total = 0usize;
+    for (root, raw) in per_root {
+        total += raw.len();
+        groups.extend(build_changes(root, raw).groups);
+    }
+    counts(groups, total)
+}
+
+/// 分组 → 视图（三个计数与 `build_changes` 同一口径：shown = total − ignored）。
+fn counts(groups: Vec<ChangeGroup>, total: usize) -> ChangesView {
     let ignored: usize = groups
         .iter()
         .map(|g| g.items.iter().filter(|i| i.ignored).count())
@@ -236,7 +266,7 @@ pub fn build_changes(root: &Path, raw: &[RawEntry]) -> ChangesView {
     ChangesView {
         groups,
         shown,
-        total: raw.len(),
+        total,
         ignored,
     }
 }
@@ -420,6 +450,7 @@ mod tests {
             path: "a".into(),
             rel: "a".into(),
             module: "pu".into(),
+            root: "C:/ws".into(),
             letter: "M".into(),
             status: "modified".into(),
             revision: 1,
@@ -430,7 +461,48 @@ mod tests {
         let json = serde_json::to_string(&item).expect("序列化");
         assert!(json.contains("\"isDir\""), "字段名应是 camelCase：{json}");
         assert!(json.contains("\"mtimeMs\""), "字段名应是 camelCase：{json}");
+        assert!(
+            json.contains("\"root\""),
+            "多工程字段 root 必须下发：{json}"
+        );
         assert!(!json.contains("\"is_dir\""), "不能出现 snake_case：{json}");
+    }
+
+    #[test]
+    fn 多根视图_同名录目按根分开() {
+        // pminv 与 aim 都有 hotspot 目录：模块名撞车时只有 root 能区分两个组
+        let main = PathBuf::from("C:").join("nc");
+        let aim = PathBuf::from("C:").join("aim");
+        let raw_main = vec![raw(
+            &main.join("hotspot").join("A.java").to_string_lossy(),
+            "modified",
+            false,
+        )];
+        let raw_aim = vec![raw(
+            &aim.join("hotspot").join("B.java").to_string_lossy(),
+            "added",
+            false,
+        )];
+        let v = build_changes_multi(&[(&main, &raw_main), (&aim, &raw_aim)]);
+        assert_eq!(v.groups.len(), 2, "同名录目必须是两个组");
+        assert_eq!(v.groups[0].module, "hotspot");
+        assert_eq!(
+            v.groups[0].root,
+            crate::nc_home::strip_verbatim(&main).display().to_string()
+        );
+        assert_eq!(
+            v.groups[1].root,
+            crate::nc_home::strip_verbatim(&aim).display().to_string()
+        );
+        assert_eq!(v.total, 2);
+        assert_eq!(v.shown, 2);
+        assert_eq!(v.ignored, 0);
+        // 每个条目都带自己的根（流式合并按根+模块定位组）
+        for g in &v.groups {
+            for it in &g.items {
+                assert_eq!(it.root, g.root);
+            }
+        }
     }
 
     #[test]

@@ -30,6 +30,8 @@ export const svnStatusLabel: Record<StatusLetter, string> = {
 };
 
 export interface ChangeItem {
+  /** 所属工程（wc 根，不带 `\\?\` 前缀）。多工程下同名录目只有它能区分。 */
+  root: string;
   path: string;
   rel: string;
   module: string;
@@ -44,6 +46,8 @@ export interface ChangeItem {
 }
 
 export interface ChangeGroup {
+  /** 所属工程（wc 根）。多工程视图按「工程 → 模块」两级分组。 */
+  root: string;
   module: string;
   items: ChangeItem[];
 }
@@ -285,6 +289,8 @@ export interface ScanProgress {
   done: number | null;
   total: number | null;
   module: string | null;
+  /** 本次扫的是哪个工程（wc 根）。多工程扫描按根逐轮推进。 */
+  root: string;
 }
 
 export const onSvnScanProgress = (handler: (p: ScanProgress) => void) =>
@@ -303,6 +309,8 @@ export interface ScanUnit {
   epoch: number;
   /** 刚扫完的模块（`""` = 工作副本根那一层）。 */
   module: string;
+  /** 该模块所属的工程（wc 根）。两个工程可能有同名录目，只有它能区分。 */
+  root: string;
   items: ChangeItem[];
 }
 
@@ -409,7 +417,7 @@ export function sortChanges(groups: ChangeGroup[], mode: SortMode): ChangeGroup[
   const at = (it: ChangeItem) => it.mtimeMs ?? 0;
   const newest = (g: ChangeGroup) => g.items.reduce((m, it) => Math.max(m, at(it)), 0);
   const out = groups.map((g) => ({
-    module: g.module,
+    ...g,
     items: [...g.items].sort((a, b) => at(b) - at(a) || a.rel.toLowerCase().localeCompare(b.rel.toLowerCase())),
   }));
   out.sort((a, b) => newest(b) - newest(a) || a.module.localeCompare(b.module));
