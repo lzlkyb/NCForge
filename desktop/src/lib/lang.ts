@@ -16,6 +16,7 @@ import { setCodeDiags, type CodeDiag } from "./diagStore";
 import { getConfig } from "./appConfig";
 import { invoke, listen } from "./tauri";
 import { getSession } from "./workspaceSession";
+import { isSameRoot, owningRoot } from "./projectRoots";
 
 export type LangState = "stopped" | "starting" | "indexing" | "ready" | "error";
 
@@ -147,20 +148,49 @@ export function langReady(): boolean {
 
 // ───────────────────── 路径与模块 ─────────────────────
 
-/** `path` 在工作区下的模块名（工作区根下的第一级目录）；不在工作区内返回 null。 */
-export function moduleOfPath(path: string): string | null {
-  const root = getSession().root;
+/** 路径的归属：工程根（清单原值）+ 该根下的模块名。 */
+export interface PathLocated {
+  root: string;
+  module: string;
+}
+
+/**
+ * `path` 归属的工程根与该根下的模块名（v2 F12：按导入清单多根最长匹配）。
+ *
+ * 与旧版「只按会话根算」的差别：导入工程的文件也能算出模块（后端编译 /
+ * jdt.ls 都按这个归属走）。不在任何已导入工程里、或不在模块目录下
+ * （工程根下散放的文件）→ `null`。
+ */
+export function locateInProjects(path: string): PathLocated | null {
+  const sessionRoot = getSession().root;
+  const root = owningRoot(path, sessionRoot);
   if (!root) return null;
   const prefix = root.replace(/\\/g, "/").replace(/\/+$/, "") + "/", normalized = path.replace(/\\/g, "/");
   if (!normalized.toLowerCase().startsWith(prefix.toLowerCase())) return null;
   const seg = normalized.slice(prefix.length).split("/")[0];
-  return seg && normalized.length > prefix.length + seg.length ? seg : null;
+  if (!seg || normalized.length <= prefix.length + seg.length) return null;
+  return { root, module: seg };
 }
 
-/** 这个文件当前是不是由语言服务负责：是 .java，且属于正在服务的模块。 */
+/** `path` 在某个已导入工程下的模块名（该工程根下的第一级目录）；不在返回 null。 */
+export function moduleOfPath(path: string): string | null {
+  return locateInProjects(path)?.module ?? null;
+}
+
+/**
+ * 这个文件当前是不是由语言服务负责。
+ *
+ * B8（jdt.ls 多实例）落地前，服务只覆盖**会话根**：归属别的工程的同名录目
+ * （pminv/aim/bill 都有 hotspot）不能蹭当前实例——它的 classpath 与影子工程
+ * 都不在这份里，跳过去会是错的位置。多根判据只用来「算得出模块」，
+ * 「归不归当前实例管」仍按会话根卡这一道。
+ */
 export function inLangModule(path: string): boolean {
   if (!path.toLowerCase().endsWith(".java") || !view.module) return false;
-  return moduleOfPath(path)?.toLowerCase() === view.module.toLowerCase();
+  const located = locateInProjects(path);
+  if (!located) return false;
+  if (!isSameRoot(located.root, getSession().root)) return false;
+  return located.module.toLowerCase() === view.module.toLowerCase();
 }
 
 // ───────────────────── 文档同步 ─────────────────────
@@ -619,12 +649,17 @@ function freshIntent(): number {
  * 后端自己判幂等（`flat` 形态下一份实例覆盖全工作区，同工作区不会重启，
  * 只把「当前页模块」标签换成这里传的模块），所以这里不用再按模块名去猜。
  * 同一模块上次失败过不自动重试，避免循环弹错；用户可以手动重启。
+ *
+ * v2：归属根不是会话根时直接放弃——B8（jdt.ls 多实例）之前只服务会话根，
+ * 别给导入工程白拉一份约 700MB 的进程（后端 `resolve_module` 也按会话根
+ * 解析，发了同样被拒，还会在状态栏留一条难懂的错）。
  */
 export function ensureLang(path: string): void {
   if (!prefs.enabled || !prefs.autoStart) return;
   if (!path.toLowerCase().endsWith(".java")) return;
-  const module = moduleOfPath(path);
-  if (!module) return;
+  const located = locateInProjects(path);
+  if (!located || !isSameRoot(located.root, getSession().root)) return;
+  const module = located.module;
   if (view.module?.toLowerCase() === module.toLowerCase() && view.state !== "stopped") return;
   clearTimeout(startTimer);
   const gen = intentGen;
@@ -703,6 +738,11 @@ export function prepareLang(root: string): void {
 export function startLangNow(path: string): void {
   const operation = beginOperation({ key: "language.control", label: "请求启动代码智能", scope: path, page: "files", path, phase: "等待旧请求结束并准备语言服务" });
   if (!operation) return;
+  const located = locateInProjects(path);
+  if (!located || !isSameRoot(located.root, getSession().root)) {
+    operation.finish("failed", "该文件不在当前工作区的工程里，暂不能启动代码智能（多实例支持在 B8）");
+    return;
+  }
   clearTimeout(startTimer);
   // 手动启动就是最新意图：防抖里排着的旧目标作废，免得同一模块连起两轮。
   const gen = freshIntent();
@@ -726,6 +766,11 @@ export function stopLang(): Promise<void> {
 export async function restartLang(path: string): Promise<void> {
   const operation = beginOperation({ key: "language.control", label: "请求重启代码智能", scope: path, page: "files", path, phase: "停止旧语言服务" });
   if (!operation) return;
+  const located = locateInProjects(path);
+  if (!located || !isSameRoot(located.root, getSession().root)) {
+    operation.finish("failed", "该文件不在当前工作区的工程里，暂不能重启代码智能（多实例支持在 B8）");
+    return;
+  }
   clearTimeout(startTimer);
   const gen = freshIntent();
   try {

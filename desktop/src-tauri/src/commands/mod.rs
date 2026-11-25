@@ -17,6 +17,7 @@ mod change_shelf_cmds;
 mod client_cmds;
 mod compile_cmds;
 mod compile_index;
+mod compile_roots;
 mod db_cmds;
 mod db_conn_cmds;
 mod db_export_cmds;

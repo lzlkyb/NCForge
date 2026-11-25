@@ -582,7 +582,7 @@ fn launch(
     let (index, seed) = cached_index(
         &nc_home,
         &state.config_dir.join("class-index.bin"),
-        module,
+        &super::compile_cmds::seed_key(root, module),
         &|s| {
             if lock_lang(state).cancel_epoch != cancel_epoch {
                 return;

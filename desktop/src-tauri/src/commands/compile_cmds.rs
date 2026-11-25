@@ -7,15 +7,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::compile::{self, CompileResult};
-use crate::security::path::{display_path, resolve_safe_path_async};
+use crate::security::path::display_path;
 use crate::state::AppState;
 
 // 类索引缓存与编译闸在 compile_index（体量门禁拆分）；对外路径保持不变。
 pub(crate) use super::compile_index::invalidate_index;
 pub use super::compile_index::spawn_prewarm;
 pub(super) use super::compile_index::{
-    cache_seed, cached_index, index_ready, lookup_index, warm_index, CompileSlot,
+    cache_seed, cached_index, index_ready, lookup_index, seed_key, warm_index, CompileSlot,
 };
+// 多工程归属（v2，「打开谁编译谁」）的路径解析在 compile_roots（体量门禁拆分）；
+// 对外路径保持不变：`super::compile_cmds::ProjectRoots` 等仍解析到这里。
+use super::compile_roots::resolve_in_root;
+pub(super) use super::compile_roots::{resolve_in_root_at, resolve_in_roots, ProjectRoots};
 
 /// ecj 候选顺序：外部资源包（按需下载安装）→ 安装包资源目录（v0.1.0 及以前的
 /// 旧安装兜底）→ 源码树资源（开发模式）。
@@ -76,29 +80,6 @@ pub(super) async fn workspace_roots(state: &AppState) -> Result<(String, PathBuf
     Ok((raw, PathBuf::from(display_path(&canon))))
 }
 
-/// 在已知工作区根的前提下解析一个路径（`compile_file` 批量用：根只算一次）。
-///
-/// 返回 `Ok(None)` = 在工作区内、但不在任何模块目录下。
-async fn resolve_in_root(
-    root_raw: &str,
-    root: &Path,
-    path: &str,
-) -> Result<Option<(PathBuf, String, PathBuf)>, String> {
-    // async 命令链上做路径校验：canonicalize 是同步磁盘操作，走 spawn_blocking，
-    // 否则网络盘上几个校验就能把 IPC 层堵住（审查报告 D2）
-    let target = resolve_safe_path_async(
-        path.to_string(),
-        vec![root_raw.to_string()],
-        Vec::new(),
-        true,
-    )
-    .await?;
-    // resolve_safe_path 返回的是 canonicalize 后带 `\?\` 前缀的路径，工作区根是去掉前缀的，
-    // 两边都规整成同一种写法，否则 strip_prefix 永远匹配不上。
-    let target = PathBuf::from(display_path(&target));
-    Ok(compile::module_of(root, &target).map(|module| (root.to_path_buf(), module, target)))
-}
-
 /// `resolve_module` 的「可能不属于任何模块」版本：返回 `Ok(None)` 表示这个路径
 /// 在工作区内、但不在任何模块目录下（工作区根下散放的 `.java` 就是这种情况）。
 ///
@@ -155,14 +136,26 @@ pub(super) fn deploy_after_compile(
 /// 先按依赖闭包把被依赖的模块带到最新（Auto：没变就跳），再编目标模块；
 /// 依赖编不过 → 目标标 blocked，不起 JVM。强制全量是另一个命令
 /// （`build_rebuild_module`「重新编译本模块」），两个入口语义不再混用。
+///
+/// `root`（v2）：显式目标工程根。给了就必须在导入清单里，且 `path` 落在它下面；
+/// 不给则按 `path` 归属（多根最长匹配）——「打开谁编译谁」的默认形态。
 #[tauri::command]
 pub async fn compile_module(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     path: String,
+    root: Option<String>,
 ) -> Result<CompileResult, String> {
-    let (_, module, _target) = resolve_module(&state, &path).await?;
-    let ctx = super::build_engine::context(app, state.inner()).await?;
+    let roots = ProjectRoots::load(&state).await?;
+    let resolved = match root.as_deref() {
+        Some(r) => resolve_in_root_at(&roots, roots.index_of(r)?, &path).await?,
+        None => resolve_in_roots(&roots, &path).await?.ok_or_else(|| {
+            "所选路径不在任何已导入工程的模块里（工程根应是 newar 这类包含各模块的目录）"
+                .to_string()
+        })?,
+    };
+    let module = resolved.module;
+    let ctx = super::build_engine::context_for_root(app, state.inner(), resolved.root).await?;
     tauri::async_runtime::spawn_blocking(move || {
         // 同进程只允许一轮编译（前端标志挡不住切页/双击/命令重入）
         let _slot = CompileSlot::acquire()
@@ -259,6 +252,9 @@ pub enum CompileFileOutcome {
     Skipped { code: &'static str, message: String },
 }
 
+/// `compile_file` 的分桶：归属工程根下标 →（模块名 → 待编文件）。
+type FileBuckets = Vec<(usize, Vec<(String, Vec<PathBuf>)>)>;
+
 /// 编译**一批文件**（编辑器保存后自动编译走这条；手动「编译当前文件」传一个）。
 ///
 /// 一批里可能跨模块，按模块分组后**每组一轮 JVM**：ecj 启动约 0.9 s，一个文件一轮
@@ -279,46 +275,66 @@ pub async fn compile_file(
     paths: Vec<String>,
 ) -> Result<CompileFileOutcome, String> {
     // 先把能编的挑出来：非 `.java`、不在任何模块里的路径都是「没什么可编的」，
-    // 不是错误——保存 xml/properties，或工作区根下散放的 .java 都会走到这里。
-    // 根只规整一次：一批可能有二三十个文件，每个都 canonicalize 一遍根目录是白算。
-    let (root_raw, root) = workspace_roots(&state).await?;
-    let mut groups: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    // 不是错误——保存 xml/properties，或工程根下散放的 .java 都会走到这里。
+    // v2：按**归属工程根**分桶——一批可能跨工程（两个工程的文件都开着、都保存了），
+    // 每根一个 `Ctx`（classpath / 清单 / 脏集都按那个根算），同模块名不会串。
+    let roots = ProjectRoots::load(&state).await?;
+    let mut buckets: FileBuckets = Vec::new();
     let mut skip_message: Option<String> = None;
     for p in paths {
         if !p.to_ascii_lowercase().ends_with(".java") {
             skip_message.get_or_insert_with(|| format!("{p} 不是 .java 文件，没有可编译的内容"));
             continue;
         }
-        let Some((_, module, file)) = resolve_in_root(&root_raw, &root, &p).await? else {
+        let Some(r) = resolve_in_roots(&roots, &p).await? else {
             skip_message.get_or_insert_with(|| {
-                "这些文件不在工作区的任何模块里（工作区根应是 newar 这类包含各模块的目录）"
+                "这些文件不在任何已导入工程的模块里（工程根应是 newar 这类包含各模块的目录）"
                     .to_string()
             });
             continue;
         };
-        match groups.iter_mut().find(|(m, _)| *m == module) {
+        let groups = match buckets.iter_mut().find(|(i, _)| *i == r.root_idx) {
+            Some((_, groups)) => groups,
+            None => {
+                buckets.push((r.root_idx, Vec::new()));
+                &mut buckets.last_mut().expect("刚 push 进去").1
+            }
+        };
+        match groups.iter_mut().find(|(m, _)| *m == r.module) {
             Some((_, files)) => {
-                if !files.contains(&file) {
-                    files.push(file);
+                if !files.contains(&r.target) {
+                    files.push(r.target);
                 }
             }
-            None => groups.push((module, vec![file])),
+            None => groups.push((r.module, vec![r.target])),
         }
     }
-    if groups.is_empty() {
+    if buckets.is_empty() {
         return Ok(CompileFileOutcome::Skipped {
             code: "no-module",
             message: skip_message.unwrap_or_else(|| "没有可编译的 .java 文件".to_string()),
         });
     }
-    let ctx = super::build_engine::context(app, state.inner()).await?;
+    let mut per_root: Vec<super::build_engine::Ctx> = Vec::with_capacity(buckets.len());
+    for (idx, _) in &buckets {
+        per_root.push(
+            super::build_engine::context_for_root(
+                app.clone(),
+                state.inner(),
+                roots.canon(*idx).to_path_buf(),
+            )
+            .await?,
+        );
+    }
+    let groups_of = buckets.into_iter().map(|(_, g)| g).collect::<Vec<_>>();
 
     tauri::async_runtime::spawn_blocking(move || {
         // 索引还没建好就先跳过：首次冷扫 10~100 秒，把它挂在「保存」上会一直亮着
         // 「编译中」（期间命令面板里的编译项全灰），而自动编译这条链路又刻意不写
         // 编译日志，用户只会看到编辑器卡住。顺手在后台起一次建索引，下次保存就能编上。
-        if !index_ready(&ctx.nc_home) {
-            warm_index(ctx.nc_home.clone(), ctx.cache_path.clone());
+        // 索引按 NC home 分（全局），几个根共用一份，看第一个就行。
+        if !index_ready(&per_root[0].nc_home) {
+            warm_index(per_root[0].nc_home.clone(), per_root[0].cache_path.clone());
             return Ok(CompileFileOutcome::Skipped {
                 code: "index-cold",
                 message:
@@ -335,13 +351,22 @@ pub async fn compile_file(
         };
         // 能拿到闸说明此刻没有别的编译，上一轮的取消标志已经过期，必须清掉，
         // 否则用户上次点过「取消」，从此每次保存都立刻 CANCELLED
-        ctx.st
+        per_root[0]
+            .st
             .compile_cancel
             .store(false, std::sync::atomic::Ordering::SeqCst);
         // 自动编译不写 compile-log（那是手动编译的输出面板）；fast=true 让 JVM 参数
         // 偏向「起得快」。也**不投送元数据**：单个 class 与 upm 无关。
-        let (result, _) = super::build_engine::compile_files(&ctx, groups, true, true)?;
-        Ok(CompileFileOutcome::Done { result })
+        // 跨工程时每根各跑一轮：ecj 的 classpath 是那个工程自己的，混在一轮里
+        // 会拿 A 工程的 jar 解 B 工程的类。
+        let mut results = Vec::with_capacity(per_root.len());
+        for (ctx, groups) in per_root.into_iter().zip(groups_of) {
+            let (result, _) = super::build_engine::compile_files(&ctx, groups, true, true)?;
+            results.push(result);
+        }
+        Ok(CompileFileOutcome::Done {
+            result: super::build_engine::merge_compile_results(results, 0),
+        })
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))?
@@ -365,118 +390,61 @@ pub async fn compile_incremental(
     state: tauri::State<'_, Arc<AppState>>,
     paths: Vec<String>,
 ) -> Result<CompileResult, String> {
-    let (root_raw, root) = workspace_roots(&state).await?;
-    let mut modules: Vec<String> = Vec::new();
-    let mut java_paths: Vec<PathBuf> = Vec::new();
+    // v2：按**归属工程根**分桶。一批可能跨工程（两个工程的文件都开着、都保存了），
+    // 每根一个 `Ctx` 串行跑——编译闸本来就只允许一轮，跨根也不会更慢。
+    let roots = ProjectRoots::load(&state).await?;
+    // (root_idx, 模块名, 文件)；保序 = 首现序
+    let mut buckets: Vec<(usize, Vec<String>, Vec<PathBuf>)> = Vec::new();
     for p in paths {
         if !p.to_ascii_lowercase().ends_with(".java") {
             continue;
         }
-        if let Some((_, module, _)) = resolve_in_root(&root_raw, &root, &p).await? {
-            if !modules.iter().any(|m| m.eq_ignore_ascii_case(&module)) {
-                modules.push(module);
+        let Some(r) = resolve_in_roots(&roots, &p).await? else {
+            continue;
+        };
+        match buckets.iter_mut().find(|(i, _, _)| *i == r.root_idx) {
+            Some((_, modules, files)) => {
+                if !modules.iter().any(|m| m.eq_ignore_ascii_case(&r.module)) {
+                    modules.push(r.module);
+                }
+                files.push(r.target);
             }
-            java_paths.push(PathBuf::from(p));
+            None => buckets.push((r.root_idx, vec![r.module], vec![r.target])),
         }
     }
-    if modules.is_empty() {
-        return Err("这些文件不在工作区的任何模块里，没有可增量编译的内容".to_string());
+    if buckets.iter().all(|(_, m, _)| m.is_empty()) {
+        return Err("这些文件不在任何已导入工程的模块里，没有可增量编译的内容".to_string());
     }
-    let ctx = super::build_engine::context(app, state.inner()).await?;
+    let mut per_root: Vec<super::build_engine::Ctx> = Vec::with_capacity(buckets.len());
+    for (idx, _, _) in &buckets {
+        per_root.push(
+            super::build_engine::context_for_root(
+                app.clone(),
+                state.inner(),
+                roots.canon(*idx).to_path_buf(),
+            )
+            .await?,
+        );
+    }
+    let jobs = buckets
+        .into_iter()
+        .map(|(_, modules, files)| (modules, files))
+        .collect::<Vec<_>>();
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = CompileSlot::acquire()
             .ok_or_else(|| "已有一次编译在进行，跳过这次空闲增量".to_string())?;
-        // 前端已知保存了这些文件：主动注入脏集，不依赖 watcher 事件时序
-        // （监听事件可能晚于 2.5s 空闲窗，光等 watcher 会漏掉本次保存）。
-        if ctx.incremental_stat {
-            crate::compile_dirty::mark(&ctx.root, &java_paths, false, false);
-        }
-        ctx.st
+        per_root[0]
+            .st
             .compile_cancel
             .store(false, std::sync::atomic::Ordering::SeqCst);
-        // 整轮增量的墙钟（含决策 / 传播 / 清单，不只是 ecj 那段）。底层
-        // `compile::compile` 的 duration_ms 只覆盖编译本身，命令层这一条才是
-        // 「保存后空闲增量到底花多久」的完整口径，供速度基线取数。
-        let started = std::time::Instant::now();
-        let module_count = modules.len();
-        let mut results = Vec::with_capacity(modules.len());
+        let mut results = Vec::with_capacity(per_root.len());
         let mut files = 0usize;
-        // 结构变了的源文件 / 删除的源文件（只有编成功才算数：失败时旧产物仍在使用）
-        let mut changed_files: Vec<PathBuf> = Vec::new();
-        let mut removed_all: Vec<crate::build_state::RemovedSource> = Vec::new();
-        for module in modules {
-            let built = super::build_engine::build_one(
-                &ctx,
-                &module,
-                super::build_engine::Mode::Auto,
-                false,
-                0,
-            )?;
-            if built.struct_changed && built.result.error_count == 0 {
-                for p in &built.changed_files {
-                    if !changed_files.contains(p) {
-                        changed_files.push(p.clone());
-                    }
-                }
-                removed_all.extend(built.removed.iter().cloned());
-            }
-            files += built.result.source_count;
-            results.push(built.result);
+        for (ctx, (modules, java_paths)) in per_root.into_iter().zip(jobs) {
+            let r = super::build_engine::incremental_modules(&ctx, &modules, &java_paths)?;
+            files += r.source_count;
+            results.push(r);
         }
-        // 保存后的快速编译发现不了跨模块结构变化，这里补上引用方，drain 到稳定。
-        // 种子分两类：intra（build_one 产出，模块内引用方已在归属模块编过）只对
-        // 其它模块传播；fresh（传播新产出）连归属模块的模块内引用方也要补编。
-        // 不能按「做过结构传播的模块」整体跳过——同轮一起改的两个源模块互相引用时
-        // （如常量内联），先编的那个用的是对方的旧产物，必须再编一次。
-        let mut pending_fresh: Vec<PathBuf> = Vec::new();
-        let mut pending_intra = changed_files;
-        let mut pending_removed = removed_all;
-        let mut rounds = 0u32;
-        let no_skip: std::collections::HashSet<String> = std::collections::HashSet::new();
-        while !pending_fresh.is_empty()
-            || !pending_intra.is_empty()
-            || !pending_removed.is_empty()
-        {
-            if rounds >= super::build_engine::MAX_STRUCT_ROUNDS {
-                log::warn!("空闲增量：跨模块结构传播超 {rounds} 轮未收敛，留给「编译全部模块」保底");
-                break;
-            }
-            let mut unparsed: std::collections::HashSet<String> =
-                std::collections::HashSet::new();
-            match super::build_engine::propagate_structural(
-                &ctx,
-                &pending_fresh,
-                &pending_intra,
-                &pending_removed,
-                &no_skip,
-                &mut unparsed,
-            )? {
-                None => {
-                    if unparsed.contains("*") {
-                        log::warn!("空闲增量：改动源码解析不出类型名，跨模块传播跳过，留给「编译全部模块」保底");
-                    }
-                    break;
-                }
-                Some(p) => {
-                    files += p.result.source_count;
-                    results.push(p.result);
-                    pending_fresh = p.next;
-                    pending_intra = Vec::new();
-                    pending_removed = Vec::new();
-                    rounds += 1;
-                }
-            }
-        }
-        let mut merged = super::build_engine::merge_compile_results(results, files);
-        // 同一模块可能出现两条账本（make + 传播补编），按名合并
-        super::build_engine::dedup_ledgers(&mut merged.modules);
-        super::build_engine::append_history(&ctx, &merged);
-        log::info!(
-            "增量编译：{module_count} 个模块 · {files} 个文件 · {} ms · {} 错误",
-            started.elapsed().as_millis(),
-            merged.error_count
-        );
-        Ok(merged)
+        Ok(super::build_engine::merge_compile_results(results, files))
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))?
@@ -493,19 +461,35 @@ pub fn compile_cancel(state: tauri::State<'_, Arc<AppState>>) {
         .store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// 按依赖顺序编译工作区里的全部模块。
+/// 按依赖顺序编译一个工程里的全部模块。
 ///
 /// 与 `compile_module` 的差别只有两点：编哪些、按什么顺序。代价在于**失败即停**——
 /// 被依赖的模块编不过时，后面的模块只会报一堆「找不到符号」的连带错误，
 /// 那种刷屏比停下来更难定位。
+///
+/// `root`（v2）：显式目标工程根——「编译这个工程的全部模块」。不给则编会话根
+/// （旧行为）。给了但不在导入清单里 → 拒。
 #[tauri::command]
 pub async fn compile_all_modules(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     force_full: Option<bool>,
     skip_deploy: Option<bool>,
+    root: Option<String>,
 ) -> Result<CompileResult, String> {
-    let mut ctx = super::build_engine::context(app, state.inner()).await?;
+    let mut ctx = match root.as_deref() {
+        Some(r) => {
+            let roots = ProjectRoots::load(&state).await?;
+            let idx = roots.index_of(r)?;
+            super::build_engine::context_for_root(
+                app,
+                state.inner(),
+                roots.canon(idx).to_path_buf(),
+            )
+            .await?
+        }
+        None => super::build_engine::context(app, state.inner()).await?,
+    };
     // 组合开发流程显式投送一次；这里只覆盖本次上下文，不改变用户的自动投送配置。
     if skip_deploy.unwrap_or(false) {
         ctx.deploy_on_start = false;

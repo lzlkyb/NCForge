@@ -19,8 +19,15 @@ use crate::state::AppState;
 /// `pub(crate)`：`nc_manifest_cmds` 取每个工程根的 manifest.xml、`library_cmds`
 /// 数各工程的库文件、`workspace_cmds` 的读写路径解析，用的都是同一份白名单，
 /// 不能再自己拼一遍（两处规则迟早走偏）。
-pub(crate) async fn allowed_project_roots(state: &AppState) -> Vec<String> {
-    let cfg = state.config.read().await.clone();
+/// 白名单口径的同步核心（吃 `cfg`）。
+///
+/// 与 [`allowed_project_roots`] 同一份规则，拆出来给两种调用方：
+/// - 「已在阻塞线程里」的（svn / 编译的路径解析）——再包一层 async 是白等；
+/// - 单测——口径必须有能直接构造 `cfg` 的入口，否则只能整AppState。
+///
+/// 主工程目录不在盘上时只回主工程原值：白名单要盖住「刚移走的工程」，而
+/// canonicalize 失败不该让整个清单空掉（`resolve_safe_path` 会给出明确错误）。
+pub(crate) fn allowed_roots_from(cfg: &crate::config::AppConfig) -> Vec<String> {
     let Some(primary) = cfg.workspace_root.clone() else {
         return Vec::new();
     };
@@ -30,22 +37,23 @@ pub(crate) async fn allowed_project_roots(state: &AppState) -> Vec<String> {
     }
     let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
     let members = cfg.project_members.clone();
-    let fallback = primary.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut roots = vec![primary];
-        for p in
-            crate::workspace_projects::merge(&primary_path, &overrides, members.as_deref(), None)
-        {
-            let Some(root) = p.root else { continue };
-            if !PathBuf::from(&root).is_dir() {
-                continue;
-            }
-            if !roots.iter().any(|r| r.eq_ignore_ascii_case(&root)) {
-                roots.push(root);
-            }
+    let mut roots = vec![primary];
+    for p in crate::workspace_projects::merge(&primary_path, &overrides, members.as_deref(), None) {
+        let Some(root) = p.root else { continue };
+        if !PathBuf::from(&root).is_dir() {
+            continue;
         }
-        roots
-    })
-    .await
-    .unwrap_or_else(|_| vec![fallback])
+        if !roots.iter().any(|r| r.eq_ignore_ascii_case(&root)) {
+            roots.push(root);
+        }
+    }
+    roots
+}
+
+pub(crate) async fn allowed_project_roots(state: &AppState) -> Vec<String> {
+    let cfg = state.config.read().await.clone();
+    let fallback = cfg.workspace_root.clone().unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || allowed_roots_from(&cfg))
+        .await
+        .unwrap_or_else(|_| vec![fallback])
 }

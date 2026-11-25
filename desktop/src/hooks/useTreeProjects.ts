@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LinkedProject } from "../lib/linkedProjects";
 import { resolvableProjects, treeProjects, workspaceProjects } from "../lib/treeProjects";
+import { clearProjectRoots, publishProjectRoots } from "../lib/projectRoots";
 
 interface CacheEntry {
   at: number;
@@ -23,6 +24,9 @@ const cache = new Map<string, CacheEntry>();
  *
  * 版本号 + 订阅：让所有在用的 `useTreeProjects`（文件树 / 元数据页 / 搜索页
  * 三处实例）立刻重取，而不是只清缓存等下次挂载。
+ *
+ * 归属判据快照（`projectRoots`，自动编译 / 语言服务按它定「打开谁编译谁」）
+ * 一起作废：重取期间回落单根旧行为，比拿已删除的工程根去编要好。
  */
 const treeProjectsListeners = new Set<() => void>();
 let treeProjectsVersion = 0;
@@ -34,6 +38,7 @@ function subscribeTreeProjects(listener: () => void): () => void {
 
 export function invalidateTreeProjects(): void {
   cache.clear();
+  clearProjectRoots();
   treeProjectsVersion += 1;
   for (const l of treeProjectsListeners) l();
 }
@@ -75,11 +80,13 @@ export function useTreeProjects(root: string | null): TreeProjectsState {
   useEffect(() => {
     if (!root) {
       setState({ workspaceProjects: [], loading: false, error: null });
+      clearProjectRoots();
       return;
     }
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
       setState({ workspaceProjects: hit.workspaceProjects, loading: false, error: null });
+      publishProjectRoots(root, hit.workspaceProjects.map((p) => p.root));
       return;
     }
     let alive = true;
@@ -99,6 +106,8 @@ export function useTreeProjects(root: string | null): TreeProjectsState {
       const rows = workspace ? resolvableProjects(workspace) : closureRows;
       cache.set(key, { at: Date.now(), projects: closureRows, workspaceProjects: rows });
       setState({ workspaceProjects: rows, loading: false, error: null });
+      // 归属判据快照（F12）：自动编译 / 语言服务按它定「打开谁编译谁」
+      publishProjectRoots(root, rows.map((p) => p.root));
     })();
     return () => {
       alive = false;

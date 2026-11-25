@@ -62,11 +62,24 @@ impl Drop for CompileSlot {
     }
 }
 
+/// 种子键：`<root>\0<module>`。
+///
+/// 跨工程可能有同名录目（pminv/aim/bill 三个工程都有 hotspot），只按模块名记种子
+/// 会把 A 工程挑好的 jar 集喂给 B 工程的同名录目——NC home 里同名类散在多个 jar
+/// 中，起始 classpath 多一份少一份都可能改变解析结果。B7「按目标 root 天然隔离」
+/// 在进程内缓存这一层也要算数。
+///
+/// 只取索引不关心种子的调用方（jar 符号 / 类型搜索 / 预热）传 `""`。
+pub(super) fn seed_key(root: &Path, module: &str) -> String {
+    format!("{}\0{}", root.display(), module)
+}
+
 /// `lookup_index` 的命中结果：类索引 + 该模块上次用到的 jar 序号。
 type IndexHit = (Arc<ClassIndex>, Vec<u32>);
 
 /// 已有这个 home 的索引就取出来（短锁），没有则 `None`。
-pub(super) fn lookup_index(nc_home: &Path, module: &str) -> Result<Option<IndexHit>, String> {
+/// `key` = `seed_key(root, module)`；传 `""` 表示只要索引、不要种子。
+pub(super) fn lookup_index(nc_home: &Path, key: &str) -> Result<Option<IndexHit>, String> {
     let guard = CACHE.lock().map_err(|_| "内部状态异常".to_string())?;
     let Some(c) = guard.as_ref() else {
         return Ok(None);
@@ -76,26 +89,27 @@ pub(super) fn lookup_index(nc_home: &Path, module: &str) -> Result<Option<IndexH
     }
     Ok(Some((
         c.index.clone(),
-        c.seeds.get(module).cloned().unwrap_or_default(),
+        c.seeds.get(key).cloned().unwrap_or_default(),
     )))
 }
 
 /// 取（或首次构建）类索引，并带出该模块上次编译用到的 jar；进程内复用。
 /// 首次冷扫约 10~100 秒，之后读磁盘缓存不到 1 秒。编译与语言服务共用这一份。
+/// `key` = `seed_key(root, module)`。
 pub(super) fn cached_index(
     nc_home: &Path,
     cache_path: &Path,
-    module: &str,
+    key: &str,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<(Arc<ClassIndex>, Vec<u32>), String> {
-    if let Some(hit) = lookup_index(nc_home, module)? {
+    if let Some(hit) = lookup_index(nc_home, key)? {
         return Ok(hit);
     }
     // 先给一行反馈再排队：后到的调用者以前是彻底静默的
     log("类索引还没就绪，正在等待（首次建索引要 10~100 秒）…");
     let _gate = INDEX_GATE.lock().map_err(|_| "内部状态异常".to_string())?;
     // 双重检查：排队期间别人可能刚建完
-    if let Some(hit) = lookup_index(nc_home, module)? {
+    if let Some(hit) = lookup_index(nc_home, key)? {
         return Ok(hit);
     }
     log("正在建立 NC 类索引（首次较慢，之后会缓存）…");
@@ -115,18 +129,19 @@ pub(super) fn cached_index(
     let c = guard.as_ref().ok_or("内部状态异常")?;
     Ok((
         c.index.clone(),
-        c.seeds.get(module).cloned().unwrap_or_default(),
+        c.seeds.get(key).cloned().unwrap_or_default(),
     ))
 }
 
-/// 把一次编译最终用到的 jar 记回内存 seed：下一次同模块编译直接带上，少跑几轮「按报错补 jar」。
-pub(super) fn cache_seed(module: &str, jars: Vec<u32>) {
+/// 把一次编译最终用到的 jar 记回内存 seed：下一次同工程同模块编译直接带上，
+/// 少跑几轮「按报错补 jar」。`key` = `seed_key(root, module)`。
+pub(super) fn cache_seed(key: &str, jars: Vec<u32>) {
     if jars.is_empty() {
         return;
     }
     if let Ok(mut guard) = CACHE.lock() {
         if let Some(c) = guard.as_mut() {
-            c.seeds.insert(module.to_string(), jars);
+            c.seeds.insert(key.to_string(), jars);
         }
     }
 }

@@ -17,7 +17,8 @@ vi.mock("./tauri", () => ({ invoke: (...a: unknown[]) => h.invoke(...a), listen:
 vi.mock("./appConfig", () => ({ getConfig: () => ({}) }));
 vi.mock("./workspaceSession", () => ({ getSession: () => ({ root: h.root }) }));
 
-import { ensureLang, loadJdtSource, restartLang, startLangNow, stopLang } from "./lang";
+import { ensureLang, inLangModule, loadJdtSource, locateInProjects, moduleOfPath, refreshLangStatus, restartLang, startLangNow, stopLang } from "./lang";
+import { clearProjectRoots, publishProjectRoots } from "./projectRoots";
 
 const JAVA = "C:\\ws\\gl\\A.java";
 
@@ -306,5 +307,62 @@ describe("手动语言服务请求反馈", () => {
   it("自动 ensureLang 不登记全局用户任务", async () => {
     ensureLang(JAVA); await vi.advanceTimersByTimeAsync(1500);
     expect(getOperations()).toHaveLength(0);
+  });
+});
+
+describe("v2 多工程归属（F12）", () => {
+  beforeEach(() => {
+    h.root = "C:\\ws";
+    h.invoke.mockReset();
+    h.invoke.mockImplementation(async (cmd: string) => (cmd === "lang_stop" ? undefined : {}));
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    clearProjectRoots();
+    vi.useRealTimers();
+  });
+
+  it("locateInProjects 按导入清单多根算归属与模块", () => {
+    publishProjectRoots("C:\\ws", ["D:\\other\\bill", "C:\\ws\\modules\\pminv"]);
+    expect(locateInProjects("C:\\ws\\gl\\A.java")).toEqual({ root: "C:\\ws", module: "gl" });
+    expect(locateInProjects("D:\\other\\bill\\hotspot\\B.java")).toEqual({ root: "D:\\other\\bill", module: "hotspot" });
+    // 嵌套导入取最长匹配：模块按 pminv 根算，不是 ws 下的 "modules"
+    expect(locateInProjects("C:\\ws\\modules\\pminv\\pu\\A.java")).toEqual({ root: "C:\\ws\\modules\\pminv", module: "pu" });
+    expect(moduleOfPath("D:\\other\\bill\\hotspot\\B.java")).toBe("hotspot");
+  });
+
+  it("清单外 / 散放文件 / 模块目录本身都不算", () => {
+    publishProjectRoots("C:\\ws", ["D:\\other\\bill"]);
+    expect(locateInProjects("D:\\other\\eye\\C.java")).toBeNull();
+    expect(locateInProjects("C:\\ws\\loose.java")).toBeNull();
+    expect(locateInProjects("C:\\ws\\gl")).toBeNull();
+  });
+
+  it("没有快照时回落单根：只认会话根（v2 之前的行为）", () => {
+    expect(locateInProjects("C:\\ws\\gl\\A.java")).toEqual({ root: "C:\\ws", module: "gl" });
+    expect(locateInProjects("D:\\other\\bill\\hotspot\\B.java")).toBeNull();
+  });
+
+  it("B8 之前不给导入工程白拉 jdt.ls：同名录目不串", async () => {
+    publishProjectRoots("C:\\ws", ["D:\\other\\bill"]);
+    // 正在服务会话根的 gl 模块
+    h.invoke.mockImplementation(async (cmd: string) =>
+      cmd === "lang_status"
+        ? { state: "ready", module: "gl", message: "", sourceFiles: 1, jarCount: 1 }
+        : undefined);
+    await refreshLangStatus();
+    expect(inLangModule("C:\\ws\\gl\\A.java")).toBe(true);
+    // 另一个工程的同名 gl：算得出模块，但不归当前实例管
+    expect(inLangModule("D:\\other\\bill\\gl\\B.java")).toBe(false);
+    // 打开它不会发起 lang_start（后端 resolve_module 也只认会话根）
+    ensureLang("D:\\other\\bill\\gl\\B.java");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.invoke).not.toHaveBeenCalledWith("lang_start", expect.anything());
+    // 手动启动同样被挡，并给出可读原因
+    startLangNow("D:\\other\\bill\\gl\\B.java");
+    await vi.advanceTimersByTimeAsync(0);
+    const operations = getOperations();
+    expect(operations[operations.length - 1].state).toBe("failed");
+    expect(operations[operations.length - 1].detail).toContain("不在当前工作区");
   });
 });

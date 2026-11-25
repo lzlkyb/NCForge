@@ -88,8 +88,12 @@ impl Ctx {
     }
 
     fn index(&self, module: &str) -> Result<(Arc<ClassIndex>, Vec<u32>), String> {
-        let (index, seed) =
-            cached_index(&self.nc_home, &self.cache_path, module, &|s| self.log(s))?;
+        let (index, seed) = cached_index(
+            &self.nc_home,
+            &self.cache_path,
+            &super::compile_cmds::seed_key(&self.root, module),
+            &|s| self.log(s),
+        )?;
         Ok((index, seed))
     }
 
@@ -119,9 +123,22 @@ impl Ctx {
     }
 }
 
-/// 取上下文。`root` 取配置里的工作区；NC home / ecj / java 与单模块编译同一套解析。
+/// 取上下文（会话根版）。`root` 取配置里的工作区。
 pub(super) async fn context(app: tauri::AppHandle, state: &Arc<AppState>) -> Result<Ctx, String> {
     let (_root_raw, root) = super::compile_cmds::workspace_roots(state).await?;
+    context_for_root(app, state, root).await
+}
+
+/// 取上下文（**目标工程根**版，v2）。
+///
+/// 与 [`context`] 只差根从哪来：classpath 解析、构建清单、脏集、元数据投送全部按
+/// 这个根算。两个工程的同名录目（pminv/aim/bill 都有 hotspot）因此不会互相拿对方的
+/// 产物当依赖——「打开谁编译谁」的关键就在这一层隔离。
+pub(super) async fn context_for_root(
+    app: tauri::AppHandle,
+    state: &Arc<AppState>,
+    root: PathBuf,
+) -> Result<Ctx, String> {
     let (
         nc_home_cfg,
         overrides,
@@ -809,7 +826,10 @@ pub(super) fn build_one(
             reason.clone()
         }),
     });
-    super::compile_cmds::cache_seed(module, result.resolved_jars.clone());
+    super::compile_cmds::cache_seed(
+        &super::compile_cmds::seed_key(&ctx.root, module),
+        result.resolved_jars.clone(),
+    );
 
     if result.error_count == 0 {
         // 删除的源文件不能留在新清单里（否则 stale_classes 看不见它们的旧 class）。
@@ -1672,6 +1692,98 @@ pub(super) fn append_history(ctx: &Ctx, r: &CompileResult) {
         })
         .collect();
     build_state::append_history(&ctx.config_dir, &ctx.root, entries);
+}
+
+/// 一个工程根上的**模块级增量**：build_one（make 语义）→ 跨模块结构传播 drain 到稳定。
+///
+/// 从 `compile_incremental` 命令体抽出来：v2 之后一批文件可能跨工程，每根跑一轮
+/// 本函数（顺序由命令层的循环决定，编译闸已由调用方持有）。
+///
+/// `modules` / `java_paths` 必须同属一个根（调用方按归属根分好桶）。
+/// 含：脏集注入、整轮墙钟日志、账本按名合并、历史按根写。
+pub(super) fn incremental_modules(
+    ctx: &Ctx,
+    modules: &[String],
+    java_paths: &[PathBuf],
+) -> Result<CompileResult, String> {
+    // 前端已知保存了这些文件：主动注入脏集，不依赖 watcher 事件时序
+    // （监听事件可能晚于 2.5s 空闲窗，光等 watcher 会漏掉本次保存）。
+    if ctx.incremental_stat {
+        crate::compile_dirty::mark(&ctx.root, java_paths, false, false);
+    }
+    // 整轮增量的墙钟（含决策 / 传播 / 清单，不只是 ecj 那段）。底层
+    // `compile::compile` 的 duration_ms 只覆盖编译本身，这一条才是
+    // 「保存后空闲增量到底花多久」的完整口径，供速度基线取数。
+    let started = std::time::Instant::now();
+    let module_count = modules.len();
+    let mut results = Vec::with_capacity(modules.len());
+    let mut files = 0usize;
+    // 结构变了的源文件 / 删除的源文件（只有编成功才算数：失败时旧产物仍在使用）
+    let mut changed_files: Vec<PathBuf> = Vec::new();
+    let mut removed_all: Vec<crate::build_state::RemovedSource> = Vec::new();
+    for module in modules {
+        let built = build_one(ctx, module, Mode::Auto, false, 0)?;
+        if built.struct_changed && built.result.error_count == 0 {
+            for p in &built.changed_files {
+                if !changed_files.contains(p) {
+                    changed_files.push(p.clone());
+                }
+            }
+            removed_all.extend(built.removed.iter().cloned());
+        }
+        files += built.result.source_count;
+        results.push(built.result);
+    }
+    // 保存后的快速编译发现不了跨模块结构变化，这里补上引用方，drain 到稳定。
+    // 种子分两类：intra（build_one 产出，模块内引用方已在归属模块编过）只对
+    // 其它模块传播；fresh（传播新产出）连归属模块的模块内引用方也要补编。
+    // 不能按「做过结构传播的模块」整体跳过——同轮一起改的两个源模块互相引用时
+    // （如常量内联），先编的那个用的是对方的旧产物，必须再编一次。
+    let mut pending_fresh: Vec<PathBuf> = Vec::new();
+    let mut pending_intra = changed_files;
+    let mut pending_removed = removed_all;
+    let mut rounds = 0u32;
+    let no_skip: std::collections::HashSet<String> = std::collections::HashSet::new();
+    while !pending_fresh.is_empty() || !pending_intra.is_empty() || !pending_removed.is_empty() {
+        if rounds >= MAX_STRUCT_ROUNDS {
+            log::warn!("空闲增量：跨模块结构传播超 {rounds} 轮未收敛，留给「编译全部模块」保底");
+            break;
+        }
+        let mut unparsed: std::collections::HashSet<String> = std::collections::HashSet::new();
+        match propagate_structural(
+            ctx,
+            &pending_fresh,
+            &pending_intra,
+            &pending_removed,
+            &no_skip,
+            &mut unparsed,
+        )? {
+            None => {
+                if unparsed.contains("*") {
+                    log::warn!("空闲增量：改动源码解析不出类型名，跨模块传播跳过，留给「编译全部模块」保底");
+                }
+                break;
+            }
+            Some(p) => {
+                files += p.result.source_count;
+                results.push(p.result);
+                pending_fresh = p.next;
+                pending_intra = Vec::new();
+                pending_removed = Vec::new();
+                rounds += 1;
+            }
+        }
+    }
+    let mut merged = merge_compile_results(results, files);
+    // 同一模块可能出现两条账本（make + 传播补编），按名合并
+    dedup_ledgers(&mut merged.modules);
+    append_history(ctx, &merged);
+    log::info!(
+        "增量编译：{module_count} 个模块 · {files} 个文件 · {} ms · {} 错误",
+        started.elapsed().as_millis(),
+        merged.error_count
+    );
+    Ok(merged)
 }
 
 /// 编译一批文件（保存后自动编译 / 手动单文件 / 跨模块补编引用方）。

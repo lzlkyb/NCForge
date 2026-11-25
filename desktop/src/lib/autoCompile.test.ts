@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 import { isAutoCompileTarget, mergeFileResult, mergeModuleResult } from "./autoCompile";
+import { clearProjectRoots, publishProjectRoots } from "./projectRoots";
 import type { CompileResult, ModuleBuildResult } from "./compile";
 
 const result = (over: Partial<CompileResult> = {}): CompileResult => ({
@@ -17,27 +18,57 @@ const result = (over: Partial<CompileResult> = {}): CompileResult => ({
 });
 
 describe("isAutoCompileTarget", () => {
-  it("只认工作区内、磁盘上的 .java", () => {
+  // 归属快照是模块级的：每条用例都从「没有清单」开始，互相不串味
+  beforeEach(() => clearProjectRoots());
+
+  it("只认已导入工程内、磁盘上的 .java", () => {
+    publishProjectRoots("C:\\work\\aier\\newar", []);
     expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\src\\A.java", "C:\\work\\aier\\newar")).toBe(true);
     expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\p.xml", "C:\\work\\aier\\newar")).toBe(false);
     expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\jdt://x/A.java", "C:\\work\\aier\\newar")).toBe(false);
   });
 
   it("分隔符 / 大小写 / 根目录尾斜杠都不影响判断", () => {
-    const root = "C:/work/aier/newar/";
-    expect(isAutoCompileTarget("c:\\Work\\AIER\\newar\\aim\\src\\B.JAVA", root)).toBe(true);
+    publishProjectRoots("C:/work/aier/newar/", []);
+    expect(isAutoCompileTarget("c:\\Work\\AIER\\newar\\aim\\src\\B.JAVA", "C:\\work\\aier\\newar")).toBe(true);
   });
 
-  it("共享前缀的兄弟目录不算工作区内", () => {
-    // `newar-备份` 以 `newar` 开头，但不在工作区里
+  it("共享前缀的兄弟目录不算已导入", () => {
+    // `newar-备份` 以 `newar` 开头，但不在导入清单里
+    publishProjectRoots("C:\\work\\aier\\newar", []);
     expect(isAutoCompileTarget("C:\\work\\aier\\newar-备份\\gl\\A.java", "C:\\work\\aier\\newar")).toBe(false);
   });
 
-  it("关联工程（工作区之外）不编：它们有自己的 .classpath，切过去才编得了", () => {
+  it("v2：导入清单里的关联工程（工作区之外）也编；清单作废后回到不编", () => {
+    publishProjectRoots("C:\\work\\aier\\newar", ["D:\\other\\bill"]);
+    expect(isAutoCompileTarget("D:\\other\\bill\\src\\B.java", "C:\\work\\aier\\newar")).toBe(true);
+    // 清单之外仍然不编
+    expect(isAutoCompileTarget("D:\\other\\eye\\src\\C.java", "C:\\work\\aier\\newar")).toBe(false);
+    // 导入弹框移除工程后 invalidateTreeProjects 作废快照：重取期间回落单根
+    clearProjectRoots();
     expect(isAutoCompileTarget("D:\\other\\bill\\src\\B.java", "C:\\work\\aier\\newar")).toBe(false);
+    // 会话根自己的文件不受影响
+    expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\A.java", "C:\\work\\aier\\newar")).toBe(true);
+  });
+
+  it("嵌套导入的工程不影响父工程自己的文件", () => {
+    publishProjectRoots("C:\\work\\aier\\newar", ["C:\\work\\aier\\newar\\modules\\pminv"]);
+    expect(isAutoCompileTarget("C:\\work\\aier\\newar\\modules\\pminv\\pu\\A.java", "C:\\work\\aier\\newar")).toBe(true);
+    expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\A.java", "C:\\work\\aier\\newar")).toBe(true);
+  });
+
+  it("清单未就绪（没发布 / 会话根已切走）时回落单根：只认会话根", () => {
+    // 没发布：v2 之前的单根行为
+    expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\A.java", "C:\\work\\aier\\newar")).toBe(true);
+    expect(isAutoCompileTarget("D:\\other\\bill\\src\\B.java", "C:\\work\\aier\\newar")).toBe(false);
+    // 发布过、但传入的会话根是另一个工作区：旧快照作废，只认新会话根
+    publishProjectRoots("C:\\work\\aier\\newar", ["D:\\other\\bill"]);
+    expect(isAutoCompileTarget("C:\\work\\other\\gl\\A.java", "C:\\work\\other")).toBe(true);
+    expect(isAutoCompileTarget("D:\\other\\bill\\src\\B.java", "C:\\work\\other")).toBe(false);
   });
 
   it("root 为空时不编", () => {
+    publishProjectRoots("C:\\work\\aier\\newar", []);
     expect(isAutoCompileTarget("C:\\work\\aier\\newar\\gl\\A.java", null)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import type { CompileResult } from "./compile";
 import { mergeCompileSnapshots } from "./compileFreshness";
+import { owningRoot } from "./projectRoots";
 
 /**
  * 保存后自动编译的纯逻辑：判断该不该编、结果怎么并回去。
@@ -17,17 +18,18 @@ const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCas
 /**
  * 该不该为这个刚保存的文件触发自动编译。
  *
- * `root` 是工作区根（`getSession().root`）。关联工程的文件在**工作区之外**，
- * 后端 `resolve_module` 会直接拒绝——它们有自己的 `.classpath`，得切过去才编得了。
- * 在发 IPC 之前挡掉，免得每保存一次就弹一次「所选路径不在工作区的某个模块里」。
+ * v2（F12）：归属按**导入清单**多根最长匹配（`projectRoots.owningRoot`）——
+ * 导入工程的文件和工作区里的工程一样自动编译：后端 `compile_file` 按路径
+ * 归属分桶，每根一个编译上下文，不会拿 A 工程的 jar 解 B 工程的类。
+ * 清单还没取到时回落「只有会话根」（v2 之前的单根行为）。
+ *
+ * 判据放在发 IPC 之前：清单外的路径后端会拒，每保存一次弹一次红不如安静跳过。
  */
 export function isAutoCompileTarget(path: string, root: string | null | undefined): boolean {
   if (!path || !root || !isJavaFile(path)) return false;
   // `jdt://` 之类的虚拟路径没有磁盘文件
   if (path.includes("://")) return false;
-  const r = norm(root);
-  const f = path.replace(/\\/g, "/").toLowerCase();
-  return f.startsWith(`${r}/`);
+  return owningRoot(path, root) !== null;
 }
 
 /** 诊断行的身份：同一条推断只留一份（并集里 prev/next 会重叠）。 */

@@ -23,6 +23,8 @@ fn busy() -> String {
 }
 
 /// 清理一个模块的编译产物（`dryRun=true` 只算不删，给确认框用）。
+///
+/// v2：`path` 可属任一导入工程（按最长匹配定归属根，上下文按那个根建）。
 #[tauri::command]
 pub async fn build_clean_module(
     app: tauri::AppHandle,
@@ -30,8 +32,15 @@ pub async fn build_clean_module(
     path: String,
     dry_run: Option<bool>,
 ) -> Result<CleanReport, String> {
-    let (_, module, _) = super::compile_cmds::resolve_module(&state, &path).await?;
-    let ctx = build_engine::context(app, state.inner()).await?;
+    let roots = super::compile_cmds::ProjectRoots::load(&state).await?;
+    let r = super::compile_cmds::resolve_in_roots(&roots, &path)
+        .await?
+        .ok_or_else(|| {
+            "所选路径不在任何已导入工程的模块里（工程根应是 newar 这类包含各模块的目录）"
+                .to_string()
+        })?;
+    let module = r.module;
+    let ctx = build_engine::context_for_root(app, state.inner(), r.root).await?;
     let dry = dry_run.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = CompileSlot::acquire().ok_or_else(busy)?;
@@ -64,14 +73,23 @@ pub async fn build_clean_all(
 }
 
 /// 清理并重编一个模块。
+///
+/// v2：`path` 可属任一导入工程（按最长匹配定归属根，上下文按那个根建）。
 #[tauri::command]
 pub async fn build_rebuild_module(
     app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
     path: String,
 ) -> Result<CompileResult, String> {
-    let (_, module, _) = super::compile_cmds::resolve_module(&state, &path).await?;
-    let ctx = build_engine::context(app, state.inner()).await?;
+    let roots = super::compile_cmds::ProjectRoots::load(&state).await?;
+    let r = super::compile_cmds::resolve_in_roots(&roots, &path)
+        .await?
+        .ok_or_else(|| {
+            "所选路径不在任何已导入工程的模块里（工程根应是 newar 这类包含各模块的目录）"
+                .to_string()
+        })?;
+    let module = r.module;
+    let ctx = build_engine::context_for_root(app, state.inner(), r.root).await?;
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = CompileSlot::acquire().ok_or_else(busy)?;
         ctx.st
