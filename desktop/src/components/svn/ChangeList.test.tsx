@@ -4,9 +4,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChangeList } from "./ChangeList";
 import { SvnFileRows } from "./SvnFileRows";
-import { getSvnDraft, syncSvnDraft } from "../../lib/svnDraft";
+import { getSvnDraft, selectSvnPaths, syncSvnDraft } from "../../lib/svnDraft";
 import { setSvnListPrefs } from "../../lib/svnListPrefs";
 import { keyOf, type ChangeItem } from "../../lib/svn";
+import type { LinkedProject } from "../../lib/linkedProjects";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let dispose = () => {};
 afterEach(() => dispose());
@@ -78,4 +79,48 @@ it("审查进度不计构建产物：已审的 ignored 文件不算完成", () =
   expect(progress()).toBe("已审 0/1");
   paint(new Set([keyOf(items[0].path), keyOf(items[1].path)]));
   expect(progress()).toBe("已审 1/1");
+});
+
+it("多工程：同名录目按工程分段，折叠与组勾选都按根各管各的（F9）", () => {
+  const a = "C:/svn-mp-a", b = "C:/svn-mp-b";
+  const file = (root: string, name: string) => ({root,path:`${root}/${name}.java`,rel:`${name}.java`,module:"m",letter:"M",status:"modified",revision:1,isDir:false,ignored:false} as ChangeItem);
+  const itemsA = [file(a,"A"),file(a,"B")], itemsB = [file(b,"C")];
+  const project = (name: string, root: string): LinkedProject => ({ name, root, origin: "member", depth: 0, exported: false, classDirs: [], disabled: false, hasClasspath: true });
+  syncSvnDraft(a,itemsA); syncSvnDraft(b,itemsB);
+  // 首扫默认全选：清掉，从「什么都没勾」开始验勾选写对根
+  selectSvnPaths(a,[]); selectSvnPaths(b,[]);
+  const view = { groups:[{root:a,module:"m",items:itemsA},{root:b,module:"m",items:itemsB}], shown:3,total:3,ignored:0 };
+  const host = document.createElement("div"), root = createRoot(host); document.body.append(host);
+  dispose = () => { act(() => root.unmount()); host.remove(); };
+  const pickedAll = () => new Set([...getSvnDraft(a).picked,...getSvnDraft(b).picked]);
+  const paint = () => act(() => root.render(
+    <ChangeList root={a} view={view} reviewed={new Set()} picked={pickedAll()} selected={null} loading={false}
+      error={null} showIgnored={false} onToggleIgnored={vi.fn()} onSelect={vi.fn()} projects={[project("主工程",a),project("portal",b)]} />,
+  ));
+  paint();
+  const sections = [...host.querySelectorAll<HTMLElement>(".vc-project")];
+  expect(sections.map(s => s.getAttribute("aria-label"))).toEqual(["工程 主工程","工程 portal"]);
+  expect(sections[0].querySelector(".vc-project-root")?.textContent).toBe(a);
+  expect(sections[1].querySelector(".vc-project-root")?.textContent).toBe(b);
+  // 同名模块组各自一棵，不合并（React key 撞了会直接少一行）
+  expect([...host.querySelectorAll('[aria-label^="选择模块 m"]')]).toHaveLength(2);
+  expect(host.querySelectorAll(".vc-file-row")).toHaveLength(3);
+  // 折叠态按工程隔离：折了 A 的 m，B 的 m 还在
+  const groupButtons = [...host.querySelectorAll<HTMLButtonElement>(".vc-grp")];
+  act(() => groupButtons[0].click());
+  expect(host.querySelectorAll(".vc-file-row")).toHaveLength(1);
+  act(() => groupButtons[1].click());
+  expect(host.querySelectorAll(".vc-file-row")).toHaveLength(0);
+  act(() => groupButtons[0].click());
+  expect(host.querySelectorAll(".vc-file-row")).toHaveLength(2); // A 重新展开，B 还折着
+  act(() => groupButtons[1].click());
+  expect(host.querySelectorAll(".vc-file-row")).toHaveLength(3);
+  // 组勾选写归属根：B 段的组勾选框只动 B 的草稿
+  act(() => sections[1].querySelector<HTMLInputElement>('[aria-label="选择模块 m"]')!.click());
+  expect([...getSvnDraft(b).picked]).toEqual(itemsB.map(it => it.path));
+  expect([...getSvnDraft(a).picked]).toEqual([]);
+  // 行勾选同样写归属根：B 段的行只进 B 的草稿
+  act(() => sections[1].querySelector<HTMLInputElement>('[aria-label="提交 C.java"]')!.click());
+  expect([...getSvnDraft(b).picked]).toEqual([]);
+  expect([...getSvnDraft(a).picked]).toEqual([]);
 });

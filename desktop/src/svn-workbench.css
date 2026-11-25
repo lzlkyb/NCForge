@@ -27,6 +27,12 @@
 .vc-list-options select { max-width:110px;padding:4px;border-radius:var(--r-control);border:1px solid hsl(var(--border));background:hsl(var(--card));color:hsl(var(--foreground)); }
 .vc-group-head { display:flex;align-items:center;gap:4px;padding-left:10px;background:hsl(var(--secondary) / .45); }
 .vc-group-head .vc-grp { flex:1;min-width:0;padding-left:3px;background:transparent; }
+/* 工程段头（F9）：工程名 + wc 根 + 段内文件数。根路径可长，名字优先、根截断。 */
+.vc-project-head { display:flex;align-items:center;gap:6px;padding:5px 10px;background:hsl(var(--secondary) / .75);border-bottom:1px solid hsl(var(--border));font-size:11px; }
+.vc-project-head>svg { flex-shrink:0;color:hsl(var(--muted-foreground)); }
+.vc-project-name { flex-shrink:0;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600; }
+.vc-project-root { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:hsl(var(--muted-foreground));font-size:10.5px; }
+.vc-project-head .n { flex-shrink:0;color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums; }
 .vc-checkbox { flex-shrink:0;width:16px;height:16px;accent-color:hsl(var(--primary));cursor:pointer; }
 .vc-checkbox:disabled { cursor:not-allowed;opacity:.5; }
 .vc-checkbox:focus-visible { outline:2px solid hsl(var(--ring));outline-offset:2px; }
@@ -54,7 +60,8 @@
 .vc-commit-summary { display:flex;flex-direction:column;gap:5px;font-size:12px; }
 .vc-commit-summary span { color:hsl(var(--muted-foreground));font-size:11px; }
 .vc-selection-tools { display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid hsl(var(--border));border-bottom:1px solid hsl(var(--border)); }
-.vc-commit-module { display:flex;justify-content:space-between;padding:8px 0;font-size:11px;font-weight:600;color:hsl(var(--muted-foreground));overflow-wrap:anywhere; }
+.vc-commit-module { display:flex;justify-content:space-between;gap:8px;padding:8px 0;font-size:11px;font-weight:600;color:hsl(var(--muted-foreground));overflow-wrap:anywhere; }
+.vc-commit-project { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .vc-commit-file { display:flex;gap:6px;align-items:center;padding:5px 0;min-height:32px; }
 .vc-commit-path { min-width:0;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;border-radius:var(--r-control); }
 .vc-commit-path:hover { color:hsl(var(--primary)); }
@@ -69,7 +76,7 @@
 .vc-head :is(button):focus-visible,.vc-chg :is(button,select):focus-visible { outline:2px solid hsl(var(--ring));outline-offset:-2px; }
 .vc-chg :is(.vc-row,.vc-chip,.vc-grp):active,.vc-head .vc-btn:active:not(:disabled) { background:hsl(var(--accent)); }
 html[data-ui-density="comfortable"] .vc-file-row .vc-row { min-height:46px;font-size:13px; }
-html[data-ui-density="comfortable"] :is(.vc-chip,.vc-group-head .vc-grp) { min-height:30px; }
+html[data-ui-density="comfortable"] :is(.vc-chip,.vc-group-head .vc-grp,.vc-project-head) { min-height:30px; }
 @media(max-width:1200px) { .vc-context-trigger { max-width:120px; }.vc-head .vc-scan-freshness { display:none; } }
 @media(max-width:900px) { .vc-context-trigger span { display:none; }.vc-heading-rev { display:none; }.vc-head .vc-hint { display:none; } }
 @media(max-width:640px) { .app-shell .wb-toolbar-host .vc-head { gap:5px; }.vc-head .vc-btn { padding:0 7px; }.vc-head .vc-heading h1 { font-size:12px; }.vc-outcome { flex-wrap:wrap; }.vc-outcome-message { flex-basis:100%; }.vc-commit-overlay { padding:42px 8px 12px; } }

@@ -16,10 +16,11 @@ import { HistoryView } from "./HistoryView";
 import { SvnReviewDialogs, type SvnAuth, type SvnBusy } from "./SvnReviewDialogs";
 import { useSvnStatus } from "../../hooks/useSvnStatus";
 import { useSvnChanges } from "../../hooks/useSvnChanges";
+import { useTreeProjects } from "../../hooks/useTreeProjects";
 import { openSvnChange, svnSession, useSvnView } from "../../lib/svnSession";
 import { friendlySvnError, isMarkable, keyOf, type ChangeItem } from "../../lib/svn";
 import { getSession, useWorkspaceRoot } from "../../lib/workspaceSession";
-import { nextSvnUnreviewed, svnVisibleGroups } from "../../lib/svnList";
+import { nextSvnUnreviewed, svnGroupKey, svnVisibleGroups } from "../../lib/svnList";
 import { setSvnListPrefs, useSvnListPrefs } from "../../lib/svnListPrefs";
 import { isSvnCommittable, isSvnPicked, selectSvnPaths, syncSvnDrafts, getSvnDraft, useSvnDraft, useSvnDraftVersion } from "../../lib/svnDraft";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
@@ -52,6 +53,8 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const markLock = useRef(false), qc = useQueryClient();
   const [focused,setFocused] = useState(false);
   const {info,status,reviewed,mark,refresh,scanProgress,streamed} = useSvnStatus();
+  // 工程段头的「工程名」：树顶行同一份清单（useTreeProjects 缓存共享，不额外发命令）。
+  const { workspaceProjects } = useTreeProjects(root);
   const clearAffectedSelection = (paths: readonly string[]) => {
     const path = svnSession.get().selectedPath;
     if (path && paths.some(item => keyOf(item) === keyOf(path))) svnSession.set({selectedPath:null});
@@ -107,7 +110,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     }
     const reqs = getRequirements().view;
     const reqIds = fileIndex(reqs).get(keyOf(target.path))?.reqs.filter(id => reqs.reqs.some(req => req.id === id && req.status === "open")) ?? [];
-    const targetGroups = new Set([target.module,...(reqIds.length ? reqIds : ["-"]).map(id => "req:" + id)]);
+    const targetGroups = new Set([target.module,svnGroupKey({root:target.root || root,module:target.module}),...(reqIds.length ? reqIds : ["-"]).map(id => "req:" + id)]);
     setSvnListPrefs(root, {
       search:"",
       filter:changeIntent.action === "conflict" && target.letter === "C" ? "conflict" : "all",
@@ -135,7 +138,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     }
     return paths;
   }, [items, reviewed]);
-  const queue = svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,draft.picked,outdated).filter(g => prefs.groupBy === "req" || !prefs.closed.includes(g.module)).flatMap(g => g.items);
+  const queue = svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,draft.picked,outdated).filter(g => prefs.groupBy === "req" || !prefs.closed.includes(svnGroupKey(g))).flatMap(g => g.items);
   const openFile = (path: string) => {
     // 不能只 showCode()：那会把代码面露出来却不变 activeTab，SVN 工具条、
     // 变更列表侧栏与文件页状态栏混屏，文档标签随 surface hidden 后根本没有
@@ -207,7 +210,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const hiddenSelection = selected && !queue.some(item => keyOf(item.path) === keyOf(selected.path));
   return <>
     <DockRegion region="toolbar"><SvnToolbar rev={info.data?.revision ?? 0} info={info.data} url={info.data?.url ?? null} generatedAtMs={status.data?.generatedAtMs ?? null} shown={(streamed ?? status.data?.changes)?.shown ?? null} fetching={status.isFetching} busy={writeBusy?.kind ?? busy} canRevert={!!selected && !selected.isDir && !locked} revertTitle={selected ? `备份并撤销 ${selected.rel}` : "先选择文件"} committable={eligible.length} pickedCount={pickedCount} conflicts={conflictPaths?.length ?? 0} hkOpen={hkOpen} onRefresh={refreshNow} onUpdate={() => {svnSession.set({page:"remote"});dock?.showDocument();}} onRevert={() => setRevertTarget(selected)} onCommit={() => { svnSession.set({commitOpen:!commitOpen}); dock?.showDocument(); }} onHousekeeping={() => setHkOpen(true)} onFiles={() => setSideOpen(true)} /></DockRegion>
-    <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={pickedAll} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} /></DockRegion>
+    <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={pickedAll} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} projects={workspaceProjects} /></DockRegion>
     <DockRegion region="document"><div className="vc-review-document" data-focus={focused || undefined}>
       {focused && <div className="vc-focus-bar"><SvnReviewFiles items={queue} selected={selectedPath} onSelect={pick}/><button type="button" className="vc-btn vc-btn-sm vc-focus-exit" onClick={()=>{setFocused(false);requestAnimationFrame(()=>workarea.current?.querySelector<HTMLButtonElement>('[aria-label="专注对比"]')?.focus());}}>退出专注对比</button></div>}
       <SvnTaskFeedback root={root} fetching={status.isFetching} scanned={scanProgress} busy={writeBusy?.kind ?? busy} startedAt={writeBusy?.startedAt} hasPrevious={!!status.data} />
@@ -217,7 +220,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
       <SvnCommitOutcome root={root} onHistory={showHistory} onRefresh={refreshNow} />
       <div className="vc-review-workarea" ref={workarea}>
         <div className="vc-review-main"><RightPane file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { const targetRoot = draftRootOf(selected); selectSvnPaths(targetRoot,[...getSvnDraft(targetRoot).picked,selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>
-        <SvnCommitDrawer host={workarea} open={commitOpen} onClose={closeCommit}><CommitPanel items={items} root={root} reviewed={reviewed} outdated={outdated} busy={locked} onSubmit={(message,paths) => { void doCommit(message,paths); }} onCancel={closeCommit} onSelect={reviewCommitFile} onPatch={paths => void previewWorkingPatch(root,paths)} /></SvnCommitDrawer>
+        <SvnCommitDrawer host={workarea} open={commitOpen} onClose={closeCommit}><CommitPanel items={items} root={root} reviewed={reviewed} outdated={outdated} busy={locked} onSubmit={(message,paths) => { void doCommit(message,paths); }} onCancel={closeCommit} onSelect={reviewCommitFile} onPatch={paths => void previewWorkingPatch(root,paths)} projects={workspaceProjects} /></SvnCommitDrawer>
       </div>
     </div></DockRegion>
     {dialogs}

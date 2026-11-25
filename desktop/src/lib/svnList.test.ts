@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mergeStreamedItems, nextSvnUnreviewed, svnFilterCounts, svnVisibleGroups, viewCounts } from "./svnList";
+import { mergeStreamedItems, nextSvnUnreviewed, projectNameOf, svnFilterCounts, svnGroupKey, svnProjectSections, svnVisibleGroups, viewCounts } from "./svnList";
 import { keyOf, type ChangeItem, type ChangesView } from "./svn";
+import type { LinkedProject } from "./linkedProjects";
 const item = (name: string, mtimeMs: number, letter: ChangeItem["letter"] = "M"): ChangeItem => ({ root: "C:/work", path: `C:/work/${name}.java`, rel: `${name}.java`, module: "module", mtimeMs, letter, revision: 1, status: "modified", isDir: false, ignored: false });
 describe("SVN visible review queue", () => {
   it("uses filtered time order and never jumps into hidden files", () => {
@@ -74,5 +75,32 @@ describe("流式上屏的条目合并", () => {
     const snapshot = JSON.stringify(base);
     mergeStreamedItems(base, [of("pu", "B")]);
     expect(JSON.stringify(base)).toBe(snapshot);
+  });
+});
+describe("按工程分段与组键（F9）", () => {
+  const project = (name: string, root: string): LinkedProject => ({ name, root, origin: "member", depth: 0, exported: false, classDirs: [], disabled: false, hasClasspath: true });
+  const group = (root: string, module: string, names: string[]) => ({ root, module, items: names.map(name => ({ ...item(name, 1), root, path: `${root}/${module}/${name}.java`, rel: `${module}/${name}.java`, module })) });
+  it("同名录目不同工程是两把钥匙：折叠态与 React key 都不串", () => {
+    expect(svnGroupKey({ root: "C:/work", module: "pu" })).toBe(svnGroupKey({ root: "c:\\WORK", module: "pu" }));
+    expect(svnGroupKey({ root: "C:/work", module: "pu" })).not.toBe(svnGroupKey({ root: "C:/aim", module: "pu" }));
+    expect(svnGroupKey({ root: "C:/work", module: "pu" })).not.toBe(svnGroupKey({ root: "C:/work", module: "ic" }));
+  });
+  it("按根分段且保持首次出现序；组没带 root 也不撞崩", () => {
+    const sections = svnProjectSections([
+      group("C:/work", "pu", ["A"]),
+      group("C:/aim", "pu", ["B"]),
+      group("C:/work", "ic", ["C"]),
+      { root: undefined as never, module: "pu", items: [] },
+    ]);
+    expect(sections.map(s => s.root)).toEqual(["C:/work", "C:/aim", undefined]);
+    expect(sections[0].groups.map(g => g.module)).toEqual(["pu", "ic"]);
+    expect(sections[1].groups.map(g => g.module)).toEqual(["pu"]);
+  });
+  it("工程名按根精确匹配；匹配不到退目录名（刚移出清单的工程）", () => {
+    const nameOf = projectNameOf([project("主工程", "C:/work"), project("portal", "C:/aim")]);
+    expect(nameOf("C:/work")).toBe("主工程");
+    expect(nameOf("c:\\WORK")).toBe("主工程");
+    expect(nameOf("C:/aim")).toBe("portal");
+    expect(nameOf("C:/gone/module-x")).toBe("module-x");
   });
 });

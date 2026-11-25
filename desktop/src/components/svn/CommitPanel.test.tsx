@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommitPanel } from "./CommitPanel";
 import { getSvnDraft, syncSvnDraft, toggleSvnPicked } from "../../lib/svnDraft";
 import { keyOf, type ChangeItem } from "../../lib/svn";
+import type { LinkedProject } from "../../lib/linkedProjects";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 /** 条目归属根 = 面板 root（多工程下草稿按根分账，夹具必须同根，否则读到另一份草稿）。 */
 const file = (name: string, root: string): ChangeItem => ({root,path:`${root}/${name}.java`,rel:`module/src/${name}.java`,module:"module",letter:"M",status:"modified",revision:2,isDir:false,ignored:false});
+const project = (name: string, root: string): LinkedProject => ({ name, root, origin: "member", depth: 0, exported: false, classDirs: [], disabled: false, hasClasspath: true });
 let dispose = () => {}, sequence = 0;
 afterEach(() => dispose());
 function render(make?: (root: string) => ChangeItem[], pickOutdated?: (files: ChangeItem[]) => ReadonlySet<string>, withReviewed = true) {
@@ -65,5 +67,17 @@ describe("SVN commit UI", () => {
     expect(t.submit).not.toHaveBeenCalled();
     act(() => textarea.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true,bubbles:true})));
     expect(t.submit).toHaveBeenCalledTimes(1);
+  });
+  it("多工程：待提交清单按归属工程分组，同名录目不并成一行（F9）", () => {
+    // 两个工程的同名 module 各一个文件：按 module 分组会并成一组，分不清是谁的
+    const a = "C:/svn-ui-mp-a", b = "C:/svn-ui-mp-b";
+    const files = [file("A", a), file("B", b)];
+    const host = document.createElement("div"), root = createRoot(host);
+    document.body.append(host); syncSvnDraft(a,[files[0]]); syncSvnDraft(b,[files[1]]);
+    act(() => root.render(<CommitPanel items={files} root={a} busy={false} onSubmit={vi.fn()} onCancel={vi.fn()} projects={[project("主工程",a),project("portal",b)]} />));
+    dispose = () => { act(() => root.unmount()); host.remove(); };
+    expect([...host.querySelectorAll<HTMLElement>(".vc-commit-module")].map(head => head.textContent)).toEqual(["主工程1","portal1"]);
+    expect(host.querySelectorAll(".vc-commit-file")).toHaveLength(2);
+    expect(host.querySelector<HTMLElement>(".vc-commit-module")?.title).toBe(`主工程 · ${a}`);
   });
 });

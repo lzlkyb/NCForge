@@ -28,12 +28,15 @@ interface RowProps {
 const SvnFileRow = memo(function SvnFileRow({ it, isSelected, isTabStop, done, isOutdated, isPicked, committable, busy, sort, root, onSelect, onOpenFile, rowExtra }: RowProps) {
   const name = it.rel.split("/").pop() ?? it.rel;
   const dir = it.rel.slice(0, Math.max(0, it.rel.lastIndexOf("/")));
+  // 条目归属根优先：多工程面板里这一行可能不是会话工程的（F8/F9）。
+  // `root` 只作兜底——旧数据 / 流式条目可能还没带上 root。
+  const draftRoot = it.root || root;
   return <div className="vc-file-row" data-selected={isSelected || undefined}>
-    <SvnCheckbox tabIndex={-1} label={`提交 ${it.rel}`} checked={isPicked} disabled={busy || !committable} onChange={() => toggleSvnPicked(root, it.path)} />
+    <SvnCheckbox tabIndex={-1} label={`提交 ${it.rel}`} checked={isPicked} disabled={busy || !committable} onChange={() => toggleSvnPicked(draftRoot, it.path)} />
     <button type="button" className="vc-row" data-file-row tabIndex={isTabStop ? 0 : -1} aria-keyshortcuts="Space Control+Enter Meta+Enter" aria-description={isPicked ? "已选提交，空格取消选择" : "空格选中提交"} aria-pressed={isSelected} data-reviewed={done || undefined} title={it.rel} onClick={() => onSelect(it)} onDoubleClick={() => !it.isDir && onOpenFile?.(it.path)} onKeyDown={e => {
       if (e.nativeEvent.isComposing) return;
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !it.isDir && onOpenFile) { e.preventDefault(); onOpenFile(it.path); return; }
-      if (e.key === " ") { e.preventDefault(); if (!busy && committable) toggleSvnPicked(root, it.path); return; }
+      if (e.key === " ") { e.preventDefault(); if (!busy && committable) toggleSvnPicked(draftRoot, it.path); return; }
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
       const rows = [...(e.currentTarget.closest(".vc-list")?.querySelectorAll<HTMLButtonElement>("[data-file-row]") ?? [])];
@@ -71,11 +74,22 @@ export function SvnFileRows({ group, closed, onToggleGroup, selected, tabStop, r
   const count = eligible.filter(it => isSvnPicked(picked,it.path)).length;
   const selKey = selected !== null ? keyOf(selected) : null;
   const toggleGroup = () => {
-    const keys = new Set(eligible.map(it => keyOf(it.path)));
-    const paths = count === eligible.length
-      ? [...picked].filter(path => !keys.has(keyOf(path)))
-      : [...picked,...eligible.map(it => it.path)];
-    selectSvnPaths(root,paths);
+    // 按归属根各写各的：`selectSvnPaths` 只认那个根 available 里的路径，
+    // 混在一起传会被静默滤掉（需求组天生可跨工程，模块组按构造不跨，但没必要分叉）。
+    const byRoot = new Map<string, string[]>();
+    for (const it of eligible) {
+      const at = it.root || root;
+      const paths = byRoot.get(at);
+      if (paths) paths.push(it.path); else byRoot.set(at, [it.path]);
+    }
+    const clearing = count === eligible.length;
+    for (const [at, paths] of byRoot) {
+      const own = new Set(paths.map(keyOf));
+      const next = clearing
+        ? [...picked].filter(path => !own.has(keyOf(path)))
+        : [...picked, ...paths];
+      selectSvnPaths(at, next);
+    }
   };
   return <div className="vc-file-group">
     <div className="vc-group-head">

@@ -4,9 +4,11 @@ import { Icon } from "../ui/icon";
 import { SvnCheckbox } from "./SvnCheckbox";
 import { isMarkable, keyOf, letterTone, svnStatusLabel, type ChangeItem } from "../../lib/svn";
 import { clearSvnPicked, getSvnDraft, isSvnCommittable, isSvnPicked, selectSvnPaths, selectSvnReviewed, setSvnMessage, toggleSvnPicked, undoSvnSelection, useSvnDraft } from "../../lib/svnDraft";
+import { projectNameOf } from "../../lib/svnList";
 import { useRequirements } from "../../lib/requirements";
 import { requirementsForPaths } from "../../lib/reqGroups";
-export function CommitPanel({ items, root = "", outdated, reviewed = new Set<string>(), busy, onSubmit, onCancel, onSelect, onPatch }: { items: ChangeItem[]; root?: string; reviewed?: ReadonlySet<string>; outdated?: ReadonlySet<string>; busy: boolean; onSubmit: (message: string, paths: string[]) => void; onCancel: () => void; onSelect?: (item: ChangeItem) => void; onPatch?: (paths: string[]) => void }) {
+import type { LinkedProject } from "../../lib/linkedProjects";
+export function CommitPanel({ items, root = "", outdated, reviewed = new Set<string>(), busy, onSubmit, onCancel, onSelect, onPatch, projects }: { items: ChangeItem[]; root?: string; reviewed?: ReadonlySet<string>; outdated?: ReadonlySet<string>; busy: boolean; onSubmit: (message: string, paths: string[]) => void; onCancel: () => void; onSelect?: (item: ChangeItem) => void; onPatch?: (paths: string[]) => void; projects?: readonly LinkedProject[] }) {
   const draft = useSvnDraft(root), sending = useRef(false);
   const { view: reqs } = useRequirements();
   // 多工程：勾选 / 待确认按文件归属根各记各的（F8）。草稿模块是全局发布，
@@ -35,10 +37,13 @@ export function CommitPanel({ items, root = "", outdated, reviewed = new Set<str
   const untracked = chosen.filter(f => f.letter === "?").length;
   const added = chosen.filter(f => f.letter === "A").length;
   const conflicts = items.filter(f => !f.ignored && ["C", "~"].includes(f.letter)).length;
+  // 多工程：文件清单按归属工程分组（F9）——同名录目跨工程会并到一行，
+  // 用户分不清待提交的到底是哪个工程的 hotspot。
+  const nameOf = projectNameOf(projects ?? []);
   const groups = new Map<string,ChangeItem[]>();
   for (const f of chosen) {
-    const group = groups.get(f.module);
-    if (group) group.push(f); else groups.set(f.module,[f]);
+    const group = groups.get(draftRootOf(f));
+    if (group) group.push(f); else groups.set(draftRootOf(f),[f]);
   }
   const blocked = !root ? "先打开 SVN 工作副本" : unknown ? "请先核实上次提交结果" : busy ? "等待当前操作完成" : !chosen.length ? "先勾选要提交的文件" : !draft.message.trim() ? "填写提交说明后可提交" : null;
   const selectAll = () => { for (const r of fileRoots) selectSvnPaths(r, files.filter(f => draftRootOf(f) === r).map(f => f.path), true); };
@@ -67,8 +72,8 @@ export function CommitPanel({ items, root = "", outdated, reviewed = new Set<str
         {draft.selectionUndo && <button type="button" className="vc-chip" disabled={busy || unknown} onClick={() => undoSvnSelection(root)}>撤销选择</button>}
       </div>
       <div className="vc-commit-files">
-        {[...groups].map(([module, entries]) => <div key={module}>
-          <div className="vc-commit-module">{module}<span>{entries.length}</span></div>
+        {[...groups].map(([at, entries]) => <div key={at}>
+          <div className="vc-commit-module" title={`${nameOf(at)} · ${at}`}><span className="vc-commit-project">{nameOf(at)}</span><span>{entries.length}</span></div>
           {entries.map(f => {
             const state = reviewState(f);
             return <div className="vc-commit-file" key={f.path}>

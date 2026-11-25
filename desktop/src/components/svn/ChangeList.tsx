@@ -7,18 +7,31 @@ import { ReqJournalHint } from "./ReqJournalHint";
 import { useRequirements } from "../../lib/requirements";
 import type { FileBlocks } from "../../hooks/useReqBlocks";
 import { keyOf, reviewProgress, type ChangeItem, type ChangesView } from "../../lib/svn";
-import { SVN_FILTERS, svnFilterCounts, svnVisibleGroups } from "../../lib/svnList";
+import { SVN_FILTERS, projectNameOf, svnFilterCounts, svnGroupKey, svnProjectSections, svnVisibleGroups } from "../../lib/svnList";
 import { setSvnListPrefs, useSvnListPrefs } from "../../lib/svnListPrefs";
-import { clearSvnPicked, isSvnCommittable, selectSvnReviewed, undoSvnSelection, useSvnDraft } from "../../lib/svnDraft";
+import { clearSvnPicked, getSvnDraft, isSvnCommittable, selectSvnReviewed, undoSvnSelection } from "../../lib/svnDraft";
+import type { LinkedProject } from "../../lib/linkedProjects";
 
-export function ChangeList({ view, reviewed, outdated, selected, loading, error, onSelect, showIgnored, onToggleIgnored, root = "", picked = new Set<string>(), busy = false, onOpenFile, onMarkReqAll }: { view: ChangesView; reviewed: Set<string>; outdated?: ReadonlySet<string>; selected: string | null; loading: boolean; error: string | null; onSelect: (item: ChangeItem) => void; showIgnored: boolean; onToggleIgnored: () => void; root?: string; picked?: ReadonlySet<string>; busy?: boolean; onOpenFile?: (path: string) => void; onMarkReqAll?: (reqId: string, items: ChangeItem[], blocks: Map<string, FileBlocks>) => void }) {
+export function ChangeList({ view, reviewed, outdated, selected, loading, error, onSelect, showIgnored, onToggleIgnored, root = "", picked = new Set<string>(), busy = false, onOpenFile, onMarkReqAll, projects }: { view: ChangesView; reviewed: Set<string>; outdated?: ReadonlySet<string>; selected: string | null; loading: boolean; error: string | null; onSelect: (item: ChangeItem) => void; showIgnored: boolean; onToggleIgnored: () => void; root?: string; picked?: ReadonlySet<string>; busy?: boolean; onOpenFile?: (path: string) => void; onMarkReqAll?: (reqId: string, items: ChangeItem[], blocks: Map<string, FileBlocks>) => void; projects?: readonly LinkedProject[] }) {
   const prefs = useSvnListPrefs(root), list = useRef<HTMLDivElement>(null), reqs = useRequirements();
-  const { selectionUndo } = useSvnDraft(root);
   const byReq = prefs.groupBy === "req", hasReqs = useMemo(() => reqs.view.reqs.some(r => r.status === "open"), [reqs.view.reqs]);
   const initialScroll = useRef(prefs.scroll);
   const groups = useMemo(() => svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,picked,outdated),[view,prefs,showIgnored,reviewed,picked,outdated]);
+  // v2：按模块分组时外面再套一层工程段（段头 = 工程名 + wc 根）——两个工程
+  // 可能有同名录目，不分段用户分不清那行改动是谁的（F9）。
+  const sections = useMemo(() => svnProjectSections(groups), [groups]);
+  const nameOf = useMemo(() => projectNameOf(projects ?? []), [projects]);
+  // 菜单里的批量选择动作（选择已审 / 清空 / 撤销）覆盖面板上出现过的全部工程根：
+  // picked 是跨根合并集，只动会话根会「计数换了但文件还在」，用户以为没生效。
+  const menuRoots = useMemo(() => {
+    const byKey = new Map<string, string>();
+    if (root) byKey.set(keyOf(root), root);
+    for (const section of sections) if (section.root) byKey.set(keyOf(section.root), section.root);
+    return [...byKey.values()];
+  }, [root, sections]);
+  const canUndo = menuRoots.some(at => getSvnDraft(at).selectionUndo);
   // 按需求分组时模块折叠不生效（折叠的是需求组，在 ReqGroupRows 里管）。
-  const visibleFiles = useMemo(() => groups.filter(group => byReq || !prefs.closed.includes(group.module)).flatMap(group => group.items), [groups, prefs.closed, byReq]);
+  const visibleFiles = useMemo(() => groups.filter(group => byReq || !prefs.closed.includes(svnGroupKey(group))).flatMap(group => group.items), [groups, prefs.closed, byReq]);
   // 选中行与 tabStop 一起算：几千项时这个 find 不该每次渲染都跑一遍（滚动、输入搜索词都会触发渲染）。
   const { selectedRow, tabStop } = useMemo(() => {
     const hit = selected === null ? null : keyOf(selected);
@@ -57,9 +70,9 @@ export function ChangeList({ view, reviewed, outdated, selected, loading, error,
             {(Object.keys(SVN_FILTERS) as (keyof typeof SVN_FILTERS)[]).map(f=><MenuItem key={f} label={`${SVN_FILTERS[f]} ${counts[f]}`} checked={prefs.filter===f} onClick={()=>{setSvnListPrefs(root,{filter:f});close();}}/>)}
             <MenuItem label="按文件路径排序" checked={prefs.sort==="path"} onClick={()=>{setSvnListPrefs(root,{sort:"path"});close();}}/>
             <MenuItem label="按最近改动排序" checked={prefs.sort==="mtime"} onClick={()=>{setSvnListPrefs(root,{sort:"mtime"});close();}}/>
-            <MenuItem label={`选择已审 ${reviewedCount}`} hint={reviewedCount ? "替换当前选择" : "没有可提交的已审文件"} disabled={busy || loading || !reviewedCount} onClick={()=>{selectSvnReviewed(root,reviewed);close();}}/>
-            <MenuItem label="清空选择" disabled={busy || !picked.size} onClick={()=>{clearSvnPicked(root);close();}}/>
-            {selectionUndo && <MenuItem label="撤销选择" disabled={busy} onClick={()=>{undoSvnSelection(root);close();}}/>}
+            <MenuItem label={`选择已审 ${reviewedCount}`} hint={reviewedCount ? "替换当前选择" : "没有可提交的已审文件"} disabled={busy || loading || !reviewedCount} onClick={()=>{for (const at of menuRoots) selectSvnReviewed(at,reviewed);close();}}/>
+            <MenuItem label="清空选择" disabled={busy || !picked.size} onClick={()=>{for (const at of menuRoots) clearSvnPicked(at);close();}}/>
+            {canUndo && <MenuItem label="撤销选择" disabled={busy} onClick={()=>{for (const at of menuRoots) undoSvnSelection(at);close();}}/>}
             <MenuItem label={`显示构建产物 ${view.ignored}`} checked={showIgnored} onClick={()=>{onToggleIgnored();close();}}/>
           </>}
         </Menu>
@@ -78,7 +91,18 @@ export function ChangeList({ view, reviewed, outdated, selected, loading, error,
       {error && !loading && <div className="vc-alert" data-tone="warn"><Icon name="alert" size={14} /><span>{view.total ? "扫描失败，以下是上次结果。" : "尚未取得改动结果。"}请在上方重试。</span></div>}
       {!error && !groups.length && !(loading && !view.total) && <div className="vc-empty"><Icon name="check" size={24} /><div>{!view.total ? "工作副本没有本地改动" : !view.shown && view.ignored ? "只有构建产物，没有源码改动" : "当前筛选没有匹配文件"}</div>{view.total > 0 && <button type="button" className="vc-btn" onClick={() => setSvnListPrefs(root,{search:"",filter:"all"})}>清除筛选</button>}</div>}
       {byReq && groups.length > 0 && <ReqGroupRows items={visibleFiles} reqs={reqs.view} root={root} closed={prefs.closed} selected={selected} tabStop={tabStop} reviewed={reviewed} outdated={outdated} picked={picked} busy={busy} sort={prefs.sort} onSelect={onSelect} onOpenFile={onOpenFile} onMarkAll={onMarkReqAll} />}
-      {!byReq && groups.map(group => <SvnFileRows key={group.module} group={group} closed={prefs.closed.includes(group.module)} onToggleGroup={() => setSvnListPrefs(root,{closed:prefs.closed.includes(group.module) ? prefs.closed.filter(s => s !== group.module) : [...prefs.closed,group.module]})} selected={selected} tabStop={tabStop} reviewed={reviewed} outdated={outdated} picked={picked} root={root} busy={busy} sort={prefs.sort} onSelect={onSelect} onOpenFile={onOpenFile} />)}
+      {!byReq && sections.map(section => {
+        const name = nameOf(section.root);
+        return <section key={keyOf(section.root || "")} className="vc-project" aria-label={`工程 ${name}`}>
+          <div className="vc-project-head">
+            <Icon name="folder" size={13} />
+            <span className="vc-project-name" title={name}>{name}</span>
+            <span className="vc-project-root" title={section.root}>{section.root}</span>
+            <span className="n">{section.groups.reduce((n,g) => n + g.items.length, 0)}</span>
+          </div>
+          {section.groups.map(group => <SvnFileRows key={svnGroupKey(group)} group={group} closed={prefs.closed.includes(svnGroupKey(group))} onToggleGroup={() => setSvnListPrefs(root,{closed:prefs.closed.includes(svnGroupKey(group)) ? prefs.closed.filter(s => s !== svnGroupKey(group)) : [...prefs.closed,svnGroupKey(group)]})} selected={selected} tabStop={tabStop} reviewed={reviewed} outdated={outdated} picked={picked} root={root} busy={busy} sort={prefs.sort} onSelect={onSelect} onOpenFile={onOpenFile} />)}
+        </section>;
+      })}
     </div>
     <div className="vc-chg-foot">
       <div className="vc-list-summary"><button type="button" className="vc-chip" onClick={()=>setSvnListPrefs(root,{filter:"reviewed"})}>已审 {progress.done}/{progress.total}</button><button type="button" className="vc-chip" onClick={() => setSvnListPrefs(root,{filter:"picked",search:""})}>已选 {picked.size}</button></div>
