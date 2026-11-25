@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use super::svn_cmds::{root_of, safe_path};
+use super::svn_cmds::{root_of, safe_file};
 use crate::cc_journal;
 use crate::req_store::{key_of, now_ms, ReqStore, Requirement, Touch};
 use crate::review_blocks::BlockStore;
@@ -204,7 +204,7 @@ pub async fn req_claim(
     mutate(&state, move |s, _| {
         let safe = paths
             .iter()
-            .map(|p| safe_path(&cfg, p).map(|p| display_path(&p)))
+            .map(|p| safe_file(&cfg, p).map(|p| display_path(&p)))
             .collect::<Result<Vec<_>, _>>()?;
         s.claim(&safe, id.as_deref())
     })
@@ -219,7 +219,7 @@ pub async fn req_note_manual(
 ) -> Result<ReqView, String> {
     let cfg = state.config.read().await.clone();
     mutate(&state, move |s, _| {
-        let p = display_path(&safe_path(&cfg, &path)?);
+        let p = display_path(&safe_file(&cfg, &path)?);
         s.note_manual(&p, now_ms());
         Ok(())
     })
@@ -322,7 +322,7 @@ pub async fn req_file_versions(
     let cfg_dir = state.config_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let root = display_path(&root_of(&cfg)?);
-        let file = safe_path(&cfg, &path)?;
+        let file = safe_file(&cfg, &path)?;
         let touches = {
             let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let store = ReqStore::load(&cfg_dir, &root);

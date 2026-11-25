@@ -48,7 +48,7 @@ export function useSvnStatus() {
 
   const info = useQuery({
     queryKey: ["svn-info", root],
-    queryFn: svnInfo,
+    queryFn: () => svnInfo(),
     staleTime: 30_000,
     retry: false,
     enabled: !!root,

@@ -7,7 +7,7 @@ import { clearCompletedOperations } from "./operations";
 let root = "", id = 0;
 beforeEach(() => {
   root = `C:/write-command-${++id}`; setSession({ root, tabs: [] }); h.invoke.mockReset();
-  h.invoke.mockImplementation(async command => command === "svn_commit" ? { revision: 3, author: "dev", added: [] } : command === "svn_update" ? { revision: 4 } : { count: 1, backupDir: "backup" });
+  h.invoke.mockImplementation(async command => command === "svn_commit" ? { revision: 3, author: "dev", added: [] } : command === "svn_update" ? { revision: 4 } : { count: 1, backupDirs: ["backup"] });
 });
 afterEach(clearCompletedOperations);
 describe("SVN 写命令携带预检来源工作副本", () => {

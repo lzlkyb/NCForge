@@ -148,8 +148,9 @@ pub struct ResolveResult {
 #[serde(rename_all = "camelCase")]
 pub struct RevertResult {
     pub count: usize,
-    /// 备份目录（界面告诉用户「后悔药在哪」）。
-    pub backup_dir: String,
+    /// 备份目录（界面告诉用户「后悔药在哪」）。多工程：一批撤销可能横跨多个
+    /// 工作副本，按各自的根备份；同根的目标仍然只有一个目录。
+    pub backup_dirs: Vec<String>,
 }
 
 // ───────────────────────── 内部工具 ─────────────────────────
@@ -319,28 +320,102 @@ pub(super) fn root_of(cfg: &AppConfig) -> Result<PathBuf, String> {
         .ok_or_else(|| "还没有选择工作区（先在文件页打开一个工程根目录）".to_string())
 }
 
-/// 前端捕获发起动作的工程；IPC 排队期间切工程时不能把写动作应用到新根目录。
-fn validate_expected_root(cfg: &AppConfig, expected: &Option<String>) -> Result<(), String> {
-    let Some(expected) = expected else {
-        return Ok(());
-    };
-    let norm = |path: &str| path.replace('\\', "/").trim_end_matches('/').to_lowercase();
-    if cfg.workspace_root.as_deref().map(norm) != Some(norm(expected)) {
-        return Err("工作副本已切换，写操作没有执行，请回到来源工程重新检查".to_string());
+/// 多工程根集合（v2，2026-11-24 拍板）：`workspace_projects::merge` 的口径——
+/// `.classpath` 闭包 + 用户导入清单（导入序）+ 主工程兜底。SVN 的路径判据、
+/// `expected_root` 校验、目标根解析都按这个集合走；**没有「当前工程」单一根**。
+///
+/// 与 `workspace_allowlist::allowed_project_roots` 同一口径，但同步、吃 `cfg`：
+/// svn_cmds 的命令模式是「取 cfg → spawn_blocking → 在阻塞线程里调桥」，
+/// 那边是 async 读 state 的版本（给前端命令用）。
+///
+/// 返回的根都 canonicalize 过：与 `resolve_safe_path` 的返回值同一空间，
+/// 后面的 `starts_with` 最长匹配才判得准（大小写 / 尾斜杠 / 符号链接都对不上的话，
+/// 会把明明在清单里的路径判成「不在任何工程里」）。
+pub(super) fn roots_of(cfg: &AppConfig) -> Result<Vec<PathBuf>, String> {
+    let primary = root_of(cfg)?;
+    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
+    let members = cfg.project_members.clone();
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for p in crate::workspace_projects::merge(&primary, &overrides, members.as_deref(), None) {
+        let Some(root) = p.root else { continue };
+        push_root(&mut roots, PathBuf::from(root));
     }
-    Ok(())
+    // 兜底：merge 一个根都没给出来（配置目录不存在等）时至少保留主工程原值，
+    // 后面的报错文案与旧版一致。
+    if roots.is_empty() {
+        push_root(&mut roots, primary);
+    }
+    Ok(roots)
 }
 
-/// 白名单校验：SVN 命令只允许作用在工作区内。
+/// 入栈一个根：canonicalize（解符号链接 / 统一大小写）后按路径去重。
+/// canonicalize 失败（目录不在盘上）时保留原值——`resolve_safe_path` 会再
+/// canonicalize 一次并给出「无法解析白名单根目录」的明确错误，这里不提前拒。
+fn push_root(roots: &mut Vec<PathBuf>, root: PathBuf) {
+    let root = std::fs::canonicalize(&root)
+        .map(|p| crate::nc_home::strip_verbatim(&p))
+        .unwrap_or(root);
+    if !roots.contains(&root) {
+        roots.push(root);
+    }
+}
+
+/// 路径归一化：分隔符与大小写不敏感、去尾斜杠（与 `workspace_projects::same_root` 同口径）。
+fn norm_root(path: &str) -> String {
+    path.replace('\\', "/").trim_end_matches('/').to_lowercase()
+}
+
+/// 写动作 / 查询的目标根：`expected` 给了就校验它**仍在导入清单里**并用它；
+/// 没给（旧调用方 / 首帧）用主工程。v2 之后「目标工程」是显式入参，
+/// 不再有隐含的「当前工程」身份。
+pub(super) fn target_root(cfg: &AppConfig, expected: &Option<String>) -> Result<PathBuf, String> {
+    let Some(want) = expected else {
+        return root_of(cfg);
+    };
+    let wanted = norm_root(want);
+    roots_of(cfg)?
+        .into_iter()
+        .find(|r| norm_root(&display_path(r)) == wanted)
+        .ok_or_else(|| {
+            "该工程已不在导入清单里（或不是已导入的工程），操作没有执行，请回到来源工程重新检查"
+                .to_string()
+        })
+}
+
+/// 前端捕获发起动作的工程；IPC 排队期间导入清单变化时不能把写动作应用到
+/// 已经不是成员的根上。v2：`expected` 在清单里就放行——没有「当前工程」身份，
+/// 任何一个成员的根都是合法目标。
+fn validate_expected_root(cfg: &AppConfig, expected: &Option<String>) -> Result<(), String> {
+    target_root(cfg, expected).map(|_| ())
+}
+
+/// 白名单校验（多根，v2）：请求路径必须落在**某一个**工程根之下，返回
+/// `(所属根, 解析后的路径)`。根互相嵌套时取**最长**匹配——`pminv` / `aim` /
+/// `bill` 三个工程都可能有 `<root>/pminv/...` 同名目录，按短根归位会把文件
+/// 算到另一个工程的 wc 上（提交时串库、备份落错位置）。
 ///
 /// 同步实现，但**所有调用点都已在 `spawn_blocking` 内**（本文件的命令模式就是
 /// 「取 cfg → spawn_blocking → 在里面调桥」），所以这是对的。要在这里新增调用点时
 /// 必须保持在阻塞线程里；命令体（async）上要做校验请用 `resolve_safe_path_async`。
-pub(super) fn safe_path(cfg: &AppConfig, requested: &str) -> Result<PathBuf, String> {
-    let root = root_of(cfg)?;
-    let root_s = display_path(&root);
-    let p = resolve_safe_path(requested, std::slice::from_ref(&root_s), &[], true)?;
-    Ok(crate::nc_home::strip_verbatim(&p))
+pub(super) fn safe_path(cfg: &AppConfig, requested: &str) -> Result<(PathBuf, PathBuf), String> {
+    let roots = roots_of(cfg)?;
+    let root_strings: Vec<String> = roots.iter().map(|r| display_path(r)).collect();
+    let resolved =
+        crate::nc_home::strip_verbatim(&resolve_safe_path(requested, &root_strings, &[], true)?);
+    // 所属根：roots 与 resolved 都已 canonicalize，直接最长匹配。
+    // resolve_safe_path 已经验过「在某个根之下」，这里找不到只能是内部不一致。
+    let root = roots
+        .iter()
+        .filter(|r| resolved.starts_with(r))
+        .max_by_key(|r| r.as_os_str().len())
+        .cloned()
+        .ok_or_else(|| "路径不在任何已导入的工程里".to_string())?;
+    Ok((root, resolved))
+}
+
+/// 只要路径、不关心归属根的调用方（审查标记、历史 / blame 的桥入参）。
+pub(super) fn safe_file(cfg: &AppConfig, requested: &str) -> Result<PathBuf, String> {
+    safe_path(cfg, requested).map(|(_, path)| path)
 }
 
 fn now_ms() -> u64 {
@@ -374,15 +449,19 @@ fn backup_root(root: &Path, config_dir: &Path, tag: &str, ts: u64) -> PathBuf {
 // ───────────────────────── 命令 ─────────────────────────
 
 /// 工作副本概况 + 凭据状态。界面进页先调它。
+///
+/// v2 多工程：`expected_root` 给了就按那个工程问（必须还在导入清单里）；
+/// 没给 = 主工程（旧行为 / 首帧）。「目标工程」从此是显式入参。
 #[tauri::command]
 pub async fn svn_info(
     app: AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
+    expected_root: Option<String>,
 ) -> Result<SvnInfo, String> {
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
+        let root = target_root(&cfg, &expected_root)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
         let mut info = wc_info(&bridge, &root)?;
         match lookup_cred(&cfg, &info.host) {
@@ -752,7 +831,7 @@ pub async fn svn_diff(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let target = safe_path(&cfg, &path)?;
+        let target = safe_file(&cfg, &path)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
         let v = bridge
             .call("diff", &[&target.display().to_string()], T_NET)
@@ -845,14 +924,34 @@ pub async fn svn_commit(
     validate_expected_root(&cfg, &expected_root)?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
+        // 先解析全部路径再决定按哪个根取凭据：SVN 不能跨工作副本提交，
+        // 一批勾选必须同根——不同仓库的 host 可能不同，auth 也要按那个根来。
+        let mut targets = Vec::with_capacity(paths.len());
+        let mut commit_root: Option<PathBuf> = None;
+        for p in &paths {
+            let (root, target) = safe_path(&cfg, p)?;
+            match &commit_root {
+                Some(prev) if *prev != root => {
+                    return Err(
+                        "一次提交只能包含同一个工作副本的文件，请按工程分批提交".to_string()
+                    );
+                }
+                Some(_) => {}
+                None => commit_root = Some(root),
+            }
+            targets.push(display_path(&target));
+        }
+        let root = commit_root.ok_or_else(|| "没有勾选任何文件".to_string())?;
+        // 前端捕获的发起根与解析出来的根不一致（IPC 排队期间导入清单变了）：
+        // 不能把 A 工程勾的文件提交到 B 工程的 wc 上，拒。
+        if let Some(want) = &expected_root {
+            if norm_root(&display_path(&root)) != norm_root(want) {
+                return Err("勾选的文件已不属于发起时的工作副本，请重新检查后再提交".to_string());
+            }
+        }
         let info = wc_info(&bridge, &root)?;
         ensure_auth(&bridge, &cfg, &info.host)?;
-        let mut targets = Vec::with_capacity(paths.len());
-        for p in &paths {
-            targets.push(display_path(&safe_path(&cfg, p)?));
-        }
         // 提交说明走临时文件：说明里必然有换行，塞进行协议要额外转义，不如落盘
         let msg_file = st.config_dir.join(format!("svn-commit-{}.txt", now_ms()));
         std::fs::write(&msg_file, message.trim()).map_err(|e| format!("写提交说明失败: {e}"))?;
@@ -887,10 +986,10 @@ pub async fn svn_remote_status(
     expected_root: String,
 ) -> Result<RemoteStatus, AppError> {
     let cfg = state.config.read().await.clone();
-    validate_expected_root(&cfg, &Some(expected_root)).map_err(|e| AppError::input("svn.wc", e))?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg).map_err(|e| AppError::input("svn.wc", e))?;
+        let root =
+            target_root(&cfg, &Some(expected_root)).map_err(|e| AppError::input("svn.wc", e))?;
         let bridge = bridge_for(&app, &st, &cfg).map_err(|e| AppError::env("svn.bridge", e))?;
         let info = wc_info(&bridge, &root).map_err(|e| AppError::input("svn.wc", e))?;
         let request_error = |detail: String| {
@@ -932,10 +1031,10 @@ pub async fn svn_update(
         return Err("要更新到的版本号必须大于零".to_string());
     }
     let cfg = state.config.read().await.clone();
-    validate_expected_root(&cfg, &expected_root)?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
+        // 目标工程是显式入参：没传 = 主工程（旧行为），传了就必须还在导入清单里
+        let root = target_root(&cfg, &expected_root)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
         let info = wc_info(&bridge, &root)?;
         ensure_auth(&bridge, &cfg, &info.host)?;
@@ -980,35 +1079,44 @@ pub async fn svn_revert(
     validate_expected_root(&cfg, &expected_root)?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
-        let mut targets = Vec::with_capacity(paths.len());
+        // 逐路径解析归属根：一批撤销可能横跨多个工作副本（界面按工程展示，
+        // 勾选却是用户跨着做的），备份必须落在**各自的**根旁边。
+        // 同一根的目标共用一个备份目录——同级工程共父目录时天然还是一个目录。
+        let mut targets: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(paths.len());
         for p in &paths {
-            targets.push(PathBuf::from(display_path(&safe_path(&cfg, p)?)));
+            targets.push(safe_path(&cfg, p)?);
         }
         // 备份：<工作副本上一级>/.ncforge-revert-<ts>/<相对路径>（见 backup_root）
         let ts = now_ms();
-        let backup_dir = backup_root(&root, &st.config_dir, "revert", ts);
-        for t in &targets {
-            if !t.is_file() {
+        let mut backups: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+        for (root, target) in &targets {
+            if !target.is_file() {
                 continue;
             }
-            let rel = t.strip_prefix(&root).unwrap_or(t);
-            let dest = backup_dir.join(rel);
+            let dir = backups
+                .entry(root.clone())
+                .or_insert_with(|| backup_root(root, &st.config_dir, "revert", ts));
+            let rel = target.strip_prefix(root).unwrap_or(target);
+            let dest = dir.join(rel);
             if let Some(parent) = dest.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| format!("建备份目录失败: {e}"))?;
             }
-            std::fs::copy(t, &dest).map_err(|e| format!("备份 {:?} 失败: {e}", t.display()))?;
+            std::fs::copy(target, &dest)
+                .map_err(|e| format!("备份 {:?} 失败: {e}", target.display()))?;
         }
         let mut args: Vec<String> = vec![if recursive { "1".into() } else { "0".into() }];
-        args.extend(targets.iter().map(|p| p.display().to_string()));
+        args.extend(targets.iter().map(|(_, t)| t.display().to_string()));
         let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
         let v = bridge
             .call("revert", &refs, T_WRITE)
             .map_err(|e| split_code_label(e.code, e.message))?;
         Ok(RevertResult {
             count: v["count"].as_u64().unwrap_or(0) as usize,
-            backup_dir: backup_dir.display().to_string(),
+            backup_dirs: backups
+                .into_values()
+                .map(|d| d.display().to_string())
+                .collect(),
         })
     })
     .await
@@ -1035,8 +1143,8 @@ pub async fn svn_resolve(
     validate_expected_root(&cfg, &expected_root)?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
-        let target = safe_path(&cfg, &path)?;
+        // 归属根跟着文件走：备份目录按**目标自己的**工作副本定位
+        let (root, target) = safe_path(&cfg, &path)?;
         let bridge = bridge_for(&app, &st, &cfg)?;
         let backup_dir = backup_conflict_files(&root, &target, &st.config_dir, &path)?;
         bridge
@@ -1118,7 +1226,7 @@ pub async fn svn_review_mark(
     tauri::async_runtime::spawn_blocking(move || {
         // 这个 key 会落盘、下次 status 时被读回来，所以路径必须过白名单：
         // 不能让前端把工作区外的任意路径写进标记文件。
-        let target = safe_path(&cfg, &path)?;
+        let target = safe_file(&cfg, &path)?;
         // P0-4：代码面标记时前端没有 status 数据，传 -1（版本未知）。后端自己
         // 查单文件 BASE 版本，不让 0 冒充版本号去和真 revision 比（0 != 14231
         // 会让「恰好有改动、最需要标记」的文件过几秒就失效）。查不到就保持 -1，
@@ -1178,29 +1286,34 @@ pub async fn svn_review_prune(state: tauri::State<'_, Arc<AppState>>) -> Result<
     .map_err(|e| format!("清理审查标记失败: {e}"))?
 }
 
-/// 备份目录的候选基线目录。
+/// 备份目录的候选基线目录（多根，v2）。
 ///
 /// 与 `backup_root` 同口径：正常是工作副本的上一级；工作副本根是盘符根时那里没有
-/// 父目录，备份会落到配置目录，所以两个都要扫，否则最需要清理的那台机器反而看不到。
-fn backup_bases(root: &Path, config_dir: &Path) -> Vec<PathBuf> {
+/// 父目录，备份会落到配置目录。多工程下**每个**已导入工程的上一级都可能是备份
+/// 落点（revert / resolve 按目标自己的根备份），所以每个根的父目录都要扫——
+/// 否则链接工程的备份在维护面板里永远看不到，而它们同样不会自己消失。
+/// 按目录去重（同级工程共父目录时天然合并），保持工程顺序。
+fn backup_bases(cfg: &AppConfig, config_dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut bases: Vec<PathBuf> = Vec::new();
-    if let Some(parent) = crate::nc_home::strip_verbatim(root).parent() {
-        if !parent.as_os_str().is_empty() {
-            bases.push(parent.to_path_buf());
+    for root in roots_of(cfg)? {
+        if let Some(parent) = crate::nc_home::strip_verbatim(&root).parent() {
+            if !parent.as_os_str().is_empty() && !bases.iter().any(|b| b == parent) {
+                bases.push(parent.to_path_buf());
+            }
         }
     }
     if !bases.iter().any(|b| b == config_dir) {
         bases.push(config_dir.to_path_buf());
     }
-    bases
+    Ok(bases)
 }
 
 /// 维护面板的数据：备份目录盘点 + 审查标记统计。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HousekeepingInfo {
-    /// 备份目录所在的目录（工作副本上一级），界面上告诉用户去哪儿找。
-    pub base_dir: String,
+    /// 备份目录所在的目录（各工程工作副本的上一级，按工程顺序）。界面上告诉用户去哪儿找。
+    pub base_dirs: Vec<String>,
     pub backups: Vec<svn_backup::BackupDir>,
     pub total_bytes: u64,
     /// 审查标记总数 / 仍然有效 / 已失效。
@@ -1221,8 +1334,7 @@ pub async fn svn_housekeeping(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
-        let bases = backup_bases(&root, &st.config_dir);
+        let bases = backup_bases(&cfg, &st.config_dir)?;
         let backups = svn_backup::scan_all(&bases);
         let total_bytes = backups.iter().map(|b| b.bytes).sum();
         let store = ReviewStore::load(&st.config_dir);
@@ -1238,10 +1350,7 @@ pub async fn svn_housekeeping(
             }
         }
         Ok(HousekeepingInfo {
-            base_dir: bases
-                .first()
-                .map(|b| b.display().to_string())
-                .unwrap_or_default(),
+            base_dirs: bases.iter().map(|b| b.display().to_string()).collect(),
             backups,
             total_bytes,
             review_total,
@@ -1284,8 +1393,7 @@ pub async fn svn_backup_delete(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root_of(&cfg)?;
-        let bases = backup_bases(&root, &st.config_dir);
+        let bases = backup_bases(&cfg, &st.config_dir)?;
         let mut out = BackupPurgeResult {
             deleted: 0,
             bytes: 0,
@@ -1407,9 +1515,80 @@ mod upgrade_tests {
             workspace_root: Some("D:/Source/".to_string()),
             ..AppConfig::default()
         };
+        // 没传 expected = 主工程（旧行为 / 首帧）：放行
+        assert!(validate_expected_root(&cfg, &None).is_ok());
+        // expected 是主工程（大小写 / 分隔符不敏感）：放行
         assert!(validate_expected_root(&cfg, &Some("d:\\source".to_string())).is_ok());
+        // 不在清单里：拒——IPC 排队期间被移出导入清单的根不能当写目标
         assert!(validate_expected_root(&cfg, &Some("D:/Other".to_string())).is_err());
     }
+
+    /// 在临时目录下建「主工程 + 两个导入成员」，返回 (cfg, 临时目录)。
+    fn cfg_with_members(tag: &str, extra: &[&str]) -> (AppConfig, PathBuf) {
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-tmp");
+        let temp = base.join(format!("ncf-svn-roots-{tag}-{}", now_ms()));
+        let primary = temp.join("main");
+        std::fs::create_dir_all(&primary).unwrap();
+        let mut members = Vec::new();
+        for name in extra {
+            let dir = temp.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            members.push(crate::config::ProjectMemberConfig {
+                name: (*name).to_string(),
+                path: dir.display().to_string(),
+            });
+        }
+        let cfg = AppConfig {
+            workspace_root: Some(primary.display().to_string()),
+            project_members: Some(members),
+            ..AppConfig::default()
+        };
+        (cfg, temp)
+    }
+
+    #[test]
+    fn imported_member_root_is_a_valid_target() {
+        let (cfg, temp) = cfg_with_members("member", &["linked"]);
+        // 主工程（没传 expected 时的默认值）
+        assert!(target_root(&cfg, &None).is_ok());
+        // 导入的成员：合法目标（v2 没有「当前工程」身份）
+        assert!(target_root(&cfg, &Some(temp.join("linked").display().to_string())).is_ok());
+        // 目录在盘上但没导入：拒
+        let outsider = temp.join("outsider");
+        std::fs::create_dir_all(&outsider).unwrap();
+        assert!(target_root(&cfg, &Some(outsider.display().to_string())).is_err());
+        std::fs::remove_dir_all(&temp).unwrap();
+    }
+
+    #[test]
+    fn safe_path_attributes_to_the_longest_matching_root() {
+        // 嵌套工程：main/pminv 既是 main 的子目录、又是一个独立工程。
+        // 按短根归位会把文件算到另一个工程的 wc 上——提交串库、备份落错位置。
+        let (cfg, temp) = cfg_with_members("nested", &[]);
+        let main = temp.join("main");
+        let nested = main.join("pminv");
+        std::fs::create_dir_all(nested.join("pu")).unwrap();
+        let nested_file = nested.join("pu").join("A.java");
+        std::fs::write(&nested_file, "class A {}").unwrap();
+        // 手动把嵌套目录加进成员清单（cfg_with_members 只建了平级成员）
+        let mut cfg = cfg;
+        cfg.project_members = Some(vec![crate::config::ProjectMemberConfig {
+            name: "pminv".to_string(),
+            path: nested.display().to_string(),
+        }]);
+        let (root, target) = safe_path(&cfg, &nested_file.display().to_string()).unwrap();
+        assert_eq!(root, nested, "嵌套工程里的文件必须归到最长匹配的根");
+        assert_eq!(target, nested_file);
+        // 主工程自己的文件仍然归主工程
+        let own = main.join("B.java");
+        std::fs::write(&own, "class B {}").unwrap();
+        let (root2, _) = safe_path(&cfg, &own.display().to_string()).unwrap();
+        assert_eq!(root2, main);
+        // 两个工程之外的路径：拒
+        assert!(safe_path(&cfg, &temp.join("x").display().to_string()).is_err());
+        std::fs::remove_dir_all(&temp).unwrap();
+    }
+
     #[test]
     fn conflict_backup_preserves_working_and_all_versions() {
         let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-tmp");

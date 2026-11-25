@@ -122,7 +122,8 @@ export function useSvnChanges({ setBusy, setAuth, refresh, onCommitted, onRevert
       await withSvnWriteLock(actionRoot, "revert", async guard => {
         setBusy("revert"); await waitForFileOperations(); assertSvnWorkspace(actionRoot, epoch);
         const result = await svnRevert([...paths], recursive, guard);
-        toast(`已撤销 ${result.count} 处改动，备份在 ${result.backupDir}`, "success");
+        // 多工程：一批撤销可能横跨多个工作副本，备份目录按各自的根给（见后端 RevertResult）
+        toast(result.backupDirs.length > 0 ? `已撤销 ${result.count} 处改动，备份在 ${result.backupDirs.join("、")}` : `已撤销 ${result.count} 处改动`, "success");
         if (getSession().root !== actionRoot || workspaceEpoch() !== epoch) return;
         onReverted(paths); await rescan(actionRoot, epoch, "本地改动已撤销");
       });

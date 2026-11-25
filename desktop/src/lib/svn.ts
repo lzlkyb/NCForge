@@ -139,7 +139,11 @@ export interface ResolveResult {
 
 export interface RevertResult {
   count: number;
-  backupDir: string;
+  /**
+   * 备份目录（「后悔药在哪」）。多工程：一批撤销可能横跨多个工作副本，
+   * 按各自的根备份；同根的目标仍然只有一个目录。
+   */
+  backupDirs: string[];
 }
 
 /** 撤销 / 冲突二选一留下的备份目录（工作副本旁边的 `.ncforge-<kind>-<毫秒>`）。 */
@@ -154,8 +158,8 @@ export interface BackupDir {
 }
 
 export interface HousekeepingInfo {
-  /** 备份目录所在的目录（工作副本上一级）。 */
-  baseDir: string;
+  /** 备份目录所在的目录（各工程工作副本的上一级，按工程顺序）。 */
+  baseDirs: string[];
   backups: BackupDir[];
   totalBytes: number;
   reviewTotal: number;
@@ -175,7 +179,12 @@ export interface BackupPurgeResult {
   failed: PurgeFailure[];
 }
 
-export const svnInfo = () => invoke<SvnInfo>("svn_info");
+/**
+ * 工作副本概况。`root` 给了就按那个工程问（必须还在导入清单里）；
+ * 没给 = 主工程（会话根，旧行为）。
+ */
+export const svnInfo = (root?: string) =>
+  invoke<SvnInfo>("svn_info", root ? { expectedRoot: root } : {});
 
 export interface SvnFileCommit {
   path: string;
@@ -216,7 +225,7 @@ export const svnUpdate = (guard?: SvnWriteHandle, revision?: number) => {
 export const svnRevert = (paths: string[], recursive: boolean, guard?: SvnWriteHandle) => {
   const root = getSession().root ?? "";
   const snapshot = [...paths];
-  return withSvnWriteLock(root, "revert", () => trackOperation({ key: `svn.revert:${root}`, label: "撤销 SVN 本地改动", page: "svn", phase: "备份后恢复 BASE" }, () => invoke<RevertResult>("svn_revert", { paths: snapshot, recursive, expectedRoot: root }), r => ({ state: "success", detail: `已撤销 ${r.count} 个；备份位于 ${r.backupDir}` })), guard);
+  return withSvnWriteLock(root, "revert", () => trackOperation({ key: `svn.revert:${root}`, label: "撤销 SVN 本地改动", page: "svn", phase: "备份后恢复 BASE" }, () => invoke<RevertResult>("svn_revert", { paths: snapshot, recursive, expectedRoot: root }), r => ({ state: "success", detail: r.backupDirs.length > 0 ? `已撤销 ${r.count} 个；备份位于 ${r.backupDirs.join("、")}` : `已撤销 ${r.count} 个` })), guard);
 };
 export const svnResolve = (path: string, choice: "mine" | "theirs" | "base", guard?: SvnWriteHandle) => {
   const root = getSession().root ?? "";

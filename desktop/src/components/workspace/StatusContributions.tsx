@@ -47,7 +47,7 @@ export function StatusContributions({ activeTool }: { activeTool: string }) {
   });
   const info = useQuery({
     queryKey: ["svn-info", root ?? ""],
-    queryFn: svnInfo,
+    queryFn: () => svnInfo(),
     enabled: svnOn,
     staleTime: 30_000,
     retry: false,

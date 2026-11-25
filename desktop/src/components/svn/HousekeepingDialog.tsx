@@ -123,7 +123,7 @@ export function HousekeepingDialog({
           <p className="vc-hk-note">
             撤销与冲突二选一前都会自动备份，落在工作副本旁边的 <code>.ncforge-*</code> 目录里。
             它们不进仓库，也不会自己消失。
-            {info.data?.baseDir ? <span className="vc-hk-path">位置：{info.data.baseDir}</span> : null}
+            {info.data && info.data.baseDirs.length > 0 ? <span className="vc-hk-path">位置：{info.data.baseDirs.join("、")}</span> : null}
           </p>
 
           {backups.length === 0 ? (

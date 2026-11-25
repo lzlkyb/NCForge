@@ -11,7 +11,9 @@ import { TOGGLE_CHANGES_EVENT } from "../../lib/treeFilter";
 
 export function TreeSvnProvider({ root, children }: { root: string; children: ReactNode }) {
   const qc = useQueryClient();
-  const info = useQuery({ queryKey: ["svn-info", root], queryFn: svnInfo, staleTime: 30_000, retry: false });
+  // 不传 root = 主工程（会话根）：svn_status 目前仍是单根扫描，
+  // 按工程各问各的要等 F8/F9 与多根扫描一起上，否则 info 与 counts 会张冠李戴。
+  const info = useQuery({ queryKey: ["svn-info", root], queryFn: () => svnInfo(), staleTime: 30_000, retry: false });
   // Shared with the review tool: no polling or separate scan per directory.
   const status = useQuery({ queryKey: ["svn-status", root], queryFn: () => svnStatus(), staleTime: 30_000, retry: false });
   useEffect(() => { initReviewMarks(); if (status.data) syncReviewMarks(status.data); }, [status.data]);

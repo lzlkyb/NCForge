@@ -9,15 +9,11 @@ use std::{
 };
 use tauri::AppHandle;
 
+/// 来源工作副本校验（多根，v2）：`expected` 必须**仍在导入清单里**。
+/// v2 之后没有「当前工程」身份——任何一个成员的根都是合法来源；IPC 排队期间
+/// 被移出清单的根一律拒（旧版「工作副本已切换」由清单变化继承）。
 fn check_root(cfg: &AppConfig, expected: &str) -> Result<PathBuf, String> {
-    let actual = svn::root_of(cfg)?;
-    let actual = std::fs::canonicalize(actual).map_err(|e| format!("工作副本不可用: {e}"))?;
-    let requested =
-        std::fs::canonicalize(expected).map_err(|_| "来源工作副本不可用".to_string())?;
-    if actual != requested {
-        return Err("工作副本已切换，请在来源工程重新操作".to_string());
-    }
-    Ok(crate::nc_home::strip_verbatim(&actual))
+    svn::target_root(cfg, &Some(expected.to_string()))
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -43,7 +39,7 @@ pub async fn svn_file_commits(
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         check_root(&cfg, &root)?;
-        let dir = svn::safe_path(&cfg, &dir)?;
+        let dir = svn::safe_file(&cfg, &dir)?;
         if !dir.is_dir() {
             return Err("SVN 提交信息需要文件所在目录".to_string());
         }
@@ -74,10 +70,12 @@ pub async fn svn_history(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let source = check_root(&cfg, &root)?;
-        let target = svn::safe_path(&cfg, &path)?;
+        check_root(&cfg, &root)?;
+        // 归属根跟着文件走：auth 的 host 按文件自己的工作副本取
+        // （前端传的来源根与文件所属根不一致时，历史照样读得对）
+        let (owner, target) = svn::safe_path(&cfg, &path)?;
         let bridge = svn::bridge_for(&app, &st, &cfg)?;
-        let info = svn::wc_info(&bridge, &source)?;
+        let info = svn::wc_info(&bridge, &owner)?;
         svn::ensure_auth(&bridge, &cfg, &info.host)?;
         let value = bridge
             .call(
@@ -156,10 +154,11 @@ pub async fn svn_blame_snapshot(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let source = check_root(&cfg, &root)?;
-        let target = svn::safe_path(&cfg, &path)?;
+        check_root(&cfg, &root)?;
+        // 归属根跟着文件走：auth 的 host 按文件自己的工作副本取
+        let (owner, target) = svn::safe_path(&cfg, &path)?;
         let bridge = svn::bridge_for(&app, &st, &cfg)?;
-        let info = svn::wc_info(&bridge, &source)?;
+        let info = svn::wc_info(&bridge, &owner)?;
         svn::ensure_auth(&bridge, &cfg, &info.host)?;
         let value = bridge
             .call(
@@ -185,7 +184,7 @@ pub async fn svn_conflict_snapshot(
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         check_root(&cfg, &root)?;
-        let target = svn::safe_path(&cfg, &path)?;
+        let target = svn::safe_file(&cfg, &path)?;
         let bridge = svn::bridge_for(&app, &st, &cfg)?;
         let value = bridge
             .call("conflict_snapshot", &[&display_path(&target)], svn::T_NET)
@@ -224,8 +223,9 @@ pub async fn svn_resolve_working(
     let cfg = state.config.read().await.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let source = check_root(&cfg, &root)?;
-        let target = svn::safe_path(&cfg, &path)?;
+        check_root(&cfg, &root)?;
+        // 归属根跟着文件走：备份按**目标自己的**工作副本定位
+        let (owner, target) = svn::safe_path(&cfg, &path)?;
         let content = workspace::read_text_file(&target)?;
         let result_text = merge
             .as_ref()
@@ -260,7 +260,7 @@ pub async fn svn_resolve_working(
         {
             return Err("二进制冲突需要在 SVN 客户端处理".to_string());
         }
-        let backup = svn::backup_conflict_files(&source, &target, &st.config_dir, &path)?;
+        let backup = svn::backup_conflict_files(&owner, &target, &st.config_dir, &path)?;
         if let Some(draft) = &merge {
             workspace::write_text_file(
                 &target,

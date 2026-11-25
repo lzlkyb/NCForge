@@ -26,7 +26,7 @@ import { HousekeepingDialog } from "./HousekeepingDialog";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const INFO = {
-  baseDir: "D:\\NC技术文档\\爱尔文档",
+  baseDirs: ["D:\\NC技术文档\\爱尔文档"],
   backups: [
     {
       name: ".ncforge-revert-1761750000000",
