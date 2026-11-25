@@ -215,24 +215,25 @@ export const svnStatus = (force = false) => invoke<StatusResult>("svn_status", {
  * 等待图标，`page:"svn"` 的「返回来源」还会把用户从代码面带去版本控制页（P1-10）。
  */
 export const svnDiff = (path: string) => invoke<DiffResult>("svn_diff", { path });
-export const svnCommit = (paths: string[], message: string, guard?: SvnWriteHandle) => {
-  const root = getSession().root ?? "";
+/**
+ * 提交。`root` = 目标工程根（wc 根，**必填**）：多工程下一批提交按归属根拆组，
+ * 每组带着自己的根来（F8）。v2 之前这里读会话根，跨工程一批提交会被后端
+ * 整批拒绝（SVN 不能跨工作副本）。
+ */
+export const svnCommit = (paths: string[], message: string, root: string, guard?: SvnWriteHandle) => {
   const snapshot = { paths: [...paths], message };
   return withSvnWriteLock(root, "commit", () => guard
     ? invoke<CommitResult>("svn_commit", { ...snapshot, expectedRoot: root })
     : trackOperation({ key: `svn.commit:${root}`, label: "提交 SVN 改动", scope: root, page: "svn", phase: "提交选中文件，等待服务器确认" }, () => invoke<CommitResult>("svn_commit", { ...snapshot, expectedRoot: root }), r => ({ state: "success", detail: `服务器已确认提交 r${r.revision}` })), guard);
 };
-export const svnUpdate = (guard?: SvnWriteHandle, revision?: number) => {
-  const root = getSession().root ?? "";
+export const svnUpdate = (root: string, revision?: number, guard?: SvnWriteHandle) => {
   return withSvnWriteLock(root, "update", () => trackOperation({ key: `svn.update:${root}`, label: "更新 SVN 工作副本", scope: root, page: "svn", phase: "更新文件，等待服务器返回" }, () => invoke<UpdateResult>("svn_update", { expectedRoot: root, ...(revision !== undefined ? { revision } : {}) }), r => ({ state: "success", detail: `已更新到 r${r.revision}，正在核对冲突` })), guard);
 };
-export const svnRevert = (paths: string[], recursive: boolean, guard?: SvnWriteHandle) => {
-  const root = getSession().root ?? "";
+export const svnRevert = (paths: string[], recursive: boolean, root: string, guard?: SvnWriteHandle) => {
   const snapshot = [...paths];
   return withSvnWriteLock(root, "revert", () => trackOperation({ key: `svn.revert:${root}`, label: "撤销 SVN 本地改动", page: "svn", phase: "备份后恢复 BASE" }, () => invoke<RevertResult>("svn_revert", { paths: snapshot, recursive, expectedRoot: root }), r => ({ state: "success", detail: r.backupDirs.length > 0 ? `已撤销 ${r.count} 个；备份位于 ${r.backupDirs.join("、")}` : `已撤销 ${r.count} 个` })), guard);
 };
-export const svnResolve = (path: string, choice: "mine" | "theirs" | "base", guard?: SvnWriteHandle) => {
-  const root = getSession().root ?? "";
+export const svnResolve = (path: string, choice: "mine" | "theirs" | "base", root: string, guard?: SvnWriteHandle) => {
   return withSvnWriteLock(root, "resolve", () => trackOperation({ key: `svn.resolve:${root}:${path}`, label: "解决 SVN 冲突", scope: path, page: "svn", phase: "备份冲突文件并应用所选版本" }, () => invoke<ResolveResult>("svn_resolve", { path, choice, expectedRoot: root })), guard);
 };
 /**

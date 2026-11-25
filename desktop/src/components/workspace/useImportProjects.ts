@@ -4,6 +4,7 @@ import { getConfig, type ProjectMember } from "../../lib/appConfig";
 import { isUnderPath } from "../../lib/treeProjects";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { invalidateTreeProjects } from "../../hooks/useTreeProjects";
+import { resetSvnTargetRoots } from "../../lib/svnTargets";
 import {
   closeImportDialog,
   memberKey,
@@ -127,6 +128,9 @@ export function useImportProjects() {
       // 树顶 / 元数据页 / 「全部工程」芯片数字都走 useTreeProjects 的 30s 缓存，
       // 不清就要等半分钟才见效（白名单与 SVN 后端读实时配置，无需失效）
       invalidateTreeProjects();
+      // SVN 写操作的目标根判据也有一份 4s 缓存（svnTargets）：清单刚变，
+      // 「移出后还能提交」的窗口不能靠它延续
+      resetSvnTargetRoots();
       toast(selected.length > 0 ? `已导入 ${selected.length} 个工程` : "已清空导入清单", "success");
       closeImportDialog();
     } catch (e) {

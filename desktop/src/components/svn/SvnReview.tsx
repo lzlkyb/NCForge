@@ -21,8 +21,9 @@ import { friendlySvnError, isMarkable, keyOf, type ChangeItem } from "../../lib/
 import { getSession, useWorkspaceRoot } from "../../lib/workspaceSession";
 import { nextSvnUnreviewed, svnVisibleGroups } from "../../lib/svnList";
 import { setSvnListPrefs, useSvnListPrefs } from "../../lib/svnListPrefs";
-import { isSvnCommittable, isSvnPicked, selectSvnPaths, syncSvnDraft, useSvnDraft } from "../../lib/svnDraft";
+import { isSvnCommittable, isSvnPicked, selectSvnPaths, syncSvnDrafts, getSvnDraft, useSvnDraft, useSvnDraftVersion } from "../../lib/svnDraft";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
+import { svnRootIndex } from "../../lib/svnTargets";
 import { setSideOpen } from "../../lib/layoutStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { isBlockReviewed, markBlocksReviewed } from "../../lib/reviewSession";
@@ -55,27 +56,48 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     const path = svnSession.get().selectedPath;
     if (path && paths.some(item => keyOf(item) === keyOf(path))) svnSession.set({selectedPath:null});
   };
-  const {doUpdate,doCommit,doRevert,doResolve,writeBusy} = useSvnChanges({
-    setBusy,setAuth,refresh,
-    onCommitted:paths => { svnSession.set({commitOpen:false}); clearAffectedSelection(paths); },
-    onReverted:clearAffectedSelection,
-  });
   // 流式上屏：扫描途中的已扫条目优先显示，最终结果一到整份换掉（后端排好的序）。
   // items（提交面板/草稿/冲突计数的依据）仍然只取最终结果——流式数据绝不进写路径。
   const view = streamed ?? status.data?.changes ?? {groups:[],shown:0,total:0,ignored:0};
   const items = useMemo(() => status.data?.changes.groups.flatMap(g => g.items) ?? [],[status.data]);
+  // 写路径的归属根：条目自带 root（多工程下同名录目只有它能区分）；取不到回退会话根。
+  const rootOf = useMemo(() => svnRootIndex(items, root), [items, root]);
+  // 草稿按根分键，面板拿到的是全部工程的条目：逐根 sync，别灌进会话根一份。
+  const draftVersion = useSvnDraftVersion();
+  useEffect(() => {
+    if (root && status.data && !status.error && !changeIntent) syncSvnDrafts(items, root);
+  }, [root, items, status.data, status.error, changeIntent]);
+  const {doUpdate,doCommit,doRevert,doResolve,writeBusy} = useSvnChanges({
+    setBusy,setAuth,refresh,rootOf,
+    onCommitted:paths => { svnSession.set({commitOpen:false}); clearAffectedSelection(paths); },
+    onReverted:clearAffectedSelection,
+  });
   // 首扫期间列表里已经有文件了：选中回退查流式条目，点开就能看 diff
   // （diff 是单文件请求，不依赖整轮扫描的结论）。
   const streamedItems = useMemo(() => streamed?.groups.flatMap(g => g.items) ?? [],[streamed]);
-  useEffect(() => {
-    if (root && status.data && !status.error && !changeIntent) syncSvnDraft(root,items);
-  }, [root,items,status.data,status.error,changeIntent]);
+  // 跨根已选集合：勾选写在各自根的草稿里，列表/筛选/提交面板要按条目归属根合起来看。
+  // draftVersion 必须进 deps——别的根发布草稿时 items/root 的引用都不变，
+  // 不挂版本号就拿到旧的合并集（useSvnDraft(root) 只对会话根给新引用）。
+  const pickedAll = useMemo(() => {
+    const byRoot = new Map<string, ReadonlySet<string>>();
+    for (const it of items) {
+      const key = keyOf(it.root || root);
+      if (!byRoot.has(key)) byRoot.set(key, getSvnDraft(it.root || root).picked);
+    }
+    const all = new Set<string>();
+    for (const picked of byRoot.values()) for (const path of picked) all.add(path);
+    return all;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftVersion 就是失效判据，不是多余依赖
+  }, [items, root, draftVersion]);
   const selected = items.find(it => selectedPath && keyOf(it.path) === keyOf(selectedPath)) ?? streamedItems.find(it => selectedPath && keyOf(it.path) === keyOf(selectedPath)) ?? null;
-  const eligible = items.filter(isSvnCommittable), pickedCount = eligible.filter(it => isSvnPicked(draft.picked,it.path)).length;
-  const locked = !!writeBusy || busy !== null, selectionLocked = locked || !!draft.unknown;
+  const draftRootOf = (it: ChangeItem) => it.root || root;
+  const eligible = items.filter(isSvnCommittable), pickedCount = eligible.filter(it => isSvnPicked(getSvnDraft(draftRootOf(it)).picked, it.path)).length;
+  // 任一工程还挂着「上次结果待确认」就整体锁选择：那组的提交可能已经成功
+  const anyUnknown = items.some(it => getSvnDraft(draftRootOf(it)).unknown);
+  const locked = !!writeBusy || busy !== null, selectionLocked = locked || anyUnknown;
   useEffect(() => {
     if (!root || !changeIntent || !status.data || status.isFetching || status.error) return;
-    syncSvnDraft(root,items);
+    syncSvnDrafts(items, root);
     const target = items.find(item => keyOf(item.path) === keyOf(changeIntent.path) && !item.ignored);
     svnSession.set({changeIntent:null});
     if (!target) {
@@ -101,7 +123,8 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
       toast("此文件当前无法加入提交，请查看文件状态", "warning");
       return;
     }
-    selectSvnPaths(root,[...draft.picked,target.path]);
+    // 勾到目标文件自己归属的工程根草稿里（可能不是会话根）
+    selectSvnPaths(target.root || root,[...getSvnDraft(target.root || root).picked,target.path]);
     svnSession.set({commitOpen:true});
   }, [changeIntent,status.data,status.isFetching,status.error,selectionLocked,items,root,prefs.closed,draft.picked]);
   const outdated = useMemo(() => {
@@ -184,7 +207,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const hiddenSelection = selected && !queue.some(item => keyOf(item.path) === keyOf(selected.path));
   return <>
     <DockRegion region="toolbar"><SvnToolbar rev={info.data?.revision ?? 0} info={info.data} url={info.data?.url ?? null} generatedAtMs={status.data?.generatedAtMs ?? null} shown={(streamed ?? status.data?.changes)?.shown ?? null} fetching={status.isFetching} busy={writeBusy?.kind ?? busy} canRevert={!!selected && !selected.isDir && !locked} revertTitle={selected ? `备份并撤销 ${selected.rel}` : "先选择文件"} committable={eligible.length} pickedCount={pickedCount} conflicts={conflictPaths?.length ?? 0} hkOpen={hkOpen} onRefresh={refreshNow} onUpdate={() => {svnSession.set({page:"remote"});dock?.showDocument();}} onRevert={() => setRevertTarget(selected)} onCommit={() => { svnSession.set({commitOpen:!commitOpen}); dock?.showDocument(); }} onHousekeeping={() => setHkOpen(true)} onFiles={() => setSideOpen(true)} /></DockRegion>
-    <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={draft.picked} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} /></DockRegion>
+    <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={pickedAll} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} /></DockRegion>
     <DockRegion region="document"><div className="vc-review-document" data-focus={focused || undefined}>
       {focused && <div className="vc-focus-bar"><SvnReviewFiles items={queue} selected={selectedPath} onSelect={pick}/><button type="button" className="vc-btn vc-btn-sm vc-focus-exit" onClick={()=>{setFocused(false);requestAnimationFrame(()=>workarea.current?.querySelector<HTMLButtonElement>('[aria-label="专注对比"]')?.focus());}}>退出专注对比</button></div>}
       <SvnTaskFeedback root={root} fetching={status.isFetching} scanned={scanProgress} busy={writeBusy?.kind ?? busy} startedAt={writeBusy?.startedAt} hasPrevious={!!status.data} />
@@ -193,7 +216,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
       {hiddenSelection && !changeIntent && <div className="vc-alert" data-tone="info"><span>当前文件不在清单的可见范围内。</span><button className="vc-btn vc-btn-sm" type="button" onClick={() => openSvnChange(selected.path,selected.letter === "C" ? "conflict" : "review")}>显示并定位</button></div>}
       <SvnCommitOutcome root={root} onHistory={showHistory} onRefresh={refreshNow} />
       <div className="vc-review-workarea" ref={workarea}>
-        <div className="vc-review-main"><RightPane file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { selectSvnPaths(root, [...draft.picked, selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>
+        <div className="vc-review-main"><RightPane file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { const targetRoot = draftRootOf(selected); selectSvnPaths(targetRoot,[...getSvnDraft(targetRoot).picked,selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>
         <SvnCommitDrawer host={workarea} open={commitOpen} onClose={closeCommit}><CommitPanel items={items} root={root} reviewed={reviewed} outdated={outdated} busy={locked} onSubmit={(message,paths) => { void doCommit(message,paths); }} onCancel={closeCommit} onSelect={reviewCommitFile} onPatch={paths => void previewWorkingPatch(root,paths)} /></SvnCommitDrawer>
       </div>
     </div></DockRegion>

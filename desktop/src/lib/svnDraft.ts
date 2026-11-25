@@ -75,6 +75,7 @@ function publish(root: string, draft: SvnDraft) {
   try {
     localStorage.setItem(storageKey(root), JSON.stringify({ ...draft, selectionUndo: undefined, picked: [...draft.picked], known: [...draft.known] }));
   } catch { /* 隐私模式/存储满不影响当前会话。 */ }
+  draftVersion += 1;
   listeners.forEach(listener => listener());
 }
 
@@ -91,6 +92,34 @@ export function syncSvnDraft(root: string, items: ChangeItem[]): void {
   const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every(v => b.has(v));
   if (before.initialized && same(picked, before.picked) && same(known, before.known)) return;
   publish(root, { ...before, picked, known, initialized: true });
+}
+
+/**
+ * 多工程：一次扫描的条目按 `item.root` 分账，各写各的草稿（F8）。
+ *
+ * 草稿按根分键，面板拿到的是全部工程的条目；不分组直接 sync 会把别工程的
+ * available 灌进会话根，`selectSvnPaths` 的过滤口径就对不上了。
+ */
+export function syncSvnDrafts(items: ChangeItem[], fallbackRoot = ""): void {
+  const byRoot = new Map<string, ChangeItem[]>();
+  for (const it of items) {
+    if (!it?.path) continue;
+    const root = it.root || fallbackRoot;
+    const bucket = byRoot.get(root);
+    if (bucket) bucket.push(it); else byRoot.set(root, [it]);
+  }
+  for (const [root, bucket] of byRoot) syncSvnDraft(root, bucket);
+}
+
+let draftVersion = 0;
+/**
+ * 任一工程根的草稿发布都算一次版本变化。
+ *
+ * `useSvnDraft(root)` 只对**那个根**的草稿对象给新引用；跨根读 picked（多工程
+ * 面板）时 deps 不换就拿旧值，必须挂一个全局版本号。
+ */
+export function useSvnDraftVersion(): number {
+  return useSyncExternalStore(subscribe, () => draftVersion, () => draftVersion);
 }
 
 export function setSvnMessage(root: string, message: string): void {

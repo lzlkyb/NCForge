@@ -25,7 +25,7 @@ import { useRequirements } from "../../lib/requirements";
 import { friendlySvnError, isMarkable, keyOf, type ChangeItem } from "../../lib/svn";
 import { svnSession, useSvnView } from "../../lib/svnSession";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
-import { isSvnCommittable, selectSvnPaths, syncSvnDraft, useSvnDraft } from "../../lib/svnDraft";
+import { isSvnCommittable, selectSvnPaths, syncSvnDrafts, getSvnDraft, useSvnDraft } from "../../lib/svnDraft";
 import { setSvnListPrefs } from "../../lib/svnListPrefs";
 import { useSvnWrite } from "../../lib/svnWrite";
 import "../../svn-workbench.css";
@@ -54,9 +54,17 @@ function ReqReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const shown = files.filter((it) => (!onlyNew || !isDone(it)) && (!mixedOnly || !!active?.mixed.has(keyOf(it.path))));
   const committable = active?.items.filter(isSvnCommittable) ?? [];
   const prepareCommit = () => {
-    if (status.isFetching || status.error || write || draft.unknown || !committable.length) return;
-    syncSvnDraft(root,items);
-    selectSvnPaths(root,committable.map(file => file.path),true);
+    // 多工程：任一涉及工程挂着「上次结果待确认」就不准备（那组可能已提交成功）
+    if (status.isFetching || status.error || write || committable.some(f => getSvnDraft(f.root || root).unknown) || !committable.length) return;
+    syncSvnDrafts(items, root);
+    // 勾选按归属根各写各的：selectSvnPaths 只认那个根 available 里的路径
+    const byRoot = new Map<string, string[]>();
+    for (const f of committable) {
+      const r = f.root || root;
+      const bucket = byRoot.get(r);
+      if (bucket) bucket.push(f.path); else byRoot.set(r, [f.path]);
+    }
+    for (const [r, paths] of byRoot) selectSvnPaths(r, paths, true);
     setSvnListPrefs(root,{filter:"picked",search:""});
     svnSession.set({page:"review",mode:"diff",selectedPath:committable[0].path,selectedReq:active?.req.id ?? null,commitOpen:true,changeIntent:null});
   };
