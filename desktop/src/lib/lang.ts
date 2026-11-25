@@ -26,6 +26,14 @@ export interface LangStatus {
   message: string;
   sourceFiles: number;
   jarCount: number;
+  /**
+   * 这份状态属于哪个实例（工程根，清单原值）；`null` = 没有实例。
+   *
+   * B8 起后端按根维护多个 jdt.ls，`lang_status` 只回**焦点实例**的状态，
+   * 这个字段就是「焦点是谁」的答案：状态栏据此显示工程名（后续批次），
+   * `ensureLang` 也靠它判断「这个根上已经有一个活着的实例，不必再发 lang_start」。
+   */
+  root?: string | null;
   /** 进度百分比。`null`/缺省 = 服务端原文里没有数字，UI 不许自己编一个。 */
   progress?: number | null;
   /** 阶段中文短语（「导入工程」「建立索引」）；空串 = 这条状态不值得单独成句。 */
@@ -79,7 +87,7 @@ const CHANGE_DEBOUNCE_MS = 150;
 /** 诊断标记的 owner，清除时只清自己的。 */
 const MARKER_OWNER = "jdt.ls";
 
-const STOPPED: LangStatus = { state: "stopped", module: null, message: "", sourceFiles: 0, jarCount: 0 };
+const STOPPED: LangStatus = { state: "stopped", module: null, root: null, message: "", sourceFiles: 0, jarCount: 0 };
 
 let prefs = { enabled: true, autoStart: true };
 /**
@@ -180,17 +188,18 @@ export function moduleOfPath(path: string): string | null {
 /**
  * 这个文件当前是不是由语言服务负责。
  *
- * B8（jdt.ls 多实例）落地前，服务只覆盖**会话根**：归属别的工程的同名录目
- * （pminv/aim/bill 都有 hotspot）不能蹭当前实例——它的 classpath 与影子工程
- * 都不在这份里，跳过去会是错的位置。多根判据只用来「算得出模块」，
- * 「归不归当前实例管」仍按会话根卡这一道。
+ * B8（jdt.ls 多实例）之前这里卡「归属根必须是会话根」：服务只覆盖会话根，
+ * 别的工程的同名录目（pminv/aim/bill 都有 hotspot）蹭当前实例会问到错的
+ * classpath 与影子工程。现在每个工程根各有一个实例、请求按路径路由，
+ * 判据就只剩一条：**这个文件算得出归属**（任一已导入工程根下的模块目录）。
+ *
+ * 不按 `view.module` 比模块名：生产形态是 flat（一份实例覆盖整个根），
+ * 别名的比较会把同一个根下其它模块的文件误判成「不在范围内」，
+ * 表现是那边打开的 Java 文件没有诊断、补全失效。
  */
 export function inLangModule(path: string): boolean {
-  if (!path.toLowerCase().endsWith(".java") || !view.module) return false;
-  const located = locateInProjects(path);
-  if (!located) return false;
-  if (!isSameRoot(located.root, getSession().root)) return false;
-  return located.module.toLowerCase() === view.module.toLowerCase();
+  if (!path.toLowerCase().endsWith(".java")) return false;
+  return locateInProjects(path) !== null;
 }
 
 // ───────────────────── 文档同步 ─────────────────────
@@ -644,23 +653,23 @@ function freshIntent(): number {
 }
 
 /**
- * 打开 / 切到一个 .java 文件时调用：该文件所在模块还没有语言服务就拉起。
+ * 打开 / 切到一个 .java 文件时调用：该文件所在根还没有语言服务就拉起。
  *
- * 后端自己判幂等（`flat` 形态下一份实例覆盖全工作区，同工作区不会重启，
- * 只把「当前页模块」标签换成这里传的模块），所以这里不用再按模块名去猜。
- * 同一模块上次失败过不自动重试，避免循环弹错；用户可以手动重启。
+ * 后端自己判幂等（`flat` 形态下同一根的一份实例覆盖整棵工作区，同根不会重启，
+ * 只把焦点移到这个根），所以这里不用再按模块名去猜。同一模块上次失败过不自动
+ * 重试，避免循环弹错；用户可以手动重启。
  *
- * v2：归属根不是会话根时直接放弃——B8（jdt.ls 多实例）之前只服务会话根，
- * 别给导入工程白拉一份约 700MB 的进程（后端 `resolve_module` 也按会话根
- * 解析，发了同样被拒，还会在状态栏留一条难懂的错）。
+ * v2/B8：归属根不必是会话根——导入工程的文件在自己的根上起独立实例。
+ * 清单之外的文件仍然直接放弃（没有根就没有 classpath 与影子工程可建）。
  */
 export function ensureLang(path: string): void {
   if (!prefs.enabled || !prefs.autoStart) return;
   if (!path.toLowerCase().endsWith(".java")) return;
   const located = locateInProjects(path);
-  if (!located || !isSameRoot(located.root, getSession().root)) return;
-  const module = located.module;
-  if (view.module?.toLowerCase() === module.toLowerCase() && view.state !== "stopped") return;
+  if (!located) return;
+  // 焦点实例已经就是这个根的这一份：同根 flat 下不必再发 lang_start（后端也会直接复用）。
+  // 必须连根一起比：两个工程都有 `gl` 这类同名模块，只比模块名会把新的那个根误判成「已在跑」。
+  if (isSameRoot(located.root, view.root) && view.state !== "stopped") return;
   clearTimeout(startTimer);
   const gen = intentGen;
   startTimer = setTimeout(() => {
@@ -739,8 +748,8 @@ export function startLangNow(path: string): void {
   const operation = beginOperation({ key: "language.control", label: "请求启动代码智能", scope: path, page: "files", path, phase: "等待旧请求结束并准备语言服务" });
   if (!operation) return;
   const located = locateInProjects(path);
-  if (!located || !isSameRoot(located.root, getSession().root)) {
-    operation.finish("failed", "该文件不在当前工作区的工程里，暂不能启动代码智能（多实例支持在 B8）");
+  if (!located) {
+    operation.finish("failed", "该文件不在任何已导入工程里，无法启动代码智能");
     return;
   }
   clearTimeout(startTimer);
@@ -767,8 +776,8 @@ export async function restartLang(path: string): Promise<void> {
   const operation = beginOperation({ key: "language.control", label: "请求重启代码智能", scope: path, page: "files", path, phase: "停止旧语言服务" });
   if (!operation) return;
   const located = locateInProjects(path);
-  if (!located || !isSameRoot(located.root, getSession().root)) {
-    operation.finish("failed", "该文件不在当前工作区的工程里，暂不能重启代码智能（多实例支持在 B8）");
+  if (!located) {
+    operation.finish("failed", "该文件不在任何已导入工程里，无法重启代码智能");
     return;
   }
   clearTimeout(startTimer);

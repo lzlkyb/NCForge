@@ -13,13 +13,16 @@ pub fn shutdown(app: &tauri::AppHandle) {
         jobs.cancel_all();
     }
     if let Some(state) = app.try_state::<Arc<AppState>>() {
-        if let Some(session) = state
+        // 退出时杀掉全部语言服务实例（v2 B8 多实例）
+        let sessions: Vec<_> = state
             .lang
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .session
-            .take()
-        {
+            .instances
+            .iter_mut()
+            .filter_map(|i| i.session.take())
+            .collect();
+        for session in sessions {
             session.client.kill();
         }
         let sessions = {

@@ -40,6 +40,8 @@ pub fn validate_xmx(mb: u32) -> Result<u32, String> {
 pub struct LangStatus {
     /// `stopped` / `starting`（拉起与影子工程生成）/ `indexing`（jdt.ls 在建索引）/ `ready` / `error`
     pub state: String,
+    /// 这个状态属于哪个工程根（v2 B8 多实例）。`None` = 没有实例（stopped）。
+    pub root: Option<String>,
     pub module: Option<String>,
     /// 给人看的一句话（进度原文或错误原因）。
     pub message: String,
@@ -57,6 +59,7 @@ impl LangStatus {
     pub fn stopped() -> Self {
         Self {
             state: "stopped".into(),
+            root: None,
             module: None,
             message: String::new(),
             progress: None,
@@ -235,37 +238,147 @@ impl LangSession {
     }
 }
 
-/// 运行态：会话 + 状态。`AppState.lang` 持有。
-pub struct LangRun {
+/// 语言服务实例上限（v2 B8）。
+///
+/// 一个 jdt.ls 约 700MB；三份已接近一台开发机的承受上限，而现场顾问同时跟的
+/// 工程数（开发 / 测试 / 生产各一份代码）不超过三个。超出走 LRU 淘汰，不懒加载。
+pub const LANG_INSTANCE_MAX: usize = 3;
+
+/// 一个工程根上的语言服务实例（v2 B8，「打开谁编译谁」的语言服务侧）。
+pub struct LangInstance {
+    /// 归属根（canonicalize + 去 `\\?\`）：实例表的键。
+    pub root: PathBuf,
     pub session: Option<Arc<LangSession>>,
     pub status: LangStatus,
-    /// 当前实例服务的工作区根。flat 形态下一个实例覆盖全工作区，切模块时靠它判断
-    /// 「要不要重启」——同工作区就复用，只有换工作区才重新拉起。
-    /// `single` 形态下仍按模块重启，这两个字段一起决定（见 `lang_cmds::start_blocking`）。
-    pub workspace: Option<PathBuf>,
-    /// 每次拉起自增。进程退出回调据此判断「退出的是不是当前这一代」，
+    /// 前端语义上的「当前页模块」。flat 下**不再决定映射**，只用于文案与
+    /// single 形态的复用判据。
+    pub module: String,
+    /// 每次拉起自增（per-instance）。进程退出回调据此判断「退出的是不是当前这一代」，
     /// 避免旧进程收尾时把刚起来的新会话误判成崩溃。
     pub generation: u64,
-    /// 每次**停止请求**自增（不只成功停掉时才加，见 `cancel_epoch` 的注释）。
+    /// 每次**停止请求**自增（per-instance claim 令牌）。
     ///
     /// `launch` 从生成影子工程到登记 session 有几秒窗口，这期间 `session` 还是 `None`：
-    /// `stop_now` 摘不到东西、直接把状态置成 stopped 就返回了，而 launch 收尾时不复检
-    /// 停止意图，照常登记 session 并把状态改成 indexing。结果是用户明确关了开关或换了
-    /// 工作区，一个约 700MB 的 jdt.ls 还在跑，状态栏还说「正在建立索引」。
-    /// 拉起时记下这个计数，登记前比一次，对不上就把刚起的 client 杀掉、不登记。
+    /// 只按 session 摘的停止逻辑摘不到东西、直接把状态置成 stopped 就返回了，而 launch
+    /// 收尾时不复检停止意图，照常登记 session 并把状态改成 indexing。结果是用户明确关了
+    /// 开关或换了工程，一个约 700MB 的 jdt.ls 还在跑。拉起时记下这个计数，登记前比一次，
+    /// 对不上（或实例已被淘汰出表）就把刚起的 client 杀掉、不登记。
     pub cancel_epoch: u64,
+}
+
+impl LangInstance {
+    /// 占位实例：`launch` 之前登记，让同根的后续请求判定「已在途」而复用，
+    /// 不会每来一个请求就杀进程重启。
+    pub fn placeholder(root: PathBuf, module: String) -> Self {
+        Self {
+            status: LangStatus {
+                state: "starting".into(),
+                root: Some(root.to_string_lossy().into_owned()),
+                module: Some(module.clone()),
+                message: "正在准备…".into(),
+                ..LangStatus::stopped()
+            },
+            root,
+            session: None,
+            module,
+            generation: 0,
+            cancel_epoch: 0,
+        }
+    }
+
+    /// 在跑或在途。
+    pub fn alive(&self) -> bool {
+        matches!(
+            self.status.state.as_str(),
+            "starting" | "indexing" | "ready"
+        )
+    }
+
+    /// LRU 淘汰时优先不动**在途启动**的：它马上就要好，杀了要重来几分钟。
+    /// 全是 starting 时才动在途的（其 launch 会因 epoch 变化自行退场）。
+    pub fn evictable(&self) -> bool {
+        !matches!(self.status.state.as_str(), "starting")
+    }
+}
+
+/// 运行态：按归属根键的实例表 + 焦点状态镜像。`AppState.lang` 持有。
+///
+/// 实例表顺序即 LRU：front = 最久未用，back = 焦点（最近 ensure / use 的实例）。
+/// `status` 是焦点实例状态的镜像——`lang-status` 事件与 `lang_status` 命令都读它；
+/// 没有任何实例时为 `LangStatus::stopped()`。
+pub struct LangRun {
+    pub instances: Vec<LangInstance>,
+    pub status: LangStatus,
 }
 
 impl Default for LangRun {
     fn default() -> Self {
         Self {
-            session: None,
+            instances: Vec::new(),
             status: LangStatus::stopped(),
-            workspace: None,
-            generation: 0,
-            cancel_epoch: 0,
         }
     }
+}
+
+impl LangRun {
+    /// 按键（canonical 根）找实例。
+    pub fn instance(&self, root: &Path) -> Option<&LangInstance> {
+        self.instances.iter().find(|i| i.root == root)
+    }
+
+    pub fn instance_mut(&mut self, root: &Path) -> Option<&mut LangInstance> {
+        self.instances.iter_mut().find(|i| i.root == root)
+    }
+
+    /// 焦点实例（最近使用的；空表 None）。
+    pub fn focus(&self) -> Option<&LangInstance> {
+        self.instances.last()
+    }
+
+    pub fn focus_mut(&mut self) -> Option<&mut LangInstance> {
+        self.instances.last_mut()
+    }
+
+    /// 把某个根挪到 LRU 末端（设为焦点）。不存在的根忽略。
+    pub fn touch(&mut self, root: &Path) {
+        if let Some(pos) = self.instances.iter().position(|i| i.root == root) {
+            let inst = self.instances.remove(pos);
+            self.instances.push(inst);
+        }
+    }
+
+    /// 把焦点实例的状态同步到 `status` 镜像（每次实例状态变化后调）。
+    /// 空表时镜像为 stopped。
+    pub fn sync_focus(&mut self) {
+        self.status = self
+            .focus()
+            .map(|i| i.status.clone())
+            .unwrap_or_else(LangStatus::stopped);
+    }
+}
+
+/// 按真实文件路径找实例：归属根**最长匹配**（大小写不敏感，复用 [`rel_under`]）。
+///
+/// 多实例下每个 LSP 请求都要按文件归属路由到对应实例——影子 URI 是按实例的根算的，
+/// 路由错了映射全错（补全静默失效、跳转指向别的工程的 junction）。
+/// path 不属于任何已跑实例返回 `None`：调用方报「代码智能未运行」，前端
+/// `ensureLang` 会用同款判据先把它拉起来。
+pub fn instance_for_path<'a>(run: &'a LangRun, path: &str) -> Option<&'a LangInstance> {
+    let mut best: Option<(usize, &LangInstance)> = None;
+    for inst in &run.instances {
+        let root_s = inst.root.to_string_lossy();
+        if rel_under(&root_s, path).is_none() {
+            continue;
+        }
+        let better = match best {
+            Some((n, _)) => root_s.len() > n,
+            None => true,
+        };
+        if better {
+            best = Some((root_s.len(), inst));
+        }
+    }
+    best.map(|(_, i)| i)
 }
 
 /// `path` 在 `base` 目录下的相对部分；不在其下返回 `None`。
@@ -783,5 +896,79 @@ mod tests {
             find_root(&roots, "E:/gl-shadow/src/A.java", true).expect("影子侧应命中最长");
         assert_eq!(real, &PathBuf::from("D:/ws/gl"));
         assert!(find_root(&roots, "F:/other/A.java", false).is_none());
+    }
+
+    // ---- v2 B8：多实例表 ----
+
+    fn inst(root: &str, state: &str, module: &str) -> LangInstance {
+        let mut i = LangInstance::placeholder(PathBuf::from(root), module.to_string());
+        i.status.state = state.to_string();
+        i
+    }
+
+    /// 焦点 = 最近使用的实例（表尾）；touch 把它挪到表尾。
+    #[test]
+    fn 实例表_焦点是最近使用的_touch_挪到表尾() {
+        let mut run = LangRun::default();
+        run.instances.push(inst("D:/ws/a", "ready", "gl"));
+        run.instances.push(inst("D:/ws/b", "ready", "gl"));
+        run.sync_focus();
+        assert_eq!(run.focus().unwrap().root, PathBuf::from("D:/ws/b"));
+        assert_eq!(run.status.root.as_deref(), Some("D:/ws/b"));
+        // 复用 a：它变成焦点
+        run.touch(Path::new("D:/ws/a"));
+        assert_eq!(run.focus().unwrap().root, PathBuf::from("D:/ws/a"));
+        run.sync_focus();
+        assert_eq!(run.status.root.as_deref(), Some("D:/ws/a"));
+        // 空表：镜像是 stopped
+        let empty = LangRun::default();
+        assert_eq!(empty.status.state, "stopped");
+        assert!(empty.focus().is_none());
+    }
+
+    /// 请求按文件归属路由：最长匹配 + 大小写不敏感；表外路径 None。
+    #[test]
+    fn 路由按归属根最长匹配_大小写不敏感() {
+        let mut run = LangRun::default();
+        // 嵌套工程：main 与 main/pminv 各一个实例（B7 同款布局）
+        run.instances.push(inst("D:/ws/main", "ready", "gl"));
+        run.instances.push(inst("D:/ws/main/pminv", "ready", "pu"));
+        let hit = instance_for_path(&run, "d:/WS/Main/PMINV/pu/A.java").expect("嵌套归更具体的根");
+        assert_eq!(hit.root, PathBuf::from("D:/ws/main/pminv"));
+        let own = instance_for_path(&run, r"D:\ws\main\gl\A.java").expect("main 自己的文件");
+        assert_eq!(own.root, PathBuf::from("D:/ws/main"));
+        // 不属于任何实例：None（调用方报「未运行」）
+        assert!(instance_for_path(&run, "E:/other/A.java").is_none());
+        // verbatim 前缀（resolve_safe_path 的返回值形态）也要认
+        assert!(instance_for_path(&run, r"\\?\D:\ws\main\gl\A.java").is_some());
+        // `..` 不能越过根（rel_under 的边界在这里同样生效）
+        assert!(instance_for_path(&run, r"D:\ws\main\..\evil.java").is_none());
+    }
+
+    /// 淘汰偏好：在途启动的实例不能先被杀（它马上就要好）。
+    #[test]
+    fn 淘汰偏好不动在途启动的实例() {
+        assert!(inst("D:/a", "ready", "gl").evictable());
+        assert!(inst("D:/a", "indexing", "gl").evictable());
+        assert!(inst("D:/a", "error", "gl").evictable());
+        assert!(!inst("D:/a", "starting", "gl").evictable());
+        // alive 覆盖三个在跑态，不含 error/stopped
+        assert!(inst("D:/a", "starting", "gl").alive());
+        assert!(inst("D:/a", "ready", "gl").alive());
+        assert!(!inst("D:/a", "error", "gl").alive());
+        assert!(!inst("D:/a", "stopped", "gl").alive());
+    }
+
+    /// claim 令牌：占位实例自带的 root 字段让状态带上归属，
+    /// 前端按 root 就能把状态栏 chip 对到工程上。
+    #[test]
+    fn 占位实例带归属根与模块() {
+        let p = LangInstance::placeholder(PathBuf::from("D:/ws/main/pminv"), "pu".into());
+        assert_eq!(p.status.state, "starting");
+        assert_eq!(p.status.root.as_deref(), Some("D:/ws/main/pminv"));
+        assert_eq!(p.status.module.as_deref(), Some("pu"));
+        assert_eq!(p.module, "pu");
+        assert!(p.session.is_none());
+        assert!(p.alive());
     }
 }

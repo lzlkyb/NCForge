@@ -3,7 +3,9 @@
 //! 从 `shadow.rs` 拆出（2026-11-25，Rust 体量红线）：那边是「影子工程长什么样」
 //! （渲染 + 生成），这边是「影子目录怎么落盘」的机械层，两件事混在一个文件里
 //! 都把对方衬小了。对外只暴露 `ensure_link`（`shadow` 再导出，外部路径不变）；
-//! `sweep_shadow` / `write_if_changed` 给 `shadow::generate` 用（`pub(super)`）；
+//! `sweep_shadow` 给 `shadow::generate` 与 `lang_cmds::remove_legacy_shadow` 用
+//! （`pub(crate)`：后者在 commands 模块，要摘旧版共用目录里的 junction）；
+//! `write_if_changed` 给 `shadow::generate` 用（`pub(super)`）；
 //! 测试要用的 `is_link` / `remove_link` / `ORPHAN_MARK` 同样 `pub(super)`。
 //!
 //! **安全**：本模块对工作副本只读。影子目录里唯一会被删的东西是「链接」本身
@@ -125,7 +127,7 @@ pub fn ensure_link(
 /// 🔴 `OUTPUT_DIR` 必须单独放过：它是影子工程自己的产物目录，既不是模块链接、
 /// 也不在模块清单里，按旧逻辑会被 `move_aside` 挪走 —— 而 flat 的每条 src 都声明了
 /// `output="shadow-bin/<模块>"`，目录被挪走后 jdt.ls 会报 classpath 无效。
-pub(super) fn sweep_shadow(
+pub(crate) fn sweep_shadow(
     shadow: &Path,
     keep: &[String],
     displaced: &mut Vec<(PathBuf, PathBuf)>,

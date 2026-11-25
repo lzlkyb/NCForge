@@ -4,7 +4,7 @@
  * 后端按导入清单多根最长匹配定归属（`compile_cmds::ProjectRoots`），前端两处
  * 判据必须同口径，否则会出现「后端编得了、前端不发」或反之：
  * - `autoCompile.isAutoCompileTarget`：导入工程的文件也要自动编译；
- * - `lang`：归属根不是会话根时，B8（jdt.ls 多实例）落地前不拉语言服务。
+ * - `lang`：文件归属哪个根决定它在哪个 jdt.ls 实例里（B8 多实例按根各一份）。
  *
  * 为什么是模块级快照而不是每次调 `workspaceProjects()`：这两个判据都在
  * 保存 / 打开文件的热路径上，一次 IPC 都嫌多；而清单本身有 30s TTL 缓存

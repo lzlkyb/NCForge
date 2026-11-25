@@ -37,31 +37,6 @@ pub(super) async fn module_of_dir(root: &Path, target: &Path) -> Option<String> 
     (!is_file).then_some(module)
 }
 
-/// 在已知工作区根的前提下解析一个路径（`compile_file` 批量用：根只算一次）。
-///
-/// 返回 `Ok(None)` = 在工作区内、但不在任何模块目录下。
-pub(super) async fn resolve_in_root(
-    root_raw: &str,
-    root: &Path,
-    path: &str,
-) -> Result<Option<(PathBuf, String, PathBuf)>, String> {
-    // async 命令链上做路径校验：canonicalize 是同步磁盘操作，走 spawn_blocking，
-    // 否则网络盘上几个校验就能把 IPC 层堵住（审查报告 D2）
-    let target = resolve_safe_path_async(
-        path.to_string(),
-        vec![root_raw.to_string()],
-        Vec::new(),
-        true,
-    )
-    .await?;
-    // resolve_safe_path 返回的是 canonicalize 后带 `\?\` 前缀的路径，工作区根是去掉前缀的，
-    // 两边都规整成同一种写法，否则 strip_prefix 永远匹配不上。
-    let target = PathBuf::from(display_path(&target));
-    Ok(module_of_dir(root, &target)
-        .await
-        .map(|module| (root.to_path_buf(), module, target)))
-}
-
 /// 一个路径解析出来的归属：工程根（两态）+ 模块名 + 规整后的目标路径。
 pub(super) struct ResolvedModule {
     /// 在 `ProjectRoots` 里的下标。

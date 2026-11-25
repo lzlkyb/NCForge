@@ -396,7 +396,6 @@ fn build_multi_project(
             extra_jars: &[],
             overrides: &[],
             extra_modules: None,
-            keep_extra: &[],
         };
         match shadow::generate(&spec) {
             Ok(p) => {
@@ -452,7 +451,6 @@ fn build_flat(
         extra_jars: &[],
         overrides: &[],
         extra_modules: Some(mods),
-        keep_extra: &[],
     };
     let p = shadow::generate(&spec).expect("flat 影子生成失败");
     let kb = std::fs::metadata(root.join(".classpath"))
@@ -493,7 +491,6 @@ fn run_one(
                 extra_jars: &[],
                 overrides: &[],
                 extra_modules: None,
-                keep_extra: &[],
             };
             let p = shadow::generate(&spec).unwrap();
             let kb = std::fs::metadata(shadow.join(".classpath"))
@@ -1614,7 +1611,6 @@ fn s2_生产flat_单实例跨模块跳转() {
         extra_jars: &[],
         overrides: &[],
         extra_modules: Some(&mods),
-        keep_extra: &[],
     })
     .unwrap_or_else(|e| panic!("flat 影子生成失败：{e}"));
     let build_secs = t_build.elapsed().as_secs_f32();

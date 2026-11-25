@@ -12,9 +12,12 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
-use super::compile_cmds::{cached_index, resolve_module, workspace_roots};
+use super::compile_cmds::{cached_index, resolve_in_roots, workspace_roots, ProjectRoots};
 use crate::config::{AppConfig, ShadowMode};
-use crate::lang::{validate_xmx, LangSession, LangStatus, DEFAULT_XMX_MB};
+use crate::lang::{
+    instance_for_path, validate_xmx, LangInstance, LangSession, LangStatus, DEFAULT_XMX_MB,
+    LANG_INSTANCE_MAX,
+};
 use crate::lsp::{build_initialize_params, build_settings, JdtlsLaunch, LspClient, LspHandler};
 use crate::nc_home::{self, NcHome};
 use crate::shadow::{self, ShadowSpec};
@@ -24,10 +27,24 @@ fn lock_lang(state: &AppState) -> std::sync::MutexGuard<'_, crate::lang::LangRun
     state.lang.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 更新状态并通知前端。
-fn set_status(app: &tauri::AppHandle, state: &AppState, status: LangStatus) {
-    lock_lang(state).status = status.clone();
-    let _ = app.emit("lang-status", status);
+/// 更新某个实例的状态；它是焦点时才发 `lang-status` 事件。
+///
+/// 多实例下前端状态栏只显示焦点（最近编辑的工程）——非焦点实例的变化等它成为
+/// 焦点时由 `ensure` 全量补发，省得每个后台实例的进度都往界面上推。
+fn set_instance_status(app: &tauri::AppHandle, state: &AppState, root: &Path, status: LangStatus) {
+    let focused = {
+        let mut run = lock_lang(state);
+        let Some(inst) = run.instance_mut(root) else {
+            return; // 实例已被淘汰/停止：这条状态没人要了
+        };
+        inst.status = status;
+        run.touch(root); // 有动静就是活跃：刷新 LRU
+        run.sync_focus();
+        run.focus().is_some_and(|i| i.root == root)
+    };
+    if focused {
+        let _ = app.emit("lang-status", lock_lang(state).status.clone());
+    }
 }
 
 /// jdt.ls 目录候选顺序：环境变量 `NCFORGE_JDTLS_DIR`（手动指定，最高优先）→
@@ -213,10 +230,12 @@ fn newest_log(dir: &Path) -> Option<PathBuf> {
 struct Handler {
     app: tauri::AppHandle,
     state: Arc<AppState>,
+    /// 这个实例的归属根（实例表的键）：通知与退出回调都按它找到自己那一代。
+    root: PathBuf,
     module: String,
     /// 影子前缀 → 真实前缀。flat 下每个源码模块一条（single 时 1 条）。
     pairs: Vec<crate::lang::PathPair>,
-    /// 拉起时的代数（见 `LangRun::generation`）。
+    /// 拉起时的代数（见 `LangInstance::generation`）。
     generation: u64,
     /// NC 自带 JDK 的根目录：`workspace/configuration` 请求要按它回 runtimes。
     runtime_home: String,
@@ -252,19 +271,26 @@ impl LspHandler for Handler {
     fn on_exit(&self, reason: &str) {
         let unexpected = {
             let mut run = lock_lang(&self.state);
-            let current = run.generation == self.generation && run.session.is_some();
+            // 按 (归属根, 代数) 找自己这一代：别的实例退出、或同根的旧代收尾都不算
+            let current = run
+                .instance(&self.root)
+                .is_some_and(|i| i.generation == self.generation && i.session.is_some());
             if current {
-                run.session = None;
+                if let Some(inst) = run.instance_mut(&self.root) {
+                    inst.session = None;
+                }
             }
             current
         };
         if unexpected {
             let hint = crash_hint(&self.stderr_log, &self.osgi_dir);
-            set_status(
+            set_instance_status(
                 &self.app,
                 &self.state,
+                &self.root,
                 LangStatus {
                     state: "error".into(),
+                    root: Some(self.root.to_string_lossy().into_owned()),
                     module: Some(self.module.clone()),
                     message: format!(
                         "代码智能进程意外退出（{reason}），可能是内存上限太小，点「重试」或在设置里调大{hint}"
@@ -281,15 +307,19 @@ impl LspHandler for Handler {
                 let kind = params["type"].as_str().unwrap_or_default();
                 let message = params["message"].as_str().unwrap_or_default().to_string();
                 // 只改自己这一代的状态：旧会话收尾时的通知不能覆盖新会话。
-                // 🔴 按代数判、不按模块名判：flat 形态下切模块只换「当前页」标签，
+                // 🔴 按 (归属根, 代数) 判、不按模块名判：flat 形态下切模块只换「当前页」标签，
                 // 进程不重启，用模块名比会让首次导入剩下的通知全被丢掉，
-                // 状态栏就永远停在「正在建立索引」。
+                // 状态栏就永远停在「正在建立索引」。多实例（v2 B8）下还要防别个工程的
+                // 实例的通知改到这边。
                 let mut cur = {
                     let run = lock_lang(&self.state);
-                    if run.generation != self.generation {
+                    let Some(inst) = run.instance(&self.root) else {
+                        return;
+                    };
+                    if inst.generation != self.generation {
                         return;
                     }
-                    run.status.clone()
+                    inst.status.clone()
                 };
                 if !matches!(cur.state.as_str(), "starting" | "indexing" | "ready") {
                     return;
@@ -315,7 +345,7 @@ impl LspHandler for Handler {
                 if !message.is_empty() {
                     cur.message = message;
                 }
-                set_status(&self.app, &self.state, cur);
+                set_instance_status(&self.app, &self.state, &self.root, cur);
             }
             "textDocument/publishDiagnostics" => {
                 // 服务端 → 客户端方向：影子前缀换回真实前缀（最长匹配，见 `swap_prefix_multi`）。
@@ -329,6 +359,24 @@ impl LspHandler for Handler {
     }
 }
 
+/// LRU 淘汰：表满时停掉最久未用的实例（在途启动的优先不动——它马上就要好，
+/// 杀了要重来几分钟；全是 starting 才动最老的，其 launch 会因「实例不在表里」自行退场）。
+/// 被停实例的 session 经 `old` 交回调用方 shutdown（锁外杀进程）。
+fn evict_for(run: &mut crate::lang::LangRun, incoming: &Path, old: &mut Vec<Arc<LangSession>>) {
+    if run.instance(incoming).is_some() || run.instances.len() < LANG_INSTANCE_MAX {
+        return;
+    }
+    let pos = run
+        .instances
+        .iter()
+        .position(|i| i.evictable())
+        .unwrap_or(0);
+    let victim = run.instances.remove(pos);
+    if let Some(s) = victim.session {
+        old.push(s);
+    }
+}
+
 fn start_blocking(
     app: tauri::AppHandle,
     state: Arc<AppState>,
@@ -338,45 +386,74 @@ fn start_blocking(
     xmx_mb: u32,
     shadow: ShadowMode,
 ) -> Result<LangStatus, String> {
-    // 已在跑的实例能否直接复用：`single` 形态下必须同模块（切模块 = 重启，老行为）；
-    // `flat` 形态下一个实例覆盖全工作区，只要工作区相同就复用，只是把「当前页模块」
-    // 记到状态里给状态栏显示。
+    // ensure(root, module)：表里同根的活实例能否直接复用。
+    // - flat：同根就复用（一个实例覆盖全工作区），只把「当前页模块」记到状态里；
+    // - single：必须同模块，换模块 = 停掉旧的按同根重拉（老行为）。
+    // 冷导要 3~6 分钟，期间用户会继续点别的文件，每次都会再发一个 `lang_start`：
+    // 不先占位的话每个请求都会判定「没有实例」→ 新建/杀进程，永远导不完。
     let (old, epoch, reuse) = {
         let mut run = lock_lang(&state);
-        let alive = matches!(run.status.state.as_str(), "starting" | "indexing" | "ready");
-        let same_scope = if shadow == ShadowMode::Flat {
-            run.workspace.as_deref() == Some(root.as_path())
-        } else {
-            run.status.module.as_deref() == Some(&module)
-        };
-        if alive && same_scope {
-            if run.status.module.as_deref() != Some(&module) {
-                // 换模块：只改「当前页」标签，进程与索引都不动
-                run.status.module = Some(module.clone());
+        match run.instance(&root) {
+            Some(inst) if inst.alive() => {
+                let same_scope = shadow == ShadowMode::Flat || inst.module == module;
+                if !same_scope {
+                    // single 换模块 = 重启（已验证的做法；在原进程里换 classpath 未验证）
+                    let inst = run.instance_mut(&root).expect("刚查过存在");
+                    inst.cancel_epoch += 1; // 作废可能存在的在途 launch
+                    inst.module = module.clone();
+                    inst.status = LangStatus {
+                        state: "starting".into(),
+                        root: Some(root.to_string_lossy().into_owned()),
+                        module: Some(module.clone()),
+                        message: "正在准备…".into(),
+                        ..LangStatus::stopped()
+                    };
+                    (
+                        inst.session.take().into_iter().collect(),
+                        inst.cancel_epoch,
+                        None,
+                    )
+                } else {
+                    if inst.module != module {
+                        // flat 换页：只改「当前页」标签，进程与索引都不动
+                        let inst = run.instance_mut(&root).expect("刚查过存在");
+                        inst.module = module.clone();
+                        inst.status.module = Some(module.clone());
+                    }
+                    run.touch(&root);
+                    run.sync_focus();
+                    (
+                        Vec::new(),
+                        run.instance(&root).expect("刚 touch 过").cancel_epoch,
+                        Some(run.status.clone()),
+                    )
+                }
             }
-            (None, run.cancel_epoch, true)
-        } else {
-            run.status = LangStatus {
-                state: "starting".into(),
-                module: Some(module.clone()),
-                message: "正在准备…".into(),
-                ..LangStatus::stopped()
-            };
-            // 立刻登记目标工作区：flat 冷导要 3~6 分钟，这期间用户会继续点别的模块的
-            // `.java`，每次都会再发一个 `lang_start`。不在这里占位的话，每个请求都会
-            // 判定「工作区不同」→ 杀掉刚起的进程重启，永远导不完。
-            run.workspace = Some(root.clone());
-            (run.session.take(), run.cancel_epoch, false)
+            // 残留（error / stopped）或全新根：清残留 → LRU 淘汰 → 登记占位
+            _ => {
+                let mut old: Vec<Arc<LangSession>> = Vec::new();
+                if let Some(inst) = run.instance_mut(&root) {
+                    inst.cancel_epoch += 1;
+                    if let Some(s) = inst.session.take() {
+                        old.push(s);
+                    }
+                    run.instances.retain(|i| i.root != root);
+                }
+                evict_for(&mut run, &root, &mut old);
+                run.instances
+                    .push(LangInstance::placeholder(root.clone(), module.clone()));
+                run.sync_focus();
+                (old, 0, None)
+            }
         }
     };
-    if reuse {
-        let status = lock_lang(&state).status.clone();
+    if let Some(status) = reuse {
         let _ = app.emit("lang-status", status.clone());
         return Ok(status);
     }
     let _ = app.emit("lang-status", lock_lang(&state).status.clone());
-    // 切模块 = 重启（已验证的做法；在原进程里换 classpath 未验证）
-    if let Some(s) = old {
+    // 旧会话的进程在锁外杀（shutdown 走管道写入，可能阻塞）
+    for s in old {
         s.client.shutdown();
     }
     // A cancelled launch can still prepare files after its visible state is stopped.
@@ -384,18 +461,20 @@ fn start_blocking(
         .language_cache
         .read()
         .unwrap_or_else(|error| error.into_inner());
-    if lock_lang(&state).cancel_epoch != epoch {
+    if lock_lang(&state).instance(&root).map(|i| i.cancel_epoch) != Some(epoch) {
         return Err(CANCELLED.into());
     }
     match launch(&app, &state, &root, &module, &home, xmx_mb, shadow) {
         Ok(st) => Ok(st),
         Err(e) if e == CANCELLED => Err(e), // 取消不是失败：状态已由 stop_now 置成 stopped
         Err(e) => {
-            set_status(
+            set_instance_status(
                 &app,
                 &state,
+                &root,
                 LangStatus {
                     state: "error".into(),
+                    root: Some(root.to_string_lossy().into_owned()),
                     module: Some(module),
                     message: e.clone(),
                     ..LangStatus::stopped()
@@ -406,157 +485,17 @@ fn start_blocking(
     }
 }
 
-/// jdt.ls 工作区缓存的版式号：目录规则变了就加一，旧缓存自然不再命中、随后被淘汰。
-///
-/// v2（2026-11-21）：数据目录从「按模块」改成「按工作区」——flat 形态下一个实例覆盖
-/// 全工作区，索引本来就只该有一份。旧目录（v1，名字里带模块）不再命中，靠
-/// `touch_and_prune` 的 LRU 自然淘汰。
-const DATA_LAYOUT: u32 = 2;
-/// 最多保留几个「工程 + 模块」的索引缓存。
-///
-/// 一份大约百 MB 级。原来是 4 份，按「同时跟两个工程」估的；实际现场是顾问手上
-/// 三个工程（开发 / 测试 / 生产各一份代码）乘两三个模块，4 份会在切回第一个工程时
-/// 把它挤掉，等于每次切回去都从头索引。8 份约 800 MB，且现在有
-/// `lang_cache_clear` 可以一键腾空间——宁可多留，也不要让「切回旧工程」变成重活。
-const DATA_KEEP: usize = 8;
-/// 缓存目录里记「最近一次使用时间」的文件（内容是毫秒时间戳）。
-const DATA_STAMP: &str = ".ncforge-used";
-
-/// FNV-1a：稳定、不随 Rust 版本变化（`DefaultHasher` 不保证这一点）。
-/// 路径先转小写：Windows 上 `C:\Work` 与 `c:\work` 是同一个目录。
-fn stable_hash(parts: &[&str]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for p in parts {
-        for b in p.to_lowercase().bytes().chain(std::iter::once(0)) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
-}
-
-/// 工作区的 jdt.ls 缓存目录：`<base>/jdtls-ws/<工作区名>-<指纹>`。
-///
-/// 指纹覆盖工作区根、NC home、jdt.ls 目录（含版本）、形态与版式号：任一变化都换新目录，
-/// 旧的不再被读到。NC home 里 jar 增减不在指纹里——影子工程的 .classpath 每次启动都重生成，
-/// jdt.ls 自己会按新的类路径重新解析。
-///
-/// 🔴 指纹里**不能有 module**：flat 形态下一个实例覆盖全工作区，按模块分目录会让每个模块
-/// 各自冷导一次全工作区（实测 3~6 分钟），比按模块切工程还慢。`shadow` 参与指纹是因为
-/// flat 与 single 的工程形态不同，jdt.ls 会按旧 `.classpath` 缓存工程结构，必须换目录重导。
-fn data_dir_for(
-    base: &Path,
-    root: &Path,
-    nc_home: &Path,
-    ls_dir: &Path,
-    shadow: ShadowMode,
-) -> PathBuf {
-    let key = stable_hash(&[
-        &DATA_LAYOUT.to_string(),
-        &root.to_string_lossy(),
-        nc_home.to_string_lossy().as_ref(),
-        ls_dir.to_string_lossy().as_ref(),
-        shadow.as_str(),
-    ]);
-    // 目录名用工作区末段（`newar`），纯给人看：真正区分靠后面 16 位指纹
-    let name = root
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(40)
-        .collect();
-    base.join("jdtls-ws").join(format!("{safe}-{key:016x}"))
-}
-
-fn now_ms() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
-}
-
-/// 是不是可以放心递归删除的普通目录：符号链接与 junction 一律不碰
-/// （`symlink_metadata` 不跟随链接，junction 在 Windows 上也报成符号链接）。
-fn plain_dir(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
-}
-
-/// 给本次用的缓存打上「刚用过」，再把同级里最久没用的删到只剩 `keep` 份。
-/// 正在用的这份永远不删。缓存目录里只有 jdt.ls 自己写的文件，没有 junction。
-fn touch_and_prune(current: &Path, keep: usize, now: u128) {
-    let _ = std::fs::write(current.join(DATA_STAMP), now.to_string());
-    let Some(parent) = current.parent() else {
-        return;
-    };
-    let Ok(rd) = std::fs::read_dir(parent) else {
-        return;
-    };
-    let mut others: Vec<(u128, PathBuf)> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p != current && plain_dir(p))
-        .map(|p| {
-            let used = std::fs::read_to_string(p.join(DATA_STAMP))
-                .ok()
-                .and_then(|s| s.trim().parse().ok())
-                .unwrap_or(0);
-            (used, p)
-        })
-        .collect();
-    others.sort_by_key(|o| std::cmp::Reverse(o.0));
-    for (_, p) in others.into_iter().skip(keep.saturating_sub(1)) {
-        let _ = std::fs::remove_dir_all(&p);
-    }
-}
-
-/// 旧版本只有一份的 `jdtls-data` 与 `last-module.txt`：新版不再用，顺手清掉（只会发生一次）。
-fn remove_legacy_data(base: &Path) {
-    let legacy = base.join("jdtls-data");
-    if plain_dir(&legacy) {
-        let _ = std::fs::remove_dir_all(&legacy);
-    }
-    let _ = std::fs::remove_file(base.join("last-module.txt"));
-}
+// 磁盘布局（索引缓存目录 / 影子工程目录 / LRU 淘汰）拆在同目录的 `lang_cache_paths.rs`：
+// 那部分只算路径、只删目录，与语言服务状态无关；按根分的主线放在一起才看得清。
+// 判据与命名风格的详细说明都在那边，这里只负责用。
+use super::lang_cache_paths::{
+    data_dir_for, now_ms, plain_dir, remove_legacy_data, remove_legacy_shadow, shadow_dir_for,
+    stable_hash, touch_and_prune, DATA_KEEP,
+};
 
 /// 准备期间被停止/切工作区时的统一错误文案。`start_blocking` 据此**不覆盖**状态：
 /// 这不是失败，`stop_now` 已经把状态置成 stopped 了。
 const CANCELLED: &str = "启动已取消：准备期间停止或切换了工作区";
-
-/// 别的工作区工程的模块目录名（v2 F19 的影子 keep 清单，`ShadowSpec::keep_extra`）。
-///
-/// 从 merge 显示集合里挑出**非当前根**的工程，各列一层目录名（`module_dir_names`
-/// 的口径：有 `SRC_DIRS` 之一、不扫源码——这份清单每次 launch 都要跨全部显示工程
-/// 算一遍，付不起 `workspace_modules` 的全量 `collect_sources`）。名字只进
-/// `sweep_shadow` 的 keep：不链、不进 classpath，那些由按那个根发起的那次 launch 负责。
-///
-/// 🔴 **不套 working set**：与 `allowed_project_roots` 同一理由——藏起来的工程可能
-/// 还有开着的标签，它的链接一旦被摘，那些文件就再也映射不回影子 URI。
-fn other_projects_module_names(
-    primary: Option<&str>,
-    members: Option<&[crate::config::ProjectMemberConfig]>,
-    overrides: &[crate::eclipse_cp::LinkedOverride],
-    current_root: &Path,
-) -> Vec<String> {
-    let Some(primary) = primary else {
-        return Vec::new();
-    };
-    let current = current_root.to_string_lossy();
-    crate::workspace_projects::merge(Path::new(primary), overrides, members, None)
-        .into_iter()
-        .filter_map(|p| p.root)
-        .filter(|r| !crate::workspace_projects::same_root(r, &current))
-        .flat_map(|r| shadow::module_dir_names(Path::new(&r)))
-        .collect()
-}
 
 fn launch(
     app: &tauri::AppHandle,
@@ -568,8 +507,16 @@ fn launch(
     shadow: ShadowMode,
 ) -> Result<LangStatus, String> {
     // 从这一刻起就算「本次拉起的意图」。下面每一步都可能耗时数秒（扫模块、生成影子工程、
-    // 起进程、initialize 握手），期间用户完全可能关掉开关或切工作区。
-    let cancel_epoch = lock_lang(state).cancel_epoch;
+    // 起进程、initialize 握手），期间用户完全可能关掉开关、停这个工程或切到别的工作区。
+    // 判据是 per-instance claim 令牌：实例不在表里（被 LRU 淘汰）或 epoch 变了都算取消。
+    let cancel_epoch = lock_lang(state)
+        .instance(root)
+        .map(|i| i.cancel_epoch)
+        .ok_or(CANCELLED)?;
+    let cancelled = || -> String {
+        // 实例没了或令牌变了：在途 launch 自行退场
+        CANCELLED.to_string()
+    };
     let nc_home = PathBuf::from(&home.root);
     let java = PathBuf::from(&home.java);
     // java = <home>/ufjdk/bin/java.exe，运行时根 = 它的上上级
@@ -584,13 +531,14 @@ fn launch(
         &state.config_dir.join("class-index.bin"),
         &super::compile_cmds::seed_key(root, module),
         &|s| {
-            if lock_lang(state).cancel_epoch != cancel_epoch {
+            if lock_lang(state).instance(root).map(|i| i.cancel_epoch) != Some(cancel_epoch) {
                 return;
             }
             let _ = app.emit(
                 "lang-status",
                 LangStatus {
                     state: "starting".into(),
+                    root: Some(root.to_string_lossy().into_owned()),
                     module: Some(module.to_string()),
                     message: s.to_string(),
                     ..LangStatus::stopped()
@@ -600,24 +548,22 @@ fn launch(
     )?;
 
     // 覆盖表：影子工程要和编译/启动用同一份（launch 是同步函数，用 blocking_lock）
-    let (overrides, primary, members) = {
+    let overrides = {
         let cfg = state.config.blocking_read();
-        (
-            crate::eclipse_cp::active_overrides(&cfg.linked_overrides),
-            cfg.workspace_root.clone(),
-            cfg.project_members.clone(),
-        )
+        crate::eclipse_cp::active_overrides(&cfg.linked_overrides)
     };
-    // 别的工作区工程的模块目录名（只保名不链）：影子目录跨工程共用，sweep 只认本次
-    // 链接会摘掉别个工程的 junction——切回去就要重新冷导 3~6 分钟（0.6.0 验收口径
-    // 「jdt.ls 多工程切换不丢补全」）。算在锁外：merge 要读各工程的 .classpath。
-    let keep_extra =
-        other_projects_module_names(primary.as_deref(), members.as_deref(), &overrides, root);
     let base = state.config_dir.join("lang");
-    let shadow_dir = base.join("shadow");
-    // jdt.ls 的工作区缓存按「工作区 + 模块 + NC home + jdt.ls 目录」各存一份：
+    // 🔴 影子工程 / stderr / equinox configuration 全部按归属根分（v2 B8）：
+    // 共用时两个实例的同名录目 junction 会互相踩（静默 corruption），stderr 互相覆盖，
+    // equinox 共抢 configuration 目录（启动即崩）。F19 的 keep_extra 随按根分退役——
+    // 每个影子目录只归一个实例，sweep 只认本次链接就够。
+    let shadow_dir = shadow_dir_for(&base, root);
+    let dir_key = format!("{:016x}", stable_hash(&[&root.to_string_lossy()]));
+    let stderr_log = base.join(format!("jdtls-stderr-{dir_key}.log"));
+    let osgi_dir = base.join(format!("jdtls-config-{dir_key}"));
+    // jdt.ls 的工作区缓存按「工程 + NC home + jdt.ls 目录」各存一份：
     // 以前只有一份、换模块就整个删掉，A → B → A 回到 A 要从头建索引。
-    // 现在各模块互不混用，又能复用；只留最近用过的 DATA_KEEP 份控制磁盘占用。
+    // 现在各工程互不混用，又能复用；只留最近用过的 DATA_KEEP 份控制磁盘占用。
     let data_dir = data_dir_for(&base, root, &nc_home, &ls_dir, shadow);
     std::fs::create_dir_all(&data_dir).map_err(|e| format!("无法创建代码智能目录: {e}"))?;
     let _ = crate::atomic_file::write_atomic(
@@ -625,6 +571,7 @@ fn launch(
         format!("{} · {}", root.display(), shadow.as_str()).as_bytes(),
     );
     remove_legacy_data(&base);
+    remove_legacy_shadow(&base);
     touch_and_prune(&data_dir, DATA_KEEP, now_ms());
 
     // flat：一个工程挂全工作区的源根（NC 官方 Eclipse 形态）。清单每次现扫 ——
@@ -644,11 +591,11 @@ fn launch(
         overrides: &overrides,
         // None = single（回滚路径 / `lang.shadowMode = single`），Some = flat
         extra_modules: (shadow == ShadowMode::Flat).then_some(flat_modules.as_slice()),
-        keep_extra: &keep_extra,
     })?;
     // 留下形态与规模：出问题时能一眼看出是 single 还是 flat、挂了多少源根
     log::info!(
-        "影子工程：{} 个模块，{} 个源文件，{} 个 jar",
+        "影子工程（{}）：{} 个模块，{} 个源文件，{} 个 jar",
+        root.display(),
         project.modules.len(),
         project.source_files,
         project.jar_count
@@ -674,6 +621,7 @@ fn launch(
             "lang-status",
             LangStatus {
                 state: "starting".into(),
+                root: Some(root.to_string_lossy().into_owned()),
                 module: Some(module.to_string()),
                 message: format!(
                     "影子目录已重建，旧副本保留为 {}",
@@ -688,22 +636,23 @@ fn launch(
         &index,
         &base.join("type-names.json"),
         &|done, total| {
-            if lock_lang(state).cancel_epoch != cancel_epoch {
+            if lock_lang(state).instance(root).map(|i| i.cancel_epoch) != Some(cancel_epoch) {
                 return;
             }
             let _ = app.emit(
                 "lang-status",
                 LangStatus {
                     state: "starting".into(),
+                    root: Some(root.to_string_lossy().into_owned()),
                     module: Some(module.into()),
                     message: format!("准备全 NC 类名补全 {done}/{total}…"),
                     ..LangStatus::stopped()
                 },
             );
         },
-        &|| lock_lang(state).cancel_epoch != cancel_epoch,
+        &|| lock_lang(state).instance(root).map(|i| i.cancel_epoch) != Some(cancel_epoch),
     )
-    .ok_or(CANCELLED)?;
+    .ok_or_else(cancelled)?;
 
     // 换模块时只改「当前页」标签，不动进程与索引（flat）；single 形态下这段与以前一致。
     let real_dir = root.join(module);
@@ -721,12 +670,10 @@ fn launch(
         .map(|m| (root.join(m), shadow_dir.join(m)))
         .collect();
     let runtime_s = runtime.to_string_lossy().into_owned();
-    // stderr 落到固定的一个文件（不追加：只关心最近一次拉起为什么没起来）。
-    let stderr_log = base.join("jdtls-stderr.log");
-    let osgi_dir = base.join("jdtls-config");
     let handler = Handler {
         app: app.clone(),
         state: state.clone(),
+        root: root.to_path_buf(),
         module: module.to_string(),
         pairs,
         runtime_home: runtime_s.clone(),
@@ -734,8 +681,9 @@ fn launch(
         osgi_dir: osgi_dir.clone(),
         generation: {
             let mut run = lock_lang(state);
-            run.generation += 1;
-            run.generation
+            let inst = run.instance_mut(root).ok_or_else(cancelled)?;
+            inst.generation += 1;
+            inst.generation
         },
     };
     let cmd = JdtlsLaunch {
@@ -774,6 +722,7 @@ fn launch(
     // 状态栏就永远停在「正在建立索引」。
     let status = LangStatus {
         state: "indexing".into(),
+        root: Some(root.to_string_lossy().into_owned()),
         module: Some(module.to_string()),
         message: "正在建立索引…".into(),
         // 影子工程刚生成完，jdt.ls 还没发第一条 `language/status`：此时没有百分比，
@@ -793,14 +742,21 @@ fn launch(
         // 登记前复检停止意图：这几秒里 session 还是 None，stop_now 摘不到东西、
         // 只把状态置成 stopped 就返回了。不复检的话这里会把它改回 indexing，
         // 留一个 700MB 的孤儿进程，而状态栏还宣称「正在建立索引」。
-        if run.cancel_epoch != cancel_epoch {
-            drop(run);
+        // 实例被 LRU 淘汰出表同理（ok_or_else(cancelled)）。
+        let Some(inst) = run.instance_mut(root) else {
             session.client.kill();
-            return Err(CANCELLED.to_string());
+            return Err(cancelled());
+        };
+        if inst.cancel_epoch != cancel_epoch {
+            session.client.kill();
+            return Err(cancelled());
         }
-        run.session = Some(session.clone());
+        inst.session = Some(session.clone());
+        inst.module = module.to_string();
+        inst.status = status.clone();
+        run.sync_focus();
     }
-    set_status(app, state, status.clone());
+    let _ = app.emit("lang-status", lock_lang(state).status.clone());
     let handshake = session
         .client
         .notify("initialized", json!({}))
@@ -812,7 +768,9 @@ fn launch(
         });
     if let Err(e) = handshake {
         // 握手一半失败：不能留下一个已登记但不可用的会话和一个孤儿进程
-        lock_lang(state).session = None;
+        if let Some(inst) = lock_lang(state).instance_mut(root) {
+            inst.session = None;
+        }
         let hint = crash_hint(&stderr_log, &osgi_dir);
         session.client.kill();
         return Err(format!("{e}{hint}"));
@@ -822,6 +780,9 @@ fn launch(
 
 /// 为 `path` 所在的模块启动代码智能。拉起与握手约 3~5 秒后返回（`indexing`），
 /// 真正就绪要等 `lang-status` 事件变成 `ready`（真实 gl 模块首次约 40 秒）。
+///
+/// v2 B8：`path` 归属哪个工程就在那个根上 ensure 实例（「打开谁编译谁」的语言服务侧），
+/// 不再按会话根解析——导入工程的文件同样有代码智能。
 #[tauri::command]
 pub async fn lang_start(
     app: tauri::AppHandle,
@@ -832,13 +793,19 @@ pub async fn lang_start(
     if !cfg.lang_enabled {
         return Err("代码智能已在设置里关闭".to_string());
     }
-    let (root, module, _dir) = resolve_module(&state, &path).await?;
+    // 多根最长匹配：嵌套工程归更具体的根（与编译同一口径，见 compile_roots）
+    let roots = ProjectRoots::load(&state).await?;
+    let Some(r) = resolve_in_roots(&roots, &path).await? else {
+        return Err(
+            "所选路径不在某个工程的模块里（工程根应是 newar 这类包含各模块的目录）".to_string(),
+        );
+    };
     let home = nc_home::resolve(cfg.nc_home.as_deref())?;
     let xmx = cfg.lang_xmx_mb.unwrap_or(DEFAULT_XMX_MB);
     let shadow = cfg.lang_shadow_mode;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        start_blocking(app, state, root, module, home, xmx, shadow)
+        start_blocking(app, state, r.root, r.module, home, xmx, shadow)
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))?
@@ -897,6 +864,7 @@ const FILE_CHANGED: u8 = 2;
 ///
 /// 节流由调用方负责（`watcher` 已按 350ms 合并成一批），这里不做二次去抖。
 /// 服务没在跑时静默返回：下次拉起时 jdt.ls 会全量导入，本来就读的是最新内容。
+/// 多实例（v2 B8）：paths 按归属根分组，各实例只收到自己那份。
 pub(crate) fn notify_external_changes(app: &tauri::AppHandle, paths: &[String]) {
     if paths.is_empty() {
         return;
@@ -904,44 +872,73 @@ pub(crate) fn notify_external_changes(app: &tauri::AppHandle, paths: &[String]) 
     let Some(state) = app.try_state::<Arc<AppState>>() else {
         return;
     };
-    // 先取 session 再放锁：发通知是 IPC 写管道，不该攥着语言服务的全局锁
-    let Some(session) = lock_lang(&state).session.clone() else {
-        return;
+    // 先按实例分组再放锁：发通知是 IPC 写管道，不该攥着语言服务的全局锁
+    let groups: Vec<(Arc<LangSession>, Vec<Value>)> = {
+        let run = lock_lang(&state);
+        let mut groups: Vec<(Arc<LangSession>, Vec<Value>)> = Vec::new();
+        for p in paths {
+            let Some(inst) = instance_for_path(&run, p) else {
+                continue; // 不在任何已跑实例的工程里：那个工程没在跑代码智能
+            };
+            let Some(session) = inst.session.clone() else {
+                continue; // 实例还在启动中：拉起时会全量导入
+            };
+            let Ok(uri) = session.shadow_uri_of(p) else {
+                continue;
+            };
+            let change = json!({ "uri": uri, "type": FILE_CHANGED });
+            if let Some((_, v)) = groups.iter_mut().find(|(s, _)| Arc::ptr_eq(s, &session)) {
+                v.push(change);
+            } else {
+                groups.push((session, vec![change]));
+            }
+        }
+        groups
     };
-    let changes: Vec<Value> = paths
-        .iter()
-        .filter_map(|p| {
-            session
-                .shadow_uri_of(p)
-                .ok()
-                .map(|uri| json!({ "uri": uri, "type": FILE_CHANGED }))
-        })
-        .collect();
-    if changes.is_empty() {
-        return;
-    }
-    if let Err(e) = session.client.notify(
-        "workspace/didChangeWatchedFiles",
-        json!({ "changes": changes }),
-    ) {
-        log::info!("推送外部改动给代码智能失败（不影响文件本身）：{e}");
+    for (session, changes) in groups {
+        if let Err(e) = session.client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": changes }),
+        ) {
+            log::info!("推送外部改动给代码智能失败（不影响文件本身）：{e}");
+        }
     }
 }
 
-/// 停掉当前会话并把状态置为已停止。
-fn stop_now(app: &tauri::AppHandle, state: &AppState) {
+/// 停掉语言服务实例并把状态置为已停止。
+///
+/// `root = Some(r)`：只停那个工程（用户点「停止」/「重新生成」——停的是当前编辑的工程）；
+/// `None`：停全部（设置里关掉总开关）。
+fn stop_now(app: &tauri::AppHandle, state: &AppState, root: Option<&Path>) {
     let old = {
         let mut run = lock_lang(state);
-        // 先记「这一代作废」再摘 session：正在 launch 的那条线程会拿不到旧的
-        // `cancel_epoch`，登记前复检时就会自己退场（见 launch 里的复检）。
-        run.cancel_epoch += 1;
-        run.workspace = None;
-        run.session.take()
+        let targets: Vec<PathBuf> = match root {
+            Some(r) => run
+                .instance(r)
+                .map(|i| i.root.clone())
+                .into_iter()
+                .collect(),
+            None => run.instances.iter().map(|i| i.root.clone()).collect(),
+        };
+        let mut old = Vec::new();
+        for r in targets {
+            // 先作废令牌再摘 session：在途 launch 复检时自己退场（见 launch）。
+            if let Some(inst) = run.instance_mut(&r) {
+                inst.cancel_epoch += 1;
+                if let Some(s) = inst.session.take() {
+                    old.push(s);
+                }
+            }
+            run.instances.retain(|i| i.root != r);
+        }
+        run.sync_focus();
+        old
     };
-    if let Some(s) = old {
+    // 杀进程在锁外：shutdown 走管道写入，可能阻塞
+    for s in old {
         s.client.shutdown();
     }
-    set_status(app, state, LangStatus::stopped());
+    let _ = app.emit("lang-status", lock_lang(state).status.clone());
 }
 
 #[tauri::command]
@@ -950,12 +947,13 @@ pub async fn lang_stop(
     state: tauri::State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state))
+    let root = lock_lang(&state).focus().map(|i| i.root.clone());
+    tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state, root.as_deref()))
         .await
         .map_err(|e| format!("后台任务失败: {e}"))
 }
 
-/// 重新生成影子工程：停掉 → 清掉 jdt.ls 的工作区缓存 → 按当前模块重新拉起。
+/// 重新生成影子工程：停掉焦点实例 → 清掉它的 jdt.ls 工作区缓存 → 重新拉起。
 /// 用于模块目录结构变了、或 jdt.ls 的索引看起来不对的时候。
 #[tauri::command]
 pub async fn lang_regenerate(
@@ -966,24 +964,18 @@ pub async fn lang_regenerate(
     if !cfg.lang_enabled {
         return Err("代码智能已在设置里关闭".to_string());
     }
-    let module = lock_lang(&state)
-        .status
-        .module
-        .clone()
-        .ok_or_else(|| "还没有打开过 .java 文件，没有可重建的模块".to_string())?;
-    let ws = cfg
-        .workspace_root
-        .clone()
-        .ok_or_else(|| "尚未选择工作区目录".to_string())?;
-    let (root, module, _dir) =
-        resolve_module(&state, &PathBuf::from(ws).join(&module).to_string_lossy()).await?;
+    // 重建的对象是焦点实例（用户当前编辑的工程）：它的根与「当前页模块」
+    let (root, module) = lock_lang(&state)
+        .focus()
+        .map(|i| (i.root.clone(), i.module.clone()))
+        .ok_or_else(|| "还没有打开过 .java 文件，没有可重建的工程".to_string())?;
     let home = nc_home::resolve(cfg.nc_home.as_deref())?;
     let xmx = cfg.lang_xmx_mb.unwrap_or(DEFAULT_XMX_MB);
     let shadow = cfg.lang_shadow_mode;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        stop_now(&app, &state);
-        // 只清这个工作区自己的 jdt.ls 工作区缓存（别的工程的索引照样留着）。
+        stop_now(&app, &state, Some(&root));
+        // 只清这个工程自己的 jdt.ls 工作区缓存（别的工程的索引照样留着）。
         // 进程已停，没有人占着这个目录；目录里没有 junction，递归删除是安全的。
         if let Ok(ls_dir) = find_jdtls(&app, &state.config_dir) {
             let _cache = state
@@ -1056,7 +1048,7 @@ pub async fn lang_config_set(
         .await?;
     if !cfg.lang_enabled {
         let state = state.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state))
+        tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state, None)) // 关总开关：停全部实例
             .await
             .map_err(|e| format!("后台任务失败: {e}"))?;
     }
@@ -1065,19 +1057,29 @@ pub async fn lang_config_set(
 
 #[tauri::command]
 pub fn lang_status(state: tauri::State<'_, Arc<AppState>>) -> LangStatus {
+    // 焦点实例的状态镜像；没有实例 = stopped
     lock_lang(&state).status.clone()
 }
 
-/// 取当前会话，并把 `path`（真实文件路径）换成影子工程 URI 填进参数。
+/// 取目标实例的会话，并把 `path`（真实文件路径）换成影子工程 URI 填进参数。
+///
+/// 多实例（v2 B8）路由：给了 `path` 就按它的归属根找实例（最长匹配，见
+/// `instance_for_path`）——影子 URI 是按实例的根算的，路由错了映射全错；
+/// 没给 `path` 的请求（少数 workspace 级命令）走焦点实例。
 fn prepare(
     state: &AppState,
     path: Option<&str>,
     params: &Value,
 ) -> Result<(Arc<LangSession>, Value), String> {
-    let session = lock_lang(state)
-        .session
-        .clone()
-        .ok_or_else(|| "代码智能未运行".to_string())?;
+    let session = {
+        let run = lock_lang(state);
+        let inst = match path {
+            Some(p) => instance_for_path(&run, p),
+            None => run.focus(),
+        };
+        inst.and_then(|i| i.session.clone())
+    }
+    .ok_or_else(|| "代码智能未运行".to_string())?;
     let mut p = session.to_server(params);
     if let Some(path) = path {
         let uri = session.shadow_uri_of(path)?;
@@ -1210,10 +1212,12 @@ pub async fn lang_semantic_tokens(
     state: tauri::State<'_, Arc<AppState>>,
     path: String,
 ) -> Result<Value, String> {
-    let session = lock_lang(&state)
-        .session
-        .clone()
-        .ok_or_else(|| "代码智能未运行".to_string())?;
+    // 按 path 归属根路由（与 lang_request 同一套判据）
+    let session = {
+        let run = lock_lang(&state);
+        instance_for_path(&run, &path).and_then(|i| i.session.clone())
+    }
+    .ok_or_else(|| "代码智能未运行".to_string())?;
     let uri = session.shadow_uri_of(&path)?;
     tauri::async_runtime::spawn_blocking(move || {
         session.client.request(
@@ -1248,6 +1252,8 @@ pub async fn lang_notify(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // 只在这里用到：生产代码不读那个时间戳文件（只写），别让顶层 import 变成 unused。
+    use super::super::lang_cache_paths::DATA_STAMP;
     use std::fs;
 
     #[test]

@@ -171,9 +171,11 @@ pub async fn search_workspace_symbols(
 async fn jar_catalog(state: &Arc<AppState>) -> Option<(Arc<ClassIndex>, Option<Arc<TypeCatalog>>)> {
     {
         let run = state.lang.lock().unwrap_or_else(|e| e.into_inner());
+        // 焦点实例的目录（catalog 是共享 NC home 索引，与具体实例无关；
+        // 没有焦点实例时退回下面按 NC home 现建/现取的路）
         if let Some((index, catalog, _)) = run
-            .session
-            .as_ref()
+            .focus()
+            .and_then(|i| i.session.as_ref())
             .and_then(|s| s.completion_catalog.as_ref())
         {
             return Some((index.clone(), Some(catalog.clone())));

@@ -18,7 +18,6 @@ pub(super) use super::compile_index::{
 };
 // 多工程归属（v2，「打开谁编译谁」）的路径解析在 compile_roots（体量门禁拆分）；
 // 对外路径保持不变：`super::compile_cmds::ProjectRoots` 等仍解析到这里。
-use super::compile_roots::resolve_in_root;
 pub(super) use super::compile_roots::{resolve_in_root_at, resolve_in_roots, ProjectRoots};
 
 /// ecj 候选顺序：外部资源包（按需下载安装）→ 安装包资源目录（v0.1.0 及以前的
@@ -78,33 +77,6 @@ pub(super) async fn workspace_roots(state: &AppState) -> Result<(String, PathBuf
     .await
     .map_err(|e| format!("后台任务失败: {e}"))??;
     Ok((raw, PathBuf::from(display_path(&canon))))
-}
-
-/// `resolve_module` 的「可能不属于任何模块」版本：返回 `Ok(None)` 表示这个路径
-/// 在工作区内、但不在任何模块目录下（工作区根下散放的 `.java` 就是这种情况）。
-///
-/// 调用方必须能区分「不在模块里」与「路径非法」：保存触发的自动编译对前者应当
-/// **静默跳过**，对后者才该报错——否则工作区根下放一个 `.java`，每按一次 Ctrl+S
-/// 就弹一次红。
-pub(super) async fn resolve_module_opt(
-    state: &AppState,
-    path: &str,
-) -> Result<Option<(PathBuf, String, PathBuf)>, String> {
-    let (root_raw, root) = workspace_roots(state).await?;
-    resolve_in_root(&root_raw, &root, path).await
-}
-
-/// 解析 `path` 所属的工作区根与模块名。`path` 可以是模块目录，也可以是模块内任一文件。
-///
-/// 第三个返回值是**规整后的目标路径**（`\\?\` 前缀已去掉）：编译单个文件时直接拿它当
-/// 源文件用，不用在外面再拼一遍——拼接一旦和 `strip_prefix` 的写法漂移，就会编错文件。
-pub(super) async fn resolve_module(
-    state: &AppState,
-    path: &str,
-) -> Result<(PathBuf, String, PathBuf), String> {
-    resolve_module_opt(state, path).await?.ok_or_else(|| {
-        "所选路径不在工作区的某个模块里（工作区根应是 newar 这类包含各模块的目录）".to_string()
-    })
 }
 
 /// 编译成功后投送工程元数据（META-INF → NCHOME）。失败只写一行编译日志，

@@ -43,6 +43,7 @@ mod java_diagnostics_cmds;
 mod java_run_cmds;
 mod lang_binding_cmds;
 mod lang_cache;
+mod lang_cache_paths;
 mod lang_cmds;
 mod lang_fast_cmds;
 mod launch_config_cmds;

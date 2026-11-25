@@ -104,8 +104,9 @@ pub async fn debug_start(
     };
     let lang = {
         let run = st.lang.lock().map_err(|_| "代码智能状态异常".to_string())?;
-        run.session
-            .clone()
+        // 取焦点实例（用户当前编辑的工程）：调试的源码根与类解析都按它来
+        run.focus()
+            .and_then(|i| i.session.clone())
             .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?
     };
 

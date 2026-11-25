@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
+use super::lang_cache_paths::plain_dir;
 use crate::state::AppState;
 
 const CACHE_SUBDIR: &str = "jdtls-ws";
@@ -33,13 +34,8 @@ fn cache_root(state: &AppState) -> PathBuf {
     state.config_dir.join("lang").join(CACHE_SUBDIR)
 }
 
-/// 可以放心递归统计/删除的普通目录：符号链接与 junction 一律不算
-/// （`symlink_metadata` 不跟随链接，junction 在 Windows 上也报成符号链接）。
-fn plain_dir(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
-}
-
 /// 递归算目录体积。只统计普通文件；读不到（权限/正在被删）就跳过，不中断。
+/// 判「能不能删」用的是 `lang_cache_paths::plain_dir`——统计口径与删除守卫必须同一套。
 fn dir_size(dir: &Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return 0;
@@ -61,8 +57,11 @@ fn busy(state: &AppState) -> bool {
     in_use(&run)
 }
 
+/// 语言服务是否在用：**任一个**实例在跑或在途都算（v2 B8 多实例）。
 pub(crate) fn in_use(run: &crate::lang::LangRun) -> bool {
-    run.session.is_some() || matches!(run.status.state.as_str(), "starting" | "indexing" | "ready")
+    run.instances
+        .iter()
+        .any(|i| i.session.is_some() || i.alive())
 }
 
 /// 缓存现状。语言服务在跑时仍然可以统计（读的是磁盘，不碰进程）。

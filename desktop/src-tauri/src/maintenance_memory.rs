@@ -41,10 +41,12 @@ pub fn sample(state: &AppState) -> MemorySnapshot {
         }
     }
     if let Ok(lang) = state.lang.try_lock() {
-        if let Some(pid) = lang
-            .session
-            .as_ref()
-            .and_then(|session| session.client.memory_pid())
+        // 全部实例的 jdt.ls 进程都记上（v2 B8 多实例，一个实例一个进程）
+        for pid in lang
+            .instances
+            .iter()
+            .filter_map(|i| i.session.as_ref())
+            .filter_map(|session| session.client.memory_pid())
         {
             known.insert(pid, "language");
         }

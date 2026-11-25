@@ -343,26 +343,39 @@ describe("v2 多工程归属（F12）", () => {
     expect(locateInProjects("D:\\other\\bill\\hotspot\\B.java")).toBeNull();
   });
 
-  it("B8 之前不给导入工程白拉 jdt.ls：同名录目不串", async () => {
+  it("B8 多实例：导入工程的文件在自己的根上拉起实例，同名录目不串", async () => {
     publishProjectRoots("C:\\ws", ["D:\\other\\bill"]);
-    // 正在服务会话根的 gl 模块
+    // 正在服务会话根的 gl 模块（焦点实例属于 C:\ws）
     h.invoke.mockImplementation(async (cmd: string) =>
       cmd === "lang_status"
-        ? { state: "ready", module: "gl", message: "", sourceFiles: 1, jarCount: 1 }
+        ? { state: "ready", root: "C:\\ws", module: "gl", message: "", sourceFiles: 1, jarCount: 1 }
         : undefined);
     await refreshLangStatus();
     expect(inLangModule("C:\\ws\\gl\\A.java")).toBe(true);
-    // 另一个工程的同名 gl：算得出模块，但不归当前实例管
-    expect(inLangModule("D:\\other\\bill\\gl\\B.java")).toBe(false);
-    // 打开它不会发起 lang_start（后端 resolve_module 也只认会话根）
+    // 另一个工程里也有 gl：现在归它自己的根，照样在代码智能范围内
+    expect(inLangModule("D:\\other\\bill\\gl\\B.java")).toBe(true);
+    // 打开它会发起 lang_start（后端按归属根解析模块、为该根建独立实例）
     ensureLang("D:\\other\\bill\\gl\\B.java");
     await vi.advanceTimersByTimeAsync(1500);
-    expect(h.invoke).not.toHaveBeenCalledWith("lang_start", expect.anything());
-    // 手动启动同样被挡，并给出可读原因
+    expect(h.invoke).toHaveBeenCalledWith("lang_start", { path: "D:\\other\\bill\\gl\\B.java" });
+    // 手动启动同样放行
     startLangNow("D:\\other\\bill\\gl\\B.java");
     await vi.advanceTimersByTimeAsync(0);
     const operations = getOperations();
+    expect(operations[operations.length - 1].state).toBe("success");
+  });
+
+  it("B8：清单之外的 .java 仍然不拉实例（没有根就没有影子工程可用）", async () => {
+    publishProjectRoots("C:\\ws", ["D:\\other\\bill"]);
+    expect(inLangModule("D:\\other\\eye\\C.java")).toBe(false);
+    ensureLang("D:\\other\\eye\\C.java");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.invoke).not.toHaveBeenCalledWith("lang_start", expect.anything());
+    // 手动启动被挡，并给出可读原因（不再是「多实例支持在 B8」）
+    startLangNow("D:\\other\\eye\\C.java");
+    await vi.advanceTimersByTimeAsync(0);
+    const operations = getOperations();
     expect(operations[operations.length - 1].state).toBe("failed");
-    expect(operations[operations.length - 1].detail).toContain("不在当前工作区");
+    expect(operations[operations.length - 1].detail).toContain("不在任何已导入工程");
   });
 });
