@@ -204,7 +204,11 @@ pub async fn java_run(
     let pid_registry = jobs.1.clone();
     let work = async {
         let cfg = state.config.read().await;
-        let raw_root = cfg.workspace_root.clone().ok_or("尚未选择工程")?;
+        // v2 F17：运行目标可以位于**任一导入工程**，不再限会话根。归属根取最长匹配，
+        // 模块、产物目录、类路径都按它算——两个工程的同名录目（pminv/aim/bill 都有 hotspot）
+        // 才不会把 A 工程的类编进 B 工程的产物目录。
+        let roots = super::compile_roots::ProjectRoots::from_cfg(&cfg)
+            .ok_or("尚未选择工程")?;
         let home = crate::nc_home::resolve(cfg.nc_home.as_deref())?;
         let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides); drop(cfg);
         let junit = if request.mode == "test" {
@@ -219,11 +223,15 @@ pub async fn java_run(
         let runtime_dir = state.config_dir.join("java-runs");
         let run_id = id.clone(); let handle = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let root = checked_path(&raw_root, std::slice::from_ref(&raw_root))?;
             let home_path = PathBuf::from(home.root);
-            let allowed = vec![raw_root, home_path.to_string_lossy().into_owned()];
+            let mut allowed: Vec<String> = roots.raws().to_vec();
+            allowed.push(home_path.to_string_lossy().into_owned());
             let source = checked_path(&request.path, &allowed)?;
-            if !crate::build_layout::path_starts_with(&source, &root) { return Err("运行目标必须位于当前工程".into()); }
+            // 归属根：最长匹配（源可能在嵌套导入的子工程里，归错根会编错地方）
+            let idx = roots
+                .owning(&source)
+                .ok_or("运行目标必须位于某个已导入工程内")?;
+            let root = roots.canon(idx).to_path_buf();
             if !source.is_dir() && source.extension().is_none_or(|e| e != "java") { return Err("运行源必须是 Java 文件或模块目录".into()); }
             let module = crate::compile::module_of(&root, &source).unwrap_or_default();
             let module_dir = if source.is_dir() { source.clone() } else if module.is_empty() { root.clone() } else { root.join(&module) };

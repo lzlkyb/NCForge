@@ -5,6 +5,7 @@ import {
   knownProjectRoots,
   owningRoot,
   publishProjectRoots,
+  targetProjectRoot,
 } from "./projectRoots";
 
 const WS = "C:\\work\\aier\\newar";
@@ -92,5 +93,25 @@ describe("isSameRoot", () => {
     expect(isSameRoot("C:\\w\\newar", "C:\\w\\newar-备份")).toBe(false);
     expect(isSameRoot("C:\\w\\newar", null)).toBe(false);
     expect(isSameRoot("", "C:\\w\\newar")).toBe(false);
+  });
+});
+
+describe("targetProjectRoot（启动配置跟着焦点文件所属工程走）", () => {
+  afterEach(() => clearProjectRoots());
+
+  it("焦点文件在导入工程里 → 那个工程；否则回落会话根", () => {
+    publishProjectRoots(WS, [BILL]);
+    expect(targetProjectRoot({ root: WS, activePath: "D:\\other\\bill\\hotspot\\B.java" })).toBe(BILL);
+    expect(targetProjectRoot({ root: WS, activePath: "C:\\work\\aier\\newar\\gl\\A.java" })).toBe(WS);
+    // 没有焦点文件 / 焦点文件不在任何工程里（清单外的散放文件）→ 会话根
+    expect(targetProjectRoot({ root: WS, activePath: null })).toBe(WS);
+    expect(targetProjectRoot({ root: WS, activePath: "D:\\other\\eye\\C.java" })).toBe(WS);
+    expect(targetProjectRoot({ root: null, activePath: null })).toBeNull();
+  });
+
+  it("嵌套导入取最长匹配：子工程的文件归子工程", () => {
+    const nested = "C:\\work\\aier\\newar\\modules\\pminv";
+    publishProjectRoots(WS, [nested]);
+    expect(targetProjectRoot({ root: WS, activePath: `${nested}\\pu\\A.java` })).toBe(nested);
   });
 });

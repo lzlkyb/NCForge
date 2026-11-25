@@ -111,6 +111,14 @@ impl ProjectRoots {
             .ok_or_else(|| format!("目标工程不在导入清单里：{root}"))
     }
 
+    /// 全部导入工程的配置原值（`resolve_safe_path` 白名单入参）。
+    ///
+    /// `pub(super)`：`java_run` 的运行目标可以位于**任一**导入工程（v2 F17），
+    /// 白名单就是这份清单本身，不必再拼「会话根 + NC home」。
+    pub(super) fn raws(&self) -> &[String] {
+        &self.raws
+    }
+
     /// 配置原值（`resolve_safe_path` 白名单用）。`pub(super)`：`compile_cmds` 的
     /// 显式根解析要按同一份清单 canonicalize。
     pub(super) fn raw(&self, idx: usize) -> &str {

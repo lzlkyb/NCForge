@@ -3,6 +3,7 @@ import { invoke,listen } from "./tauri";
 import { registerCommands } from "./commandRegistry";
 import { getSession,setSession } from "./workspaceSession";
 import { workspaceEpoch } from "./workspaceEpoch";
+import { owningRoot } from "./projectRoots";
 import { langRequest,flushDoc,langReady,inLangModule,loadJdtSource } from "./lang";
 import { tabMetaFromJdt } from "./tabSession";
 import type { LinkedProject } from "./linkedProjects";
@@ -70,12 +71,15 @@ const setRun=(patch:Partial<ToolRun>)=>{run={...run,...patch};runListeners.forEa
 export const useProjectToolRun=()=>useSyncExternalStore(fn=>{runListeners.add(fn);return()=>{runListeners.delete(fn);};},()=>run,()=>run);
 export async function runProjectTool(tool:"maven"|"gradle",action:string){
   if(run.running)return;if(getSession().tabs.some(t=>t.dirty||t.eolChanged))throw new Error("请先保存修改，再运行工程构建任务");
-  const root=getSession().root,epoch=workspaceEpoch();if(!root)throw new Error("尚未打开工程");
+  // v2 F18：构建任务跑在**当前文件所属工程**上（各工程有自己的 pom.xml）。
+  // 没有活跃文件时回落会话根——多导入工程的会话根通常只是它们共同的父目录。
+  const session=getSession();
+  const root=(session.activePath&&owningRoot(session.activePath,session.root))||session.root,epoch=workspaceEpoch();if(!root)throw new Error("尚未打开工程");
   const id=`tool-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;setRun({running:true,id,root,log:[],error:"",result:null});
   let off:(()=>void)|undefined;
   try{off=await listen<{id:string;text:string}>("java-run-log",event=>{if(event.id===id)setRun({log:[...run.log,...event.text.replace(/\r\n/g,"\n").split("\n")].slice(-1500)});});
     if(epoch!==workspaceEpoch())throw new Error("工程已切换，请重新执行任务");
-    setRun({result:await invoke<JavaRunResult>("project_run_tool",{id,tool,action})});
+    setRun({result:await invoke<JavaRunResult>("project_run_tool",{id,tool,action,root})});
   }catch(error){setRun({error:String(error)});}finally{off?.();setRun({running:false});}
 }
 export const stopProjectTool=()=>run.id?invoke("project_stop_tool",{id:run.id}):Promise.resolve();

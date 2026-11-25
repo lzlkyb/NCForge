@@ -2,6 +2,7 @@ import { toast } from "../components/ui/toast";
 import { beginOperation, operationActive, type OperationHandle } from "./operations";
 import { isNcTaskRunning } from "./ncTasks";
 import { getSession, subscribe } from "./workspaceSession";
+import { knownProjectRoots, targetProjectRoot } from "./projectRoots";
 import { createSessionStore } from "./sessionStore";
 import { developmentRuntime } from "./developmentFlowRuntime";
 import { executeDevelopmentFlow, isDevelopmentCancelled, sameDevelopmentRoot, type DevelopmentExecution, type DevelopmentOptions, type DevelopmentOverrides } from "./developmentFlow";
@@ -38,8 +39,17 @@ export function dismissDevelopmentResult(): void {
   if (!flight) developmentFlowStore.set({ state: "idle", phase: "", detail: "", operationId: null });
 }
 export async function runDevelopmentFlow(options: DevelopmentOptions, compileAll?: () => Promise<boolean>, overrides?: DevelopmentOverrides): Promise<void> {
-  const root = getSession().root;
+  const session = getSession();
+  const root = session.root;
   if (!root) { toast("先打开工程再开始开发", "warning"); return; }
+  // v2 F15：目标工程（焦点文件所属工程）必须在导入清单里。
+  // 清单外的目录不在 `resolve_safe_path` 的白名单内，编译/部署每一步都会被拒——
+  // 与其跑到一半报「路径非法」，不如在起点说清楚，顺便挡住「删了工程还留着旧标签页」。
+  const target = targetProjectRoot(session) ?? root;
+  if (!knownProjectRoots(root).some((r) => sameDevelopmentRoot(r, target))) {
+    toast("目标工程不在导入清单里，请重新导入后再开始开发", "warning");
+    return;
+  }
   if (flight || developmentControlsBusy()) { toast("已有编译、服务操作或开发流程在运行，请等待完成", "info"); return; }
   const operation = beginOperation({ key: "nc.development", label: "开始开发", scope: root, root, page: "files", panel: "svc", phase: "检查环境", cancel: () => cancelDevelopmentFlow() });
   if (!operation) return;

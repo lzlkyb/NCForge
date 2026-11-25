@@ -27,34 +27,34 @@ pub async fn project_run_tool(
     id: String,
     tool: String,
     action: String,
+    root: Option<String>,
 ) -> Result<JavaRunResult, String> {
     if id.is_empty() || id.len() > 80 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
         return Err("任务标识无效".into());
     }
     let (program, args) = tool_arguments(&tool, &action)?;
-    let configured = state
-        .config
-        .read()
-        .await
-        .workspace_root
-        .clone()
-        .ok_or("尚未打开工程")?;
-    let root = crate::security::path::resolve_safe_path(
-        &configured,
-        std::slice::from_ref(&configured),
-        &[],
-        true,
-    )?;
-    let root = crate::nc_home::strip_verbatim(&root);
+    // v2 F18：构建工具按**目标工程根**跑，不再固定会话根——导入的工程各有自己的
+    // pom.xml / build.gradle，会话根往往只是它们共同的父目录（newar 下没有 pom.xml）。
+    // 不传 root = 会话根（旧行为，托盘/旧调用点照旧可用）。
+    let root = {
+        let cfg = state.config.read().await;
+        let configured = cfg.workspace_root.clone().ok_or("尚未打开工程")?;
+        let roots = super::compile_roots::ProjectRoots::from_cfg(&cfg).ok_or("尚未打开工程")?;
+        let idx = match root.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) => roots.index_of(r)?,
+            None => roots.index_of(&configured)?,
+        };
+        roots.canon(idx).to_path_buf()
+    };
     if tool == "maven" && !root.join("pom.xml").is_file() {
-        return Err("当前工程根没有 pom.xml；请选择 Maven 工程后运行".into());
+        return Err("目标工程根没有 pom.xml；请确认它是 Maven 工程".into());
     }
     if tool == "gradle"
         && !root.join("build.gradle").is_file()
         && !root.join("build.gradle.kts").is_file()
     {
-        return Err("当前工程根没有 Gradle 构建文件".into());
+        return Err("目标工程根没有 Gradle 构建文件".into());
     }
     let cancelled = Arc::new(AtomicBool::new(false));
     {

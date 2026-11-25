@@ -4,11 +4,14 @@ import { useWorkspaceSelector } from "../lib/workspaceSession";
 import { cancelDevelopmentFlow, developmentFlowStore, dismissDevelopmentResult, runDevelopmentFlow, subscribeDevelopmentChanged } from "../lib/developmentFlowSession";
 import { readDevelopmentOptions, saveDevelopmentOptions } from "../lib/developmentFlowPrefs";
 import { clientOverridesOf, middlewareOverridesOf } from "../lib/launchConfigs";
+import { targetProjectRoot } from "../lib/projectRoots";
 import { useSelectedLaunchConfig } from "./useLaunchConfigs";
 import type { DevelopmentOptions } from "../lib/developmentFlow";
 
 export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Promise<boolean>) {
-  const root = useWorkspaceSelector((s) => s.root);
+  // v2 F14：选项与启动配置都按**目标工程**（焦点文件所属工程）取，不按会话根——
+  // 打开 EyePortal 的文件时，对话框里该显示 EyePortal 上次勾的那套。
+  const root = useWorkspaceSelector((s) => targetProjectRoot(s));
   const snapshot = useSessionStore(developmentFlowStore);
   const callbacks = useRef({ onChanged, compileAll }); callbacks.current = { onChanged, compileAll };
   useEffect(() => subscribeDevelopmentChanged(() => callbacks.current.onChanged?.()), []);

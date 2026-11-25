@@ -8,6 +8,7 @@
 //! 启动配置**不执行任何东西**：它只是把一次启动的要素存下来，真正去起进程的仍是
 //! `server_start` / `client_start` / `java_run`（它们各自接收覆盖参数）。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -33,34 +34,65 @@ pub struct LaunchConfigList {
     /// 还没预热时（`before` 为空集）恒真，会选中列表里第一条旧配置；duplicate
     /// 又会换 id，也得多写一层特判。由后端直接给出答案最省事也最不会错。
     pub saved_id: Option<String>,
+    /// 这份列表是**哪个工程根**的（v2 F16）。`null` = 还没有工作区。
+    ///
+    /// 前端按工程分组平铺时会核对它：`root` 传错（工程被移除）时不会把
+    /// 另一个工程的配置当成自己的显示出来。
+    pub root: Option<String>,
 }
 
-/// 列出当前工程的启动配置。没有选工作区时返回空列表（不是错误）——
+/// 解析命令的目标工程根（v2 F16）。
+///
+/// 显式传 `root` 时必须在导入清单里（`ProjectRoots::index_of`，大小写/分隔符不敏感），
+/// 否则报 `launch.badRoot`；不传 = 会话根（旧行为，旧调用点不必改）。
+/// `Ok(None)` = 还没有工作区：list 回空列表，写操作由调用方报错。
+async fn target_root(
+    st: &Arc<AppState>,
+    root: Option<String>,
+) -> Result<Option<PathBuf>, AppError> {
+    let want = root.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let Some(want) = want else {
+        let raw = st.config.read().await.workspace_root.clone();
+        return Ok(raw
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .map(PathBuf::from));
+    };
+    let roots = super::compile_roots::ProjectRoots::load(st)
+        .await
+        .map_err(|e| AppError::input("launch.badRoot", e))?;
+    let idx = roots
+        .index_of(&want)
+        .map_err(|e| AppError::input("launch.badRoot", e))?;
+    Ok(Some(roots.canon(idx).to_path_buf()))
+}
+
+/// 列出目标工程的启动配置。没有选工作区时返回空列表（不是错误）——
 /// 面板在没选工程时本来就不展示启动按钮，不该弹一次错。
 #[tauri::command]
 pub async fn launch_config_list(
     state: State<'_, Arc<AppState>>,
+    root: Option<String>,
 ) -> Result<LaunchConfigList, AppError> {
     let st = state.inner().clone();
-    let raw = st.config.read().await.workspace_root.clone();
-    let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
+    let Some(root) = target_root(&st, root).await? else {
         return Ok(LaunchConfigList {
             configs: Vec::new(),
             notes: Vec::new(),
             saved_id: None,
+            root: None,
         });
     };
-    let root = std::path::PathBuf::from(raw.trim());
-    let (configs, notes) =
-        tauri::async_runtime::spawn_blocking(move || launch_config::load_with_notes(&root))
-            .await
-            .map_err(|e| {
-                AppError::internal("launch.readFailed", format!("读取任务异常退出：{e}"))
-            })?;
+    let echo = root.to_string_lossy().into_owned();
+    let (configs, notes) = st
+        .launch_configs_at_path(root)
+        .await
+        .map_err(|e| AppError::internal("launch.readFailed", format!("读取任务异常退出：{e}")))?;
     Ok(LaunchConfigList {
         configs: configs.configs,
         notes,
         saved_id: None,
+        root: Some(echo),
     })
 }
 
@@ -69,16 +101,22 @@ pub async fn launch_config_list(
 pub async fn launch_config_save(
     state: State<'_, Arc<AppState>>,
     config: LaunchConfig,
+    root: Option<String>,
 ) -> Result<LaunchConfigList, AppError> {
     let st = state.inner().clone();
+    let root = target_root(&st, root)
+        .await?
+        .ok_or_else(|| AppError::input("launch.noWorkspace", "尚未选择工作区目录"))?;
+    let echo = root.to_string_lossy().into_owned();
     let (file, notes, saved) = st
-        .update_launch_configs(|f| launch_config::upsert(f, config.clone()))
+        .update_launch_configs(root, |f| launch_config::upsert(f, config.clone()))
         .await
         .map_err(classify_edit_error)?;
     Ok(LaunchConfigList {
         configs: file.configs,
         notes,
         saved_id: Some(saved.id),
+        root: Some(echo),
     })
 }
 
@@ -87,16 +125,22 @@ pub async fn launch_config_save(
 pub async fn launch_config_delete(
     state: State<'_, Arc<AppState>>,
     id: String,
+    root: Option<String>,
 ) -> Result<LaunchConfigList, AppError> {
     let st = state.inner().clone();
+    let root = target_root(&st, root)
+        .await?
+        .ok_or_else(|| AppError::input("launch.noWorkspace", "尚未选择工作区目录"))?;
+    let echo = root.to_string_lossy().into_owned();
     let (file, notes, ()) = st
-        .update_launch_configs(|f| launch_config::remove(f, &id))
+        .update_launch_configs(root, |f| launch_config::remove(f, &id))
         .await
         .map_err(classify_edit_error)?;
     Ok(LaunchConfigList {
         configs: file.configs,
         notes,
         saved_id: None,
+        root: Some(echo),
     })
 }
 
@@ -105,16 +149,22 @@ pub async fn launch_config_delete(
 pub async fn launch_config_duplicate(
     state: State<'_, Arc<AppState>>,
     id: String,
+    root: Option<String>,
 ) -> Result<LaunchConfigList, AppError> {
     let st = state.inner().clone();
+    let root = target_root(&st, root)
+        .await?
+        .ok_or_else(|| AppError::input("launch.noWorkspace", "尚未选择工作区目录"))?;
+    let echo = root.to_string_lossy().into_owned();
     let (file, notes, created) = st
-        .update_launch_configs(|f| launch_config::duplicate(f, &id))
+        .update_launch_configs(root, |f| launch_config::duplicate(f, &id))
         .await
         .map_err(classify_edit_error)?;
     Ok(LaunchConfigList {
         configs: file.configs,
         notes,
         saved_id: Some(created.id),
+        root: Some(echo),
     })
 }
 
@@ -176,13 +226,23 @@ mod tests {
             configs: Vec::new(),
             notes: vec!["坏了".into()],
             saved_id: None,
+            root: Some("C:\\ws\\newar".into()),
         };
         let json = serde_json::to_value(&list).unwrap();
         assert_eq!(json["configs"].as_array().unwrap().len(), 0);
         assert_eq!(json["notes"][0], "坏了");
-        //  camelCase 是 IPC 契约；savedId 恒在（null 也算），前端不用判字段有无
+        //  camelCase 是 IPC 契约；savedId / root 恒在（null 也算），前端不用判字段有无
         assert!(json.get("configs").is_some() && json.get("notes").is_some());
         assert!(json["savedId"].is_null());
+        assert_eq!(json["root"], "C:\\ws\\newar");
+        // 没有工作区时 root 显式是 null，不是缺字段
+        let empty = LaunchConfigList {
+            configs: Vec::new(),
+            notes: Vec::new(),
+            saved_id: None,
+            root: None,
+        };
+        assert!(serde_json::to_value(&empty).unwrap()["root"].is_null());
     }
 
     #[test]

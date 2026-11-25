@@ -15,12 +15,24 @@ import { readDebugModePref } from "../lib/debugKeys";
 import { debugModeSessionStore, debugSelectionKey, resolveDebug } from "../lib/debugModeSession";
 import { useSessionStore } from "../lib/sessionStore";
 import { useWorkspaceSelector } from "../lib/workspaceSession";
+import { targetProjectRoot } from "../lib/projectRoots";
 import { errorToast } from "../lib/errorToast";
+
+/**
+ * 启动配置跟着**目标工程**走（v2 F14/F16）：焦点文件属于哪个工程，读的就是哪个
+ * 工程的 `.ncforge/launches.json`；没有焦点文件时回落会话根。
+ *
+ * 单独抽成 hook 是因为它必须参与渲染：切到另一个工程的标签页时，
+ * 下拉里的配置、选中态、notes 全都要跟着换成那一个工程的。
+ */
+export function useLaunchTargetRoot(): string | null {
+  return useWorkspaceSelector((s) => targetProjectRoot(s));
+}
 
 /**
  * 启动配置的查询与变更。
  *
- * 查询 key 带工作区根：`launches.json` 按工程存，换工程就是另一份文件，
+ * 查询 key 带目标工程根：`launches.json` 按工程存，换工程就是另一份文件，
  * 让缓存自然分开，不需要在切工程时手动失效。无工作区时后端返回空列表
  * （不是错误），所以未打开工程也能安全渲染。
  *
@@ -28,10 +40,10 @@ import { errorToast } from "../lib/errorToast";
  * 所以变更后直接 `setQueryData` 覆盖，不再 refetch。
  */
 export function useLaunchConfigList() {
-  const root = useWorkspaceSelector((s) => s.root);
+  const root = useLaunchTargetRoot();
   return useQuery({
     queryKey: ["launch-configs", root ?? null],
-    queryFn: listLaunchConfigs,
+    queryFn: () => listLaunchConfigs(root),
     staleTime: 10_000,
     retry: false,
   });
@@ -75,7 +87,7 @@ export function useLaunchConfigs(kind: LaunchKind) {
   const query = useLaunchConfigList();
   const queryClient = useQueryClient();
   const selection = useSessionStore(launchSelectionStore);
-  const root = useWorkspaceSelector((s) => s.root);
+  const root = useLaunchTargetRoot();
   const lastRoot = useRef(root);
   useEffect(() => {
     if (lastRoot.current === root) return;
@@ -91,7 +103,7 @@ export function useLaunchConfigs(kind: LaunchKind) {
   const save = useCallback(
     async (config: LaunchConfig): Promise<LaunchConfig | null> => {
       try {
-        const list = await saveLaunchConfig(config);
+        const list = await saveLaunchConfig(config, root);
         queryClient.setQueryData(["launch-configs", root ?? null], list);
         // 后端回传入库后的 id：不再靠前后列表差集（缓存未预热时差集恒真，会选中旧配置）
         return list.configs.find((c) => c.id === list.savedId) ?? null;
@@ -106,7 +118,7 @@ export function useLaunchConfigs(kind: LaunchKind) {
   const duplicate = useCallback(
     async (id: string): Promise<LaunchConfig | null> => {
       try {
-        const list = await duplicateLaunchConfig(id);
+        const list = await duplicateLaunchConfig(id, root);
         queryClient.setQueryData(["launch-configs", root ?? null], list);
         return list.configs.find((c) => c.id === list.savedId) ?? null;
       } catch (e) {
@@ -120,7 +132,7 @@ export function useLaunchConfigs(kind: LaunchKind) {
   const remove = useCallback(
     async (id: string) => {
       try {
-        const list = await deleteLaunchConfig(id);
+        const list = await deleteLaunchConfig(id, root);
         queryClient.setQueryData(["launch-configs", root ?? null], list);
         // 删的是当前选中项时回落默认：留着 id 会让下拉显示空白而实际又不覆盖。
         if (launchSelectionStore.get()[kind] === id) selectLaunchConfig(kind, null);

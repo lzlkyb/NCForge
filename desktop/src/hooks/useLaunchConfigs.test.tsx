@@ -94,6 +94,9 @@ describe("启动配置的选中与变更", () => {
     await act(async () => { await api.save({ id: "", name: "大堆", target: created.target }); });
     expect(client.getQueryData<LaunchConfigList>(["launch-configs", "D:/ws"])?.configs.map((c) => c.id)).toEqual(["lc-old", "lc-new"]);
     expect(mocks.list).toHaveBeenCalledTimes(1); // 挂载时那一次，之后不再 list
+    // v2 F16：命令带目标工程根——不带的话后端按会话根写，导入工程会写进别人的 launches.json
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: "大堆" }), "D:/ws");
+    expect(mocks.list).toHaveBeenCalledWith("D:/ws");
   });
 
   it("复制后返回副本，不靠差集认 id", async () => {

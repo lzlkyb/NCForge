@@ -58,6 +58,8 @@ export interface LaunchConfigList {
    * 差集会把列表里第一条老配置当成「新建的」。
    */
   savedId: string | null;
+  /** 这份列表属于哪个工程根（v2 F16）。`null` = 还没有工作区。 */
+  root?: string | null;
 }
 
 /**
@@ -77,10 +79,18 @@ export interface ClientOverrides {
   debug?: boolean;
 }
 
-export const listLaunchConfigs = () => invoke<LaunchConfigList>("launch_config_list");
-export const saveLaunchConfig = (config: LaunchConfig) => invoke<LaunchConfigList>("launch_config_save", { config });
-export const deleteLaunchConfig = (id: string) => invoke<LaunchConfigList>("launch_config_delete", { id });
-export const duplicateLaunchConfig = (id: string) => invoke<LaunchConfigList>("launch_config_duplicate", { id });
+// v2 F16：四个命令都带**目标工程根**——`launches.json` 按工程存，不传就等于让后端
+// 猜（会话根），导入工程就会读写到别人的配置。`undefined` 交给后端回落会话根（旧行为）。
+const rootArg = (root?: string | null) => ({ root: root ?? null });
+
+export const listLaunchConfigs = (root?: string | null) =>
+  invoke<LaunchConfigList>("launch_config_list", rootArg(root));
+export const saveLaunchConfig = (config: LaunchConfig, root?: string | null) =>
+  invoke<LaunchConfigList>("launch_config_save", { config, ...rootArg(root) });
+export const deleteLaunchConfig = (id: string, root?: string | null) =>
+  invoke<LaunchConfigList>("launch_config_delete", { id, ...rootArg(root) });
+export const duplicateLaunchConfig = (id: string, root?: string | null) =>
+  invoke<LaunchConfigList>("launch_config_duplicate", { id, ...rootArg(root) });
 
 export const LAUNCH_KIND_LABELS: Record<LaunchKind, string> = { middleware: "中间件", client: "客户端", java: "Java 运行" };
 

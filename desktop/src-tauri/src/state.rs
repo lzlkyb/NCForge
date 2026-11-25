@@ -251,32 +251,24 @@ impl AppState {
     pub async fn launch_configs(
         &self,
     ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>), String> {
-        let (_, file, notes) = self.launch_configs_at().await?;
-        Ok((file, notes))
+        let root = self.project_root().await?;
+        self.launch_configs_at_path(root).await
     }
 
-    /// 读工作区根 + 启动配置库，把根一起返回（读改写专用）。
+    /// 读**指定工程根**的启动配置库（v2 F16：启动配置跟着工程走，命令层显式带 root）。
     ///
-    /// 「读 → 改 → 写」必须读写**同一个**根：分两次 `project_root()` 的话，两次之间
-    /// 恰好切了工作区，就会把旧工作区的配置写进新工作区——覆盖式的数据丢失。
-    async fn launch_configs_at(
+    /// `root` 由命令层校验过（必须在导入清单里）；这里只负责 IO。
+    pub async fn launch_configs_at_path(
         &self,
-    ) -> Result<
-        (
-            std::path::PathBuf,
-            crate::launch_config::LaunchConfigFile,
-            Vec<String>,
-        ),
-        String,
-    > {
-        let root = self.project_root().await?;
-        let root_for_io = root.clone();
+        root: std::path::PathBuf,
+    ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>), String> {
+        let root_for_io = root;
         let (file, notes) = tauri::async_runtime::spawn_blocking(move || {
             crate::launch_config::load_with_notes(&root_for_io)
         })
         .await
         .map_err(|e| format!("读取启动配置的后台任务异常退出：{e}"))?;
-        Ok((root, file, notes))
+        Ok((file, notes))
     }
 
     /// 串行化的「读 → 改 → 写」，返回改完的配置、读取说明，以及闭包自己要带出来的值。
@@ -289,13 +281,14 @@ impl AppState {
     /// 也让「id 会变」的 duplicate 不必特判。
     pub async fn update_launch_configs<F, T>(
         &self,
+        root: std::path::PathBuf,
         edit: F,
     ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>, T), String>
     where
         F: FnOnce(&mut crate::launch_config::LaunchConfigFile) -> Result<T, String>,
     {
         let _serialized = self.launch_config_write.lock().await;
-        let (root, mut file, notes) = self.launch_configs_at().await?;
+        let (mut file, notes) = self.launch_configs_at_path(root.clone()).await?;
         let out = edit(&mut file)?;
         let to_save = file.clone();
         tauri::async_runtime::spawn_blocking(move || crate::launch_config::save(&root, &to_save))
