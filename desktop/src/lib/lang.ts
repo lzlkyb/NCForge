@@ -764,7 +764,11 @@ export function startLangNow(path: string): void {
   }).catch(error => operation.finish(gen !== intentGen || String(error instanceof Error ? error.message : error).startsWith("启动已取消") ? "cancelled" : "failed", String(error)));
 }
 
-/** 关掉语言服务（换工作区时调用：旧模块的影子工程对新工作区没有意义）。 */
+/**
+ * 关掉语言服务。不带根 = **停全部实例**（换工作区时调用：旧工作区的影子工程对新工作区
+ * 没有意义，而且多实例上限 3 个 × 约 700MB，留着只会占内存、还会让「清理索引缓存」
+ * 一直报「代码智能正在运行」）。
+ */
 export function stopLang(): Promise<void> {
   clearTimeout(startTimer);
   freshIntent();
@@ -783,7 +787,9 @@ export async function restartLang(path: string): Promise<void> {
   clearTimeout(startTimer);
   const gen = freshIntent();
   try {
-    await serialize(() => invoke("lang_stop"));
+    // 只停这个文件所属工程的实例：不带 root 会停掉全部（别的工程正在跑的实例也会被杀），
+    // 而用户点的是「重启当前文件的代码智能」。
+    await serialize(() => invoke("lang_stop", { root: located.root }));
     await serialize(async () => {
       // 停的途中又停过一次（比如接着切了工作区）：重启的目标也过期了。
       if (gen !== intentGen) { operation.finish("cancelled", "目标已变化，未重启旧模块"); return; }

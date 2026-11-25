@@ -3,9 +3,9 @@
 //! 从 `shadow.rs` 拆出（2026-11-25，Rust 体量红线）：那边是「影子工程长什么样」
 //! （渲染 + 生成），这边是「影子目录怎么落盘」的机械层，两件事混在一个文件里
 //! 都把对方衬小了。对外只暴露 `ensure_link`（`shadow` 再导出，外部路径不变）；
-//! `sweep_shadow` 给 `shadow::generate` 与 `lang_cmds::remove_legacy_shadow` 用
-//! （`pub(crate)`：后者在 commands 模块，要摘旧版共用目录里的 junction）；
-//! `write_if_changed` 给 `shadow::generate` 用（`pub(super)`）；
+//! `sweep_shadow` 给 `shadow::generate` 用；`strip_links` / `unlink_if_link` 给
+//! `lang_cmds::remove_legacy_shadow` 用（清理旧版共用目录时**只能摘链接**，不能挪实体、
+//! 更不能 `remove_dir_all`）；`write_if_changed` 给 `shadow::generate` 用（`pub(super)`）；
 //! 测试要用的 `is_link` / `remove_link` / `ORPHAN_MARK` 同样 `pub(super)`。
 //!
 //! **安全**：本模块对工作副本只读。影子目录里唯一会被删的东西是「链接」本身
@@ -151,6 +151,31 @@ pub(crate) fn sweep_shadow(
             displaced.push((p.clone(), move_aside(&p)?));
             changed = true;
         }
+    }
+    Ok(changed)
+}
+
+/// 是链接就摘掉，返回是否摘了；不是链接（文件、真目录）一律不碰。
+///
+/// 对外只暴露「是否摘掉」而不是 `Result`：清理旧目录是一次性打扫，摘不掉就留着
+/// 下次再说，不该让整个启动失败。
+pub(crate) fn unlink_if_link(p: &Path) -> bool {
+    is_link(p) && remove_link(p).is_ok()
+}
+
+/// 只摘链接，别的什么都不碰。返回是否有改动。
+///
+/// 与 [`sweep_shadow`] 的差别：不 `move_aside` 普通目录、不碰文件。调用方不是
+/// 「重建一个影子目录」，而是「把一份不再使用的影子目录拆到能删空」——那种场景下
+/// 改名挪开只会留下一堆 `.orphan-*`，而真正的实体（`.project`、`shadow-bin/`）
+/// 本来就该原样留着，删不删由调用方按「目录空了才删」决定。
+pub(crate) fn strip_links(dir: &Path) -> Result<bool, String> {
+    let mut changed = false;
+    for e in std::fs::read_dir(dir)
+        .map_err(|e| format!("读取影子目录失败（{}）: {e}", dir.display()))?
+        .flatten()
+    {
+        changed |= unlink_if_link(&e.path());
     }
     Ok(changed)
 }

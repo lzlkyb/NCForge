@@ -175,6 +175,19 @@ describe("lang_start / lang_stop 串行与意图代际", () => {
     vi.useRealTimers();
   });
 
+  /*
+   * 多实例（B8）：带 root 的 stop 只停那一个实例。不带 root = 停全部——用户点的是
+   * 「重启当前文件的代码智能」，把别的工程正在跑的实例一起杀掉，那边就静默失去补全。
+   */
+  it("重启只停该文件所属工程，不停全部实例", async () => {
+    publishProjectRoots(h.root, ["D:\\other"]);
+    const target = "D:\\other\\gl\\B.java";
+    await restartLang(target);
+    expect(h.invoke).toHaveBeenCalledWith("lang_stop", { root: "D:\\other" });
+    expect(h.invoke).toHaveBeenCalledWith("lang_start", { path: target });
+    clearProjectRoots();
+  });
+
   it("防抖到点正常拉起（回归：串行化不改变happy path）", async () => {
     ensureLang(JAVA);
     await vi.advanceTimersByTimeAsync(1499);

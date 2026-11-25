@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useLaunchConfigs, useSelectedLaunchConfig } from "./useLaunchConfigs";
 import { clearLaunchSelection, launchSelectionStore } from "../lib/launchConfigSession";
+import { clearProjectRoots, publishProjectRoots } from "../lib/projectRoots";
 import type { LaunchConfig, LaunchConfigList } from "../lib/launchConfigs";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(), save: vi.fn(), remove: vi.fn(), duplicate: vi.fn(),
-  root: "D:/ws", toast: vi.fn(),
+  root: "D:/ws", activePath: null as string | null, toast: vi.fn(),
 }));
 
 vi.mock("../lib/launchConfigs", async (importOriginal) => ({
@@ -22,7 +23,8 @@ vi.mock("../lib/launchConfigs", async (importOriginal) => ({
   duplicateLaunchConfig: mocks.duplicate,
 }));
 vi.mock("../lib/workspaceSession", () => ({
-  useWorkspaceSelector: (selector: (s: { root: string }) => unknown) => selector({ root: mocks.root }),
+  useWorkspaceSelector: (selector: (s: { root: string; activePath: string | null }) => unknown) =>
+    selector({ root: mocks.root, activePath: mocks.activePath }),
 }));
 vi.mock("../lib/errorToast", () => ({ errorToast: mocks.toast }));
 
@@ -34,10 +36,12 @@ let host: HTMLDivElement, root: Root, client: QueryClient;
 let api: ReturnType<typeof useLaunchConfigs>;
 let selected: ReturnType<typeof useSelectedLaunchConfig>;
 let currentRoot = "D:/ws";
+let currentActivePath: string | null = null;
 
-/** 把 hook 的返回值捞到外面；`currentRoot` 变了就重渲染一次，模拟切工程。 */
+/** 把 hook 的返回值捞到外面；`currentRoot` / `currentActivePath` 变了就重渲染一次，模拟切工程 / 切标签。 */
 function Probe() {
   mocks.root = currentRoot;
+  mocks.activePath = currentActivePath;
   api = useLaunchConfigs("middleware");
   selected = useSelectedLaunchConfig("middleware");
   return null;
@@ -55,7 +59,9 @@ async function mount() {
 beforeEach(() => {
   vi.clearAllMocks();
   clearLaunchSelection();
+  clearProjectRoots();
   currentRoot = "D:/ws";
+  currentActivePath = null;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mocks.list.mockResolvedValue(listOf([]));
 });
@@ -64,6 +70,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   clearLaunchSelection();
+  clearProjectRoots();
 });
 
 describe("启动配置的选中与变更", () => {
@@ -123,6 +130,32 @@ describe("启动配置的选中与变更", () => {
     await mount();
     act(() => api.select("lc-old"));
     currentRoot = "D:/ws2";
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+    });
+    expect(launchSelectionStore.get().middleware).toBeNull();
+  });
+
+  /*
+   * v2 起「把标签切到另一个导入工程」是常态操作（目标工程根跟着焦点文件走）。
+   * 以前清理选择的条件是**目标根**变化，于是「切过去看一眼再切回来」就丢掉刚选的
+   * 配置——用户没做任何「换工程」的决定。清选择只该跟着会话根（真正的换工作区）。
+   */
+  it("切到另一个导入工程的标签不清选择，换工作区才清", async () => {
+    publishProjectRoots("D:/ws", ["D:/other"]);
+    mocks.list.mockResolvedValue(listOf([oldConfig]));
+    await mount();
+    act(() => api.select("lc-old"));
+    // 焦点文件落在另一个导入工程：目标根变成 D:/other，会话根还是 D:/ws
+    currentActivePath = "D:/other/gl/A.java";
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+    });
+    expect(mocks.list).toHaveBeenCalledWith("D:/other");
+    expect(launchSelectionStore.get().middleware).toBe("lc-old");
+    // 真正的换工作区：会话根变了 → 清
+    currentRoot = "D:/ws2";
+    currentActivePath = null;
     await act(async () => {
       root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
     });

@@ -103,11 +103,19 @@ impl ProjectRoots {
     }
 
     /// 显式入参的根：必须在导入清单里（大小写 / 分隔符不敏感）。
+    ///
+    /// 容忍尾斜杠：前端把「目录」原样传来时 `C:\ws\newar\` 与清单里的
+    /// `C:\ws\newar` 是同一个工程，不剥掉尾分隔符就会被判成「不在导入清单里」。
     pub(super) fn index_of(&self, root: &str) -> Result<usize, String> {
-        let want = root.replace('\\', "/");
+        let norm = |s: &str| {
+            s.replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase()
+        };
+        let want = norm(root);
         self.raws
             .iter()
-            .position(|r| r.replace('\\', "/").eq_ignore_ascii_case(&want))
+            .position(|r| norm(r) == want)
             .ok_or_else(|| format!("目标工程不在导入清单里：{root}"))
     }
 
@@ -253,6 +261,16 @@ mod project_roots_tests {
         // 大小写 / 分隔符不一致也认（Windows 路径）
         let mixed = temp.join("linked").display().to_string().replace('\\', "/");
         assert!(roots.index_of(&mixed.to_uppercase()).is_ok());
+        // 尾斜杠：前端把「目录」原样传来时的常见形态，不能让它在白名单外
+        assert!(roots
+            .index_of(&format!("{}\\", temp.join("linked").display()))
+            .is_ok());
+        assert!(roots
+            .index_of(&format!(
+                "{}/",
+                temp.join("linked").display().to_string().replace('\\', "/")
+            ))
+            .is_ok());
         // 目录在盘上但没导入：拒
         let outsider = temp.join("outsider");
         std::fs::create_dir_all(&outsider).unwrap();

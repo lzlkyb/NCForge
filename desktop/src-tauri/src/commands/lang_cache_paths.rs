@@ -129,37 +129,83 @@ pub(super) fn touch_and_prune(current: &Path, keep: usize, now: u128) {
     }
 }
 
-/// 旧版本只有一份的 `jdtls-data` 与 `last-module.txt`：新版不再用，顺手清掉（只会发生一次）。
+/// 旧版本共用一份的那些东西：`jdtls-data`、`last-module.txt`，以及按根分之前的
+/// `jdtls-stderr.log` / `jdtls-config/`。新版全带 hash 后缀，旧的成了孤儿，顺手清掉
+/// （只会发生一次）。
+///
+/// 可以安全递归删：这几个目录里没有 junction（equinox 只往里写自己的配置文件）。
 pub(super) fn remove_legacy_data(base: &Path) {
     let legacy = base.join("jdtls-data");
     if plain_dir(&legacy) {
         let _ = std::fs::remove_dir_all(&legacy);
     }
     let _ = std::fs::remove_file(base.join("last-module.txt"));
+    let _ = std::fs::remove_file(base.join("jdtls-stderr.log"));
+    let old_cfg = base.join("jdtls-config");
+    if plain_dir(&old_cfg) {
+        let _ = std::fs::remove_dir_all(&old_cfg);
+    }
 }
 
-/// 影子目录按归属根分：`<base>/shadow/<根名>-<hash16>`。
+/// 影子目录按归属根分：`<base>/shadow-roots/<根名>-<hash16>`。
 ///
 /// 🔴 必须按根分（v2 B8）：共用一份时，两个实例的同名录目 junction 会互相踩——
 /// `sweep_shadow` 摘掉别个实例刚链的目录、`ensure_link` 把同一个影子模块指向另一个
 /// 工程的真实目录，两种都是静默 corruption（补全指向错的源码，且没有任何报错）。
 /// 命名风格与 `data_dir_for` 一致：末段给人看，指纹才作数。
+///
+/// 🔴 父目录必须是 `shadow-roots`，**不能**塞进旧的 `shadow/`。清理旧目录的
+/// [`remove_legacy_shadow`] 认的就是 `base/shadow`——本版目录放在它里面时，启动第二个
+/// 实例（或任何一次 launch）都会把别的工程正在用的影子工程整棵摘掉：那个实例的
+/// 补全/诊断/跳转从此静默失效，而且不会自愈（`start_blocking` 见实例还活着就复用，
+/// 不会重新 prepare）。B8 首版就是这么写的。
 pub(super) fn shadow_dir_for(base: &Path, root: &Path) -> PathBuf {
     let key = stable_hash(&[&root.to_string_lossy()]);
-    base.join("shadow")
+    base.join("shadow-roots")
         .join(format!("{}-{key:016x}", dir_label(root)))
 }
 
-/// 旧版共用的 `shadow/`（无 hash 后缀）：多实例起按根分，旧目录成了孤儿。
-/// 先摘 junction 再删（junction 不跟随，见 `shadow::sweep_shadow`）。
+/// 名字像「按根分」的目录（`<根名>-<16 位十六进制>`）——只用来认 B8 首版留下的目录。
+fn looks_root_scoped(name: &str) -> bool {
+    let Some((_, hash)) = name.rsplit_once('-') else {
+        return false;
+    };
+    hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// 清理旧版的影子目录（B8 之前只有一份，`<base>/shadow/<模块名>` 直接是链接）。
+///
+/// **只摘链接，不删实体**：里面的 junction 指向用户源码，`remove_dir_all` 会顺着链接
+/// 删到工作副本（`shadow` 模块的整条纪律都建立在这条上）。摘完链接后目录通常还剩
+/// `.project` / `.classpath` / `shadow-bin/`，所以「删空才删目录」——剩下的留给用户，
+/// 或者下次被新的覆盖。
+///
+/// 顺带收拾 B8 首版留下的 `<base>/shadow/<根名>-<hash16>/`（那时新目录被建在旧目录
+/// 里面）：这些纯属派生数据，同样只摘链接、删空才删。**绝不能**对 `shadow/` 本身做
+/// `remove_dir_all`——那会把正在跑的另一工程的影子工程一起带走。
 pub(super) fn remove_legacy_shadow(base: &Path) {
     let legacy = base.join("shadow");
     if !legacy.is_dir() {
         return;
     }
-    let mut displaced = Vec::new();
-    let _ = shadow::sweep_shadow(&legacy, &[], &mut displaced);
-    if plain_dir(&legacy) {
-        let _ = std::fs::remove_dir_all(&legacy);
+    let Ok(rd) = std::fs::read_dir(&legacy) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // 旧版直接挂在 shadow/ 下的模块链接：摘掉即可（目标目录原样不动）
+        if shadow::unlink_if_link(&p) {
+            continue;
+        }
+        if p.is_dir() && looks_root_scoped(&name) {
+            let _ = shadow::strip_links(&p);
+            let _ = std::fs::remove_dir(&p);
+        }
     }
+    // 空了才删：有实体残留（shadow-bin/、备份展开的副本）时保守留着
+    let _ = std::fs::remove_dir(&legacy);
 }

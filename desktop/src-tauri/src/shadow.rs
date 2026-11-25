@@ -19,10 +19,11 @@ mod links;
 
 /// 链接层经此再导出：外部调用路径（集成测试 `nc_forge::shadow::ensure_link`）不随拆分改变。
 pub use links::ensure_link;
-/// `sweep_shadow` 同样再导出：`lang_cmds::remove_legacy_shadow` 要摘旧版共用目录里的
-/// junction（v2 B8 影子目录按根分之前的遗留）。
+/// `sweep_shadow` 同样再导出：`shadow::generate` 之外的调用方（集成测试）也要用。
 pub(crate) use links::sweep_shadow;
 use links::write_if_changed;
+/// 清理旧版共用影子目录只摘链接、不挪实体，见 [`links::strip_links`]。
+pub(crate) use links::{strip_links, unlink_if_link};
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

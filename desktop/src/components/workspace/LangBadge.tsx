@@ -1,6 +1,6 @@
 import { useOperations } from "../../lib/operations";
 import { Icon } from "../ui/icon";
-import { inLangModule, langCacheClear, langCacheStats, refreshLangStatus, restartLang, startLangNow, useLangView, type LangCacheStats } from "../../lib/lang";
+import { inLangModule, langCacheClear, langCacheStats, refreshLangStatus, restartLang, startLangNow, stopLang, useLangView, type LangCacheStats } from "../../lib/lang";
 import { formatBytes } from "../../lib/resource";
 import { useState } from "react";
 import { Menu, MenuItem } from "../ui/Menu";
@@ -90,7 +90,13 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
       </button>
     );
   }
+  // 多实例（v2 B8）下状态栏显示的是**焦点实例**：不标出是哪个工程，用户看到
+  // 「jdt.ls 就绪」却不知道它属于哪个工程，另个工程的文件没有补全时会以为是坏的。
+  const project = v.root
+    ? v.root.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() ?? null
+    : null;
   const detail = [
+    project ? `工程 ${project}` : "",
     v.module ? `模块 ${v.module}` : "",
     v.sourceFiles ? `${v.sourceFiles} 个源文件、${v.jarCount} 个 jar` : "",
     v.message,
@@ -138,7 +144,7 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
     </button>}>
       {close => <>
         <p className="wb-tree-menu-note">{text}</p>
-        <p className="wb-tree-menu-note">{v.module ? `当前模块：${v.module}` : "尚未建立模块上下文"}</p>
+        <p className="wb-tree-menu-note">{project ? `工程 ${project} · ` : ""}{v.module ? `当前模块：${v.module}` : "尚未建立模块上下文"}</p>
         <p className="wb-tree-menu-note">{activePath && inLangModule(activePath) ? "当前文件在代码智能范围内" : "当前文件不在已启动模块范围内；打开 Java 文件后可建立对应模块索引。"}</p>
         {v.message && <p className="wb-tree-menu-note">{v.message}</p>}
         <MenuItem label="为当前文件重新建立索引" icon="refresh" disabled={requesting || v.state !== "ready" || !activePath?.toLowerCase().endsWith(".java")}
@@ -146,6 +152,11 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
         {cache && <p className="wb-tree-menu-note">{cache.count > 0 ? `索引缓存 ${cache.count} 份 · 占 ${formatBytes(cache.bytes)}` : "没有索引缓存（下次打开 Java 文件要重建）"}</p>}
         <MenuItem label="清理索引缓存" icon="trash" hint={cache?.busy ? "先停止代码智能" : "切回旧工程会重新索引"} disabled={requesting || !cache || cache.busy || cache.count === 0}
           onClick={() => { close(); void clearCache(); }} />
+        {/* 多实例上限 3 个（每个约 700MB）：切过几次工程后旧实例还在跑，而没有这个
+            入口时用户既停不掉它们、也清不了缓存（`in_use` 判「任一个活着」）。 */}
+        <MenuItem label="停止代码智能（全部工程）" icon="power" hint="释放内存，缓存保留"
+          disabled={requesting || v.state === "stopped"}
+          onClick={() => { close(); void stopLang().then(() => { toast("已停止代码智能", "success"); loadCache(); }); }} />
       </>}
     </Menu>
   );

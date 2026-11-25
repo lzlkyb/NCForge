@@ -31,6 +31,11 @@ fn lock_lang(state: &AppState) -> std::sync::MutexGuard<'_, crate::lang::LangRun
 ///
 /// 多实例下前端状态栏只显示焦点（最近编辑的工程）——非焦点实例的变化等它成为
 /// 焦点时由 `ensure` 全量补发，省得每个后台实例的进度都往界面上推。
+///
+/// 🔴 **状态更新不算「使用」，不能 `touch`**：后台实例建索引时每秒推好几条进度，
+/// 一旦 touch 就把它顶成焦点，前端 `view` 跟着切到那个工程（`langReady()` 变 false），
+/// 用户正在编辑的文件的补全/跳转全部失效；等后台 ready 又跳回来。焦点只由真实的
+/// 用户动作改（打开文件走 `lang_start`）。
 fn set_instance_status(app: &tauri::AppHandle, state: &AppState, root: &Path, status: LangStatus) {
     let focused = {
         let mut run = lock_lang(state);
@@ -38,7 +43,7 @@ fn set_instance_status(app: &tauri::AppHandle, state: &AppState, root: &Path, st
             return; // 实例已被淘汰/停止：这条状态没人要了
         };
         inst.status = status;
-        run.touch(root); // 有动静就是活跃：刷新 LRU
+        // 只刷新焦点镜像（`run.status`），不动 LRU 顺序
         run.sync_focus();
         run.focus().is_some_and(|i| i.root == root)
     };
@@ -534,8 +539,10 @@ fn launch(
             if lock_lang(state).instance(root).map(|i| i.cancel_epoch) != Some(cancel_epoch) {
                 return;
             }
-            let _ = app.emit(
-                "lang-status",
+            set_instance_status(
+                app,
+                state,
+                root,
                 LangStatus {
                     state: "starting".into(),
                     root: Some(root.to_string_lossy().into_owned()),
@@ -617,8 +624,10 @@ fn launch(
             "影子目录里有非链接条目（备份/复制工具会把 junction 展开成真目录），已改名保留：{}",
             names.join("、")
         );
-        let _ = app.emit(
-            "lang-status",
+        set_instance_status(
+            app,
+            state,
+            root,
             LangStatus {
                 state: "starting".into(),
                 root: Some(root.to_string_lossy().into_owned()),
@@ -639,8 +648,10 @@ fn launch(
             if lock_lang(state).instance(root).map(|i| i.cancel_epoch) != Some(cancel_epoch) {
                 return;
             }
-            let _ = app.emit(
-                "lang-status",
+            set_instance_status(
+                app,
+                state,
+                root,
                 LangStatus {
                     state: "starting".into(),
                     root: Some(root.to_string_lossy().into_owned()),
@@ -941,14 +952,26 @@ fn stop_now(app: &tauri::AppHandle, state: &AppState, root: Option<&Path>) {
     let _ = app.emit("lang-status", lock_lang(state).status.clone());
 }
 
+/// 停止语言服务。
+///
+/// `root` 指定停哪个工程：`None` = 停全部（切工作区、关闭代码智能、退出），
+/// `Some(根)` = 只停这一个（重启某个工程）。
+///
+/// 🔴 不能默认「停焦点」：切过两次工作区后旧实例还在跑（上限 3 个，约 2GB），
+/// 而 `lang_cache::in_use` 是「任一个活着就算忙」——「清理索引缓存」会一直报
+/// 「代码智能正在运行」，界面上又没有入口能停掉非焦点实例。
 #[tauri::command]
 pub async fn lang_stop(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
+    root: Option<String>,
 ) -> Result<(), String> {
     let state = state.inner().clone();
-    let root = lock_lang(&state).focus().map(|i| i.root.clone());
-    tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state, root.as_deref()))
+    let target = root
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+        .map(PathBuf::from);
+    tauri::async_runtime::spawn_blocking(move || stop_now(&app, &state, target.as_deref()))
         .await
         .map_err(|e| format!("后台任务失败: {e}"))
 }
@@ -1348,8 +1371,14 @@ mod tests {
         // 旧版单份缓存与「上次模块」记录会被清掉
         fs::create_dir_all(base.join("jdtls-data").join(".metadata")).unwrap();
         fs::write(base.join("last-module.txt"), "gl").unwrap();
+        // 按根分之前的共用 stderr / equinox configuration 也一并清（新版都带 hash 后缀）
+        fs::write(base.join("jdtls-stderr.log"), "old").unwrap();
+        fs::create_dir_all(base.join("jdtls-config")).unwrap();
         remove_legacy_data(&base);
         assert!(!base.join("jdtls-data").exists() && !base.join("last-module.txt").exists());
+        assert!(!base.join("jdtls-stderr.log").exists() && !base.join("jdtls-config").exists());
+        // 新版按根分的那些一个都不能碰
+        assert!(base.join("jdtls-ws").is_dir());
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -1358,6 +1387,60 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// 🔴 回归：清理旧版共用 `shadow/` **不能**碰按根分的影子目录。
+    ///
+    /// B8 首版把新目录建在 `base/shadow/<根名>-<hash>`（也就是旧目录**里面**），
+    /// 而 `remove_legacy_shadow` 一进来就 `remove_dir_all(base/shadow)`——启动第二个
+    /// 工程（或任何一次 launch）就把别的工程正在用的影子工程整棵摘掉，那个实例的
+    /// 补全/诊断/跳转静默失效且不会自愈。两条断言各钉一头：新目录不在旧目录里，
+    /// 清理只摘链接、删空才删目录。
+    #[test]
+    fn 清理旧影子目录不动按根分的那份() {
+        let base = temp("legacy-shadow");
+        let a = shadow_dir_for(&base, Path::new("C:\\ws\\a"));
+        let b = shadow_dir_for(&base, Path::new("C:\\ws\\b"));
+        // 目录不能落在 base/shadow 里：那里是「旧版遗留」的判定范围
+        assert_eq!(a.parent().unwrap(), base.join("shadow-roots"));
+        for d in [&a, &b] {
+            fs::create_dir_all(d.join("shadow-bin")).unwrap();
+            fs::write(d.join(".project"), "<projectDescription/>").unwrap();
+        }
+
+        // 旧版共用目录：只剩实体（链接已摘过的现场）
+        let legacy = base.join("shadow");
+        fs::create_dir_all(legacy.join("gl")).unwrap();
+        fs::write(legacy.join(".classpath"), "<classpath/>").unwrap();
+        remove_legacy_shadow(&base);
+        assert!(a.join(".project").is_file() && b.join(".project").is_file());
+        assert!(legacy.is_dir(), "有实体残留时保守留着，不做 remove_dir_all");
+
+        // 只摘链接：链接目标（用户源码）必须原样在
+        let src = base.join("ws-src").join("gl");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("A.java"), "class A {}").unwrap();
+        let link = legacy.join("gl-linked");
+        if shadow::ensure_link(&link, &src, &mut Vec::new()).is_ok() {
+            remove_legacy_shadow(&base);
+            assert!(!link.exists(), "旧链接要摘掉");
+            assert!(src.join("A.java").is_file(), "🔴 绝不能顺着链接删到源码");
+        }
+
+        // 删空才删目录
+        fs::remove_dir_all(legacy.join("gl")).unwrap();
+        fs::remove_file(legacy.join(".classpath")).unwrap();
+        remove_legacy_shadow(&base);
+        assert!(!legacy.exists(), "清空了就该删掉");
+        assert!(a.join(".project").is_file() && b.join(".project").is_file());
+
+        // B8 首版遗留的 <根名>-<hash16>：摘链接后删空
+        let stray = legacy.join("c-0123456789abcdef");
+        fs::create_dir_all(&stray).unwrap();
+        remove_legacy_shadow(&base);
+        assert!(!stray.exists() && !legacy.exists());
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     /// 造一个「该有的都有」的 jdt.ls 目录，只建判定要用的空文件。

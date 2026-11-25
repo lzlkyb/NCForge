@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkListRoot,
   clientOverridesOf,
   emptyLaunchConfig,
   javaOptionsToRunConfig,
@@ -37,6 +38,26 @@ describe("启动配置摘要", () => {
   });
   it("Java：方式、目标数与调试/覆盖率", () => {
     expect(launchSummary(java({ mode: "test", classes: ["a.B#t", "a.C"], debug: true, coverage: true }))).toBe("JUnit · 2 个目标 · 调试 · 覆盖率");
+  });
+});
+
+/*
+ * 后端返回体带工程根回声（v2 F16）。读 A 却拿到 B 的清单时界面会把别的工程的
+ * 配置显示成这个工程的——用户照着它起进程，起的是另一套参数，且看不出异常。
+ */
+describe("列表回声的工程根核对", () => {
+  const list = (root?: string | null): LaunchConfigList => ({ configs: [], notes: [], savedId: null, root });
+  it("回声与请求一致（大小写 / 分隔符 / 尾斜杠不敏感）时原样放行", () => {
+    expect(checkListRoot("C:\\ws\\newar", list("c:/ws/newar/")).root).toBe("c:/ws/newar/");
+    expect(checkListRoot("C:\\ws\\newar", list("C:\\ws\\newar"))).toEqual(list("C:\\ws\\newar"));
+  });
+  it("不一致就报错，别把别人的配置冒充成这个工程的", () => {
+    expect(() => checkListRoot("C:\\ws\\newar", list("C:\\ws\\eyep"))).toThrow("读取错位");
+  });
+  it("请求没带根 / 返回没有根（还没有工作区）= 无从核对，放行", () => {
+    expect(() => checkListRoot(undefined, list("C:\\ws\\newar"))).not.toThrow();
+    expect(() => checkListRoot(null, list(null))).not.toThrow();
+    expect(() => checkListRoot("C:\\ws\\newar", list())).not.toThrow();
   });
 });
 

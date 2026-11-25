@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  checkListRoot,
   deleteLaunchConfig,
   duplicateLaunchConfig,
   listLaunchConfigs,
@@ -38,12 +39,17 @@ export function useLaunchTargetRoot(): string | null {
  *
  * 四个命令都返回**全量列表**（后端设计：省掉每次变更后再 list 一次 IPC），
  * 所以变更后直接 `setQueryData` 覆盖，不再 refetch。
+ *
+ * `rootOverride`：显式指定读哪个工程的配置。只有「执行对象是会话级」的消费者
+ * （底部「开始开发」流程）才该传，见 `useDevelopmentFlow` 的说明。
  */
-export function useLaunchConfigList() {
-  const root = useLaunchTargetRoot();
+export function useLaunchConfigList(rootOverride?: string | null) {
+  const target = useLaunchTargetRoot();
+  const root = rootOverride === undefined ? target : rootOverride;
   return useQuery({
     queryKey: ["launch-configs", root ?? null],
-    queryFn: () => listLaunchConfigs(root),
+    // 回声核对：读 A 拿到 B 的清单是「静默给别人参数」级别的错，见 checkListRoot
+    queryFn: async () => checkListRoot(root, await listLaunchConfigs(root)),
     staleTime: 10_000,
     retry: false,
   });
@@ -52,8 +58,8 @@ export function useLaunchConfigList() {
 /**
  * 当前选中的配置对象；id 解析不到（换过工程、配置被删）= 默认，返回 null。
  */
-export function useSelectedLaunchConfig(kind: LaunchKind): LaunchConfig | null {
-  const query = useLaunchConfigList();
+export function useSelectedLaunchConfig(kind: LaunchKind, rootOverride?: string | null): LaunchConfig | null {
+  const query = useLaunchConfigList(rootOverride);
   const selection = useSessionStore(launchSelectionStore);
   const id = selection[kind];
   return query.data?.configs.find((c) => c.id === id) ?? null;
@@ -80,20 +86,26 @@ export function useMiddlewareLaunch(): { debug: boolean; overrides: MiddlewareOv
 /**
  * 下拉 + 「保存为配置 / 复制 / 删除」用的全套状态。
  *
- * 换工程时清空选择：旧工程的配置 id 在新工程解析不到，留着会让
+ * 换**工作区**时清空选择：旧工作区的配置 id 在新工作区解析不到，留着会让
  * 「切回来又自动选中」——用户没选过却按旧参数启动。
+ *
+ * 🔴 只在**会话根**变化时清，不能跟着目标工程根（焦点文件所属工程）清：
+ * v2 起「切标签到另一个导入工程」是常态操作，跟着它清会让用户「切过去看一眼
+ * 再切回来」就丢掉刚选的配置。跨工程残留的 id 在别个工程的列表里解析不到，
+ * `useSelectedLaunchConfig` 自然回落默认，不需要靠清空来兜。
  */
 export function useLaunchConfigs(kind: LaunchKind) {
   const query = useLaunchConfigList();
   const queryClient = useQueryClient();
   const selection = useSessionStore(launchSelectionStore);
   const root = useLaunchTargetRoot();
-  const lastRoot = useRef(root);
+  const sessionRoot = useWorkspaceSelector((s) => s.root);
+  const lastRoot = useRef(sessionRoot);
   useEffect(() => {
-    if (lastRoot.current === root) return;
-    lastRoot.current = root;
+    if (lastRoot.current === sessionRoot) return;
+    lastRoot.current = sessionRoot;
     clearLaunchSelection();
-  }, [root]);
+  }, [sessionRoot]);
 
   const configs = query.data?.configs.filter((c) => c.target.kind === kind) ?? [];
   const selected = query.data?.configs.find((c) => c.id === selection[kind]) ?? null;

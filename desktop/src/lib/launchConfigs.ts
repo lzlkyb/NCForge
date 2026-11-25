@@ -1,5 +1,6 @@
 import { invoke } from "./tauri";
 import { inputLines, type JavaRunConfig } from "./javaRunConfig";
+import { isSameRoot } from "./projectRoots";
 
 /**
  * 启动配置库（`<工程根>/.ncforge/launches.json`）的前端侧。
@@ -91,6 +92,26 @@ export const deleteLaunchConfig = (id: string, root?: string | null) =>
   invoke<LaunchConfigList>("launch_config_delete", { id, ...rootArg(root) });
 export const duplicateLaunchConfig = (id: string, root?: string | null) =>
   invoke<LaunchConfigList>("launch_config_duplicate", { id, ...rootArg(root) });
+
+/**
+ * 核对列表回声的工程根与请求的一致（v2 F16 契约）。
+ *
+ * 后端在返回体里带了 `root`：读 A 却拿到 B 的清单（缓存键错、参数在半路丢了、
+ * 后端回落会话根）时，界面会把**别的工程**的配置显示成这个工程的——用户照着它
+ * 起进程，启动的是另一套参数，而且看不出任何异常。宁可报一条明确的错。
+ *
+ * 请求没带根（旧调用点）或返回没有根（还没有工作区）时无从核对，原样放行。
+ */
+export function checkListRoot(
+  requested: string | null | undefined,
+  list: LaunchConfigList,
+): LaunchConfigList {
+  if (!requested || !list.root) return list;
+  if (!isSameRoot(requested, list.root)) {
+    throw new Error(`启动配置读取错位：请求 ${requested}，拿到 ${list.root}`);
+  }
+  return list;
+}
 
 export const LAUNCH_KIND_LABELS: Record<LaunchKind, string> = { middleware: "中间件", client: "客户端", java: "Java 运行" };
 
