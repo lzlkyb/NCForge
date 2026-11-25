@@ -3,6 +3,12 @@ import { trackOperation } from "./operations";
 import type { LinkedOverride } from "./linkedProjects";
 import type { DbConnConfig, ShadowMode } from "./bindings.generated";
 
+/** 一条导入的工程（与 Rust `config::ProjectMemberConfig` 一一对应）。 */
+export interface ProjectMember {
+  name: string;
+  path: string;
+}
+
 /**
  * 应用配置（与 Rust `config::AppConfig` 一一对应）。
  *
@@ -58,6 +64,15 @@ export interface AppConfig {
    * 匹配不到的名字当作没配过（工程改名/换盘后不静默失效）。
    */
   project_working_set: string[] | null;
+  /**
+   * 用户**显式导入**工作区的工程（v2，2026-11-24 拍板：不自动扫目录、不提示导入）。
+   * `null` = 未初始化（树顶只有主工程兜底行 + 常驻「导入工程…」入口）；
+   * 数组 = 用户的导入顺序，树顶 / 搜索 / 读写白名单 / SVN / 元数据索引同一份。
+   *
+   * 改它走 `saveProjectMembers`（整表替换 + 去重校验），不要用 `patchConfig`。
+   * 🔴 同 `workspace_dir`：机器本地目录布局，刻意不进配置导入导出。
+   */
+  project_members: ProjectMember[] | null;
   /** 编译/启动前自动把工程 `META-INF` 元数据投送到 NCHOME（默认开）。 */
   deploy_on_start: boolean;
   /** 启动中间件时挂上热替换 agent（默认开，下次启动生效）。界面开关在设置 → 任务 → 热替换。 */

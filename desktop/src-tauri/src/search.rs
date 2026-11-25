@@ -3350,6 +3350,16 @@ mod tests {
 /// 比多等一会儿难查得多。仍要设上限——机械盘上一次全量可能几分钟，不能无限等。
 const REPLACE_TIME_BUDGET_MS: u128 = 60_000;
 
+/// 一个工程的替换结果（多工程替换按工程分段，确认框与结果汇总都要按它念）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectReplace {
+    pub project: String,
+    pub root: String,
+    pub files_changed: usize,
+    pub replacements: usize,
+}
+
 /// 一次「全部替换」的汇总。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3370,6 +3380,11 @@ pub struct ReplaceOutcome {
     /// 是否因预算提前结束（此时「没改的文件」不代表「没有匹配」）。
     pub truncated: bool,
     pub elapsed_ms: u64,
+    /// 按工程的改动明细（单工程替换也有一条，工程名取目录名）。
+    ///
+    /// 「全部工程」替换一次会写多个 wc：汇总数说得清「一共改了多少」，
+    /// 但用户要知道「改了哪个工程多少」——SVN 还原是按 wc 做的。
+    pub projects: Vec<ProjectReplace>,
 }
 
 impl Matcher {
@@ -3742,7 +3757,72 @@ pub fn replace(
         errors,
         truncated: stop.load(Ordering::Relaxed) || walk_truncated || panicked,
         elapsed_ms: started.elapsed().as_millis() as u64,
+        projects: vec![ProjectReplace {
+            project: root
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| root.to_string_lossy().into_owned()),
+            root: root.to_string_lossy().into_owned(),
+            files_changed: files_changed_n,
+            replacements: replacements_n,
+        }],
     })
+}
+
+/// 在**多个工程**里替换（「全部工程」范围）。
+///
+/// 逐个工程调用 [`replace`] 后汇总：并行写多个工程会把机械盘打满，而且一个工程
+/// 失败不该让其余工程半途而废（用户按的是「全部替换」，不是「全有或全无」）。
+///
+/// `dirs` 必须是空的：组件范围只属于**当前工程身份**（manifest 登记表按工程解释），
+/// 把它套到每个工程上会得到「每个工程都少改一堆文件」的静默错范围。按组件替换走
+/// 单工程的 [`replace`]，由命令层分流。
+pub fn replace_many(
+    roots: &[(String, String)],
+    opts: &SearchOptions,
+    replacement: &str,
+) -> Result<ReplaceOutcome, String> {
+    let started = Instant::now();
+    let mut out = ReplaceOutcome {
+        files_changed: 0,
+        replacements: 0,
+        files_scanned: 0,
+        skipped_unsafe: 0,
+        errors: Vec::new(),
+        truncated: false,
+        elapsed_ms: 0,
+        projects: Vec::with_capacity(roots.len()),
+    };
+    for (name, root) in roots {
+        match replace(Path::new(root), opts, replacement) {
+            Ok(one) => {
+                out.files_changed += one.files_changed;
+                out.replacements += one.replacements;
+                out.files_scanned += one.files_scanned;
+                out.skipped_unsafe += one.skipped_unsafe;
+                out.truncated |= one.truncated;
+                for e in one.errors {
+                    if out.errors.len() < 20 {
+                        out.errors.push(e);
+                    }
+                }
+                out.projects.push(ProjectReplace {
+                    project: name.clone(),
+                    root: root.clone(),
+                    files_changed: one.files_changed,
+                    replacements: one.replacements,
+                });
+            }
+            Err(e) => {
+                // 一个工程读不了（盘符掉线、权限）不拖垮其余工程；原因照样报出来
+                if out.errors.len() < 20 {
+                    out.errors.push(format!("{name}: {e}"));
+                }
+            }
+        }
+    }
+    out.elapsed_ms = started.elapsed().as_millis() as u64;
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -3970,6 +4050,79 @@ mod replace_tests {
             fs::read_to_string(root.join("A.java")).unwrap(),
             "nothing here"
         );
+    }
+
+    /// 多工程替换（「全部工程」范围）：逐个工程改完再汇总，明细按工程分段。
+    #[test]
+    fn 多工程替换_按工程汇总() {
+        let ws = tmpdir("many");
+        let a = ws.join("newar");
+        let b = ws.join("aier");
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::write(a.join("A.java"), "save save\n").unwrap();
+        fs::write(b.join("B.java"), "save\n").unwrap();
+        let roots = vec![
+            ("newar".to_string(), a.to_string_lossy().into_owned()),
+            ("aier".to_string(), b.to_string_lossy().into_owned()),
+        ];
+        let out = replace_many(&roots, &opts("save"), "persist").unwrap();
+        assert_eq!(out.files_changed, 2);
+        assert_eq!(out.replacements, 3);
+        assert_eq!(out.projects.len(), 2);
+        assert_eq!(out.projects[0].project, "newar");
+        assert_eq!(out.projects[0].replacements, 2);
+        assert_eq!(out.projects[1].project, "aier");
+        assert_eq!(out.projects[1].replacements, 1);
+        assert_eq!(
+            fs::read_to_string(a.join("A.java")).unwrap(),
+            "persist persist\n"
+        );
+        assert_eq!(fs::read_to_string(b.join("B.java")).unwrap(), "persist\n");
+    }
+
+    /// 一个工程的目录消失（移除导入后没刷新的旧清单）不拖垮其余工程：
+    /// 该工程零改动，其余工程照常改完——用户按的是「全部替换」不是「全有或全无」。
+    /// （命令层的 `workspace_search_roots` 会先滤掉不存在的目录，这里钉的是
+    ///  「万一漏进来」时的兜底语义：不失败、不改错文件。）
+    #[test]
+    fn 多工程替换_目录消失的工程零改动不拖垮其余() {
+        let ws = tmpdir("many-miss");
+        let a = ws.join("newar");
+        fs::create_dir_all(&a).unwrap();
+        fs::write(a.join("A.java"), "save\n").unwrap();
+        let roots = vec![
+            (
+                "ghost".to_string(),
+                ws.join("no-such-dir").to_string_lossy().into_owned(),
+            ),
+            ("newar".to_string(), a.to_string_lossy().into_owned()),
+        ];
+        let out = replace_many(&roots, &opts("save"), "persist").unwrap();
+        assert_eq!(out.files_changed, 1, "活着的工程照样改完");
+        assert_eq!(out.replacements, 1);
+        assert_eq!(out.projects.len(), 2);
+        let ghost = out.projects.iter().find(|p| p.project == "ghost").unwrap();
+        assert_eq!(ghost.files_changed, 0, "目录不存在的工程零改动，不当成失败");
+        assert_eq!(out.projects[1].project, "newar");
+        assert_eq!(fs::read_to_string(a.join("A.java")).unwrap(), "persist\n");
+    }
+
+    /// 单工程替换也带一条明细（工程名取目录名）：确认框 / 结果汇总对两种范围
+    /// 用同一套「按工程分段」展示，不用分叉。
+    #[test]
+    fn 单工程替换_明细一条且工程名取目录名() {
+        let root = tmpdir("single");
+        fs::write(root.join("A.java"), "save\n").unwrap();
+        let out = replace(&root, &opts("save"), "persist").unwrap();
+        assert_eq!(out.projects.len(), 1);
+        assert_eq!(
+            out.projects[0].project,
+            root.file_name().unwrap().to_string_lossy(),
+            "工程名取目录名（命令层按它展示）"
+        );
+        assert_eq!(out.projects[0].root, root.to_string_lossy());
+        assert_eq!(out.projects[0].files_changed, 1);
     }
 }
 

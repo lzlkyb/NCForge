@@ -26,7 +26,7 @@ afterEach(() => {
 const project = (name: string, path: string, over: Partial<LinkedProject> = {}): LinkedProject => ({
   name,
   root: path,
-  origin: "workspace",
+  origin: "member",
   depth: 0,
   exported: false,
   classDirs: [],
@@ -74,15 +74,15 @@ const render = (entries: BmfEntry[], scope = "C:/w/newar") =>
 const heads = () => [...host.querySelectorAll<HTMLButtonElement>(".meta-group-head")];
 
 describe("元数据资源清单分组", () => {
-  it("按所属工程分组，范围组带「范围」徽标，同级组带「工作区」", async () => {
+  it("按所属工程分组，组序 = 清单序，徽标与树顶工程行同一个函数", async () => {
     await render([
       entry("C:/w/EyePortal/uapbd/METADATA/a.bmf", "a"),
       entry("C:/w/newar/uapbd/METADATA/b.bmf", "b"),
       entry("C:/w/newar/uapbd/METADATA/c.bmf", "c"),
     ]);
-    expect(heads().map((h) => h.textContent)).toEqual(["newar范围2", "EyePortal工作区1"]);
-    // 徽标档位走 data-tone（描边/底色在 index.css），范围组是默认灰底
-    expect(heads()[0].querySelector(".wb-project-badge")?.getAttribute("data-tone")).toBeNull();
+    // v2：没有「范围」徽标——两档（无 .classpath / 来路），导入成员 = 工作区
+    expect(heads().map((h) => h.textContent)).toEqual(["newar工作区2", "EyePortal工作区1"]);
+    expect(heads()[0].querySelector(".wb-project-badge")?.getAttribute("data-tone")).toBe("ws");
     expect(heads()[1].querySelector(".wb-project-badge")?.getAttribute("data-tone")).toBe("ws");
     // title 带工程根：分组头是唯一能看出「这一组属于哪个目录」的地方
     expect(heads()[1].title).toContain("C:/w/EyePortal");

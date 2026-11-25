@@ -42,11 +42,6 @@ const TreeSvnHistory = lazy(() => import("./TreeSvnHistory"));
 interface Props {
   root: string;
   /**
-   * 关联工程（含当前工作区，`.classpath` 闭包口径）。只用来数「参与编译」的工程数
-   * ——树顶行源是 `workspaceProjects`。
-   */
-  projects?: LinkedProject[];
-  /**
    * 工作区工程清单（含当前，Eclipse Package Explorer 口径）：**树顶行源**。
    *
    * 多于一个时树把各工程并排显示；不给或只有一个时保持原样（根目录本身不占行）。
@@ -75,7 +70,7 @@ interface Props {
  * 目录和 Java 成员按展开加载，避免首次打开大工程时预读全部源码。
  * 文件夹展开态和缓存放在 workspaceSession，切换侧栏后仍可复用。
  */
-export function FileTree({ root, projects, workspaceProjects, activePath, onOpen, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
+export function FileTree({ root, workspaceProjects, activePath, onOpen, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
   const viewActive = useViewActive();
   const [selected, setSelected] = useState<{ path: string; isDir: boolean } | null>(null);
   const [filter, setFilter, filterOpen, closeFilter] = useTreeFilterState(root);
@@ -87,9 +82,9 @@ export function FileTree({ root, projects, workspaceProjects, activePath, onOpen
   const svnAuthor = useSvnAuthor();
   const showCommitAuthors = packageView && svnAuthor && !!commitScope;
   const revealMode = useRevealMode();
-  // 树顶行源：工作区工程清单（含前端兜底的去重 / 主工程第一），不是依赖闭包——
-  // `newar` 的 `.classpath` 一条 `/X` 引用都没有，闭包里只有它自己一行。
-  const rows = useMemo(() => workspaceRows(workspaceProjects ?? [], root), [workspaceProjects, root]);
+  // 树顶行源：工作区工程清单（v2：顺序 = 后端 merge 序，主工程无身份、不强制第一），
+  // 不是依赖闭包——`newar` 的 `.classpath` 一条 `/X` 引用都没有，闭包里只有它自己一行。
+  const rows = useMemo(() => workspaceRows(workspaceProjects ?? []), [workspaceProjects]);
   const multi = rows.length > 1;
   // 稳定引用：它进了 useTreeLoad.reveal 的依赖，每帧换新会让自动定位反复触发
   const rootRows = useMemo(
@@ -243,7 +238,6 @@ export function FileTree({ root, projects, workspaceProjects, activePath, onOpen
   return (
     <>
       <TreeHeader root={root} projectCount={rows.length}
-        compiledCount={projects?.filter((p) => p.root).length ?? 0}
         canCollapse={collapseEnabled} onCollapseAll={collapseAll}
         onCreateFile={() => startCreate("file")} onCreateDir={() => startCreate("dir")} />
       <TreeViewFilters mode={mode} onToggle={toggleMode} />

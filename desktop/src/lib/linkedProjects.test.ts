@@ -6,6 +6,7 @@ import {
   originLabel,
   overrideHits,
   overrideKey,
+  projectBadgeOf,
   removeOverride,
   sameOverrides,
   toDraft,
@@ -27,17 +28,35 @@ const project = (over: Partial<LinkedProject> = {}): LinkedProject => ({
 });
 
 describe("标签", () => {
-  it("originLabel 覆盖四种来路", () => {
+  it("originLabel 覆盖五种来路", () => {
     expect(originLabel("primary")).toBe("主工程");
     expect(originLabel("classpath")).toBe("依赖");
     expect(originLabel("legacy")).toBe("无 .classpath");
     expect(originLabel("front")).toBe("已提前");
+    expect(originLabel("member")).toBe("工作区");
   });
 
   it("actionLabel 覆盖三种动作", () => {
     expect(actionLabel("disable")).toBe("停用");
     expect(actionLabel("front")).toBe("排前");
     expect(actionLabel("add")).toBe("追加目录");
+  });
+});
+
+describe("工程行徽标（树顶与元数据组头共用，v2 两档）", () => {
+  const p = (over: Partial<LinkedProject> = {}): LinkedProject => ({ ...project(), ...over });
+  it("无 .classpath 优先于来路", () => {
+    expect(projectBadgeOf(p({ origin: "member", hasClasspath: false })))
+      .toEqual({ text: "无 .classpath", tone: "nocp" });
+  });
+  it("来路两值：仅导入清单 = 工作区，闭包（含主工程）= 依赖", () => {
+    expect(projectBadgeOf(p({ origin: "member" }))).toEqual({ text: "工作区", tone: "ws" });
+    expect(projectBadgeOf(p({ origin: "classpath" }))).toEqual({ text: "依赖" });
+    // 主工程同构：也走「依赖」（来路 = 闭包），没有单独的「主工程 / 范围」档
+    expect(projectBadgeOf(p({ origin: "primary" }))).toEqual({ text: "依赖" });
+  });
+  it("停用不改变徽标：覆盖表状态在「工程关联」弹框里看", () => {
+    expect(projectBadgeOf(p({ origin: "classpath", disabled: true }))).toEqual({ text: "依赖" });
   });
 });
 

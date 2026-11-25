@@ -21,7 +21,7 @@ const onOpenJarClass = vi.fn();
 const onOpenSrcNote = vi.fn();
 
 const project = (name: string, dir: string, origin: LinkedProject["origin"]): LinkedProject =>
-  ({ name, root: dir, origin, depth: 0, exported: false, classDirs: [], disabled: false, hasClasspath: origin !== "workspace" });
+  ({ name, root: dir, origin, depth: 0, exported: false, classDirs: [], disabled: false, hasClasspath: true });
 
 const render = async (projects: LinkedProject[] = []) => {
   await act(async () =>
@@ -148,7 +148,9 @@ describe("搜索页", () => {
       if (cmd === "search_workspace_stream") return { ...ONE_HIT, hits: [missingRange] };
       throw new Error(`unexpected command: ${cmd}`);
     });
-    await render(); await act(async () => buttonByText("范围工程")!.click());
+    await render();
+    // 单工程档只剩「组件」：直接置范围（本用例不关心怎么切过去的）
+    setSearchForm({ scope: "component", component: "bill" });
     await typeInto(input(), "凭证"); await press(input(), "Enter");
     await clickHit("预览未包含匹配位置，打开完整行查看");
     expect(onOpenFile).toHaveBeenCalledWith(`${ROOT}\\A.java`, 42, 1);
@@ -160,7 +162,8 @@ describe("搜索页", () => {
     expect(container.textContent).toContain("输入关键字，回车搜索全部显示工程");
     expect(container.textContent).toContain("范围");
     expect(buttonByText("全部工程")).toBeTruthy();
-    expect(buttonByText("范围工程")).toBeTruthy();
+    // v2 去掉「当前工程」身份：「范围工程」芯片档整体删除
+    expect(buttonByText("范围工程")).toBeUndefined();
     // 三个开关与文件过滤常显
     expect(buttonByText("Aa")).toBeTruthy();
     expect(buttonByText("整词")).toBeTruthy();
@@ -233,7 +236,7 @@ describe("搜索页", () => {
     });
     await render([
       project("newar", ROOT, "primary"),
-      project("EyePortal", "C:\\w\\EyePortal", "workspace"),
+      project("EyePortal", "C:\\w\\EyePortal", "member"),
     ]);
 
     // 芯片上的数字 = 工作区清单（.classpath 闭包里只有 newar 一个）
@@ -249,9 +252,10 @@ describe("搜索页", () => {
     expect(onOpenFile).toHaveBeenCalledWith("C:\\w\\EyePortal\\avis\\src\\A.java", 7, 1);
   });
 
-  it("切到范围工程才走单工作区命令，并清掉全部工程的旧结果", async () => {
+  it("切到组件才走单工作区命令，并清掉全部工程的旧结果", async () => {
     mocks.invoke.mockImplementation(async (cmd: string) => {
       if (cmd === "get_workspace") return ROOT;
+      if (cmd === "nc_manifest") return MANIFEST;
       if (cmd === "search_projects")
         return {
           projects: [{ project: "newar", root: ROOT, outcome: ONE_HIT }],
@@ -275,10 +279,10 @@ describe("搜索页", () => {
     await press(input(), "Enter");
     expect(container.textContent).toContain("A.java");
 
-    await act(async () => buttonByText("范围工程")!.click());
+    await pickComponent("bill");
     // 旧结果的口径不同，不能留在屏幕上
     expect(container.textContent).not.toContain("A.java");
-    expect(container.textContent).toContain("输入关键字，回车搜索范围工程");
+    expect(container.textContent).toContain("输入关键字，回车搜索组件 bill");
 
     await press(input(), "Enter");
     expect(mocks.invoke).toHaveBeenCalledWith("search_workspace_stream", expect.anything());
@@ -314,7 +318,7 @@ describe("搜索页", () => {
     });
     await render();
 
-    await act(async () => buttonByText("范围工程")!.click());
+    setSearchForm({ scope: "component", component: "bill" });
     // 搜索页被 ActivityPanel 保活：切工作区不会重挂载。
     // 模拟 applyWorkspace 把新 root 写进会话——旧实现到这里还挂着旧 root，
     // 点命中会拿旧相对路径拼旧 root，替换更糟（确认框显示旧工作区的改动面）
@@ -394,7 +398,7 @@ describe("搜索页", () => {
     expect(document.body.textContent).toContain("aim");
   });
 
-  it("组件目录不存在时说明「已按整个工作区搜索」，不静默换口径", async () => {
+  it("组件目录不存在时说明「已按整个工程搜索」，不静默换口径", async () => {
     mocks.invoke.mockImplementation(async (cmd: string) => {
       if (cmd === "get_workspace") return ROOT;
       if (cmd === "nc_manifest")
@@ -408,7 +412,7 @@ describe("搜索页", () => {
     await typeInto(input(), "billSave");
     await press(input(), "Enter");
 
-    expect(container.textContent).toContain("按整个工作区搜索");
+    expect(container.textContent).toContain("按整个工程搜索");
     // 结果没丢：回落不是报错
     expect(container.textContent).toContain("A.java");
   });

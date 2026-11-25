@@ -1,7 +1,11 @@
-// 搜索范围：全部显示工程 / 范围工程 / 按业务组件。
+// 搜索范围：全部显示工程 / 按业务组件。
 //
 // 「按组件」是 manifest 从标注变成**数据**的第二个用法（第一个是文件树的 BC 徽章）：
 // 我们知道工程根下哪些目录是业务组件，就能把搜索范围直接收窄到某一个。
+//
+// v2（0.6.0）去掉「当前工程」身份后，「范围工程」档删除，只留这两档；
+// 组件范围仍只属于**当前工程身份**（会话根）——manifest 登记表按工程解释，
+// 套到别的工程上会得到「每个工程都少搜一堆文件」的静默错范围。
 //
 // 🔴 范围取的是**模块目录本身**（`newar/bill`），不是 manifest 里的 `src/public` 们：
 // 1. 组件不只有 Java——`resources/*.xml`、`META-INF/*.xml` 也是组件的一部分，
@@ -54,9 +58,15 @@ export function componentScopeDirs(component: string | null): string[] {
   return [rel];
 }
 
-/** 这个范围的结果是不是「单个工作区内」的（替换与编辑匹配只对这类开）。 */
+/**
+ * 这个范围是不是「收窄到当前工程身份里的若干目录」（组件范围）。
+ *
+ * v2 起替换与「编辑匹配」对**两个档都开放**（写盘按命中文件所属工程各自进行），
+ * 所以这个判断不再把关替换入口，只用于「结果是不是单工程扁平模型」这类展示分支：
+ * `false` = 全部工程（多工程分组结果），`true` = 组件（单工程扁平结果）。
+ */
 export function isSingleScope(scope: string): boolean {
-  return scope !== "all";
+  return scope === "component";
 }
 
 /**
@@ -84,12 +94,12 @@ export function toSearchOptions(f: SearchForm): SearchOptions {
 /**
  * 范围回落时的说明（后端把 `scope_fallback` 置真：请求的目录一个都不存在）。
  *
- * 必须说出来：用户点的是「组件」，实际搜的是整个工作区，结果里出现别的模块
+ * 必须说出来：用户点的是「组件」，实际搜的是整个工程，结果里出现别的模块
  * 如果不解释就成了「搜索坏了」。
  */
 export function fallbackNote(missing: string[]): string {
   const where = missing.length > 0 ? `（${missing.join("、")}）` : "";
-  return `范围目录在磁盘上不存在${where}，这次按整个工作区搜索`;
+  return `范围目录在磁盘上不存在${where}，这次按整个工程搜索`;
 }
 
 /** 部分目录缺失时的说明（范围仍然生效，只是比预期窄）。 */

@@ -1,5 +1,8 @@
 import type { MatchRange, SearchHit } from "./search";
 
+/** 结果行：全部工程范围由后端结果补上工程归属（`lib/searchResults::ResultHit` 同形）。 */
+type PlanHit = SearchHit & { project?: string; root?: string };
+
 /**
  * 「全部替换」的纯计算：确认框里要给用户看的**预计改动面**与**预览**。
  *
@@ -30,12 +33,22 @@ export function previewReplacedLine(text: string, ranges: MatchRange[], replacem
 
 export interface ReplacePlanFile {
   path: string;
+  /** 所属工程（「全部工程」范围才有）：同名路径跨工程时不混淆。 */
+  project?: string;
   /** 该文件里的命中处数。 */
   count: number;
 }
 
+/** 一个工程的预计改动面（确认框里按工程念，SVN 还原是按 wc 做的）。 */
+export interface ReplacePlanProject {
+  project: string;
+  root?: string;
+  files: number;
+  hits: number;
+}
+
 export interface ReplacePlan {
-  /** 涉及的文件数。 */
+  /** 涉及的文件数（跨工程同名路径算多个）。 */
   files: number;
   /** 命中总处数。 */
   hits: number;
@@ -43,6 +56,8 @@ export interface ReplacePlan {
   top: ReplacePlanFile[];
   /** `top` 之外还有几个文件。 */
   rest: number;
+  /** 按工程的改动面；命中不带工程归属（组件范围）时为空。 */
+  byProject: ReplacePlanProject[];
 }
 
 /**
@@ -52,8 +67,9 @@ export interface ReplacePlan {
  * 两者覆盖范围相同但不保证数量一致（搜索被截断时实际会改得更多）。
  * 调用方必须把这一点写进界面，不能让用户以为「就是 N 处」。
  */
-export function replacePlan(hits: SearchHit[], maxTop = 8): ReplacePlan {
-  const counts = new Map<string, number>();
+export function replacePlan(hits: PlanHit[], maxTop = 8): ReplacePlan {
+  const counts = new Map<string, ReplacePlanFile>();
+  const byProject = new Map<string, ReplacePlanProject>();
   let total = 0;
   for (const h of hits) {
     // 按**处**计，不按行计：一行里出现 4 次就是 4 处。以前这里每行 +1，确认框
@@ -61,15 +77,29 @@ export function replacePlan(hits: SearchHit[], maxTop = 8): ReplacePlan {
     // 确认框的数字是用户唯一的下手依据，不能偏小。
     const n = h.ranges.length || 1;
     total += n;
-    counts.set(h.path, (counts.get(h.path) ?? 0) + n);
+    // 键带工程根：同一个 `util.java` 在两个工程里都有命中时是**两个文件**，
+    // 按 path 单键合并会把「2 个文件」念成「1 个文件」。
+    const key = `${h.root ?? ""}\u0000${h.path}`;
+    const file = counts.get(key);
+    if (file) file.count += n;
+    else counts.set(key, { path: h.path, project: h.project, count: n });
+    if (h.project) {
+      const group = byProject.get(h.project);
+      if (group) {
+        if (!file) group.files += 1;
+        group.hits += n;
+      } else {
+        byProject.set(h.project, { project: h.project, root: h.root, files: 1, hits: n });
+      }
+    }
   }
   const top: ReplacePlanFile[] = [];
   let rest = 0;
   let i = 0;
-  for (const [path, count] of counts) {
-    if (i < maxTop) top.push({ path, count });
+  for (const file of counts.values()) {
+    if (i < maxTop) top.push(file);
     else rest += 1;
     i += 1;
   }
-  return { files: counts.size, hits: total, top, rest };
+  return { files: counts.size, hits: total, top, rest, byProject: [...byProject.values()] };
 }

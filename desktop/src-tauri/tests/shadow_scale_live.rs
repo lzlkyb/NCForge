@@ -39,7 +39,7 @@ use serde_json::{json, Value};
 
 /// 结论落盘目录。**不能写 test-tmp**（见模块头注第 2 条）。
 ///
-/// 🔴 路径里不能留 `../`：`shadow::create_link` 用
+/// 🔴 路径里不能留 `../`：`shadow::links::create_link` 用
 /// `Command::new("cmd").args(["/C","mklink","/J"]).arg(link)`，Rust 在 Windows 上
 /// 会给含 `..` 的参数加引号，而 `cmd /C` 把带引号的整串当开关解析，直接报
 /// `无效开关 - "target"`（2026-11-17 最小探针实测：status=1，stderr 就是这句）。
@@ -58,7 +58,7 @@ fn truncate(s: &str, n: usize) -> String {
 ///
 /// 🔴 这个目录的路径必须**既不含 `..`，也不含 `\\?\` 前缀** —— 两个字符各有各的死法，
 /// 且都是 2026-11-17 用最小探针实测出来的，不是推理：
-/// - 带 `..`：`shadow::create_link` 走 `Command::new("cmd").args(["/C","mklink","/J"])`
+/// - 带 `..`：`shadow::links::create_link` 走 `Command::new("cmd").args(["/C","mklink","/J"])`
 ///   + `.arg(link)`，Rust 在 Windows 上会给含 `..` 的参数加引号，`cmd /C` 把带引号的
 ///     整串当开关解析，报 `无效开关 - "target"` ⇒ **建 junction 必失败**。
 ///     （生产路径由 `app_config_dir()` 拼出不含 `..`，所以这个缺陷至今没暴露，是潜在债。）
@@ -396,6 +396,7 @@ fn build_multi_project(
             extra_jars: &[],
             overrides: &[],
             extra_modules: None,
+            keep_extra: &[],
         };
         match shadow::generate(&spec) {
             Ok(p) => {
@@ -451,6 +452,7 @@ fn build_flat(
         extra_jars: &[],
         overrides: &[],
         extra_modules: Some(mods),
+        keep_extra: &[],
     };
     let p = shadow::generate(&spec).expect("flat 影子生成失败");
     let kb = std::fs::metadata(root.join(".classpath"))
@@ -491,6 +493,7 @@ fn run_one(
                 extra_jars: &[],
                 overrides: &[],
                 extra_modules: None,
+                keep_extra: &[],
             };
             let p = shadow::generate(&spec).unwrap();
             let kb = std::fs::metadata(shadow.join(".classpath"))
@@ -1611,6 +1614,7 @@ fn s2_生产flat_单实例跨模块跳转() {
         extra_jars: &[],
         overrides: &[],
         extra_modules: Some(&mods),
+        keep_extra: &[],
     })
     .unwrap_or_else(|e| panic!("flat 影子生成失败：{e}"));
     let build_secs = t_build.elapsed().as_secs_f32();

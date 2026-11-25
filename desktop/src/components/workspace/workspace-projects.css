@@ -1,0 +1,100 @@
+/*
+ * 「工作区工程」管理卡：设置页卡内清单 + 元数据页窄条共用。
+ * 颜色一律走 hsl(var(--token))，深浅主题自动适应；前缀 wsp- 独占。
+ */
+
+/* ── 设置页卡内的工程清单 ── */
+.wsp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.wsp-count {
+  font-size: 11.5px;
+  color: hsl(var(--muted-foreground));
+}
+.wsp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+.wsp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.wsp-row-name {
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.wsp-row-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+.wsp-row .wb-project-badge {
+  flex-shrink: 0;
+}
+.wsp-empty,
+.wsp-error {
+  font-size: 11.5px;
+  color: hsl(var(--muted-foreground));
+}
+.wsp-error {
+  color: hsl(var(--destructive-ink, var(--destructive)));
+}
+
+/* ── 元数据页窄条：夹在侧栏头与搜索框之间 ── */
+.wsp-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  color: hsl(var(--muted-foreground));
+}
+.wsp-strip-label {
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.wsp-strip-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: hsl(var(--secondary));
+  font-size: 10.5px;
+  line-height: 15px;
+}
+.wsp-strip-manage {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: hsl(var(--primary));
+  font: inherit;
+  cursor: pointer;
+}
+.wsp-strip-manage:hover {
+  background: hsl(var(--muted));
+}
+.wsp-strip-manage:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -1px;
+}

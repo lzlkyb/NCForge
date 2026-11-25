@@ -234,13 +234,22 @@ export interface ReplaceOutcome {
   /** 是否因时间预算提前结束（此时「没改的文件」不代表「没有匹配」）。 */
   truncated: boolean;
   elapsedMs: number;
+  /**
+   * 按工程的改动明细（单工程范围也有一条）。
+   *
+   * 「全部工程」替换一次会写多个 wc，SVN 还原是按 wc 做的——用户必须能看出
+   * 「哪个工程改了多少」。汇总数只说得出「一共」。
+   */
+  projects?: { project: string; root: string; filesChanged: number; replacements: number }[];
 }
 
 /**
- * 在工作区内替换全部命中。范围与 `searchWorkspace` 完全一致（同一套候选收集）。
+ * 在工作区内替换全部命中。范围与搜索完全一致（同一套候选收集）。
  *
- * 不让前端逐个文件改：编码与换行必须按原文件还原（NC 工程 GBK/UTF-8 混放、
- * 还有混合换行的老文件），这些逻辑后端已经有一份且被单测覆盖。
+ * v2 起多工程：不带 `dirs`（「全部工程」范围）时后端对每个显示工程各改一遍
+ * （与 `search_projects` 同一份工程清单），带 `dirs`（组件范围）时只改当前
+ * 工程身份。不让前端逐个文件改：编码与换行必须按原文件还原（NC 工程
+ * GBK/UTF-8 混放、还有混合换行的老文件），这些逻辑后端已经有一份且被单测覆盖。
  */
 export const replaceWorkspace = (options: SearchOptions, replacement: string) =>
   trackOperation({ key: `search.replace:${getSession().root}`, label: "替换工程中的匹配", errorDetail: () => "替换失败，请查看搜索页错误详情", scope: getSession().root ?? "工作区", page: "search", phase: "按预览范围读写文件，保留原编码" }, () => invoke<ReplaceOutcome>("search_replace", { options, replacement }), r => ({ state: r.errors.length ? "failed" : "success", detail: `改写 ${r.filesChanged} 个文件、替换 ${r.replacements} 处；跳过 ${r.skippedUnsafe} 个不安全编码文件，${r.errors.length} 个失败${r.truncated ? "；提前结束，尚未全部替换" : ""}` }));

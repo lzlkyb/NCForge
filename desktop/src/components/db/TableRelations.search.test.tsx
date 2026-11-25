@@ -16,7 +16,7 @@ import { closePalette, getPalette, openPalette } from "../../lib/paletteStore";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("数据库类引用先预填再发搜索导航，浮层读取同一查询词且不自动扫描", async () => {
-  resetSearchForm(); setSearchForm({ query: "旧查询", regex: true, scope: "current" });
+  resetSearchForm(); setSearchForm({ query: "旧查询", regex: true, scope: "component", component: "bill" });
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), close = vi.fn();
   const navigate = (event: Event) => { if ((event as CustomEvent).detail === "search") openPalette("search"); };

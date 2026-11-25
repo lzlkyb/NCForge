@@ -1,23 +1,29 @@
-//! 多工程树的**显示集合**：工作区目录下的工程清单，不是依赖闭包。
+//! 多工程树的**显示集合**：用户显式导入的工程清单，不是依赖闭包、也不是目录扫描。
 //!
-//! 为什么单独一个模块：树顶要显示哪些工程，判据是「工作区目录里有哪些带 `.project`
-//! 的目录」（Eclipse Package Explorer 的口径），而依赖闭包（`eclipse_cp`）的判据是
-//! 「`.classpath` 里写了哪些 `/X` 引用」。两者回答不同的问题，混在一起就会回到
-//! 「换主工程就丢回边」——`newar` 的 `.classpath` 一条 `/X` 都没有，闭包里只有它自己。
+//! 为什么单独一个模块：树顶要显示哪些工程，判据是「用户在导入弹框里选过哪些工程」
+//! （v2，2026-11-24 拍板：不自动扫目录、不读 Eclipse 元数据、不提示导入），而依赖闭包
+//! （`eclipse_cp`）的判据是「`.classpath` 里写了哪些 `/X` 引用」。两者回答不同的问题，
+//! 混在一起就会回到「换主工程就丢回边」——`newar` 的 `.classpath` 一条 `/X` 都没有，
+//! 闭包里只有它自己。
 //!
 //! 这里只做纯逻辑（输入路径 + 配置，输出 `Vec<LinkedProject>`），IO 与 IPC 在
 //! `commands::workspace_cmds::workspace_projects`。`commands::bmf_cmds` 的元数据索引
 //! 与写白名单用同一份 `merge`，避免两处口径走偏。
+//!
+//! 🔴 **没有「当前工程」身份**（v2 拍板）：导入的工程完全同构，树顶无徽标、不排特殊
+//! 位置；编译 / SVN / 启动按**焦点文件 / 选中项所属工程**走（见 `svn_cmds::roots_of`、
+//! `compile` 的目标 root 入参）。主工程只在未导入任何工程时兜底显示一行。
 
 use std::path::Path;
 
+use crate::config::ProjectMemberConfig;
 use crate::eclipse_cp::{self, LinkedOverride, LinkedProject};
 
 /// 工作区目录里的非工程目录。
 ///
 /// 判据忠于 Eclipse：这些是 Eclipse 自己的工作区元数据 / 服务器视图，不是工程。
-/// `db` 那种「有 `.project` 的无关 Java 工程」**不在此列**——它就该显示，噪音交给
-/// working set 藏，不靠改判据把别人家的工程吞掉。
+/// 只用于**导入弹框的候选提示**（`candidates`），不作为成员判据——成员只由
+/// `project_members` 决定（v2）。
 const BLACKLIST: [&str; 5] = [
     "RemoteSystemsTempFiles",
     "Servers",
@@ -41,7 +47,9 @@ pub fn workspace_dir_of(primary: &Path, configured: Option<&str>) -> Option<std:
     primary.parent().map(std::path::PathBuf::from)
 }
 
-/// 目录名是否算工程候选：直接子目录、含 `.project`、不在黑名单、不是隐藏目录。
+/// 目录名是否算导入候选：直接子目录、含 `.project`、不在黑名单、不是隐藏目录。
+///
+/// 只服务导入弹框的「候选区」提示——**扫出来不等于导入**，用户不点就不进清单。
 pub fn is_candidate(dir_name: &str, dir: &Path) -> bool {
     if dir_name.starts_with('.') || BLACKLIST.contains(&dir_name) {
         return false;
@@ -49,20 +57,62 @@ pub fn is_candidate(dir_name: &str, dir: &Path) -> bool {
     dir.join(".project").is_file()
 }
 
+/// 一条导入候选（弹框候选区用；`imported` 让前端把已导入的置灰）。
+pub struct Candidate {
+    pub name: String,
+    pub path: String,
+    /// 是否已在 `project_members` 里（大小写不敏感比路径）。
+    pub imported: bool,
+}
+
+/// 扫工作区目录，给导入弹框列候选（目录名排序，大小写不敏感——同 Eclipse）。
+///
+/// `members` 只用来标 `imported`，不参与过滤：已导入的也返回，前端置灰展示。
+pub fn candidates(
+    workspace: Option<&Path>,
+    members: Option<&[ProjectMemberConfig]>,
+) -> Vec<Candidate> {
+    let Some(ws) = workspace else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(ws) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Candidate> = Vec::new();
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let dir = e.path();
+        if !dir.is_dir() || !is_candidate(&name, &dir) {
+            continue;
+        }
+        let path = dir.to_string_lossy().into_owned();
+        let imported = members.is_some_and(|ms| ms.iter().any(|m| same_root(&m.path, &path)));
+        found.push(Candidate {
+            name,
+            path,
+            imported,
+        });
+    }
+    found.sort_by_key(|c| c.name.to_lowercase());
+    found
+}
+
 /// 合并成显示集合。
 ///
 /// 顺序（决定树顶行的排列，也是用户对「谁在前」的唯一感知）：
 /// 1. **闭包条目按原顺序**在前——闭包顺序即类路径顺序，用户熟悉；
-/// 2. 工作区候选按目录名（大小写不敏感）补后；
+/// 2. 用户导入清单（`members`）**按导入顺序**补后（v2：顺序 = 用户导入的先后）；
 /// 3. 按工程根去重（大小写不敏感），**闭包赢**（同目录两处都命中时用闭包的名字与来路）；
-/// 4. 主工程强制第一——闭包解析失败返回空时也不能让树没有当前工程。
+/// 4. 主工程兜底：清单为空且闭包解析失败时，至少有一行主工程（保证空态可用）。
+///
+/// 🔴 v2 起**没有**「主工程强制第一」：导入后所有工程同构平等，主工程只在兜底时占位。
 ///
 /// `working_set`：`Some` 时只保留名单里的工程 + 主工程（主工程永远在，否则树是空的）；
 /// 名单里匹配不到的名字**当作没配过**，由调用方决定要不要提示。
 pub fn merge(
     primary: &Path,
     overrides: &[LinkedOverride],
-    workspace: Option<&Path>,
+    members: Option<&[ProjectMemberConfig]>,
     working_set: Option<&[String]>,
 ) -> Vec<LinkedProject> {
     let mut out: Vec<LinkedProject> = Vec::new();
@@ -79,41 +129,33 @@ pub fn merge(
         out.push(p);
     }
 
-    // ② 工作区候选（目录名排序，大小写不敏感——同 Eclipse Package Explorer）
-    if let Some(ws) = workspace {
-        if let Ok(entries) = std::fs::read_dir(ws) {
-            let mut candidates: Vec<(String, std::path::PathBuf)> = Vec::new();
-            for e in entries.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let dir = e.path();
-                if !dir.is_dir() || !is_candidate(&name, &dir) {
-                    continue;
-                }
-                candidates.push((name, dir));
+    // ② 用户导入清单（按导入顺序；目录已消失的成员不占行——展开只会报错，
+    //    导入管理卡里会标「目录已不存在」，树保持干净）
+    if let Some(ms) = members {
+        for m in ms {
+            let dir = Path::new(&m.path);
+            if !dir.is_dir() {
+                continue;
             }
-            candidates.sort_by_key(|a| a.0.to_lowercase());
-            for (name, dir) in candidates {
-                let key = dir.to_string_lossy().replace('\\', "/").to_lowercase();
-                if seen.contains(&key) {
-                    continue;
-                }
-                seen.push(key);
-                out.push(LinkedProject {
-                    name,
-                    root: Some(dir.to_string_lossy().into_owned()),
-                    origin: "workspace".to_string(),
-                    depth: 0,
-                    exported: false,
-                    class_dirs: Vec::new(),
-                    disabled: false,
-                    has_classpath: dir.join(".classpath").is_file(),
-                });
+            let key = m.path.replace('\\', "/").to_lowercase();
+            if seen.contains(&key) {
+                continue;
             }
+            seen.push(key);
+            out.push(LinkedProject {
+                name: m.name.clone(),
+                root: Some(m.path.clone()),
+                origin: "member".to_string(),
+                depth: 0,
+                exported: false,
+                class_dirs: Vec::new(),
+                disabled: false,
+                has_classpath: dir.join(".classpath").is_file(),
+            });
         }
-        // 工作区目录读不了（被挪走/没权限）：不当错误，闭包那几行照样显示
     }
 
-    // ③ 主工程兜底：闭包解析失败（目录不可读等）时至少有一行当前工程
+    // ③ 主工程兜底：清单为空（未初始化）且闭包解析失败时至少有一行
     if !out.iter().any(|p| {
         p.root
             .as_deref()
@@ -134,10 +176,7 @@ pub fn merge(
         });
     }
 
-    // ④ 主工程强制第一
-    hoist_primary(&mut out, primary);
-
-    // ⑤ working set 过滤（None = 全部）
+    // ④ working set 过滤（None = 全部）
     if let Some(set) = working_set {
         let keep: Vec<String> = set
             .iter()
@@ -159,20 +198,6 @@ pub fn merge(
         });
     }
     out
-}
-
-/// 主工程挪到第一位（闭包解析失败时也不能让树没有当前工程）。
-fn hoist_primary(out: &mut Vec<LinkedProject>, primary: &Path) {
-    if let Some(idx) = out.iter().position(|p| {
-        p.root
-            .as_deref()
-            .is_some_and(|r| same_root(r, &primary.to_string_lossy()))
-    }) {
-        if idx != 0 {
-            let p = out.remove(idx);
-            out.insert(0, p);
-        }
-    }
 }
 
 /// 工程根比较：Windows 大小写不敏感、分隔符可能混用（与 `resolvableProjects` 同口径）。
@@ -206,12 +231,22 @@ mod tests {
         (primary, ws)
     }
 
-    /// 主工程的 `.classpath` 里没有任何 `/X` 引用 ⇒ 闭包只有它自己，
-    /// 但工作区候选必须全部补上（本需求的回归测试）。
+    fn members_of(ws: &Path, names: &[&str]) -> Vec<ProjectMemberConfig> {
+        names
+            .iter()
+            .map(|n| ProjectMemberConfig {
+                name: n.to_string(),
+                path: ws.join(n).to_string_lossy().into_owned(),
+            })
+            .collect()
+    }
+
+    /// v2 主用例：目录里有 `.project` 但**没导入**的工程不显示；
+    /// 导入的按导入顺序补在闭包后（v2 删了「主工程强制第一」）。
     #[test]
-    fn workspace_candidates_fill_in_when_closure_is_single() {
+    fn only_imported_members_show_in_import_order() {
         let (primary, ws) = make_projects(
-            "wsp-fill",
+            "wsp-members",
             &[
                 ("newar", true),
                 ("EyePortal", true),
@@ -219,31 +254,52 @@ mod tests {
                 ("db", false),
             ],
         );
-        let out = merge(&primary, &[], Some(&ws), None);
+        // 只导入 pm 和 EyePortal（顺序即导入先后），db 有 .project 但没导入
+        let ms = members_of(&ws, &["pm", "EyePortal"]);
+        let out = merge(&primary, &[], Some(&ms), None);
         let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
-        // 主工程第一，其余按目录名（大小写不敏感）
-        assert_eq!(names, vec!["newar", "db", "EyePortal", "pm"]);
+        // 主工程兜底（清单里没有它时兜底插入）+ 导入顺序，无强制第一
+        assert_eq!(names, vec!["newar", "pm", "EyePortal"]);
         assert_eq!(out[0].origin, "primary");
+        assert_eq!(out[1].origin, "member");
+        assert_eq!(out[2].origin, "member");
         // 没有 .classpath 的工程照显示，徽标靠 has_classpath 区分
-        assert!(!out.iter().find(|p| p.name == "db").unwrap().has_classpath);
-        assert!(
-            out.iter()
-                .find(|p| p.name == "EyePortal")
-                .unwrap()
-                .has_classpath
-        );
-        assert_eq!(out[2].origin, "workspace");
+        assert!(out.iter().all(|p| p.has_classpath));
     }
 
-    /// 黑名单与隐藏目录不进候选；`.metadata` / `RemoteSystemsTempFiles` 是 Eclipse 自己的。
+    /// `None` = 未初始化：只有主工程兜底一行（不自动扫目录）。
     #[test]
-    fn blacklist_and_hidden_dirs_are_skipped() {
-        let (primary, ws) = make_projects("wsp-black", &[("newar", true)]);
-        for junk in [".metadata", "RemoteSystemsTempFiles", ".hidden", "Servers"] {
-            std::fs::create_dir_all(ws.join(junk)).unwrap();
-            std::fs::write(ws.join(junk).join(".project"), "<projectDescription/>").unwrap();
-        }
-        let out = merge(&primary, &[], Some(&ws), None);
+    fn null_members_shows_primary_only() {
+        let (primary, _ws) = make_projects("wsp-null", &[("newar", true), ("EyePortal", true)]);
+        let out = merge(&primary, &[], None, None);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].name, "newar");
+        assert_eq!(out[0].origin, "primary");
+    }
+
+    /// 主工程自己也在导入清单里：不重复占行（闭包赢，保留闭包的名字与来路）。
+    #[test]
+    fn primary_in_members_does_not_duplicate() {
+        let (primary, ws) = make_projects("wsp-dup", &[("newar", true), ("pm", true)]);
+        let ms = members_of(&ws, &["pm", "newar"]);
+        let out = merge(&primary, &[], Some(&ms), None);
+        let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["newar", "pm"]);
+    }
+
+    /// 目录已消失的导入成员不占行（导入管理卡另行标注）。
+    #[test]
+    fn missing_member_dir_does_not_show() {
+        let (primary, ws) = make_projects("wsp-gone", &[("newar", true)]);
+        let mut ms = members_of(&ws, &["newar"]);
+        // tmp() 会真建目录，拼一个不存在的子路径才是「已消失」
+        let ghost = crate::test_support::tmp("wsp-gone-dir").join("no-such-dir");
+        let _ = std::fs::remove_dir_all(&ghost);
+        ms.push(ProjectMemberConfig {
+            name: "ghost".to_string(),
+            path: ghost.to_string_lossy().into_owned(),
+        });
+        let out = merge(&primary, &[], Some(&ms), None);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].name, "newar");
     }
@@ -260,21 +316,35 @@ mod tests {
                 ("db", true),
             ],
         );
+        let ms = members_of(&ws, &["EyePortal", "pm", "db"]);
         let set = vec!["pm".to_string(), "不存在的工程".to_string()];
-        let out = merge(&primary, &[], Some(&ws), Some(&set));
+        let out = merge(&primary, &[], Some(&ms), Some(&set));
         let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["newar", "pm"]);
     }
 
-    /// 工作区目录不存在（工程被挪走等）时不能 panic，退回「只有主工程」。
+    /// 候选扫描：黑名单与隐藏目录不进候选；`imported` 标得对（大小写不敏感）。
     #[test]
-    fn missing_workspace_dir_falls_back_to_primary_only() {
-        let (primary, _ws) = make_projects("wsp-missing", &[("newar", true)]);
-        let gone = crate::test_support::tmp("wsp-gone");
-        let _ = std::fs::remove_dir_all(&gone);
-        let out = merge(&primary, &[], Some(&gone), None);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].name, "newar");
+    fn candidates_scan_marks_imported_and_skips_blacklist() {
+        let (_primary, ws) = make_projects("wsp-cand", &[("newar", true)]);
+        for junk in [".metadata", "RemoteSystemsTempFiles", ".hidden", "Servers"] {
+            std::fs::create_dir_all(ws.join(junk)).unwrap();
+            std::fs::write(ws.join(junk).join(".project"), "<projectDescription/>").unwrap();
+        }
+        std::fs::create_dir_all(ws.join("EyePortal")).unwrap();
+        std::fs::write(ws.join("EyePortal/.project"), "<projectDescription/>").unwrap();
+        let ms = members_of(&ws, &["newar"]);
+        let found = candidates(Some(&ws), Some(&ms));
+        let names: Vec<&str> = found.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, vec!["EyePortal", "newar"]);
+        assert!(found.iter().find(|c| c.name == "newar").unwrap().imported);
+        assert!(
+            !found
+                .iter()
+                .find(|c| c.name == "EyePortal")
+                .unwrap()
+                .imported
+        );
     }
 
     /// `workspace_dir_of`：配置优先；配置指向不存在的目录时回落父目录。

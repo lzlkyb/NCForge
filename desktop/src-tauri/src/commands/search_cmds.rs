@@ -157,7 +157,13 @@ pub async fn search_workspace_stream(
     .map_err(|e| format!("后台任务失败: {e}"))?
 }
 
-/// 在工作区内替换全部命中。范围与 `search_workspace` 完全一致（同一套候选收集）。
+/// 在工作区内替换全部命中。范围与搜索完全一致（同一套候选收集）。
+///
+/// **多工程（v2 去「当前工程」身份后）**：`dirs` 为空 = 「全部工程」范围，对每个
+/// 显示工程各跑一次替换（与 `search_projects` 同一份 `workspace_search_roots` 口径，
+/// 主工程插首位）——以前只有「范围工程」能替换，删档后「全部工程」必须还能替换，
+/// 否则搜得到改不了是功能回退。`dirs` 非空 = 按组件范围：组件只属于**当前工程
+/// 身份**（manifest 登记表按工程解释），只改主工程，不扩散到别的工程。
 ///
 /// 为什么不让前端逐个文件改：编码与换行必须按原文件还原（NC 工程 GBK/UTF-8 混放、
 /// 还有混合换行的老文件），这些逻辑后端已经有一份且被单测覆盖；前端再来一份必然分叉。
@@ -167,17 +173,28 @@ pub async fn search_replace(
     options: SearchOptions,
     replacement: String,
 ) -> Result<ReplaceOutcome, String> {
-    let root = state
-        .config
-        .read()
-        .await
+    let cfg = state.config.read().await.clone();
+    let primary = cfg
         .workspace_root
         .clone()
         .ok_or_else(|| "尚未选择工作区目录".to_string())?;
-    let root = PathBuf::from(root);
-    tauri::async_runtime::spawn_blocking(move || search::replace(&root, &options, &replacement))
-        .await
-        .map_err(|e| format!("后台任务失败: {e}"))?
+    let primary_path = PathBuf::from(&primary);
+    tauri::async_runtime::spawn_blocking(move || {
+        // 组件范围：manifest 的组件属于当前工程身份，别的工程没有同一份登记表，
+        // 套过去就是「每个工程都少改一堆文件」的静默错范围。
+        if !options.dirs.is_empty() {
+            return search::replace(&primary_path, &options, &replacement);
+        }
+        let (mut roots, _errors) = workspace_search_roots(&cfg);
+        let name = primary_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| primary.clone());
+        roots.insert(0, (name, primary));
+        search::replace_many(&roots, &options, &replacement)
+    })
+    .await
+    .map_err(|e| format!("后台任务失败: {e}"))?
 }
 
 /// 工作区文件清单（「转到文件」用）。
@@ -258,14 +275,12 @@ fn workspace_search_roots(cfg: &AppConfig) -> (Vec<(String, String)>, Vec<String
         return (Vec::new(), Vec::new());
     };
     let primary_path = PathBuf::from(&primary);
-    let workspace =
-        crate::workspace_projects::workspace_dir_of(&primary_path, cfg.workspace_dir.as_deref());
     let mut roots: Vec<(String, String)> = Vec::new();
     let mut errors = Vec::new();
     for project in crate::workspace_projects::merge(
         &primary_path,
         &crate::eclipse_cp::active_overrides(&cfg.linked_overrides),
-        workspace.as_deref(),
+        cfg.project_members.as_deref(),
         cfg.project_working_set.as_deref(),
     ) {
         let Some(root) = project.root else {
@@ -490,9 +505,27 @@ mod workspace_search_roots_tests {
         }
     }
 
+    /// v2：在 `cfg_with` 基础上**显式导入** members（顺序即导入顺序）。
+    /// 没导入的同级工程不显示——「不自动扫目录」是 2026-11-24 拍板。
+    fn cfg_with_members(primary: &Path, names: &[&str]) -> AppConfig {
+        let ws = primary.parent().expect("主工程必有父目录");
+        let mut cfg = cfg_with(primary);
+        cfg.project_members = Some(
+            names
+                .iter()
+                .map(|n| crate::config::ProjectMemberConfig {
+                    name: (*n).to_string(),
+                    path: ws.join(n).to_string_lossy().into_owned(),
+                })
+                .collect(),
+        );
+        cfg
+    }
+
     /// 默认范围 = 工作区里的全部显示工程。`newar` 的 `.classpath` 一条 `/X`
-    /// 引用都没有，闭包口径下「全部工程」实际只搜自己——同级工程必须都在
-    /// （本批的回归测试：芯片数字与真实搜索范围对齐）。
+    /// 引用都没有，闭包口径下「全部工程」实际只搜自己——导入的同级工程必须都在
+    /// （本批的回归测试：芯片数字与真实搜索范围对齐）。v2：成员显式导入，
+    /// 返回顺序 = merge 序（闭包在前、导入顺序补后），主工程由调用方另插首位。
     #[test]
     fn roots_cover_all_displayed_projects_not_just_closure() {
         let primary = make_projects(
@@ -504,9 +537,10 @@ mod workspace_search_roots_tests {
                 ("db", false),
             ],
         );
-        let (roots, errors) = workspace_search_roots(&cfg_with(&primary));
+        let cfg = cfg_with_members(&primary, &["db", "EyePortal", "pm"]);
+        let (roots, errors) = workspace_search_roots(&cfg);
         let names: Vec<&str> = roots.iter().map(|(n, _)| n.as_str()).collect();
-        // 主工程不进返回值（调用方自己插首位）；其余按目录名，大小写不敏感
+        // 主工程不进返回值（调用方自己插首位）；其余 = 导入顺序（merge 序）
         assert_eq!(names, vec!["db", "EyePortal", "pm"]);
         assert!(errors.is_empty());
         // 没有 .classpath 的工程照样搜得到：树也显示它（徽标「无 .classpath」）
@@ -514,13 +548,14 @@ mod workspace_search_roots_tests {
     }
 
     /// working set 配了就对搜索生效：只搜名单里的 + 主工程（主工程由调用方补）。
+    /// v2：候选来自显式导入清单，没导入的工程本来就不搜。
     #[test]
     fn working_set_narrows_search_roots() {
         let primary = make_projects(
             "search-ws-set",
             &[("newar", true), ("EyePortal", true), ("pm", true)],
         );
-        let mut cfg = cfg_with(&primary);
+        let mut cfg = cfg_with_members(&primary, &["EyePortal", "pm"]);
         cfg.project_working_set = Some(vec!["pm".to_string()]);
         let (roots, _errors) = workspace_search_roots(&cfg);
         let names: Vec<&str> = roots.iter().map(|(n, _)| n.as_str()).collect();

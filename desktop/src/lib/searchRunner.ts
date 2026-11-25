@@ -48,7 +48,10 @@ export async function runWorkspaceSearch(root: string | null): Promise<void> {
     if (form.scope === "all") {
       const outcome = await searchProjectsStream(options, projectBatch, source, current);
       if (!current()) return;
-      setSearchForm({ projectOutcome: outcome, outcomeQuery: outcome.cancelled ? null : form.query.trim() });
+      // v2 起「全部工程」也能替换（后端多根写盘），所以这里也要留条件快照——
+      // 替换必须按「搜到时的那份条件」执行，不能按表单实时值（见 ReplaceBar）。
+      setSearchForm({ projectOutcome: outcome, outcomeOptions: outcome.cancelled || outcome.truncated || options.text.includes("\n") ? null : options,
+        outcomeQuery: outcome.cancelled ? null : form.query.trim() });
     } else {
       const outcome = await searchWorkspaceStream(options, hits => {
         if (!current()) return;

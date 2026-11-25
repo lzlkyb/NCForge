@@ -5,7 +5,7 @@ import type { LinkedProject } from "./linkedProjects";
 const project = (
   name: string,
   root: string | null,
-  origin: LinkedProject["origin"] = "workspace",
+  origin: LinkedProject["origin"] = "member",
 ): LinkedProject => ({
   name,
   root,
@@ -20,49 +20,33 @@ const project = (
 describe("workspaceRows", () => {
   it("保序 + 按工程根去重（大小写 / 分隔符 / 尾斜杠不算两个）", () => {
     const list = [
-      project("newar", "C:\\w\\aier\\newar"),
+      project("newar", "C:\\w\\aier\\newar", "primary"),
       project("EyePortal", "C:\\w\\aier\\EyePortal"),
       project("NEWAR-again", "c:/w/aier/newar/"),
     ];
-    expect(workspaceRows(list, "C:\\w\\aier\\newar").map((p) => p.name)).toEqual([
-      "newar",
-      "EyePortal",
-    ]);
+    expect(workspaceRows(list).map((p) => p.name)).toEqual(["newar", "EyePortal"]);
   });
 
-  it("主工程强制第一（闭包顺序里它在中间也要挪）", () => {
+  it("v2 不重排：主工程在中间就留在中间（顺序 = 后端 merge 序）", () => {
     const list = [
       project("EyePortal", "C:\\w\\aier\\EyePortal"),
       project("newar", "C:\\w\\aier\\newar", "primary"),
       project("pm", "C:\\w\\aier\\pm"),
     ];
-    expect(workspaceRows(list, "C:\\w\\aier\\newar").map((p) => p.name)).toEqual([
-      "newar",
-      "EyePortal",
-      "pm",
-    ]);
+    expect(workspaceRows(list).map((p) => p.name)).toEqual(["EyePortal", "newar", "pm"]);
   });
 
   it("丢掉 root 为 null 的条目（目录不在盘上，展开只会报错）", () => {
     const list = [project("newar", "C:\\w\\aier\\newar", "primary"), project("bad", null)];
-    expect(workspaceRows(list, "C:\\w\\aier\\newar").map((p) => p.name)).toEqual(["newar"]);
+    expect(workspaceRows(list).map((p) => p.name)).toEqual(["newar"]);
   });
 
-  it("主工程不在列表里时补一行（后端兜底漏了也不能让树顶没有当前工程）", () => {
-    const rows = workspaceRows([project("pm", "C:\\w\\aier\\pm")], "C:\\w\\aier\\newar");
-    expect(rows.map((p) => p.name)).toEqual(["newar", "pm"]);
-    expect(rows[0].root).toBe("C:\\w\\aier\\newar");
-    expect(rows[0].origin).toBe("primary");
+  it("不再补主工程兜底行：后端 merge ③ 已保证恒在，前端合成行是把身份偷运回来", () => {
+    const rows = workspaceRows([project("pm", "C:\\w\\aier\\pm")]);
+    expect(rows.map((p) => p.name)).toEqual(["pm"]);
   });
 
-  it("空输入也要有当前工程一行", () => {
-    const rows = workspaceRows([], "C:\\w\\aier\\newar");
-    expect(rows).toHaveLength(1);
-    expect(rows[0].name).toBe("newar");
-  });
-
-  it("root 为空串时原样返回过滤后的列表（尚未选择工作区）", () => {
-    const list = [project("pm", "C:\\w\\aier\\pm")];
-    expect(workspaceRows(list, "")).toEqual(list);
+  it("空输入返回空（导入入口由 TreeHeader / 树顶常驻按钮负责）", () => {
+    expect(workspaceRows([])).toEqual([]);
   });
 });

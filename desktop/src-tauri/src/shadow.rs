@@ -10,15 +10,19 @@
 //! - 只有 `.classpath` 没有 `.project` 会退化成 invisible project，classpath 全部忽略。
 //!
 //! **安全**：本模块对工作副本只读。影子目录里唯一会被删的东西是「链接」本身（`remove_dir` 只摘链接、
-//! 不碰目标），且仅限确实是链接的条目——绝不对影子目录里的任何路径做 `remove_dir_all`，那会沿 junction 删到用户源码。
+//! 不碰目标），且仅限确实是链接的条目——绝不对影子目录里的任何路径做 `remove_dir_all`，那会沿 junction 删到用户源码
+//! （链接层在子模块 `links`，红线在那里守着）。
 //!
 //! 纯逻辑模块，不含 tauri 类型（原因见 workspace.rs 头注释）。
 
+mod links;
+
+/// 链接层经此再导出：外部调用路径（集成测试 `nc_forge::shadow::ensure_link`）不随拆分改变。
+pub use links::ensure_link;
+use links::{sweep_shadow, write_if_changed};
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-// 只有 Windows 的 create_link（mklink /J）用得到；非 Windows 平台导入会报 unused。
-#[cfg(windows)]
-use std::process::Command;
 
 use crate::build_layout::{dedupe_paths, eq_path, ModuleLayout};
 use crate::compile;
@@ -141,152 +145,6 @@ pub fn render_prefs(utf8_files: &[String]) -> String {
     out
 }
 
-// ───────────────────────── 目录链接 ─────────────────────────
-
-#[cfg(windows)]
-fn create_link(link: &Path, target: &Path) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    // junction 不需要管理员权限（目录符号链接需要）。std 没有创建 junction 的接口，只能走 mklink
-    let out = Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| format!("无法调用 mklink: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "创建目录链接失败（{} → {}）",
-            link.display(),
-            target.display()
-        ))
-    }
-}
-
-#[cfg(not(windows))]
-fn create_link(link: &Path, target: &Path) -> Result<(), String> {
-    std::os::unix::fs::symlink(target, link).map_err(|e| format!("创建目录链接失败: {e}"))
-}
-
-/// 摘掉一个链接。只用 `remove_dir`（对 junction 只删链接本身），目标目录原样不动。
-fn remove_link(link: &Path) -> Result<(), String> {
-    std::fs::remove_dir(link)
-        .or_else(|_| std::fs::remove_file(link))
-        .map_err(|e| format!("摘除目录链接失败（{}）: {e}", link.display()))
-}
-
-fn is_link(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
-}
-
-/// 站到一边去的旧副本的后缀（`aert` → `aert.orphan-20261107-160012`）。
-const ORPHAN_MARK: &str = ".orphan-";
-
-/// 把影子目录里挡路的实体改名挪开（**不删**）。
-///
-/// 影子目录是纯派生数据区（工作副本里才是本体），但真出现异常时删除仍是不必要的风险：
-/// 改名留下一份证据，用户能自己翻、也能自己删。
-fn move_aside(path: &Path) -> Result<PathBuf, String> {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("影子目录条目没有文件名: {}", path.display()))?;
-    // 复用现成的 UTC 时间戳格式化，别为这点事写第三份日期数学
-    let stamp = crate::bmf_publish::utc_stamp_compact(crate::build_state::now_ms());
-    let mut dest = path.with_file_name(format!("{name}{ORPHAN_MARK}{stamp}"));
-    for n in 2..100 {
-        if std::fs::symlink_metadata(&dest).is_err() {
-            break;
-        }
-        dest = path.with_file_name(format!("{name}{ORPHAN_MARK}{stamp}-{n}"));
-    }
-    std::fs::rename(path, &dest).map_err(|e| {
-        format!(
-            "影子目录里的 {} 不是链接，改名挪开也失败了（{e}）；请手工删除它后重试",
-            path.display()
-        )
-    })?;
-    Ok(dest)
-}
-
-/// 确保 `link` 是指向 `target` 的链接。返回是否有改动。
-///
-/// 已存在但不是链接的实体（备份/复制工具会把 junction **展开**成真目录再还原），
-/// 不再中止整个语言服务：改名挪开（见 [`move_aside`]）后照常建链接，
-/// 挪到哪记进 `displaced`，由调用方记日志。以前这里直接报错，用户只看到
-/// 「影子目录不是链接」，除了手工删目录没有出路。
-pub fn ensure_link(
-    link: &Path,
-    target: &Path,
-    displaced: &mut Vec<(PathBuf, PathBuf)>,
-) -> Result<bool, String> {
-    if std::fs::symlink_metadata(link).is_ok() {
-        if !is_link(link) {
-            displaced.push((link.to_path_buf(), move_aside(link)?));
-        } else {
-            let same = matches!(
-                (std::fs::canonicalize(link), std::fs::canonicalize(target)),
-                (Ok(a), Ok(b)) if a == b
-            );
-            if same {
-                return Ok(false);
-            }
-            remove_link(link)?;
-        }
-    }
-    create_link(link, target)?;
-    Ok(true)
-}
-
-/// 清掉影子目录里不属于当前工程的东西，返回是否有改动。
-///
-/// - 链接：直接摘（切模块时旧模块的链接，目标目录原样不动）
-/// - 非链接的普通目录（被外部工具展开的副本）：改名挪开，不删
-/// - 文件、点开头的目录（`.settings/`、`.classpath`、`.project`、`*.orphan-*`）：不碰
-///
-/// `keep` 是「本次要链的模块名清单」：single 模式传 `[module]`，flat 传全部模块。
-/// 🔴 `OUTPUT_DIR` 必须单独放过：它是影子工程自己的产物目录，既不是模块链接、
-/// 也不在模块清单里，按旧逻辑会被 `move_aside` 挪走 —— 而 flat 的每条 src 都声明了
-/// `output="shadow-bin/<模块>"`，目录被挪走后 jdt.ls 会报 classpath 无效。
-fn sweep_shadow(
-    shadow: &Path,
-    keep: &[String],
-    displaced: &mut Vec<(PathBuf, PathBuf)>,
-) -> Result<bool, String> {
-    let mut changed = false;
-    for e in std::fs::read_dir(shadow)
-        .map_err(|e| format!("读取影子目录失败: {e}"))?
-        .flatten()
-    {
-        let p = e.path();
-        let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-            continue;
-        };
-        if name == OUTPUT_DIR || keep.iter().any(|k| k == &name) {
-            continue;
-        }
-        if is_link(&p) {
-            remove_link(&p)?;
-            changed = true;
-        } else if p.is_dir() && !name.starts_with('.') && !name.contains(ORPHAN_MARK) {
-            displaced.push((p.clone(), move_aside(&p)?));
-            changed = true;
-        }
-    }
-    Ok(changed)
-}
-
-/// 内容没变就不写：不然 jdt.ls 会每次都重新导入工程。返回是否写了。
-fn write_if_changed(path: &Path, content: &str) -> Result<bool, String> {
-    if std::fs::read_to_string(path).is_ok_and(|old| old == content) {
-        return Ok(false);
-    }
-    std::fs::write(path, content).map_err(|e| format!("写 {} 失败: {e}", path.display()))?;
-    Ok(true)
-}
-
 // ───────────────────────── 生成 ─────────────────────────
 
 pub struct ShadowSpec<'a> {
@@ -307,19 +165,24 @@ pub struct ShadowSpec<'a> {
     ///
     /// 清单由 [`workspace_modules`] 给出（全工作区、真有 `.java` 的模块）。
     pub extra_modules: Option<&'a [String]>,
+    /// **别的工作区工程**的模块目录名（[`module_dir_names`] 的口径）：只保名，不链。
+    ///
+    /// 影子目录是跨工程共用的一份（`config_dir/lang/shadow`，不按工程分）。v2 起同一个
+    /// 工作区里多个工程来回用，`sweep_shadow` 若只认「本次链接」，上次给别个工程链的
+    /// junction 会被摘掉——切回那个工程就要重新冷导 3~6 分钟（0.6.0 验收口径：「jdt.ls
+    /// 多工程切换不丢补全」）。这些名字进 keep，链接就留着；它们自己的 src 根 /
+    /// classpath 仍由按那个根发起的那次 `generate` 负责，这里不越界。
+    ///
+    /// 只列目录名（不扫源码）：这份清单每次 launch 都要跨全部显示工程算一遍。
+    pub keep_extra: &'a [String],
 }
 
-/// 工作区里「真有 `.java`」的模块名（按字典序，结果稳定）。
+/// 模块目录名（按字典序，结果稳定）——只看目录形态，**不扫源码**。
 ///
-/// 🔴 判据是**有源文件**，不是「有 `src/public` 之类的目录」：S0 实测本机 59 个目录含
-/// `SRC_DIRS`，其中 6 个是空壳。按目录判会给 jdt.ls 塞 6 个空源根，它会报 classpath 警告，
-/// 也白白拉长 import。
-///
-/// 不取 `eclipse_cp::graph()`：那是**工程级依赖闭包**，本机 `newar` 的闭包只有它自己
-/// （模块不是独立 project），而用户要跳的恰恰是闭包外的模块。
-///
-/// 成本：一次全量 `collect_sources`（本机 7517 文件约 1~2s）。调用方应缓存，别在每帧调。
-pub fn workspace_modules(workspace_root: &Path) -> Vec<String> {
+/// 判据到「有 `SRC_DIRS` 之一」为止：这是 `workspace_modules` 的廉价前置，
+/// 也是 v2 影子 keep 清单的算法（那份清单每次 launch 都要跨全部显示工程算一遍，
+/// 付不起 `collect_sources` 的全量扫）。
+pub fn module_dir_names(workspace_root: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(workspace_root) else {
         return Vec::new();
     };
@@ -336,12 +199,27 @@ pub fn workspace_modules(workspace_root: &Path) -> Vec<String> {
         if !SRC_DIRS.iter().any(|d| p.join(d).is_dir()) {
             continue;
         }
-        if !compile::collect_sources(&p).is_empty() {
-            out.push(name);
-        }
+        out.push(name);
     }
     out.sort();
     out
+}
+
+/// 工作区里「真有 `.java`」的模块名（按字典序，结果稳定）。
+///
+/// 🔴 判据是**有源文件**，不是「有 `src/public` 之类的目录」：S0 实测本机 59 个目录含
+/// `SRC_DIRS`，其中 6 个是空壳。按目录判会给 jdt.ls 塞 6 个空源根，它会报 classpath 警告，
+/// 也白白拉长 import。
+///
+/// 不取 `eclipse_cp::graph()`：那是**工程级依赖闭包**，本机 `newar` 的闭包只有它自己
+/// （模块不是独立 project），而用户要跳的恰恰是闭包外的模块。
+///
+/// 成本：一次全量 `collect_sources`（本机 7517 文件约 1~2s）。调用方应缓存，别在每帧调。
+pub fn workspace_modules(workspace_root: &Path) -> Vec<String> {
+    module_dir_names(workspace_root)
+        .into_iter()
+        .filter(|m| !compile::collect_sources(&workspace_root.join(m)).is_empty())
+        .collect()
 }
 
 #[derive(Debug)]
@@ -480,7 +358,13 @@ pub fn generate(spec: &ShadowSpec) -> Result<ShadowProject, String> {
             spec.workspace_root.display()
         ));
     }
-    changed |= sweep_shadow(spec.shadow_dir, &linked, &mut displaced)?;
+    // keep = 本次链接 ∪ 别的工作区工程的模块名：后者不链，只是不许被 sweep 摘掉
+    // （影子目录跨工程共用，摘了切回去就要重新冷导，见 `ShadowSpec::keep_extra`）。
+    let mut keep = linked.clone();
+    keep.extend(spec.keep_extra.iter().cloned());
+    keep.sort();
+    keep.dedup();
+    changed |= sweep_shadow(spec.shadow_dir, &keep, &mut displaced)?;
 
     // 2. 源根与源文件：按「真有 src 目录」筛（`workspace_modules` 已保证有 .java）
     let mut src_dirs: Vec<String> = Vec::new();
@@ -596,6 +480,8 @@ pub fn generate(spec: &ShadowSpec) -> Result<ShadowProject, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // 链接层拆到子模块后，测试直接戳它的内部件（`ensure_link` 走 `pub use` 再导出）
+    use super::links::{is_link, remove_link, ORPHAN_MARK};
 
     /// `sweep_shadow` 的 keep 清单：`keep(&["gl", "ic"])` 比一串 `to_string()` 好读。
     fn keep(names: &[&str]) -> Vec<String> {
@@ -888,6 +774,7 @@ mod tests {
             extra_jars: &[],
             overrides: &[],
             extra_modules: Some(&extra),
+            keep_extra: &[],
         })
         .unwrap();
         assert_eq!(p.modules, mods);
@@ -922,6 +809,7 @@ mod tests {
             extra_jars: &[],
             overrides: &[],
             extra_modules: None,
+            keep_extra: &[],
         })
         .unwrap();
         assert_eq!(single.modules, vec!["m1".to_string()]);
@@ -947,11 +835,110 @@ mod tests {
             extra_jars: &[],
             overrides: &[],
             extra_modules: Some(&[]),
+            keep_extra: &[],
         })
         .unwrap();
         assert_eq!(fallback.modules, vec!["m2".to_string()]);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// v2 F19：别的工作区工程的模块名进 keep——它们的链接是上次按那个根生成时留下
+    /// 的（影子目录跨工程共用），sweep 不许摘：摘了切回那个工程就要重新冷导 3~6 分钟。
+    #[test]
+    fn keep_extra_保护别工程的链接不被摘() {
+        let base = temp("keep-extra");
+        let ws = base.join("ws");
+        for m in ["m1", "m2"] {
+            let d = ws.join(m).join("src/private/p");
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join(format!("{}.java", m.to_uppercase())),
+                "package p;\npublic class X {}\n",
+            )
+            .unwrap();
+        }
+        // 另一个工程的模块（不同根）：假装上一次按它生成过，链接还在影子目录里
+        let other = base.join("other");
+        std::fs::create_dir_all(other.join("omod/src/public")).unwrap();
+        std::fs::write(other.join("omod/src/public/O.java"), "public class O {}\n").unwrap();
+
+        let nc_home = base.join("nc");
+        std::fs::create_dir_all(&nc_home).unwrap();
+        let index = ClassIndex::build(vec![]);
+        let shadow = base.join("shadow");
+        std::fs::create_dir_all(&shadow).unwrap();
+        ensure_link(&shadow.join("omod"), &other.join("omod"), &mut Vec::new()).unwrap();
+
+        // single 给 m1 生成：keep_extra 带上 omod ⇒ 链接必须留着
+        let p = generate(&ShadowSpec {
+            workspace_root: &ws,
+            module: "m1",
+            nc_home: &nc_home,
+            shadow_dir: &shadow,
+            index: &index,
+            extra_jars: &[],
+            overrides: &[],
+            extra_modules: None,
+            keep_extra: &["omod".to_string()],
+        })
+        .unwrap();
+        assert_eq!(p.modules, vec!["m1".to_string()]);
+        assert!(
+            is_link(&shadow.join("omod")),
+            "别工程的链接不许被 sweep 摘掉"
+        );
+
+        // keep_extra 为空：single 只认本次链接 ⇒ 照旧摘（回归钉，别把保护面扩太大）
+        let p2 = generate(&ShadowSpec {
+            workspace_root: &ws,
+            module: "m1",
+            nc_home: &nc_home,
+            shadow_dir: &shadow,
+            index: &index,
+            extra_jars: &[],
+            overrides: &[],
+            extra_modules: None,
+            keep_extra: &[],
+        })
+        .unwrap();
+        assert!(!p2.modules.contains(&"omod".to_string()));
+        assert!(
+            std::fs::symlink_metadata(shadow.join("omod")).is_err(),
+            "没有 keep_extra 时旧链接照旧被摘"
+        );
+        assert!(
+            other.join("omod/src/public/O.java").is_file(),
+            "摘链接绝不能删到目标里的文件"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// `module_dir_names` 是 `workspace_modules` 的廉价前置：只看目录形态（有
+    /// `SRC_DIRS` 之一），空壳模块也列出来——v2 的影子 keep 清单每次 launch 都要
+    /// 跨全部显示工程算一遍，付不起全量 `collect_sources`。
+    #[test]
+    fn module_dir_names_只看目录形态不扫源码() {
+        let ws = temp("dir-names").join("ws");
+        for m in ["m1", "m2"] {
+            std::fs::create_dir_all(ws.join(m).join("src/public")).unwrap();
+        }
+        std::fs::write(ws.join("m1/src/public/A.java"), "public class A {}\n").unwrap();
+        std::fs::create_dir_all(ws.join("m3/srcx")).unwrap();
+        std::fs::create_dir_all(ws.join("out/p")).unwrap();
+        std::fs::create_dir_all(ws.join(".hidden/src/public")).unwrap();
+
+        assert_eq!(
+            module_dir_names(&ws),
+            vec!["m1".to_string(), "m2".to_string()],
+            "空壳也算模块目录（判据不到源码）"
+        );
+        assert_eq!(
+            workspace_modules(&ws),
+            vec!["m1".to_string()],
+            "真有 .java 的才进 flat 清单"
+        );
+        let _ = std::fs::remove_dir_all(ws.parent().unwrap());
     }
 
     /// 端到端：生成影子工程 → 真实 jdt.ls 打开 → 跳转、看源码、找未打开的 UTF-8 文件里的中文类。
@@ -996,6 +983,7 @@ mod tests {
             extra_jars: &[],
             overrides: &[],
             extra_modules: None,
+            keep_extra: &[],
         };
         let first = generate(&spec).unwrap();
         assert!(first.changed);
@@ -1189,6 +1177,7 @@ mod tests {
             extra_jars: &[],
             overrides: &[],
             extra_modules: None,
+            keep_extra: &[],
         };
         let p = generate(&spec).unwrap();
         println!(

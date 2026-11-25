@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Dialog } from "../ui/dialog";
@@ -7,6 +7,8 @@ import { replaceWorkspace, type SearchOptions } from "../../lib/search";
 import { sameSearchCriteria } from "../../lib/searchScope";
 import { previewReplacedLine, replacePlan } from "../../lib/replacePreview";
 import type { SearchForm } from "../../lib/searchStore";
+import type { ResultHit } from "../../lib/searchResults";
+import { ReplaceDoneSummary } from "./ReplaceDoneSummary";
 
 type Phase = "confirm" | "running" | "done";
 
@@ -21,6 +23,10 @@ type Phase = "confirm" | "running" | "done";
  *    难查得多。所以 running 阶段遮罩/Esc/关闭全部失效，只显示进度文案。
  * 3. **改完必须提醒「搜索结果过期了」**：磁盘变了屏幕没变，不提示的话用户会拿旧结果
  *    继续判断。不自动重搜（又一次全盘扫描，0.6~20s），把「重新搜索」摆出来让人点。
+ *
+ * v2（0.6.0）起两个范围都能替换：「全部工程」后端对每个显示工程各改一遍
+ * （`search_replace` 多根），确认框与结果汇总按工程分段——SVN 还原是按 wc 做的，
+ * 「一共改了多少」说不出「改了哪个工程」。
  */
 export function ReplaceBar({
   form,
@@ -40,8 +46,18 @@ export function ReplaceBar({
    */
   stale: boolean;
 }) {
-  const hits = form.outcome?.hits ?? [];
+  // 全部工程的结果按工程分组存放，这里摊平并补上工程归属：同一个相对路径在
+  // 两个工程里都有命中时是两个文件（`replacePlan` 按 root+path 计）。
+  const hits = useMemo<ResultHit[]>(() => {
+    if (form.scope === "all") {
+      return (form.projectOutcome?.projects ?? []).flatMap((p) =>
+        p.outcome.hits.map((h) => ({ ...h, project: p.project, root: p.root })),
+      );
+    }
+    return form.outcome?.hits ?? [];
+  }, [form.scope, form.projectOutcome, form.outcome]);
   const plan = replacePlan(hits);
+  const multiProject = plan.byProject.length > 1;
   /**
    * 结果对应的条件快照。没有快照（旧状态）或与当前表单不一致时一律不许替换：
    * 确认框列的是旧结果的改动面，后端却按新条件全盘改写——不可撤销的错配。
@@ -49,7 +65,17 @@ export function ReplaceBar({
   const snapshot = form.outcomeOptions;
   const criteriaStale = !snapshot || !sameSearchCriteria(snapshot, options);
   const shownQuery = snapshot?.text ?? form.query;
-  const scopeBlocked = stale || criteriaStale || form.running || !!form.outcome?.truncated || !!form.outcome?.cancelled;
+  // 截断 / 取消的结果不许替换：确认框列的改动面比实际少，而这是不可撤销的一次性
+  // 写盘。搜索器本就不会给这种结果留快照（`searchRunner`），这里再挡一道是
+  // 「看到的就是会被改的」这条纪律的双保险——两种范围都查。
+  const truncated =
+    form.scope === "all"
+      ? !!form.projectOutcome?.truncated ||
+        (form.projectOutcome?.projects ?? []).some((p) => p.outcome.truncated)
+      : !!form.outcome?.truncated;
+  const cancelled =
+    form.scope === "all" ? !!form.projectOutcome?.cancelled : !!form.outcome?.cancelled;
+  const scopeBlocked = stale || criteriaStale || form.running || truncated || cancelled;
   // 惰性初值：替换在跑时切走再回来，直接进入 running——不能让人再点一次「替换」
   const [phase, setPhase] = useState<Phase>(() => (form.replacing ? "running" : "confirm"));
   const [open, setOpen] = useState(false);
@@ -146,9 +172,21 @@ export function ReplaceBar({
               <b className="text-foreground">{plan.hits}</b> 处。
             </p>
 
+            {multiProject && (
+              <p className="mt-1 text-[12px] text-muted-foreground">
+                涉及工程：
+                {plan.byProject.map((p) => (
+                  <span key={`${p.root ?? p.project}\u0000${p.project}`} className="ml-1.5">
+                    <b className="text-foreground">{p.project}</b> {p.files} 个文件 / {p.hits} 处
+                  </span>
+                ))}
+              </p>
+            )}
+
             <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] leading-relaxed">
               <b className="text-destructive-ink">这会直接改写磁盘上的文件</b>
               ：不经过编辑器、不进撤销历史，误操作只能靠 SVN 还原。
+              {multiProject ? "涉及多个工程，还原要按各自的 wc 分别做。" : ""}
               混合换行、或编码无法无损往返的文件会被跳过（结束后报数，不会硬改）。
               {form.outcome?.truncated && (
                 <>当前搜索结果已到上限，实际改动可能比上面更多。</>
@@ -175,9 +213,12 @@ export function ReplaceBar({
             {plan.top.length > 0 && (
               <div className="mt-3 max-h-32 overflow-auto rounded-lg border border-border px-3 py-2 text-[12px]">
                 {plan.top.map((f) => (
-                  <div key={f.path} className="flex items-center gap-2 py-0.5">
+                  <div key={`${f.project ?? ""}\u0000${f.path}`} className="flex items-center gap-2 py-0.5">
                     <Icon name="file" size={12} className="flex-shrink-0 text-primary" />
                     <span className="truncate font-mono">{f.path}</span>
+                    {f.project && (
+                      <span className="flex-shrink-0 rounded bg-muted px-1 text-[11px] text-muted-foreground">{f.project}</span>
+                    )}
                     <span className="ml-auto flex-shrink-0 text-muted-foreground">{f.count} 处</span>
                   </div>
                 ))}
@@ -203,7 +244,7 @@ export function ReplaceBar({
 
             {error && (
               <div className="mt-3 flex items-start gap-1.5 text-[12px] text-destructive-ink">
-                <Icon name="alertTriangle" size={13} className="mt-px flex-shrink-0" />
+                <Icon name="alertTriangle" size={13} className="mt-0.5 flex-shrink-0" />
                 <span className="break-all">{error}</span>
               </div>
             )}
@@ -223,7 +264,7 @@ export function ReplaceBar({
           <div className="py-6">
             <div className="flex items-center justify-center gap-2 text-sm">
               <Spinner size={16} />
-              正在替换…（与搜索同样的扫描范围）
+              {multiProject ? "正在逐个工程替换…" : "正在替换…"}（与搜索同样的扫描范围）
             </div>
             <p className="mt-2 text-center text-[11.5px] text-muted-foreground">
               写盘期间不能中断：改一半比多等一会儿难查得多。机械盘上可能要几十秒。
@@ -232,48 +273,12 @@ export function ReplaceBar({
         )}
 
         {phase === "done" && form.replaceOutcome && (
-          <>
-            <p className="mt-2 text-sm">
-              改写 <b>{form.replaceOutcome.filesChanged}</b> 个文件、共
-              <b>{form.replaceOutcome.replacements}</b> 处
-              （扫描 {form.replaceOutcome.filesScanned} 个文件，
-              {(form.replaceOutcome.elapsedMs / 1000).toFixed(1)}s）。
-            </p>
-            {form.replaceOutcome.skippedUnsafe > 0 && (
-              <p className="mt-1.5 text-[12px] text-warning-ink">
-                跳过 {form.replaceOutcome.skippedUnsafe} 个文件：混合换行或编码无法无损往返，
-                没有硬改。需要改这些文件请手动处理。
-              </p>
-            )}
-            {form.replaceOutcome.truncated && (
-              <p className="mt-1.5 text-[12px] text-warning-ink">
-                到了时间预算提前停了：没改到的文件不代表没有匹配，请重新搜索确认。
-              </p>
-            )}
-            {form.replaceOutcome.errors.length > 0 && (
-              <div className="mt-2 max-h-28 overflow-auto rounded-lg border border-destructive/30 px-3 py-2 text-[11.5px] leading-relaxed">
-                {form.replaceOutcome.errors.map((e) => (
-                  <div key={e} className="break-all">
-                    {e}
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={close}>
-                完成
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  close();
-                  onReSearch();
-                }}
-              >
-                重新搜索
-              </Button>
-            </div>
-          </>
+          <ReplaceDoneSummary
+            outcome={form.replaceOutcome}
+            multiProject={multiProject}
+            onClose={close}
+            onReSearch={onReSearch}
+          />
         )}
       </Dialog>
     </>

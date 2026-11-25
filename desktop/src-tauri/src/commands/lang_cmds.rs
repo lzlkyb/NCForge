@@ -531,6 +531,33 @@ fn remove_legacy_data(base: &Path) {
 /// 这不是失败，`stop_now` 已经把状态置成 stopped 了。
 const CANCELLED: &str = "启动已取消：准备期间停止或切换了工作区";
 
+/// 别的工作区工程的模块目录名（v2 F19 的影子 keep 清单，`ShadowSpec::keep_extra`）。
+///
+/// 从 merge 显示集合里挑出**非当前根**的工程，各列一层目录名（`module_dir_names`
+/// 的口径：有 `SRC_DIRS` 之一、不扫源码——这份清单每次 launch 都要跨全部显示工程
+/// 算一遍，付不起 `workspace_modules` 的全量 `collect_sources`）。名字只进
+/// `sweep_shadow` 的 keep：不链、不进 classpath，那些由按那个根发起的那次 launch 负责。
+///
+/// 🔴 **不套 working set**：与 `allowed_project_roots` 同一理由——藏起来的工程可能
+/// 还有开着的标签，它的链接一旦被摘，那些文件就再也映射不回影子 URI。
+fn other_projects_module_names(
+    primary: Option<&str>,
+    members: Option<&[crate::config::ProjectMemberConfig]>,
+    overrides: &[crate::eclipse_cp::LinkedOverride],
+    current_root: &Path,
+) -> Vec<String> {
+    let Some(primary) = primary else {
+        return Vec::new();
+    };
+    let current = current_root.to_string_lossy();
+    crate::workspace_projects::merge(Path::new(primary), overrides, members, None)
+        .into_iter()
+        .filter_map(|p| p.root)
+        .filter(|r| !crate::workspace_projects::same_root(r, &current))
+        .flat_map(|r| shadow::module_dir_names(Path::new(&r)))
+        .collect()
+}
+
 fn launch(
     app: &tauri::AppHandle,
     state: &Arc<AppState>,
@@ -573,8 +600,19 @@ fn launch(
     )?;
 
     // 覆盖表：影子工程要和编译/启动用同一份（launch 是同步函数，用 blocking_lock）
-    let overrides =
-        crate::eclipse_cp::active_overrides(&state.config.blocking_read().linked_overrides);
+    let (overrides, primary, members) = {
+        let cfg = state.config.blocking_read();
+        (
+            crate::eclipse_cp::active_overrides(&cfg.linked_overrides),
+            cfg.workspace_root.clone(),
+            cfg.project_members.clone(),
+        )
+    };
+    // 别的工作区工程的模块目录名（只保名不链）：影子目录跨工程共用，sweep 只认本次
+    // 链接会摘掉别个工程的 junction——切回去就要重新冷导 3~6 分钟（0.6.0 验收口径
+    // 「jdt.ls 多工程切换不丢补全」）。算在锁外：merge 要读各工程的 .classpath。
+    let keep_extra =
+        other_projects_module_names(primary.as_deref(), members.as_deref(), &overrides, root);
     let base = state.config_dir.join("lang");
     let shadow_dir = base.join("shadow");
     // jdt.ls 的工作区缓存按「工作区 + 模块 + NC home + jdt.ls 目录」各存一份：
@@ -606,6 +644,7 @@ fn launch(
         overrides: &overrides,
         // None = single（回滚路径 / `lang.shadowMode = single`），Some = flat
         extra_modules: (shadow == ShadowMode::Flat).then_some(flat_modules.as_slice()),
+        keep_extra: &keep_extra,
     })?;
     // 留下形态与规模：出问题时能一眼看出是 single 还是 flat、挂了多少源根
     log::info!(

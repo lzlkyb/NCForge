@@ -220,6 +220,25 @@ pub struct AppConfig {
     /// 匹配不到的名字当作没配过（工程改名/换盘后不静默失效），见 `workspace_projects`。
     #[serde(default)]
     pub project_working_set: Option<Vec<String>>,
+    /// 用户**显式导入**工作区的工程清单（v2 判据，2026-11-24 拍板）。
+    ///
+    /// `None` = 未初始化：树顶只有主工程兜底行 + 常驻「导入工程…」入口，
+    /// **不自动扫目录、不提示导入**；`Some(vec)` = 用户的导入顺序，树顶 / 搜索 /
+    /// 读写白名单 / SVN / 元数据索引同一份。`path` 允许工作区外（链接导入）。
+    ///
+    /// 🔴 与 `workspace_dir` 同样**刻意不进** `config_io::ExportableConfig`：
+    /// 机器本地目录布局，导到别机只会指向不存在的路径。
+    #[serde(default)]
+    pub project_members: Option<Vec<ProjectMemberConfig>>,
+}
+
+/// 一条导入的工程：名字（树顶 / 分组展示用）+ 绝对路径（白名单与归属判定用）。
+// @ts-mirror response
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectMemberConfig {
+    pub name: String,
+    pub path: String,
 }
 
 /// 一条工程关联覆盖。
@@ -413,6 +432,7 @@ impl Default for AppConfig {
             linked_overrides: Vec::new(),
             workspace_dir: None,
             project_working_set: None,
+            project_members: None,
         }
     }
 }
@@ -507,15 +527,17 @@ mod tests {
         assert!(cfg.persistent_worker);
     }
 
-    /// 多工程显示的两个字段：老配置（缺这两个键）必须能反序列化，且都是 None
+    /// 多工程显示的几个字段：老配置（缺这些键）必须能反序列化，且都是 None
     /// —— None 的语义就是「用默认行为」，与加字段之前完全一致。
     #[test]
     fn multi_project_fields_default_none_on_old_config() {
         let mut v = serde_json::to_value(AppConfig::default()).unwrap();
         v.as_object_mut().unwrap().remove("workspace_dir");
         v.as_object_mut().unwrap().remove("project_working_set");
+        v.as_object_mut().unwrap().remove("project_members");
         let cfg: AppConfig = serde_json::from_value(v).unwrap();
         assert!(cfg.workspace_dir.is_none());
         assert!(cfg.project_working_set.is_none());
+        assert!(cfg.project_members.is_none());
     }
 }

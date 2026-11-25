@@ -41,8 +41,9 @@ const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
  * - **范围与文本选项常显**：浮层内的文件过滤与替换放在「更多」。
  * - **点命中打开文件并定位行**：调用方通过 `onOpenFile` 接到文件页的打开管道。
  * - **默认搜全部显示工程**：工作区里的工程互相引用（接口在 A 工程、调用在 B 工程）是 NC
- *   二开的日常，只搜范围工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对范围
- *   工程开放——一次改写多个工程不可撤销，确认框也列不清跨工程的改动面。
+ *   二开的日常，只搜一个工程会把跨工程引用漏掉。v2 去掉「当前工程」身份后「范围
+ *   工程」档删除，只剩「全部工程」+「组件」；替换与「编辑匹配」对两档都开放——
+ *   写盘按命中文件所属工程各自进行（后端 `search_replace` 多根）。
  *
  * 条件栏在 `search/SearchBar`，结果区在 `search/SearchResults`；本文件只做取数与接线。
  * 组件保持「纯内容」：浮层负责入口输入与焦点，本组件负责条件与结果。
@@ -55,7 +56,7 @@ export function SearchTab({
   onOpenLibraryFile = hit => requestSearchOpen({ kind: "library", hit }),
   embedded = false,
 }: {
-  /** 显示工程清单（工作区口径，Eclipse Package Explorer）；「全部工程」的芯片数字、范围工程名都靠它。 */
+  /** 显示工程清单（工作区口径，Eclipse Package Explorer）；「全部工程」的芯片数字靠它。 */
   embedded?: boolean;
   projects: LinkedProject[];
   onOpenFile: (path: string, line: number, column?: number) => void;
@@ -166,16 +167,26 @@ export function SearchTab({
     );
   };
 
-  // 结果是别的工作区搜出来的（只对当前范围有意义；全部工程的结果自带工程根）：
-  // 替换必须禁用。否则确认框拿旧工作区的改动面骗人，实际改写的是新工作区的文件。
-  const stale =
-    isSingleScope(form.scope) && form.outcomeRoot !== null && form.outcomeRoot !== root;
-  // 组件范围与范围工程一样只碰范围工程根：替换、编辑匹配都按这条路开放
+  // 结果是别的工作区搜出来的（两种范围都算）：替换与编辑匹配必须禁用。
+  // 否则确认框拿旧工作区的改动面骗人，实际改写的是新工作区的文件。
+  // 「全部工程」的命中虽各自带着工程根，但工程清单本身属于旧工作区的配置。
+  const stale = form.outcomeRoot !== null && form.outcomeRoot !== root;
   const single = isSingleScope(form.scope);
+  const truncated = single
+    ? !!form.outcome?.truncated
+    : !!form.projectOutcome?.truncated || (form.projectOutcome?.projects ?? []).some((p) => p.outcome.truncated);
+  const cancelled = single ? !!form.outcome?.cancelled : !!form.projectOutcome?.cancelled;
+  // 两种范围的命中行（全部工程补上工程归属）：替换的改动面、编辑匹配的写回都用它。
+  const resultHits = useMemo<ResultHit[]>(() => {
+    if (single) return form.outcome?.hits ?? [];
+    return (form.projectOutcome?.projects ?? []).flatMap((p) =>
+      p.outcome.hits.map((h) => ({ ...h, project: p.project, root: p.root })),
+    );
+  }, [single, form.outcome, form.projectOutcome]);
 
   const projectCount = projects.filter((p) => p.root).length;
-  // 范围工程名：芯片提示、单工程结果的归属头都用它。清单里没有（会话根换了、
-  // 清单还没读到）时取目录名，别显示空白。
+  // 当前工程身份名（会话根）：组件范围的 manifest 与归属头用它。清单里没有
+  // （会话根换了、清单还没读到）时取目录名，别显示空白。
   const currentName =
     projects.find((p) => p.root && root && p.root.toLowerCase() === root.toLowerCase())?.name ??
     (root ? baseName(root) : "");
@@ -193,7 +204,6 @@ export function SearchTab({
         history={history}
         loading={loading}
         projectCount={projectCount}
-        currentName={currentName}
         components={componentChoices}
         audit={audit}
         update={update}
@@ -205,7 +215,8 @@ export function SearchTab({
       <SearchPackNotice status={packStatus} />
       {/* 浮层里的依赖命中随结果滚动，避免占满低窗口；独立视图保留原布局。 */}
       {!embedded && jarResults}
-      {single && (!embedded || form.more) && (
+      {/* 替换对两个范围都开放（v2 多根写盘）；ReplaceBar 自己在无命中时收起。 */}
+      {(!embedded || form.more) && (
         <ReplaceBar
           form={form}
           update={update}
@@ -214,9 +225,9 @@ export function SearchTab({
           stale={stale}
         />
       )}
-      {editing && single && form.outcome && root ? (
+      {editing && resultHits.length > 0 && root ? (
         <SearchEditPanel
-          hits={form.outcome.hits}
+          hits={resultHits}
           root={root}
           onClose={(refresh) => {
             setEditing(false);
@@ -234,7 +245,7 @@ export function SearchTab({
           resolvePath={resolvePath}
           ownerName={single ? currentName : undefined}
           onEdit={
-            single && root && !stale && !loading && !form.outcome?.truncated && !form.outcome?.cancelled && form.outcomeOptions && sameSearchCriteria(form.outcomeOptions, buildOptions(form)) ? () => setEditing(true) : undefined
+            root && !stale && !loading && !truncated && !cancelled && form.outcomeOptions && sameSearchCriteria(form.outcomeOptions, buildOptions(form)) ? () => setEditing(true) : undefined
           }
         />
       )}

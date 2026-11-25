@@ -76,7 +76,6 @@ const render = async (activePath: string | null = null, projects?: LinkedProject
         <TreeSvnContext.Provider value={svn}>
         <FileTree
           root={ROOT}
-          projects={projects}
           workspaceProjects={projects}
           activePath={activePath}
           onOpen={onOpen}
@@ -590,22 +589,24 @@ describe("多工程树", () => {
       (el) => el.querySelector(".wb-row-name")?.textContent === name,
     );
 
-  it("每个工程各占一行且彼此同构：范围行无徽标，别行只带关系徽标", async () => {
+  it("每个工程各占一行且彼此同构：无当前标记，别行只带来路徽标", async () => {
     await render(null, PROJECTS);
     const scope = projectRow("newar")!;
     const other = projectRow("lib")!;
-    // v4：没有「当前」标记——编译 / SVN 范围只在标题栏说明行表达（Eclipse 口径）
-    expect(scope.getAttribute("data-scope")).toBe("true");
-    expect(other.getAttribute("data-scope")).toBeNull();
-    expect(scope.querySelector(".wb-project-badge")).toBeNull();
+    // v2：没有「当前 / 范围」身份——工程行同构，编译按焦点文件所属工程走
+    expect(scope.hasAttribute("data-scope")).toBe(false);
+    expect(other.hasAttribute("data-scope")).toBe(false);
+    // 徽标两档（lib/linkedProjects::projectBadgeOf）：来路 = 依赖（闭包）/ 工作区（仅导入清单）。
+    // 主工程同构：也带「依赖」，没有单独的「主工程 / 范围」档
+    expect(scope.querySelector(".wb-project-badge")?.textContent).toBe("依赖");
     // lib 是 .classpath 依赖：来路徽标「依赖」，默认灰底（无 tone）
     expect(other.querySelector(".wb-project-badge")?.textContent).toBe("依赖");
     expect(other.querySelector(".wb-project-badge")?.getAttribute("data-tone")).toBeNull();
     expect(scope.getAttribute("aria-expanded")).toBe("true");
     expect(other.getAttribute("aria-expanded")).toBe("false");
-    // 标题栏说明行：N = 工作区工程数，M = 参与编译数，两份不同源
+    // 标题栏说明行：v2 无「当前工程」——共 N 个工程，均可编译 / 查看 SVN
     expect(container.querySelector(".wb-tree-scope")?.textContent)
-      .toBe("编译 / SVN 范围 newar · 共 2 个工程 · 2 个参与编译");
+      .toBe("共 2 个工程 · 均可编译 / 查看 SVN");
 
     // 范围工程已展开，依赖工程默认收起
     expect(rowByExact("modules")).toBeTruthy();
@@ -617,37 +618,39 @@ describe("多工程树", () => {
     expect(mocks.invoke).not.toHaveBeenCalledWith("fs_list_dir", { path: OTHER });
   });
 
-  it("SVN 计数只出现在范围工程行：别行不是 0，是没统计", async () => {
+  it("SVN 计数按各工程自己的统计摆：没有「只范围行有」的门", async () => {
     const svn = {
       files: new Map(),
       directories: new Map([[pathKey(ROOT), svnDir(4)], [pathKey(OTHER), svnDir(7)]]),
       summary: null,
     };
     await render(null, PROJECTS, svn);
+    // v2：工程行同构——provider 给了哪个根的统计，哪行就摆（§6 #5「只范围行有」作废）。
+    // 今天只有会话根扫过；批次 B 起每个导入工程各有自己的 wc 计数，启动全扫
     expect(projectRow("newar")?.querySelector(".wb-svn-count")?.textContent).toBe("4");
-    // provider 只拿得到范围 root 的统计：别行不摆数字，也不该被读屏念出来
-    expect(projectRow("lib")?.querySelector(".wb-svn-count")).toBeNull();
-    expect(projectRow("lib")?.getAttribute("aria-description")).toBeNull();
+    expect(projectRow("lib")?.querySelector(".wb-svn-count")?.textContent).toBe("7");
+    expect(projectRow("lib")?.getAttribute("aria-description")).toBe("7 个文件有本地改动");
   });
 
-  it("徽标四档：已停用 / 无 .classpath / 工作区 / 来路，范围工程自己那行没有", async () => {
-    const off = { ...project("offprj", "C:\\w\\offprj", "workspace" as const, 1), disabled: true };
-    const nocp = { ...project("nocpprj", "C:\\w\\nocpprj", "workspace" as const, 1), hasClasspath: false };
-    const ws = project("wsprj", "C:\\w\\wsprj", "workspace", 1);
-    const front = project("frontprj", "C:\\w\\frontprj", "front", 1);
-    await render(null, [project("newar", ROOT, "primary", 0), off, nocp, ws, front]);
+  it("徽标两档：无 .classpath / 来路（工作区 / 依赖），停用与范围档已删", async () => {
+    const nocp = { ...project("nocpprj", "C:\\w\\nocpprj", "member", 1), hasClasspath: false };
+    const ws = project("wsprj", "C:\\w\\wsprj", "member", 1);
+    const dep = project("depprj", "C:\\w\\depprj", "classpath", 1);
+    // 覆盖表停用不再有徽标：状态在「工程关联」弹框里看，工程行彼此同构
+    const off = { ...project("offprj", "C:\\w\\offprj", "classpath", 1), disabled: true };
+    await render(null, [project("newar", ROOT, "primary", 0), nocp, ws, dep, off]);
     const badge = (name: string) => projectRow(name)!.querySelector(".wb-project-badge");
-    // 判定顺序即优先级：已停用 → 无 .classpath → 来路；范围工程那行不带徽标
-    expect(badge("offprj")?.textContent).toBe("已停用");
-    expect(badge("offprj")?.getAttribute("data-tone")).toBe("off");
+    // 判定顺序即优先级：无 .classpath → 来路（member = 工作区，其余 = 依赖）
     expect(badge("nocpprj")?.textContent).toBe("无 .classpath");
     expect(badge("nocpprj")?.getAttribute("data-tone")).toBe("nocp");
     expect(badge("wsprj")?.textContent).toBe("工作区");
     expect(badge("wsprj")?.getAttribute("data-tone")).toBe("ws");
-    // 来路档（依赖 / 已提前）默认灰底，不描边
-    expect(badge("frontprj")?.textContent).toBe("已提前");
-    expect(badge("frontprj")?.getAttribute("data-tone")).toBeNull();
-    expect(badge("newar")).toBeNull();
+    expect(badge("depprj")?.textContent).toBe("依赖");
+    expect(badge("depprj")?.getAttribute("data-tone")).toBeNull();
+    // 主工程同构：也带「依赖」（来路 = 闭包），没有单独的「主工程 / 范围」档
+    expect(badge("newar")?.textContent).toBe("依赖");
+    // 停用只影响编译，不影响显示与徽标
+    expect(badge("offprj")?.textContent).toBe("依赖");
   });
 
   it("多工程一次收起全部根，保留目录缓存和可见的选择", async () => {
@@ -664,19 +667,20 @@ describe("多工程树", () => {
     expect(collapseButton().disabled).toBe(true);
   });
 
-  it("别工程的目录可写：菜单摆出新建，改名 / 删除可用；编译仍只归范围工程", async () => {
+  it("别工程的目录可写：菜单摆出新建，改名 / 删除可用；编译模块暂不摆", async () => {
     await render(null, PROJECTS);
     await click(projectRow("lib"));
     await rightClick(projectRow("lib")!);
 
-    // v4：同级工程从「只读浏览」变成可写（后端读写白名单同步放宽）
+    // v2：同级工程从「只读浏览」变成可写（后端读写白名单同步放宽）
     expect(menuItem("新建文件")).toBeTruthy();
     expect(menuItem("新建文件夹")).toBeTruthy();
     expect(menuItem("重命名")?.disabled).toBe(false);
     expect(menuItem("删除")?.disabled).toBe(false);
     // 复制路径这类不写盘的操作照旧
     expect(menuItem("复制路径")).toBeTruthy();
-    // 编译也没有：它不是可写问题，是「别工程不属于当前工作区的编译范围」，后端必拒
+    // 编译模块也没有：模块归属仍按会话根算（F12 批次 C 换成导入清单多根最长匹配），
+    // 后端编译目标也仍只认当前工程——不是可写问题，是批次未到
     expect(menuItem("编译模块")).toBeUndefined();
 
     // 别工程里的文件行同样能改名 / 删除

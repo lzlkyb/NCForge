@@ -10,16 +10,17 @@ import type { LibraryOutcome } from "./libraryFiles";
 import { cancelSearch } from "./search";
 
 /**
- * 搜索范围：全部显示工程 / 范围工程 / 范围工程里的某个业务组件。
+ * 搜索范围：全部显示工程 / 某个业务组件。
  *
  * 默认全部工程：工作区里的工程互相引用（接口在 A 工程、调用在 B 工程）是 NC
- * 二开的日常，只搜范围工程会把跨工程引用漏掉。替换与「编辑匹配」仍只对范围
- * 工程开放——一次改写多个工程不可撤销，且确认框列不清跨工程改动面。
+ * 二开的日常，只搜一个工程会把跨工程引用漏掉。v2（0.6.0）去掉「当前工程」身份后
+ * 「范围工程」档整体删除，「全部工程」是唯一默认档；替换与「编辑匹配」对两个档
+ * 都开放——写盘按命中文件所属工程各自进行（后端 `search_replace` 已多根）。
  *
- * `component` 是 `current` 的收窄（同样只碰范围工程根），范围由 manifest 决定，
- * 见 `lib/searchScope`。
+ * `component` 是「全部工程」里的收窄：范围由 manifest 决定，只属于**当前工程
+ * 身份**（会话根，编译/SVN/启动按它走），见 `lib/searchScope`。
  */
-export type SearchScope = "all" | "current" | "component";
+export type SearchScope = "all" | "component";
 
 /**
  * 搜索页的状态仓库（模块级，不随组件卸载消失）。
@@ -56,7 +57,8 @@ export interface SearchForm {
   outcome: SearchOutcome | null;
   /**
    * 全部工程的结果。与 `outcome` 互斥：哪个取决于发起搜索时的 `scope`。
-   * 分开存是因为替换 / 编辑匹配只认 `outcome`（当前工作区）。
+   * 分开存是因为结果模型不同：多工程按工程分组、路径相对各自工程根，
+   * 单工程（组件范围）是扁平的；替换按命中归属工程各自写盘，两种都要能替换。
    */
   projectOutcome: ProjectsSearchOutcome | null;
   /**
@@ -208,9 +210,9 @@ export function resetSearchForm(): void {
   form = {
     ...form,
     // 组件属于旧工作区的 manifest：留着它，新工程里同名的目录会被当成「刚选的组件」。
-    // 没有组件可言的「组件范围」也退回「范围工程」——否则芯片是灰的、实际却在搜整个工程。
+    // 没有组件可言的「组件范围」也退回「全部工程」——否则芯片是灰的、实际却在搜一个工程。
     component: null,
-    scope: form.scope === "component" ? "current" : form.scope,
+    scope: form.scope === "component" ? "all" : form.scope,
     outcome: null,
     projectOutcome: null,
     outcomeRoot: null,
@@ -232,9 +234,9 @@ export function resetSearchForm(): void {
 /**
  * 换搜索范围 / 换组件：连旧结果一起清掉。
  *
- * 不清的话会出现最坏的一种界面：切到「全部工程」后屏幕上是范围工程的结果，汇总行
- * 却按全部工程口径念；反过来，切回「范围工程」后替换入口对着上一次全部工程的结果
- * 开确认框——它没有 outcome，替换按钮其实是禁用的，但用户看到的是「搜到了却替换不了」。
+ * 不清的话会出现最坏的一种界面：切到「全部工程」后屏幕上是组件范围的结果，汇总行
+ * 却按全部工程口径念；反过来，切回「组件」后替换入口对着上一次全部工程的结果
+ * 开确认框——确认框列的是全工作区的改动面，按组件执行只会改一个模块。
  *
  * 组件范围同理：从 `bill` 切到 `gl` 后屏幕上的命中属于 `bill`，而替换会拿新的 `dirs`
  * 去改 `gl`——「看到的就是会被改的」这条不成立了。

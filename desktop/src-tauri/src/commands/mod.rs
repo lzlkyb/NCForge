@@ -73,6 +73,7 @@ mod vo_map_cmds;
 mod workspace_allowlist;
 mod workspace_cmds;
 mod workspace_edit_cmds;
+mod workspace_projects_cmds;
 
 pub use bmf_cmds::*;
 pub use bmf_excel_cmds::*;
@@ -137,6 +138,7 @@ pub use upm_cmds::*;
 pub use vo_map_cmds::*;
 pub use workspace_cmds::*;
 pub use workspace_edit_cmds::*;
+pub use workspace_projects_cmds::*;
 
 /// 前端可调用的全部 Tauri 命令登记表。**唯一真源**。
 ///
@@ -185,6 +187,8 @@ macro_rules! nc_forge_commands {
         $crate::commands::linked_projects,
         $crate::commands::tree_projects,
         $crate::commands::workspace_projects,
+        $crate::commands::workspace_candidates,
+        $crate::commands::save_project_members,
         $crate::commands::project_dependencies,
         $crate::commands::reveal_dependency_source,
         $crate::commands::set_linked_overrides,

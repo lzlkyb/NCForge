@@ -12,12 +12,13 @@ import { filePathKey } from "./workspace";
 export const treeProjects = () => invoke<LinkedProject[]>("tree_projects");
 
 /**
- * 树顶要显示的工程清单（Eclipse Package Explorer 口径 = 工作区目录里的工程）。
+ * 树顶要显示的工程清单（v2：**显示集合** = 后端 `workspace_projects::merge`——
+ * `.classpath` 闭包在前 + 用户导入清单按导入序补后 + 主工程兜底；无「当前工程」身份）。
  *
- * 与 `treeProjects()` 的区别是判据：那边是 `.classpath` 依赖闭包，`newar` 的
- * `.classpath` 一条 `/X` 引用都没有 ⇒ 闭包里只有它自己一行，同级工程全丢；这边是
- * 「工作区目录里有哪些带 `.project` 的目录」，换主工程也不丢。
- * 主工程永远在且排第一。`root` 传了先看那个工程（预演，与 `linkedProjects` 同理由）。
+ * 与 `treeProjects()` 的区别是判据：那边只有 `.classpath` 依赖闭包，`newar` 的
+ * `.classpath` 一条 `/X` 引用都没有 ⇒ 闭包里只有它自己一行，导入的同级工程全丢；
+ * 这边把用户显式导入的工程一并显示，顺序 = 闭包序 → 导入顺序。
+ * `root` 传了先看那个工程（预演，与 `linkedProjects` 同理由）。
  */
 export const workspaceProjects = (root?: string) =>
   invoke<LinkedProject[]>("workspace_projects", { root: root ?? null });

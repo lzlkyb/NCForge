@@ -19,7 +19,7 @@ const press = (element: HTMLElement, key: string, composing = false) => act(asyn
 beforeEach(async () => {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
   open.mockReset(); mocks.text.mockReset(); mocks.read.mockReset(); mocks.text.mockReturnValue("match first\ncontext\nmatch second"); resetSearchForm();
-  form = { ...getSearchForm(), scope: "current", outcome: outcome(), outcomeRoot: "D:/p", query: "match" };
+  form = { ...getSearchForm(), scope: "component", component: "bill", outcome: outcome(), outcomeRoot: "D:/p", query: "match" };
   host = document.createElement("div"); document.body.append(host); root = createRoot(host); await act(async () => render());
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
@@ -76,8 +76,8 @@ it("previews use the source result's project root, do not open an editor, and di
   expect(host.querySelector('[aria-label="源码上下文预览"]')).toBeNull();
 });
 
-it("范围工程范围的结果带一行归属头（工程名 + 工程根，同全部工程的工程段样式）", async () => {
-  form = { ...getSearchForm(), scope: "current", outcome: outcome(), outcomeRoot: "D:/p", query: "match" };
+it("组件范围的结果带一行归属头（工程名 + 工程根，同全部工程的工程段样式）", async () => {
+  form = { ...getSearchForm(), scope: "component", component: "bill", outcome: outcome(), outcomeRoot: "D:/p", query: "match" };
   await act(async () => root.render(
     <SearchResults form={form} update={() => {}} loading={false} onOpen={open} ownerName="newar"
       resolvePath={hit => `${hit.root ?? form.outcomeRoot}/${hit.path}`} />,

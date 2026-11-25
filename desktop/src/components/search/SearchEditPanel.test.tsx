@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchEditPanel } from "./SearchEditPanel";
+import type { ResultHit } from "../../lib/searchResults";
 import type { SearchHit } from "../../lib/search";
 
 const mocks = vi.hoisted(() => ({
@@ -41,7 +42,7 @@ const content = (text: string) => ({
   mtimeMs: 100,
 });
 
-const render = async (hits: SearchHit[]) => {
+const render = async (hits: ResultHit[]) => {
   const onClose = vi.fn();
   await act(async () =>
     root.render(<SearchEditPanel hits={hits} root={"C:\\w"} onClose={onClose} />),
@@ -51,13 +52,17 @@ const render = async (hits: SearchHit[]) => {
 
 const input = () => container.querySelector<HTMLInputElement>("input")!;
 
-const type = async (value: string) => {
+const inputs = () => [...container.querySelectorAll<HTMLInputElement>("input")];
+
+const typeInto = async (el: HTMLInputElement, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => {
-    setter.call(input(), value);
-    input().dispatchEvent(new Event("input", { bubbles: true }));
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
+
+const type = (value: string) => typeInto(input(), value);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,7 +70,8 @@ beforeEach(() => {
   mocks.save.mockResolvedValue({
     filesChanged: 1,
     linesChanged: 1,
-    saved: [{ path: "p/A.java", line: 2, value: "B" }],
+    // 新契约：saved 带 root（跨工程同名路径要能标对行）
+    saved: [{ root: "C:\\w", path: "p/A.java", line: 2, value: "B" }],
     skipped: [],
   });
   container = document.createElement("div");
@@ -91,8 +97,9 @@ describe("SearchEditPanel", () => {
     await act(async () => save.click());
 
     expect(mocks.readFile).toHaveBeenCalledWith("C:\\w\\p\\A.java");
-    expect(mocks.save).toHaveBeenCalledWith("C:\\w", [
-      { path: "p/A.java", line: 2, original: "b", value: "B" },
+    // 新签名：root 在每条草稿里（跨工程同名路径要能各自写回）
+    expect(mocks.save).toHaveBeenCalledWith([
+      { path: "p/A.java", line: 2, original: "b", value: "B", root: "C:\\w" },
     ]);
     expect(onClose).toHaveBeenCalledWith(true);
   });
@@ -101,7 +108,7 @@ describe("SearchEditPanel", () => {
     mocks.save.mockResolvedValue({
       filesChanged: 1,
       linesChanged: 1,
-      saved: [{ path: "p/A.java", line: 2, value: "B" }],
+      saved: [{ root: "C:\\w", path: "p/A.java", line: 2, value: "B" }],
       skipped: ["p/B.java：编码或换行无法无损写回，已跳过"],
     });
     const { onClose } = await render([hit()]);
@@ -123,6 +130,41 @@ describe("SearchEditPanel", () => {
     )!;
     await act(async () => close.click());
     expect(onClose).toHaveBeenCalledWith(true);
+  });
+
+  it("跨工程同名路径部分写回：只把对应工程的行标成新原文，草稿也只清那一条", async () => {
+    // 同一份相对路径、同一行号，分属两个工程：写回的只有 newar 那个。
+    // 回归钉：匹配键少了 root 会把两个行都标成「已保存」，lib 的行下次
+    // 保存被误判「搜索后这一行已被改动」而跳过——用户永远存不进去。
+    mocks.save.mockResolvedValue({
+      filesChanged: 1,
+      linesChanged: 1,
+      saved: [{ root: "C:\\w\\newar", path: "p/A.java", line: 2, value: "B" }],
+      skipped: ["p/A.java：混合换行（CRLF 与 LF 混用），已跳过"],
+    });
+    const { onClose } = await render([
+      { ...hit(), root: "C:\\w\\newar", project: "newar" },
+      { ...hit(), root: "C:\\w\\lib", project: "lib" },
+    ]);
+    expect(inputs()).toHaveLength(2);
+    await typeInto(inputs()[0], "B");
+    await typeInto(inputs()[1], "B");
+    const save = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      (b.textContent ?? "").startsWith("保存"),
+    )!;
+    await act(async () => save.click());
+
+    // newar 的行：原文换成 B、草稿清掉、不再算「待保存」
+    expect(inputs()[0].value).toBe("B");
+    expect(inputs()[0].closest("[data-changed]")).toBeNull();
+    // lib 的行：原文没动、草稿还在，仍然待保存——不能被人家的写回顶掉
+    expect(inputs()[1].value).toBe("B");
+    expect(inputs()[1].closest("[data-changed]")).not.toBeNull();
+    expect(container.textContent).toContain("混合换行");
+    expect(onClose).not.toHaveBeenCalled();
+    // 还剩一行待保存：按钮仍可用（草稿确实只清了写回那条）
+    expect(save.disabled).toBe(false);
+    expect(save.textContent).toContain("1 行");
   });
 
   it("读取失败的文件列在顶部，不显示可编辑行", async () => {

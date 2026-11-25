@@ -48,6 +48,7 @@ import { useAppInfo } from "./hooks/useAppInfo";
 import { WorkspaceSkeleton } from "./components/workspace/WorkspaceSkeleton";
 import { DbConfirmHost } from "./components/db/DbConfirmHost";
 import { LinkedDialogHost } from "./components/linked/LinkedDialogHost";
+import { ImportProjectsHost } from "./components/workspace/ImportProjectsHost";
 import { wireQuitGuard } from "./lib/quitGuard";
 
 /**
@@ -418,6 +419,8 @@ function AppContent() {
       <DbConfirmHost />
       {/* 工程关联弹框：代码页状态栏 / 问题面板 / 命令面板三处入口共用 */}
       <LinkedDialogHost />
+      {/* 工程导入弹框：树顶「更多」菜单 / 元数据 / 设置页的「工作区工程」管理卡共用 */}
+      <ImportProjectsHost />
       {/* 命令面板「停止 NC 服务」的二次确认，文案与服务面板同一条 */}
       <ConfirmDialog
         open={svcConfirm === "stop"}

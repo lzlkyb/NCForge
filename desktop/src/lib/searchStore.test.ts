@@ -38,17 +38,17 @@ describe("resetSearchForm（切工作区）", () => {
     expect(getSearchForm().component).toBeNull();
   });
 
-  it("「组件」范围退回「当前工程」，不留一个没有组件的空范围", () => {
+  it("「组件」范围退回「全部工程」，不留一个没有组件的空范围", () => {
     setSearchForm({ scope: "component", component: "bill" });
     resetSearchForm();
-    // 留着 component 范围又没有组件的话，芯片是灰的、实际却在搜整个工作区
-    expect(getSearchForm().scope).toBe("current");
+    // 留着 component 范围又没有组件的话，芯片是灰的、实际却在搜整个工程
+    expect(getSearchForm().scope).toBe("all");
   });
 
-  it("别的范围不动（「当前工程」是用户的长期偏好）", () => {
-    setSearchForm({ scope: "current" });
+  it("别的范围不动（「全部工程」是唯一默认档）", () => {
+    setSearchForm({ scope: "all" });
     resetSearchForm();
-    expect(getSearchForm().scope).toBe("current");
+    expect(getSearchForm().scope).toBe("all");
   });
 });
 
@@ -83,7 +83,7 @@ describe("applySearchScope（换范围 / 换组件）", () => {
 
   it("顶掉在飞的请求：上一轮结果回来时序号已经不对", () => {
     const before = currentSearchSeq();
-    applySearchScope("current", null);
+    applySearchScope("component", null);
     expect(currentSearchSeq()).toBeGreaterThan(before);
   });
 });

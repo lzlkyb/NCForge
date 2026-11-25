@@ -263,6 +263,7 @@ export const TAURI_COMMANDS = [
   "reveal_install_dir",
   "review_blocks_marks",
   "review_blocks_set",
+  "save_project_members",
   "search_cancel",
   "search_invalidate_files",
   "search_jar_symbols",
@@ -323,6 +324,7 @@ export const TAURI_COMMANDS = [
   "svn_update",
   "tree_projects",
   "workspace_apply_edit",
+  "workspace_candidates",
   "workspace_projects",
 ] as const;
 

@@ -96,10 +96,11 @@ describe("buildResultView", () => {
     expect(view.summary.truncated).toBe(true);
   });
 
-  it("当前工程：只看 outcome，不拿全部工程的旧结果充数", () => {
+  it("组件范围：只看 outcome，不拿全部工程的旧结果充数", () => {
     const view = buildResultView(
       form({
-        scope: "current",
+        scope: "component",
+        component: "bill",
         projectOutcome: projectOutcome(),
         outcome: outcome([hit("A.java", 1)]),
         outcomeRoot: "C:\\w\\newar",
@@ -113,7 +114,7 @@ describe("buildResultView", () => {
 
   it("没有对应范围的结果时返回 null（空状态，不是空表格）", () => {
     expect(buildResultView(form({ scope: "all" }))).toBeNull();
-    expect(buildResultView(form({ scope: "current", projectOutcome: projectOutcome() }))).toBeNull();
+    expect(buildResultView(form({ scope: "component", component: "bill", projectOutcome: projectOutcome() }))).toBeNull();
     // 组件范围同理：只有 projectOutcome 时不该拿它充数
     expect(
       buildResultView(form({ scope: "component", component: "bill", projectOutcome: projectOutcome() })),
@@ -134,7 +135,7 @@ describe("buildResultView", () => {
     expect(view.scopeNote).toBeNull();
   });
 
-  it("范围回落成整个工作区时给出说明（否则用户以为搜索坏了）", () => {
+  it("范围回落成整个工程时给出说明（否则用户以为搜索坏了）", () => {
     const view = buildResultView(
       form({
         scope: "component",
@@ -147,7 +148,7 @@ describe("buildResultView", () => {
       }),
     )!;
     expect(view.scopeNote).toContain("bill");
-    expect(view.scopeNote).toContain("按整个工作区搜索");
+    expect(view.scopeNote).toContain("按整个工程搜索");
   });
 
   it("只有部分目录不存在时说明「已跳过」，不影响范围本身", () => {

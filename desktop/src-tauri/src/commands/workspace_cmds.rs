@@ -5,14 +5,12 @@
 //! 真正的 IO 都在 `workspace.rs`（纯逻辑，可单测），这里只做「解析路径 + 转发 +
 //! 放进阻塞线程」。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::app_error::AppError;
-use crate::eclipse_cp::LinkedProject;
 use crate::encoding_reg::{self, EncodingMark, EncodingRegistry};
 use crate::security::path::display_path;
 use crate::state::AppState;
@@ -104,56 +102,6 @@ async fn resolve_in_workspace(state: &AppState, requested: &str) -> Result<PathB
     let roots = allowed_project_roots(state).await;
     crate::security::path::resolve_safe_path_async(target.to_string(), roots, Vec::new(), true)
         .await
-}
-
-/// 树顶要显示的工程清单（Eclipse Package Explorer 口径）。
-///
-/// 与 `tree_projects` 的区别是口径：那边是 `.classpath` 依赖闭包（`newar` 的
-/// `.classpath` 一条 `/X` 引用都没有 ⇒ 闭包里只有它自己一行），这边是**工作区目录里
-/// 有哪些带 `.project` 的目录**——同级工程 EyePortal / pm 由此补上，换主工程不丢。
-/// 主工程永远在且排第一（闭包解析失败也不能让树没有当前工程）。
-///
-/// `root` 可传用来「预演」：与 `linked_projects` 同一个理由——切换工作区有代价
-/// （jdt.ls 冷导 3~6 分钟），先看看那个工程下会列出什么再决定。
-#[tauri::command]
-pub async fn workspace_projects(
-    state: tauri::State<'_, Arc<AppState>>,
-    root: Option<String>,
-) -> Result<Vec<LinkedProject>, AppError> {
-    let cfg = state.config.read().await.clone();
-    let primary = match root.map(|r| r.trim().to_string()).filter(|r| !r.is_empty()) {
-        Some(r) => PathBuf::from(r),
-        None => cfg
-            .workspace_root
-            .clone()
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                AppError::input("workspace.noRoot", "尚未选择工作区目录")
-                    .with_hint("先在顶栏选择工程目录，再打开资源树")
-            })?,
-    };
-    if !primary.is_dir() {
-        return Err(AppError::input(
-            "workspace.rootMissing",
-            format!("工作区目录不存在：{}", primary.display()),
-        )
-        .with_hint("确认目录仍然存在，或重新选择工程根"));
-    }
-    let configured = cfg.workspace_dir.clone();
-    let working_set = cfg.project_working_set.clone();
-    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
-    tauri::async_runtime::spawn_blocking(move || {
-        let workspace =
-            crate::workspace_projects::workspace_dir_of(&primary, configured.as_deref());
-        crate::workspace_projects::merge(
-            &primary,
-            &overrides,
-            workspace.as_deref(),
-            working_set.as_deref(),
-        )
-    })
-    .await
-    .map_err(|e| AppError::internal("workspace.projectsFailed", format!("后台任务失败: {e}")))
 }
 
 async fn resolve_tree_read_path(state: &AppState, path: String) -> Result<PathBuf, String> {
@@ -506,12 +454,24 @@ pub async fn fs_delete(
 ///
 /// 只影响展示（树上标 `UTF-8!`），不改任何文件；解析不了的路径直接跳过——
 /// 树传上来的路径本来就是工作区内的，跳过只可能是文件刚被删掉。
+///
+/// v2（2026-11-24）：白名单与读写同一份（`allowed_project_roots`）——树并排显示
+/// 全部导入工程，别工程目录同样要出标记。登记表也按**归属工程根**分别载：
+/// `rel_key` 是相对所属根算的（Eclipse 写的是工程内相对路径），拿主工程的表去查
+/// 别工程的文件会全部漏标。
 #[tauri::command]
 pub async fn fs_encoding_marks(
     state: tauri::State<'_, Arc<AppState>>,
     paths: Vec<String>,
 ) -> Result<Vec<EncodingMark>, String> {
-    let root = workspace_root(&state).await?;
+    encoding_marks(state.inner(), paths).await
+}
+
+async fn encoding_marks(state: &AppState, paths: Vec<String>) -> Result<Vec<EncodingMark>, String> {
+    let roots = allowed_project_roots(state).await;
+    if roots.is_empty() {
+        return Err("尚未选择工作区目录".to_string());
+    }
     let mut targets: Vec<(String, PathBuf)> = Vec::new();
     for shown in paths {
         if !encoding_reg::is_java_source(std::path::Path::new(&shown)) {
@@ -521,7 +481,7 @@ pub async fn fs_encoding_marks(
         // （一棵树可能一次传上百个 .java，审查报告 D2）
         let file = crate::security::path::resolve_safe_path_async(
             shown.clone(),
-            vec![root.clone()],
+            roots.clone(),
             Vec::new(),
             true,
         )
@@ -534,21 +494,52 @@ pub async fn fs_encoding_marks(
         return Ok(Vec::new());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        // 根也要 canonicalize：文件和根必须同一种形态，strip_prefix 才不会因为 `\\?\` 前缀对不上
-        let root = std::fs::canonicalize(&root).unwrap_or_else(|_| PathBuf::from(&root));
-        let reg = EncodingRegistry::load(&root);
-        targets
-            .into_iter()
-            .filter_map(|(shown, file)| {
-                encoding_reg::check_java(&file, &root, &reg).map(|issue| EncodingMark {
-                    path: shown,
-                    registered: issue.registered,
-                })
-            })
-            .collect()
+        // 根也要 canonicalize：文件和根必须同一种形态（Windows 上都带 `\\?\`），
+        // `starts_with` 与 `rel_key` 的 `strip_prefix` 才不会对不上
+        let roots: Vec<PathBuf> = roots
+            .iter()
+            .map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| PathBuf::from(r)))
+            .collect();
+        // 按归属工程根分组：登记表在各工程自己的 `.settings` 里，键是工程内相对路径，
+        // 必须各载各的表。解析不到归属根（白名单内不该发生）就当文件刚被删掉，跳过。
+        let mut groups: Vec<(PathBuf, Vec<(String, PathBuf)>)> = Vec::new();
+        for (shown, file) in targets {
+            let Some(owning) = owning_root(&file, &roots) else {
+                continue;
+            };
+            match groups.iter_mut().find(|(r, _)| *r == owning) {
+                Some((_, v)) => v.push((shown, file)),
+                None => groups.push((owning, vec![(shown, file)])),
+            }
+        }
+        let mut out: Vec<EncodingMark> = Vec::new();
+        for (root, files) in groups {
+            let reg = EncodingRegistry::load(&root);
+            for (shown, file) in files {
+                if let Some(issue) = encoding_reg::check_java(&file, &root, &reg) {
+                    out.push(EncodingMark {
+                        path: shown,
+                        registered: issue.registered,
+                    });
+                }
+            }
+        }
+        out
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))
+}
+
+/// 文件归属的工程根：命中的根里取**最长**的那个。
+///
+/// 嵌套工程（成员目录就在工作区里）时内层工程才是 owner——它的 `.settings` 才是
+/// 该文件的登记表。两条根同为文件前缀时必然呈祖先关系，最长即最深。
+fn owning_root(file: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
+    roots
+        .iter()
+        .filter(|r| file.starts_with(r))
+        .max_by_key(|r| r.as_os_str().len())
+        .cloned()
 }
 
 /// 数目录下的文件数（递归），删除确认弹窗用。传文件路径返回 1。
@@ -567,4 +558,159 @@ pub async fn fs_count_files(
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::tmp;
+
+    /// 写一个「磁盘 UTF-8、含中文」的 `.java`——正是标记要抓的形态。
+    fn java_with_chinese(dir: &Path, rel: &str) -> PathBuf {
+        let f = dir.join(rel);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "// 中文注释\npublic class X {}\n").unwrap();
+        f
+    }
+
+    fn write_prefs(dir: &Path, text: &str) {
+        let d = dir.join(".settings");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("org.eclipse.core.resources.prefs"), text).unwrap();
+    }
+
+    fn marked(marks: &[EncodingMark]) -> Vec<&str> {
+        let mut v: Vec<&str> = marks.iter().map(|m| m.path.as_str()).collect();
+        v.sort_unstable();
+        v
+    }
+
+    #[tokio::test]
+    async fn 别工程的_java_也出标记_登记表按各自工程判() {
+        let base = tmp("enc-marks-multi");
+        let primary = base.join("primary");
+        let member = base.join("member");
+        std::fs::create_dir_all(primary.join("src")).unwrap();
+        std::fs::create_dir_all(member.join("src")).unwrap();
+        let cfg = crate::config::AppConfig {
+            workspace_root: Some(primary.to_string_lossy().to_string()),
+            project_members: Some(vec![crate::config::ProjectMemberConfig {
+                name: "member".into(),
+                path: member.to_string_lossy().to_string(),
+            }]),
+            ..Default::default()
+        };
+        let st = AppState::new(cfg, base.clone());
+
+        // 主工程什么都没登记 ⇒ 要标记
+        let p = java_with_chinese(&primary, "src/Primary.java");
+        // 成员工程：Member.java 登记为 UTF-8（Eclipse 会按 UTF-8 读）⇒ 不标记；
+        // Other.java 没登记 ⇒ 要标记。两张表必须分开用。
+        let m_reg = java_with_chinese(&member, "src/Member.java");
+        let m_plain = java_with_chinese(&member, "src/Other.java");
+        write_prefs(&member, "encoding//src/Member.java=UTF-8\n");
+        // 白名单外：UTF-8 中文也不是我们要标的（树根本不会展开到那）
+        let outside = tmp("enc-marks-outside");
+        let out_file = java_with_chinese(&outside, "Outside.java");
+        // 非 .java 与已删除文件：直接跳过，不进结果也不报错
+        let txt = primary.join("src/notes.txt");
+        std::fs::write(&txt, "键=值\n").unwrap();
+        let gone = primary.join("src/Gone.java");
+
+        let shown = |f: &Path| f.to_string_lossy().to_string();
+        let marks = encoding_marks(
+            &st,
+            vec![
+                shown(&p),
+                shown(&m_reg),
+                shown(&m_plain),
+                shown(&out_file),
+                shown(&txt),
+                shown(&gone),
+            ],
+        )
+        .await
+        .expect("命令不该失败");
+
+        let mut want = vec![shown(&p), shown(&m_plain)];
+        want.sort_unstable();
+        assert_eq!(
+            marked(&marks),
+            want,
+            "别工程文件也要出标记；成员登记为 UTF-8 的不标记；白名单外/非 java/已删除一律跳过"
+        );
+        assert!(
+            marks.iter().all(|m| m.registered.is_none()),
+            "这三个文件都没登记编码，registered 应为 None"
+        );
+    }
+
+    #[tokio::test]
+    async fn 嵌套成员用内层工程的登记表_最长匹配() {
+        // 成员目录就在主工程**里面**：文件同时挂在两条根下，归属必须是内层成员，
+        // 否则它的 `.settings` 永远用不上、UTF-8 登记会被主工程的空表盖掉。
+        let base = tmp("enc-marks-nested");
+        let primary = base.join("primary");
+        let nested = primary.join("nested");
+        std::fs::create_dir_all(primary.join("src")).unwrap();
+        std::fs::create_dir_all(nested.join("src")).unwrap();
+        let cfg = crate::config::AppConfig {
+            workspace_root: Some(primary.to_string_lossy().to_string()),
+            project_members: Some(vec![crate::config::ProjectMemberConfig {
+                name: "nested".into(),
+                path: nested.to_string_lossy().to_string(),
+            }]),
+            ..Default::default()
+        };
+        let st = AppState::new(cfg, base.clone());
+
+        let p = java_with_chinese(&primary, "src/Primary.java");
+        let reg = java_with_chinese(&nested, "src/Reg.java");
+        let plain = java_with_chinese(&nested, "src/Plain.java");
+        write_prefs(&nested, "encoding//src/Reg.java=UTF-8\n");
+
+        let shown = |f: &Path| f.to_string_lossy().to_string();
+        let marks = encoding_marks(&st, vec![shown(&p), shown(&reg), shown(&plain)])
+            .await
+            .expect("命令不该失败");
+
+        let mut want = vec![shown(&p), shown(&plain)];
+        want.sort_unstable();
+        assert_eq!(
+            marked(&marks),
+            want,
+            "嵌套成员的登记表必须盖过主工程：Reg.java 登记了 UTF-8 就不标记"
+        );
+    }
+
+    #[tokio::test]
+    async fn 没选工作区时报错_不静默返回空() {
+        let st = AppState::new(crate::config::AppConfig::default(), tmp("enc-marks-noroot"));
+        let err = encoding_marks(&st, vec!["whatever/A.java".into()])
+            .await
+            .expect_err("未选工作区必须报错");
+        assert!(err.contains("尚未选择工作区目录"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn 归属根取最长匹配() {
+        let roots = [
+            PathBuf::from("/ws/primary"),
+            PathBuf::from("/ws/primary/nested"),
+        ];
+        assert_eq!(
+            owning_root(Path::new("/ws/primary/nested/src/A.java"), &roots),
+            Some(PathBuf::from("/ws/primary/nested")),
+            "两条根都是前缀时取最深的"
+        );
+        assert_eq!(
+            owning_root(Path::new("/ws/primary/src/A.java"), &roots),
+            Some(PathBuf::from("/ws/primary"))
+        );
+        assert_eq!(owning_root(Path::new("/elsewhere/A.java"), &roots), None);
+        assert_eq!(
+            owning_root(Path::new("/ws/primary-other/A.java"), &roots),
+            None
+        );
+    }
 }

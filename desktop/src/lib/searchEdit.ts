@@ -9,7 +9,13 @@ import { cleanError, joinPath, readFile, writeFile } from "./workspace";
 
 /** 一行待写回的编辑。`original` 是打开预览时读到的整行原文，用来挡住「搜索后文件又变了」。 */
 export interface LineDraft {
-  /** 相对工作区根、`/` 分隔（与 `SearchHit.path` 一致）。 */
+  /**
+   * 所属工程根（绝对路径）。v2 起「全部工程」的命中跨多个工程，同一份相对路径
+   * 在不同工程里是不同的文件——写回必须各写各的 wc，白名单（`allowed_project_roots`）
+   * 已多根，这里按行自带 root。
+   */
+  root: string;
+  /** 相对工程根、`/` 分隔（与 `SearchHit.path` 一致）。 */
   path: string;
   line: number;
   original: string;
@@ -19,8 +25,12 @@ export interface LineDraft {
 export interface SaveLineEditsResult {
   filesChanged: number;
   linesChanged: number;
-  /** 实际写回的行（预览据此把已保存行标成新的原文，避免重复保存被当成冲突）。 */
-  saved: { path: string; line: number; value: string }[];
+  /**
+   * 实际写回的行（预览据此把已保存行标成新的原文，避免重复保存被当成冲突）。
+   * 带 `root`：同一份相对路径在多个工程里是不同的文件，缺了它预览会把
+   * 别个工程的行标成「已保存」，下次保存误判冲突。
+   */
+  saved: { root: string; path: string; line: number; value: string }[];
   /** 没写回的文件 / 行与原因；成功的批次为空。 */
   skipped: string[];
 }
@@ -31,15 +41,17 @@ export interface SaveLineEditsResult {
  * 同一个文件只读一次、写一次；行号基于读取时的文本，所以同一批里重复的命中行
  * 只算一次。以下情况跳过而不是硬写：编码或换行无法无损往返、混合换行、
  * 编辑器里有未保存改动、行内容在预览后被别人改过、行号越界。
+ *
+ * 跨工程：`drafts` 可混多个工程的命中（按 `root` 分组各写各的），一个工程写失败
+ * 不影响其余工程。
  */
 export async function saveLineEdits(
-  root: string,
   drafts: LineDraft[],
 ): Promise<SaveLineEditsResult> {
   const changed = drafts.filter((d) => d.value !== d.original);
   const byPath = new Map<string, LineDraft[]>();
   for (const d of changed) {
-    const key = d.path.toLowerCase();
+    const key = `${d.root.toLowerCase()}\u0000${d.path.toLowerCase()}`;
     const list = byPath.get(key);
     if (list) list.push(d);
     else byPath.set(key, [d]);
@@ -48,7 +60,7 @@ export async function saveLineEdits(
   const out: SaveLineEditsResult = { filesChanged: 0, linesChanged: 0, saved: [], skipped: [] };
   for (const list of byPath.values()) {
     const rel = list[0].path;
-    const abs = joinPath(root, rel.replace(/\//g, "\\"));
+    const abs = joinPath(list[0].root, rel.replace(/\//g, "\\"));
     try {
       const content = await readFile(abs);
       if (!content.lossless) {
@@ -106,7 +118,7 @@ export async function saveLineEdits(
       }
       out.filesChanged += 1;
       out.linesChanged += applying.length;
-      for (const d of applying) out.saved.push({ path: d.path, line: d.line, value: d.value });
+      for (const d of applying) out.saved.push({ root: d.root, path: d.path, line: d.line, value: d.value });
     } catch (e) {
       out.skipped.push(`${rel}：${cleanError(e)}`);
     }

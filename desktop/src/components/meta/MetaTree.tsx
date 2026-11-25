@@ -7,6 +7,7 @@ import { Input } from "../ui/input";
 import { MetaResourceList } from "./MetaResourceList";
 import { MetaOutline } from "./MetaOutline";
 import { TaskFeedback } from "../ui/TaskFeedback";
+import { WorkspaceProjectsCard } from "../workspace/WorkspaceProjectsCard";
 
 /**
  * 元数据页左栏：按「所属工程 → 组件」分组的清单。
@@ -14,9 +15,9 @@ import { TaskFeedback } from "../ui/TaskFeedback";
  * 分组而不是平铺：同一个组件名在依赖工程和主工作区里都可能存在，
  * 平铺时用户分不清点开的是哪一份——发布前拿错文件是这里最贵的错误。
  *
- * v4：分组键从「来源 / 模块」换成「**所属工程**」，与文件树顶行、搜索范围同一份
- * 工作区清单（设计稿 §7）。范围工程那组带「范围」徽标——元数据的新建 / 发布
- * 都只认它，四组摆在一起必须看得出谁是当前范围。
+ * v2：分组键从「来源 / 模块」换成「**所属工程**」，与文件树顶行、搜索范围同一份
+ * 工作区清单（设计稿 §7）。没有「范围工程」身份——组序 = 清单序，徽标与树顶工程行
+ * 共用（无 .classpath / 来路）；新建 / 发布按条目所属工程走（`safe_write_path` 已多根）。
  */
 export function MetaTree({
   entries,
@@ -40,7 +41,7 @@ export function MetaTree({
   entries: BmfEntry[];
   /** 工作区工程清单（`workspace_projects`，树顶行同一份）。 */
   projects: LinkedProject[];
-  /** 编译 / SVN / 元数据范围根。 */
+  /** 工作区根：只作未知归属的兜底组（清单还没读出来时条目有地方放）。 */
   root: string | null;
   selected: string | null;
   search: string;
@@ -84,6 +85,9 @@ export function MetaTree({
           className="h-7 border-0 bg-transparent px-1 text-[12px] focus-visible:ring-0"
         />
       </div>
+      {/* v2：左栏按「所属工程」分组，工程从哪来必须一眼可见——窄条给个数与
+          「管理」入口（同一个导入弹框），清单增删不在页面里做第二套语义。 */}
+      <WorkspaceProjectsCard variant="strip" />
       <MetaResourceList entries={entries} projects={projects} root={root} selected={selected} search={search} locked={locked} onSelect={onSelect} />
       {detail && selection && onSelectObject && <MetaOutline detail={detail} selection={selection} locked={locked} onSelect={onSelectObject} />}
       {warnings.length > 0 && (

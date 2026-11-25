@@ -9,8 +9,14 @@ import type { CompileDiagnostic } from "./compile";
  * 覆盖表（disable / front / add）是「不改 Eclipse 配置也能验证」的旋钮。
  */
 
-/** 工程在依赖链里的来路，决定界面上那枚标签的含义。 */
-export type ProjectOrigin = "primary" | "classpath" | "legacy" | "front" | "workspace";
+/**
+ * 工程在依赖链里的来路，决定界面上那枚标签的含义。
+ *
+ * `member` 是 v2（0.6.0）新增：用户显式导入清单里的条目（后端
+ * `workspace_projects::merge` 对导入成员记这个 origin），不来自 `.classpath`
+ * 闭包。原来的 `workspace` 随「当前工程」身份一起删除。
+ */
+export type ProjectOrigin = "primary" | "classpath" | "legacy" | "front" | "member";
 
 export interface LinkedProject {
   name: string;
@@ -59,12 +65,40 @@ export const originLabel = (o: ProjectOrigin): string => {
       return "无 .classpath";
     case "front":
       return "已提前";
-    case "workspace":
+    case "member":
       return "工作区";
     default:
       return o;
   }
 };
+
+// ── 工程行 / 元数据组头共用的徽标 ──────────────────────────────────
+
+/** 徽标档位：描边/底色在 `index.css` 的 `.wb-project-badge[data-tone]`。 */
+export type ProjectBadgeTone = "ws" | "nocp";
+
+export interface ProjectBadge {
+  text: string;
+  tone?: ProjectBadgeTone;
+}
+
+/**
+ * 树顶工程行与元数据组头的徽标（v2：**两档**，没有「范围 / 当前」身份档）。
+ *
+ * 1. **无 .classpath**：这个工程编不了，但能看能改——要说清楚，而不是含糊地
+ *    并进「工作区」。
+ * 2. **来路**：闭包依赖（`.classpath` 引用边把它带进来的）/ 仅导入清单
+ *    （用户自己在导入弹框里选进来的）。
+ *
+ * v1 的四档（已停用 / 范围 / 无 .classpath / 来路细分）随「当前工程」身份一起
+ * 删除：工程行彼此同构，覆盖表的状态（停用 / 排前）在「工程关联」弹框里看。
+ * 🔴 树顶与元数据两处必须共用这一个函数——两边各写一份必然分叉（v4 踩过）。
+ */
+export function projectBadgeOf(p: LinkedProject): ProjectBadge {
+  if (!p.hasClasspath) return { text: "无 .classpath", tone: "nocp" };
+  if (p.origin === "member") return { text: "工作区", tone: "ws" };
+  return { text: "依赖" };
+}
 
 export const actionLabel = (a: OverrideAction): string => {
   switch (a) {

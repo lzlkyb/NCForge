@@ -17,7 +17,7 @@ const form = (patch: Partial<SearchForm>): SearchForm => ({
   caseSensitive: false,
   wholeWord: false,
   regex: false,
-  scope: "current",
+  scope: "component",
   component: null,
   outcome: null,
   projectOutcome: null,
@@ -95,9 +95,8 @@ describe("componentScopeDirs", () => {
 });
 
 describe("isSingleScope", () => {
-  it("只有「全部工程」不是单工作区范围", () => {
+  it("只有「组件」是收窄到单个工程的范围（「全部工程」跨工程）", () => {
     expect(isSingleScope("all")).toBe(false);
-    expect(isSingleScope("current")).toBe(true);
     expect(isSingleScope("component")).toBe(true);
   });
 });
@@ -115,13 +114,12 @@ describe("toSearchOptions", () => {
     expect(toSearchOptions(form({ query: "a", wholeWord: true })).wholeWord).toBe(true);
   });
 
-  it("只有组件范围才带 dirs，别的范围一律是整个工作区", () => {
+  it("只有组件范围才带 dirs，「全部工程」是整个工作区", () => {
     expect(toSearchOptions(form({ scope: "all" })).dirs).toEqual([]);
-    expect(toSearchOptions(form({ scope: "current" })).dirs).toEqual([]);
     expect(toSearchOptions(form({ scope: "component", component: "bill" })).dirs).toEqual(["bill"]);
   });
 
-  it("组件范围但没选组件时范围为空（后端按整个工作区，界面另有提示）", () => {
+  it("组件范围但没选组件时范围为空（后端按整个工程，界面另有提示）", () => {
     expect(toSearchOptions(form({ scope: "component", component: null })).dirs).toEqual([]);
   });
 });
@@ -129,9 +127,9 @@ describe("toSearchOptions", () => {
 describe("范围说明文案", () => {
   it("回落时把缺失的目录列出来", () => {
     expect(fallbackNote(["bill"])).toContain("bill");
-    expect(fallbackNote(["bill"])).toContain("按整个工作区搜索");
+    expect(fallbackNote(["bill"])).toContain("按整个工程搜索");
     // 目录列表为空也要说人话
-    expect(fallbackNote([])).toContain("按整个工作区搜索");
+    expect(fallbackNote([])).toContain("按整个工程搜索");
   });
 
   it("部分缺失时说「已跳过」并给个数", () => {

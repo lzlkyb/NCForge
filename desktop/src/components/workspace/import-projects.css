@@ -1,0 +1,172 @@
+/*
+ * 「导入工程」弹框（v2：用户主动导入、零自动）。
+ *
+ * 尺度与统一工作台一致：正文 12px、控件 30px、颜色一律走 `hsl(var(--token))`，
+ * 深浅主题自动适应。前缀 `imp-` 独占，不与 lnk-/dbx-/pk-/sv- 冲突。
+ */
+
+.imp-dialog {
+  width: var(--w-modal-lg);
+  height: min(620px, 86vh);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--r-dialog);
+}
+.imp-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  font-size: 12px;
+  background: hsl(var(--card));
+}
+
+/* ── 弹框头 ── */
+.imp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.imp-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.imp-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── 滚动体 ── */
+.imp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.imp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.imp-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.imp-caption code {
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  word-break: break-all;
+}
+
+/* ── 工程行（候选与已导入共用） ── */
+.imp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.imp-row:hover {
+  background: hsl(var(--muted));
+}
+.imp-row:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -1px;
+}
+.imp-row[data-imported="true"] {
+  color: hsl(var(--muted-foreground));
+}
+.imp-row[data-locked="true"] {
+  cursor: default;
+  color: hsl(var(--muted-foreground));
+}
+.imp-row-name {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.imp-row-path {
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.imp-row-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+}
+.imp-row-check {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: hsl(var(--primary));
+}
+.imp-row-x {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+.imp-row-x:hover {
+  background: hsl(var(--destructive) / 0.12);
+  color: hsl(var(--destructive-ink, var(--destructive)));
+}
+.imp-empty {
+  padding: 6px 8px;
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── 底部操作条 ── */
+.imp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border-top: 1px solid hsl(var(--border));
+}
+.imp-foot .imp-sp {
+  flex: 1;
+}
+.imp-error {
+  font-size: 11px;
+  color: hsl(var(--destructive-ink, var(--destructive)));
+  word-break: break-all;
+}

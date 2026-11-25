@@ -80,9 +80,8 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
   const setPanelTab = (v: Updater<typeof panelTab>) => setSession({ panelTab: v });
 
   // 标题栏的「新建文件 / 新建文件夹」按钮：交给文件树，由它决定建在哪个目录下。
-  // `projects` = 依赖闭包（「工程关联」页与「参与编译」计数用）；`workspaceProjects`
-  // = 工作区工程清单（树顶行源、跨工程打开的归属判定、全部工程搜索用）。
-  const { projects, workspaceProjects } = useTreeProjects(root ?? null);
+  // `workspaceProjects` = 工作区工程清单（树顶行源、跨工程打开的归属判定、全部工程搜索用）。
+  const { workspaceProjects } = useTreeProjects(root ?? null);
 
   const session = useFileSession();
   // 跨工程打开 / 切换工作区统一在 hook 里。
@@ -222,7 +221,6 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
         output={panel}
         model={{
           root,
-          projects,
           workspaceProjects,
           activeTool,
           tabs,

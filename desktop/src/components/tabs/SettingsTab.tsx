@@ -19,6 +19,7 @@ import { AppearanceSettings } from "../settings/AppearanceSettings";
 import { UpdateSettings } from "../settings/UpdateSettings";
 import { AboutSettings } from "../settings/AboutSettings";
 import { StorageSettings } from "../settings/StorageSettings";
+import { WorkspaceProjectsCard } from "../workspace/WorkspaceProjectsCard";
 import { STORAGE_SECTION } from "../../lib/storageMaintenance";
 import { consumePendingChangelog, onOpenChangelogRequest } from "../../lib/changelogRequest";
 
@@ -77,6 +78,11 @@ export function SettingsTab({ onChanged }: { onChanged?: () => void }) {
       {
         label: "编译与热替换", group: "NC 开发", scope: "应用配置 · 适用于当前打开的工程", description: "管理自动编译、构建性能、热替换与缓存维护。",
         keywords: ["自动编译", "增量", "并行", "缓存", "热替换", "hotswap", "build"], content: <CompileSettings />,
+      },
+      {
+        label: "工作区工程", group: "NC 开发", scope: "工作区清单 · 保存在本机", description: "决定资源树、搜索、元数据与 SVN 显示哪些工程；没有「当前工程」身份，每个导入的工程同等可用。",
+        keywords: ["工程", "导入", "工作区", "项目", "多工程", "移除", "workspace", "project", "import"],
+        content: <WorkspaceProjectsCard />,
       },
       {
         label: "任务流程", aliases: ["任务"], group: "NC 开发", scope: "自定义任务按工作区保存在本机", description: "按明确的执行顺序组合步骤，保存后从工作台任务菜单运行。",

@@ -52,6 +52,36 @@ describe("replacePlan", () => {
   });
 
   it("空结果全为 0", () => {
-    expect(replacePlan([])).toEqual({ files: 0, hits: 0, top: [], rest: 0 });
+    expect(replacePlan([])).toEqual({ files: 0, hits: 0, top: [], rest: 0, byProject: [] });
+  });
+
+  it("同名路径跨工程算两个文件（键带工程根，不按 path 单键合并）", () => {
+    const plan = replacePlan([
+      { ...hit("src/Util.java"), project: "newar", root: "C:/w/newar" },
+      { ...hit("src/Util.java"), project: "pm", root: "C:/w/pm" },
+    ]);
+    expect(plan.files).toBe(2);
+    expect(plan.hits).toBe(2);
+    // 确认框里两个文件都列得出来，且各带自己的工程徽标
+    expect(plan.top).toEqual([
+      { path: "src/Util.java", project: "newar", count: 1 },
+      { path: "src/Util.java", project: "pm", count: 1 },
+    ]);
+  });
+
+  it("按工程分段：files 数不重、hits 按处累计（SVN 还原按 wc 做）", () => {
+    const plan = replacePlan([
+      { ...hit("A.java"), project: "newar", root: "C:/w/newar" },
+      { ...hit("A.java"), project: "newar", root: "C:/w/newar" },
+      { ...hit("B.java"), project: "pm", root: "C:/w/pm" },
+      // 不带工程归属的命中（组件范围）不进 byProject，但照常计文件与处数
+      hit("C.java"),
+    ]);
+    expect(plan.files).toBe(3);
+    expect(plan.hits).toBe(4);
+    expect(plan.byProject).toEqual([
+      { project: "newar", root: "C:/w/newar", files: 1, hits: 2 },
+      { project: "pm", root: "C:/w/pm", files: 1, hits: 1 },
+    ]);
   });
 });

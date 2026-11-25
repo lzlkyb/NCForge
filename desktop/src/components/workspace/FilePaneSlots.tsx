@@ -41,13 +41,11 @@ import { ProjectWorkbenchHost } from "./ProjectWorkbenchHost";
 
 export interface FilePaneModel {
   root: string;
-  /** 关联工程（含当前，`.classpath` 闭包口径）：「参与编译」的计数用。 */
-  projects: LinkedProject[];
   /**
    * 工作区工程清单（含当前，Eclipse Package Explorer 口径）：**树顶行源**。
    *
-   * 与 `projects` 的区别是判据：`newar` 的 `.classpath` 一条 `/X` 引用都没有，
-   * 闭包里只有它自己一行；同级工程 EyePortal / pm 只在这份里。
+   * 与旧 `projects`（`.classpath` 闭包）的区别是判据：`newar` 的 `.classpath`
+   * 一条 `/X` 引用都没有，闭包里只有它自己一行；同级工程 EyePortal / pm 只在这份里。
    */
   workspaceProjects: LinkedProject[];
   activeTool: string;
@@ -117,7 +115,7 @@ export function FilePaneSlots({
   const documentOpen = dock?.documentOpen ?? false;
   const panelExpanded = dock?.panelExpanded ?? false;
   const {
-    root, projects, workspaceProjects, tabs, activePath, active, splitPath, activeMark,
+    root, workspaceProjects, tabs, activePath, active, splitPath, activeMark,
     showLargeHint, conflictPath, encodingIssue, saving, reveal,
     panelOpen, panelTab, panels, compiling, canBack, canForward,
   } = model;
@@ -168,7 +166,7 @@ export function FilePaneSlots({
   });
 
   const tree = (
-    <FileTree key={root} root={root} projects={projects} workspaceProjects={workspaceProjects} activePath={activePath}
+    <FileTree key={root} root={root} workspaceProjects={workspaceProjects} activePath={activePath}
       onOpen={openInCode} onPin={session.pin}
       onCreated={(p) => { invalidateIndex(); dock?.showCode(); void session.openFile(p); }}
       onRenamed={(a, b) => { invalidateIndex(); session.handleRenamed(a, b); }}

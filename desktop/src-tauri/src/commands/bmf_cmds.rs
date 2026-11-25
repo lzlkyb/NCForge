@@ -44,12 +44,10 @@ pub(super) fn roots(cfg: &AppConfig) -> Vec<RootSpec> {
     let Ok(primary) = primary_root(cfg) else {
         return Vec::new();
     };
-    let workspace =
-        crate::workspace_projects::workspace_dir_of(&primary, cfg.workspace_dir.as_deref());
     let projects = crate::workspace_projects::merge(
         &primary,
         &eclipse_cp::active_overrides(&cfg.linked_overrides),
-        workspace.as_deref(),
+        cfg.project_members.as_deref(),
         cfg.project_working_set.as_deref(),
     );
     let mut out = vec![RootSpec {
@@ -817,8 +815,9 @@ mod tests {
         assert!(INDEX_MEMO.lock().unwrap().is_none());
     }
 
-    /// 索引范围走**工作区清单**而不是 `.classpath` 闭包（设计稿 v4 §7）：
-    /// 主工程一条 `/X` 引用都没写时，闭包里只有它自己，同级工程会整段消失。
+    /// 索引范围走**工作区清单**（v2：显式导入的成员 + 主工程，不自动扫目录）
+    /// 而不是 `.classpath` 闭包（设计稿 v4 §7）：主工程一条 `/X` 引用都没写时，
+    /// 闭包里只有它自己，同级工程会整段消失。
     #[test]
     fn roots_含同级工程且主工程第一() {
         use crate::config::AppConfig;
@@ -828,10 +827,15 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join(".project"), b"<projectDescription/>").unwrap();
         }
-        // 没有 `.project` 的目录不是工程，不该占一个根
+        // 没导入的目录不是显示工程，不该占一个根（v2：`.project` 只是导入候选
+        // 判据，用户不点就不进清单）
         std::fs::create_dir_all(temp.path().join("notes")).unwrap();
         let cfg = AppConfig {
             workspace_root: Some(temp.path().join("newar").to_string_lossy().into_owned()),
+            project_members: Some(vec![crate::config::ProjectMemberConfig {
+                name: "EyePortal".to_string(),
+                path: temp.path().join("EyePortal").to_string_lossy().into_owned(),
+            }]),
             ..Default::default()
         };
         let list = super::roots(&cfg);

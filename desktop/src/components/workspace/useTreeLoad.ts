@@ -84,12 +84,14 @@ export function useTreeLoad(
   /**
    * 问后端这一层的 `.java` 里，哪些是「磁盘 UTF-8、Eclipse 却按 GBK 读」。
    *
-   * 只问当前工作区：别的工程不可写，`fs_encoding_marks` 的白名单仍只认当前工程，
-   * 问了也只会拿到一串拒绝错误。失败就当没有标记——这是提示，不该让目录打不开。
+   * 白名单 = 任一显示工程根（`projects`）：v2 起读写关卡已放宽到全部显示工程
+   * （别工程也可写，见后端 `allowed_project_roots`），编码标记没有再单根的理由——
+   * 否则展开别工程的目录只会拿到一串拒绝错误。失败就当没有标记——这是提示，
+   * 不该让目录打不开。
    */
   const markEncodings = useCallback(
     async (dir: string, items: DirItem[]) => {
-      if (workspaceEpoch() !== epoch || getSession().tree.root !== root || !isUnderPath(dir, root)) return;
+      if (workspaceEpoch() !== epoch || getSession().tree.root !== root || !projects.some((p) => isUnderPath(dir, p))) return;
       const files = items
         .filter((i) => !i.isDir && i.name.toLowerCase().endsWith(".java"))
         .map((i) => joinPath(dir, i.name));
@@ -108,7 +110,7 @@ export function useTreeLoad(
         // 忽略：标记是附加信息
       }
     },
-    [root, epoch],
+    [root, epoch, projects],
   );
 
   const load = useCallback(

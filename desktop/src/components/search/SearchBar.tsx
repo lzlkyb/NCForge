@@ -15,6 +15,9 @@ const MASK_PRESETS = ["*.java", "*.xml", "*.properties"];
  * 搜索条件栏（常驻顶部，结果区滚动时不动）。
  *
  * 嵌入浮层时复用顶部输入框，范围与三个开关常显，文件过滤放在「更多」。
+ *
+ * v2（0.6.0）去掉「当前工程」身份后，范围只剩两档：「全部工程」（默认）+「组件」
+ * （manifest 按当前工程身份解释）。两档都能替换——写盘按命中文件所属工程各自进行。
  */
 export function SearchBar({
   embedded = false,
@@ -22,7 +25,6 @@ export function SearchBar({
   history,
   loading,
   projectCount,
-  currentName,
   components,
   audit,
   update,
@@ -35,10 +37,8 @@ export function SearchBar({
   form: SearchForm;
   history: string[];
   loading: boolean;
-  /** 可搜索的显示工程数（含范围工程，磁盘上存在的才计）。 */
+  /** 可搜索的显示工程数（含主工程兜底行，磁盘上存在的才计）。 */
   projectCount: number;
-  /** 范围工程名字，用于「范围工程」范围的提示。 */
-  currentName: string;
   /** 业务组件清单（manifest）；空 = 「按组件」不可用。 */
   components: ComponentOption[];
   /** 登记缺口：组件菜单底部那行「另有 N 个模块未登记」。 */
@@ -63,11 +63,9 @@ export function SearchBar({
   const scopeHint =
     form.scope === "all"
       ? "全部显示工程 · 逐个扫描"
-      : form.scope === "component" && form.component
+      : form.component
         ? `组件 ${form.component} · 只搜这个模块`
-        : currentName
-          ? `范围工程 ${currentName}`
-          : "范围工程";
+        : "按组件 · 还没选组件";
 
   return (
     <div className={`${embedded ? "qp-search-options " : ""}flex-shrink-0 border-b border-border bg-card px-3 pb-2 pt-3`}>
@@ -86,9 +84,9 @@ export function SearchBar({
             placeholder={
               form.scope === "all"
                 ? "搜索全部显示工程（回车）"
-                : form.scope === "component" && form.component
+                : form.component
                   ? `在组件 ${form.component} 里搜索（回车）`
-                  : "搜索范围工程（回车）"
+                  : "先选一个组件（回车）"
             }
             spellCheck={false}
             aria-label="搜索工程文件内容"
@@ -127,17 +125,9 @@ export function SearchBar({
           on={form.scope === "all"}
           disabled={form.replacing}
           onClick={() => onScope("all")}
-          title="工作区里的全部显示工程（默认）"
+          title="工作区里的全部显示工程（默认，可替换）"
         >
           全部工程{projectCount > 0 ? ` ${projectCount}` : ""}
-        </ScopeChip>
-        <ScopeChip
-          on={form.scope === "current"}
-          disabled={form.replacing}
-          onClick={() => onScope("current")}
-          title="只搜编译范围所在工程（可替换、可编辑匹配）"
-        >
-          范围工程
         </ScopeChip>
         <ComponentScopeMenu
           options={components}

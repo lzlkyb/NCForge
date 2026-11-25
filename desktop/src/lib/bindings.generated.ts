@@ -62,16 +62,23 @@ export interface AppConfig {
   linked_overrides: LinkedOverrideConfig[];
   workspace_dir: string | null;
   project_working_set: string[] | null;
+  project_members: ProjectMemberConfig[] | null;
 }
 
-/** src-tauri/src/config.rs:232 · response */
+/** src-tauri/src/config.rs:239 · response */
+export interface ProjectMemberConfig {
+  name: string;
+  path: string;
+}
+
+/** src-tauri/src/config.rs:251 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:256 · response */
+/** src-tauri/src/config.rs:275 · response */
 export interface DbConnConfig {
   id: string;
   name: string;

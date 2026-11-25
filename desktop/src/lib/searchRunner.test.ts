@@ -12,7 +12,7 @@ type Pending = { args: { stream: string; source: string; options: unknown }; res
 let pending: Pending[], handlers: Map<string, (batch: unknown) => void>;
 beforeEach(() => {
   vi.useFakeTimers(); resetSearchForm();
-  setSearchForm({ query: "save", scope: "current", include: "", regex: false });
+  setSearchForm({ query: "save", scope: "component", include: "", regex: false });
   pending = []; handlers = new Map(); mocks.invoke.mockReset(); mocks.listen.mockReset();
   mocks.listen.mockImplementation(async (event, handler) => { handlers.set(event, handler); return () => {}; });
   mocks.invoke.mockImplementation((command, args) => command === "search_cancel" ? Promise.resolve() :
@@ -73,6 +73,15 @@ it("groups identical relative paths by project and sends the primary overlay to 
   expect(getSearchForm().projectOutcome?.projects.map(project => project.root)).toEqual(["D:/primary", "D:/associated"]);
   pending[0].resolve({ projects: [{ project: "primary", root: "D:/primary", outcome: outcome() }], errors: [], elapsedMs: 9, truncated: false });
   await run; expect(getSearchForm().projectOutcome?.projects).toHaveLength(1);
+  // v2 起「全部工程」也能替换：完好的最终结果必须留下条件快照（ReplaceBar 认它）
+  expect(getSearchForm().outcomeOptions?.text).toBe("save");
+});
+
+it("keeps the replacement snapshot for an all-project result but drops it when truncated", async () => {
+  setSearchForm({ scope: "all" });
+  const run = runWorkspaceSearch("D:/primary"); await flush();
+  pending[pending.length - 1].resolve({ projects: [], errors: [], elapsedMs: 9, truncated: true });
+  await run;
   expect(getSearchForm().outcomeOptions).toBeNull();
 });
 

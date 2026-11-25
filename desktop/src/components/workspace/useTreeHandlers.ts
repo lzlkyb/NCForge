@@ -52,7 +52,8 @@ export function useTreeHandlers(impl: {
         latest.current.setSelected({ path: member.id, isDir: false });
         latest.current.onOpen(path, { line: member.line, column: member.column });
       },
-      // 双击固定预览只对当前工程的文件有意义：别的工程还没打开，点了会先切工作区
+      // 双击固定预览：可写范围 = 任一显示工程根（v2 起没有「当前工程」身份，
+      // 别工程的文件同样打得开、固定得了，不再有切工作区一说）
       onPin: (path: string) => {
         if (latest.current.isEditable(path)) latest.current.onPin?.(path);
       },

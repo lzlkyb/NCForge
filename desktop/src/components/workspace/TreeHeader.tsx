@@ -1,10 +1,10 @@
-import { baseName } from "../../lib/workspace";
 import { useOperations } from "../../lib/operations";
 import { setPackageView, toggleRevealOnOpen, usePackageView, useRevealMode } from "../../lib/treeViewPrefs";
 import { TreeViewOptions } from "./TreeViewOptions";
 import { Icon } from "../ui/icon";
 import { Menu, MenuItem } from "../ui/Menu";
 import { treeFilterFor, useTreeFilter } from "../../lib/treeFilter";
+import { openImportDialog } from "../../lib/projectImport";
 import "../../reading-tools.css";
 
 /**
@@ -13,17 +13,17 @@ import "../../reading-tools.css";
 export function TreeHeader({
   root,
   projectCount = 1,
-  compiledCount = 0,
   canCollapse,
   onCollapseAll,
   onCreateFile,
   onCreateDir,
 }: {
   root: string;
-  /** 树顶工程行数（工作区口径，Eclipse Package Explorer）。>1 时在标题下说明范围。 */
+  /**
+   * 树顶工程行数（工作区口径 = 显示集合）。v2 无「当前工程」身份：说明行恒显
+   * （含 1 个工程），声称集合里每个工程都可编译 / 可看 SVN。
+   */
   projectCount?: number;
-  /** 参与编译的工程数（依赖闭包里能解析出根的条目数）。0 = 闭包没读出来，不摆这段。 */
-  compiledCount?: number;
   canCollapse: boolean;
   onCollapseAll: () => void;
   onCreateFile: () => void;
@@ -71,18 +71,20 @@ export function TreeHeader({
               <MenuItem label="新建文件" icon="filePlus" onClick={() => { close(); onCreateFile(); }} />
               <MenuItem label="新建文件夹" icon="folderPlus" onClick={() => { close(); onCreateDir(); }} />
               <div className="wb-menu-separator" role="separator" />
+              {/* v2：用户主动导入、零自动——候选只是提示，点进来的才进清单 */}
+              <MenuItem label="导入工程…" icon="folderPlus" onClick={() => { close(); openImportDialog(); }} />
+              <div className="wb-menu-separator" role="separator" />
               <p className="wb-menu-caption">视图设置</p>
               <TreeViewOptions root={root} onClose={close} />
             </>}
           </Menu>
         </div>
       </div>
-      {projectCount > 1 && (
-        <div className="wb-tree-scope">
-          编译 / SVN 范围 <b>{baseName(root) || root}</b> · 共 {projectCount} 个工程
-          {compiledCount > 0 && <> · {compiledCount} 个参与编译</>}
-        </div>
-      )}
+      {/* v2：没有任何工程拥有「当前」身份——编译按焦点文件所属工程走，SVN 按各工程
+          各自 wc 走，显示集合里每个工程都同等可用；首次启动只有主工程兜底一行也摆。 */}
+      <div className="wb-tree-scope">
+        共 {projectCount} 个工程 · 均可编译 / 查看 SVN
+      </div>
     </>
   );
 }

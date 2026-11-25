@@ -1,21 +1,21 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BmfEntry } from "../../lib/bmf";
 import type { LinkedProject } from "../../lib/linkedProjects";
-import type { MetaGroupBadge } from "../../lib/metaProjectGroups";
+import type { ProjectBadge } from "../../lib/linkedProjects";
 import { metaProjectGroups } from "../../lib/metaProjectGroups";
 import { normalizeBmfPath } from "../../lib/bmfPath";
 import { Icon } from "../ui/icon";
 import { useScrollFrame } from "../../hooks/useScrollFrame";
 import { retainViewport, visibleRange } from "../../lib/scrollViewport";
 
-type Row = { kind: "group"; key: string; name: string; path: string | null; badge: MetaGroupBadge | null; count: number; top: number; height: number } | { kind: "entry"; entry: BmfEntry; top: number; height: number };
+type Row = { kind: "group"; key: string; name: string; path: string | null; badge: ProjectBadge | null; count: number; top: number; height: number } | { kind: "entry"; entry: BmfEntry; top: number; height: number };
 
 /** 来源树用可见区渲染；折叠隐藏成员而不销毁当前文档的选中状态。 */
 export function MetaResourceList({ entries, projects, root, selected, search, locked, onSelect }: {
   entries: BmfEntry[];
   /** 工作区工程清单（树顶行同一份）：分组键是「所属工程」而不是 `.classpath` 闭包。 */
   projects: LinkedProject[];
-  /** 编译 / SVN / 元数据范围根：这一组带「范围」徽标。 */
+  /** 工作区根：只作未知归属的兜底组（清单还没读出来时条目有地方放），不带身份徽标。 */
   root: string | null;
   selected: string | null; search: string; locked: boolean; onSelect: (entry: BmfEntry) => void;
 }) {

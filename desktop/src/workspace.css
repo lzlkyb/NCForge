@@ -245,7 +245,7 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   line-height: 14px;
   letter-spacing: 0.02em;
 }
-/* 树头的范围说明：编译 / SVN 范围 = 当前工程，视图级设置（同 Eclipse active working set） */
+/* 树头说明行：v2 无「当前工程」身份——显示集合里每个工程均可编译 / 查看 SVN */
 .wb-tree-scope {
   display: flex;
   align-items: center;
@@ -256,7 +256,6 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   color: hsl(var(--muted-foreground));
   border-bottom: 1px solid hsl(var(--border));
 }
-.wb-tree-scope b { color: hsl(var(--foreground)); font-weight: 600; }
 
 /* ---- 树内联输入行（新建 / 重命名） ---- */
 .wb-tree-edit { display: flex; align-items: center; height: 26px; padding-right: 2px; }
