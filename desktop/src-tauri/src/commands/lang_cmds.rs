@@ -244,6 +244,9 @@ struct Handler {
     generation: u64,
     /// NC 自带 JDK 的根目录：`workspace/configuration` 请求要按它回 runtimes。
     runtime_home: String,
+    /// 团队格式化配置（Eclipse formatter XML 的本地路径）。`workspace/configuration`
+    /// 与 `didChangeConfiguration` 都要带上，否则 jdt.ls 会按默认值覆盖掉。
+    formatter_xml: Option<String>,
     /// jdt.ls 的 stderr 落盘位置与 OSGi 日志目录，进程意外退出时用来带出现场。
     stderr_log: PathBuf,
     osgi_dir: PathBuf,
@@ -266,7 +269,7 @@ impl LspHandler for Handler {
                 .map(|a| a.len())
                 .unwrap_or(0)
                 .max(1);
-            let settings = build_settings(&self.runtime_home);
+            let settings = build_settings(&self.runtime_home, self.formatter_xml.as_deref());
             return Value::Array(vec![settings; n]);
         }
         Value::Null
@@ -681,6 +684,8 @@ fn launch(
         .map(|m| (root.join(m), shadow_dir.join(m)))
         .collect();
     let runtime_s = runtime.to_string_lossy().into_owned();
+    // 拉起时快照一次：格式化配置改了不会热更，下次 lang_start（或「重新生成」）生效
+    let formatter_xml = state.config.blocking_read().lang_formatter_xml.clone();
     let handler = Handler {
         app: app.clone(),
         state: state.clone(),
@@ -688,6 +693,7 @@ fn launch(
         module: module.to_string(),
         pairs,
         runtime_home: runtime_s.clone(),
+        formatter_xml: formatter_xml.clone(),
         stderr_log: stderr_log.clone(),
         osgi_dir: osgi_dir.clone(),
         generation: {
@@ -719,7 +725,13 @@ fn launch(
     }
     if let Err(e) = client.request(
         "initialize",
-        build_initialize_params(&root_s, &runtime_s, std::process::id(), &bundles),
+        build_initialize_params(
+            &root_s,
+            &runtime_s,
+            std::process::id(),
+            &bundles,
+            formatter_xml.as_deref(),
+        ),
         Duration::from_secs(120),
     ) {
         // 失败现场立刻取：进程可能马上被 kill 掉，日志还没写完就只能看到空文件
@@ -774,7 +786,7 @@ fn launch(
         .and_then(|_| {
             session.client.notify(
                 "workspace/didChangeConfiguration",
-                json!({ "settings": build_settings(&runtime_s) }),
+                json!({ "settings": build_settings(&runtime_s, formatter_xml.as_deref()) }),
             )
         });
     if let Err(e) = handshake {
@@ -1034,6 +1046,10 @@ pub struct LangConfigPatch {
     /// 就回空（前端退回内容搜索），已起的 JVM 留给空闲回收，不主动杀。
     #[serde(default)]
     pub lang_binding_resolver: Option<bool>,
+    /// Eclipse formatter XML 的本地路径。空串 = 清除（回到 jdt.ls 默认风格）。
+    /// 改了不影响正在跑的实例，下次拉起生效。
+    #[serde(default)]
+    pub lang_formatter_xml: Option<String>,
 }
 
 /// 改代码智能的设置。内存上限越界时明确报错；关掉总开关时顺手停掉正在跑的 jdt.ls。
@@ -1065,6 +1081,14 @@ pub async fn lang_config_set(
             }
             if let Some(v) = patch.lang_binding_resolver {
                 cfg.lang_binding_resolver = v;
+            }
+            if let Some(v) = patch.lang_formatter_xml {
+                let trimmed = v.trim();
+                cfg.lang_formatter_xml = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed.to_string())
+                };
             }
             Ok(())
         })

@@ -43,6 +43,8 @@ export interface AppConfig {
    * 直接回空，跳转链路与之前逐字节一致。
    */
   lang_binding_resolver: boolean;
+  /** Eclipse formatter XML 的本地路径（团队统一风格）；null = jdt.ls 内置默认。 */
+  lang_formatter_xml: string | null;
   /**
    * 多工程覆盖表（停用 / 排前 / 追加目录）。
    *
@@ -139,6 +141,8 @@ export interface LangConfigPatch {
   lang_shadow_mode?: ShadowMode;
   /** 精确解析开关。改了立即生效（后端下一条查询就按新值答）。 */
   lang_binding_resolver?: boolean;
+  /** Eclipse formatter XML 路径。空串 = 清除；改了下次拉起语言服务生效。 */
+  lang_formatter_xml?: string;
 }
 
 export const langConfigSet = (patch: LangConfigPatch) =>

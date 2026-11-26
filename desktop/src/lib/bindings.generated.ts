@@ -46,6 +46,7 @@ export interface AppConfig {
   lang_enabled: boolean;
   lang_auto_start: boolean;
   lang_xmx_mb: number | null;
+  lang_formatter_xml: string | null;
   lang_shadow_mode: "flat" | "single";
   lang_binding_resolver: boolean;
   deploy_on_start: boolean;
@@ -65,20 +66,20 @@ export interface AppConfig {
   project_members: ProjectMemberConfig[] | null;
 }
 
-/** src-tauri/src/config.rs:239 · response */
+/** src-tauri/src/config.rs:245 · response */
 export interface ProjectMemberConfig {
   name: string;
   path: string;
 }
 
-/** src-tauri/src/config.rs:251 · response */
+/** src-tauri/src/config.rs:257 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:275 · response */
+/** src-tauri/src/config.rs:281 · response */
 export interface DbConnConfig {
   id: string;
   name: string;

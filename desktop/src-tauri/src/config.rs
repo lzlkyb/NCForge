@@ -119,6 +119,12 @@ pub struct AppConfig {
     /// jdt.ls 堆上限（MB）。`None` = 默认 1024（见 `lang::DEFAULT_XMX_MB`）。
     #[serde(default)]
     pub lang_xmx_mb: Option<u32>,
+    /// Eclipse formatter XML 的本地路径（团队统一代码风格）。`None` = jdt.ls 内置默认。
+    ///
+    /// 下发成 jdt.ls 的 `java.format.settings.url`（jdt.ls 0.57 的 jar 里确认存在这个键）。
+    /// 改了不重启动进程，下次 `lang_start` 读取；已在跑的实例要「重新生成」才生效。
+    #[serde(default)]
+    pub lang_formatter_xml: Option<String>,
     /// 影子工程形态：`flat`（默认，一个实例覆盖全工作区）/ `single`（只挂当前模块）。
     ///
     /// 切 `single` 是唯一的回滚路径：行为与 2026-11-21 之前完全一致，不需要回滚代码。
@@ -418,6 +424,7 @@ impl Default for AppConfig {
             lang_shadow_mode: ShadowMode::Flat,
             lang_binding_resolver: false,
             lang_xmx_mb: None,
+            lang_formatter_xml: None,
             deploy_on_start: true,
             hotswap_enabled: true,
             hotswap_auto: true,

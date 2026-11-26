@@ -308,21 +308,29 @@ pub const IMPORT_EXCLUSIONS: &[&str] = &[
 /// - `import.exclusions` 见 [`IMPORT_EXCLUSIONS`]；
 /// - `maven`/`gradle` 关：NC 工作副本里没有 pom.xml / build.gradle，但 jdt.ls 会为每个
 ///   项目做一次构建文件探测（含往上找父目录），几百个模块加起来是一笔纯浪费。
-pub fn build_settings(runtime_home: &str) -> Value {
-    json!({
-        "java": {
-            "configuration": { "runtimes": [{ "name": "JavaSE-1.8", "path": runtime_home, "default": true }] },
-            "autobuild": { "enabled": false },
-            "format": { "enabled": true },
-            "import": {
-                "exclusions": IMPORT_EXCLUSIONS,
-                "maven": { "enabled": false },
-                "gradle": { "enabled": false }
-            },
-            "errors": { "incompleteClasspath": { "severity": "ignore" } },
-            "completion": { "maxResults": 50 }
-        }
-    })
+pub fn build_settings(runtime_home: &str, formatter_xml: Option<&str>) -> Value {
+    let mut java = json!({
+        "configuration": { "runtimes": [{ "name": "JavaSE-1.8", "path": runtime_home, "default": true }] },
+        "autobuild": { "enabled": false },
+        "format": { "enabled": true },
+        "import": {
+            "exclusions": IMPORT_EXCLUSIONS,
+            "maven": { "enabled": false },
+            "gradle": { "enabled": false }
+        },
+        "errors": { "incompleteClasspath": { "severity": "ignore" } },
+        "completion": { "maxResults": 50 }
+    });
+    // 团队格式化配置：jdt.ls 0.57 认 `java.format.settings.url`（file:// 或 http），
+    // profile 留空时取 XML 里的第一个。路径为空串等同于「没配」，别下发一个空 url
+    // ——那会让 jdt.ls 每次格式化都尝试读一个不存在的文件。
+    if let Some(path) = formatter_xml.map(str::trim).filter(|s| !s.is_empty()) {
+        java["format"] = json!({
+            "enabled": true,
+            "settings": { "url": path_to_uri(path) },
+        });
+    }
+    json!({ "java": java })
 }
 
 /// `initialize` 请求的参数。
@@ -338,10 +346,11 @@ pub fn build_initialize_params(
     runtime_home: &str,
     process_id: u32,
     bundles: &[String],
+    formatter_xml: Option<&str>,
 ) -> Value {
     let root_uri = path_to_uri(root_path);
     let mut initialization_options = json!({
-        "settings": build_settings(runtime_home),
+        "settings": build_settings(runtime_home, formatter_xml),
         "extendedClientCapabilities": { "classFileContentsSupport": true, "progressReportProvider": false }
     });
     if !bundles.is_empty() {
@@ -681,6 +690,28 @@ fn dispatch(m: &Value, handler: &dyn LspHandler, pending: &Pending, stdin: &Mute
 pub(crate) mod tests {
     use super::*;
 
+    /// 格式化配置只在真配了才下发：空白值必须当成「没配」，
+    /// 否则 jdt.ls 每次格式化都去读一个不存在的文件，还是静默失败。
+    #[test]
+    fn formatter_xml_is_sent_only_when_real() {
+        assert!(build_settings(r"C:\jdk", None)["java"]["format"]
+            .get("settings")
+            .is_none());
+        assert!(build_settings(r"C:\jdk", Some("   "))["java"]["format"]
+            .get("settings")
+            .is_none());
+
+        let settings = build_settings(r"C:\jdk", Some(r"D:\style\team formatter.xml"));
+        let url = settings["java"]["format"]["settings"]["url"]
+            .as_str()
+            .unwrap();
+        assert!(url.starts_with("file:///"), "{url}");
+        assert!(url.ends_with("team%20formatter.xml"), "空格要转义：{url}");
+        assert!(!url.contains('\\'), "url 里不能出现反斜杠：{url}");
+        // 换配置不能把 format.enabled 弄丢
+        assert_eq!(settings["java"]["format"]["enabled"], true);
+    }
+
     #[test]
     fn frame_length_counts_bytes_not_chars() {
         let msg = json!({ "m": "中文诊断" });
@@ -780,7 +811,7 @@ pub(crate) mod tests {
 
     #[test]
     fn initialize_params_follow_probe_findings() {
-        let p = build_initialize_params(r"C:\shadow", r"D:\ncc\1909home\ufjdk", 7, &[]);
+        let p = build_initialize_params(r"C:\shadow", r"D:\ncc\1909home\ufjdk", 7, &[], None);
         let opts = &p["initializationOptions"];
         // 没有额外 bundle 时不能出现空数组：老版本对未知键虽宽容，但空数组没有任何意义
         assert!(opts.get("bundles").is_none());
@@ -809,7 +840,7 @@ pub(crate) mod tests {
     fn bundles_are_forwarded_to_initialize() {
         let bundles =
             vec![r"D:\ls\java-debug\com.microsoft.java.debug.plugin-0.32.0.jar".to_string()];
-        let p = build_initialize_params(r"C:\shadow", r"D:\ncc\1909home\ufjdk", 7, &bundles);
+        let p = build_initialize_params(r"C:\shadow", r"D:\ncc\1909home\ufjdk", 7, &bundles, None);
         assert_eq!(p["initializationOptions"]["bundles"], json!(bundles));
     }
 
@@ -963,7 +994,13 @@ pub(crate) mod tests {
         let res = client
             .request(
                 "initialize",
-                build_initialize_params(&root, r"D:\ncc\1909home\ufjdk", std::process::id(), &[]),
+                build_initialize_params(
+                    &root,
+                    r"D:\ncc\1909home\ufjdk",
+                    std::process::id(),
+                    &[],
+                    None,
+                ),
                 Duration::from_secs(60),
             )
             .expect("initialize 应成功");

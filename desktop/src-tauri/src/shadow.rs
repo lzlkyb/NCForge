@@ -941,7 +941,7 @@ mod tests {
         client
             .request(
                 "initialize",
-                build_initialize_params(&root, &runtime, std::process::id(), &[]),
+                build_initialize_params(&root, &runtime, std::process::id(), &[], None),
                 Duration::from_secs(60),
             )
             .unwrap();
@@ -949,7 +949,7 @@ mod tests {
         client
             .notify(
                 "workspace/didChangeConfiguration",
-                json!({ "settings": build_settings(&runtime) }),
+                json!({ "settings": build_settings(&runtime, None) }),
             )
             .unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(120);
@@ -1146,7 +1146,7 @@ mod tests {
         client
             .request(
                 "initialize",
-                build_initialize_params(&root, &runtime, std::process::id(), &[]),
+                build_initialize_params(&root, &runtime, std::process::id(), &[], None),
                 Duration::from_secs(120),
             )
             .unwrap();
@@ -1155,7 +1155,7 @@ mod tests {
         client
             .notify(
                 "workspace/didChangeConfiguration",
-                json!({ "settings": build_settings(&runtime) }),
+                json!({ "settings": build_settings(&runtime, None) }),
             )
             .unwrap();
         while !rec.ready.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(900) {
