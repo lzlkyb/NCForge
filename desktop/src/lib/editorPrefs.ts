@@ -36,6 +36,11 @@ export interface EditorPrefs {
   /** 保存（Ctrl+S / 自动保存）前先格式化 Java 文件。默认关：格式化会重排整份文件，不是所有人都想要。 */
   formatOnSave: boolean;
   /**
+   * 保存前先整理导入（清掉没用的、补上缺的）。默认关，但**早于**格式化执行：
+   * 顺序反过来的话，格式化会在旧 import 块上排好版，紧接着整理导入又把这块改掉。
+   */
+  organizeImportsOnSave: boolean;
+  /**
    * 提取参数（Ctrl+Alt+P）的范围。默认 false = 窄档：只放字面量和 static final 常量；
    * true = 宽档：再放字段等不依赖方法局部状态的引用。放宽后搬到调用点的含义可能与原处不同，所以默认关。
    */
@@ -57,6 +62,7 @@ export const DEFAULT_PREFS: EditorPrefs = {
   autoSave: false,
   autoSaveDelayMs: 2000,
   formatOnSave: false,
+  organizeImportsOnSave: false,
   extractParamWide: false,
   inlayHints: false,
   pasteImports: true,
@@ -153,6 +159,9 @@ export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Re
     },
     folding: !heavy,
     inlayHints: { enabled: p.inlayHints && !heavy ? "on" : "off" },
+    // 矩形（列）选择：零渲染成本，只在按住 Alt+Shift 拖拽时走另一套光标逻辑。
+    // 不开的话 Monaco 默认是 false，`Ctrl+Shift+Alt+方向键` 加不出竖直多光标。
+    columnSelection: true,
     // 只关「输入即弹」，`.` 触发与 Ctrl+Space 保留：NC 的巨型类文件还要改字段，全关等于没补全
     // （Eclipse 的 scalable editor 是大文件直接全关，这里不跟）。补全贵在每次按键都请求。
     quickSuggestions: !heavy,

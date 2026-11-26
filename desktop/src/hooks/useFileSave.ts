@@ -52,7 +52,7 @@ export function useFileSave(activePath: string | null) {
     savingRef.current.add(savingKey);
     setSaving(true);
     try {
-      await trackOperation({ key:`file.save:${path.toLowerCase()}`,label:`保存 ${tab.name}`,scope:path,page:"files",path,phase:prepare?"保存前格式化":"正在写入文件" }, async task => {
+      await trackOperation({ key:`file.save:${path.toLowerCase()}`,label:`保存 ${tab.name}`,scope:path,page:"files",path,phase:prepare?"保存前整理":"正在写入文件" }, async task => {
         const formatResult = await prepare?.();
         const latest = getSession().tabs.find(t => t.path === path);
         if (epoch !== workspaceEpoch() || root !== getSession().root || !latest) { task.finish("cancelled", "文件已关闭或工程已切换，未写入"); return; }

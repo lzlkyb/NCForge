@@ -200,6 +200,15 @@ export function EditorSettings() {
           }
         />
         <ToggleRow
+          id="editor-organize-imports" keywords={["整理导入", "organize imports", "保存时清理 import"]}
+          label="保存时整理导入"
+          sub="清掉没用的 import、补上缺的；比格式化先执行"
+          info="顺序固定：先整理导入再格式化（反过来的话格式化会在旧 import 块上白排一遍版）。整理失败不影响保存。"
+          checked={p.organizeImportsOnSave}
+          onChange={(v) => apply({ organizeImportsOnSave: v }, "importsOnSave")}
+          {...toggleFeedback("importsOnSave")}
+        />
+        <ToggleRow
           id="editor-format" keywords={["保存时格式化", "format on save"]}
           label="保存时格式化"
           sub="保存前整理 Java 格式，可能重排文件内容"

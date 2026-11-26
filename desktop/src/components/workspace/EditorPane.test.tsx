@@ -25,11 +25,14 @@ const mocks = vi.hoisted(() => ({
     // 否则挂载即炸：这两个入口是随编辑器偏好一起加的
     onDidChangeModelContent: vi.fn(() => ({ dispose: vi.fn() })),
     onDidChangeModel: vi.fn(() => ({ dispose: vi.fn() })),
+    // Error Lens 现在按视口取诊断（`lib/errorLens`），滚动/改尺寸都要重算
+    getVisibleRanges: vi.fn(() => [{ startLineNumber: 1, endLineNumber: 40 }]),
+    onDidLayoutChange: vi.fn(() => ({ dispose: vi.fn() })),
     // 分屏后「当前编辑器」要跟着焦点走：挂载时会订阅焦点
     onDidFocusEditorText: vi.fn(() => ({ dispose: vi.fn() })),
     // 断点点位挂在行号槽上：挂载时会订阅点击（加/去断点）
     onMouseDown: vi.fn(() => ({ dispose: vi.fn() })),
-    createDecorationsCollection: vi.fn(() => ({ clear: vi.fn() })),
+    createDecorationsCollection: vi.fn(() => ({ set: vi.fn(), clear: vi.fn() })),
     updateOptions: vi.fn(),
     setModel: vi.fn(),
     getModel: vi.fn(() => null),

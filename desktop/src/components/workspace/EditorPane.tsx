@@ -20,7 +20,7 @@ import { attachDebugGutter } from "../../lib/debugGutter";
 import { wireDebugHover } from "../../lib/debugHover";
 import { getEditorPrefs, monacoOptionsOf, PREFS_EVENT } from "../../lib/editorPrefs";
 import { attachJavaStickyScope } from "../../lib/javaStickyScope";
-import { formatBeforeSave } from "../../lib/formatOnSave";
+import { prepareBeforeSave } from "../../lib/formatOnSave";
 import { registerEditorBindings } from "../../lib/editorBindings";
 import { noteEdit } from "../../lib/editHistory";
 import "../../error-lens.css";
@@ -103,8 +103,8 @@ export function EditorPane({ activePath, readOnly, reveal, heavy, onCursor, onSa
       // 没有语言服务时只给当前文档的单词补全，避免弹出一堆无关建议。
       ...javaSuggestOptions,
     });
-    // Ctrl+S 与自动保存共用：先按偏好格式化，再落盘
-    const saveNow = () => onSaveRef.current(() => formatBeforeSave(editor));
+    // Ctrl+S 与自动保存共用：先按偏好整理（导入 → 格式化），再落盘
+    const saveNow = () => onSaveRef.current(() => prepareBeforeSave(editor));
     // 键位表与按键分发在创建时装配一次，独立成模块；这里只管订阅与清理。
     const keyboard = registerEditorBindings(editor, saveNow);
     // 视图现场（光标 / 滚动）写盘，节流 300ms。少了这条，「停在某个文件里直接关窗口」

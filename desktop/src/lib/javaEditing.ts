@@ -6,7 +6,7 @@ import { toMonacoRange, type LspRange } from "./langConvert";
 import { getEditorPrefs } from "./editorPrefs";
 import { workspaceEpoch } from "./workspaceEpoch";
 import { toast } from "../components/ui/toast";
-import { completeJavaStatement, javaDocPlan, postfixExpression, POSTFIX_TEMPLATES } from "./javaEditingPlan";
+import { completeJavaStatement, javaDocPlan, postfixExpression, POSTFIX_EXPRESSION_KEYS, POSTFIX_TEMPLATES } from "./javaEditingPlan";
 import { findPasteImports } from "./javaPasteImports";
 import { showJavaEditingDialog } from "./javaEditingDialogStore";
 import { registerJavaParameterHints } from "./javaParameterHints";
@@ -21,7 +21,7 @@ export function registerJavaEditingProviders(): void {
     provideCompletionItems: (model, position) => {
       const target = postfixExpression(model.getLineContent(position.lineNumber), position.column);
       if (!target) return null;
-      const templates = POSTFIX_TEMPLATES.filter(template => template.key.startsWith(target.prefix) && (target.statement || template.key === "not"));
+      const templates = POSTFIX_TEMPLATES.filter(template => template.key.startsWith(target.prefix) && (target.statement || POSTFIX_EXPRESSION_KEYS.includes(template.key)));
       return templates.length ? { suggestions: templates.map(template => ({ label: `.${template.key}`, filterText: model.getLineContent(position.lineNumber).slice(target.startColumn - 1, position.column - 1), sortText: `zz-postfix-${template.key}`, detail: template.detail,
         kind: monaco.languages.CompletionItemKind.Snippet, insertText: template.body(target.expression.replace(/[$}\\]/g, "\\$&")), insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
         range: new monaco.Range(position.lineNumber, target.startColumn, position.lineNumber, position.column) })) } : null;

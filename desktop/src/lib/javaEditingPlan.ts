@@ -2,6 +2,11 @@ import { blankLiterals } from "./javaModel";
 
 export interface JavaTextPlan { start: number; end: number; text: string; }
 
+// 后缀模板只放「NC 现场真用得上、且不需要类型推断」的：
+// - 不带 `.var` / `.cast` / `.field`：那三个要知道表达式类型，前端没有可靠来源；
+// - 不带 `.opt` / `.toList`：会生成 `Optional` / `Collectors` 而未补 import，等于造一个编译错误；
+// - 不带 `.for` / `.fori`：要素类型或索引类型，同上。
+// 剩下这些在 JDK 1.8 下都直接可编译（NC 自带 1.8）。
 export const POSTFIX_TEMPLATES = [
   { key: "sout", detail: "打印表达式", body: (value: string) => `System.out.println(${value});$0` },
   { key: "null", detail: "表达式为空时执行", body: (value: string) => `if (${value} == null) {\n\t$0\n}` },
@@ -11,7 +16,18 @@ export const POSTFIX_TEMPLATES = [
   { key: "not", detail: "将布尔表达式取反", body: (value: string) => `!(${value})$0` },
   { key: "return", detail: "返回表达式", body: (value: string) => `return ${value};$0` },
   { key: "throw", detail: "抛出异常表达式", body: (value: string) => `throw ${value};$0` },
+  { key: "stream", detail: "转成 Stream 处理", body: (value: string) => `${value}.stream()$0` },
+  { key: "par", detail: "转成并行 Stream", body: (value: string) => `${value}.parallelStream()$0` },
+  { key: "while", detail: "条件成立就循环", body: (value: string) => `while (${value}) {\n\t$0\n}` },
+  { key: "do", detail: "先执行一次再判断", body: (value: string) => `do {\n\t$0\n} while (${value});` },
+  { key: "assert", detail: "断言表达式成立", body: (value: string) => `assert ${value};$0` },
+  { key: "try", detail: "用 try/catch 包住", body: (value: string) => `try {\n\t${value};\n} catch (Exception e) {\n\tthrow new RuntimeException(e);\n}` },
+  { key: "synchronized", detail: "对表达式加锁", body: (value: string) => `synchronized (${value}) {\n\t$0\n}` },
+  { key: "switch", detail: "按表达式分支", body: (value: string) => `switch (${value}) {\n\tcase $1:\n\t\t$0\n\t\tbreak;\n\tdefault:\n\t\tbreak;\n}` },
 ] as const;
+
+/** 表达式位置也合法的模板（其余模板只能在语句开头出现，否则补出来就是语法错误）。 */
+export const POSTFIX_EXPRESSION_KEYS: readonly string[] = ["not", "stream", "par"];
 
 /** 仅截取完整表达式，不能把赋值左侧、注释或字符串当成后缀目标。 */
 export function postfixExpression(line: string, column: number): { expression: string; startColumn: number; prefix: string; statement: boolean } | null {

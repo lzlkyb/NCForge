@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeJavaStatement, javaDocPlan, javaImportPlan, pastedJavaTypes, postfixExpression } from "./javaEditingPlan";
+import { completeJavaStatement, javaDocPlan, javaImportPlan, pastedJavaTypes, POSTFIX_EXPRESSION_KEYS, POSTFIX_TEMPLATES, postfixExpression } from "./javaEditingPlan";
 
 describe("Java 后缀表达式", () => {
   it("保留方法调用、赋值左侧与逻辑比较的边界", () => {
@@ -74,5 +74,29 @@ describe("粘贴导入计划", () => {
   it("未选择或重复导入不产生改动，拒绝非法类名", () => {
     expect(javaImportPlan("import java.util.List;", ["java.util.List"])).toBeNull();
     expect(() => javaImportPlan("class A {}", ['java.util.List; class Evil {}'])).toThrow("不合法");
+  });
+});
+
+describe("后缀模板表", () => {
+  it("key 唯一、全小写，且每条都真的用上了表达式", () => {
+    const keys = POSTFIX_TEMPLATES.map((t) => t.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const template of POSTFIX_TEMPLATES) {
+      expect(template.key).toBe(template.key.toLowerCase());
+      expect(template.body("EXP")).toContain("EXP");
+    }
+  });
+
+  it("表达式位置模板必须都在模板表里（否则补全里永远不出现）", () => {
+    const keys = POSTFIX_TEMPLATES.map((t) => t.key);
+    for (const key of POSTFIX_EXPRESSION_KEYS) expect(keys).toContain(key);
+  });
+
+  it("生成的片段语法闭合：括号花括号成对", () => {
+    for (const template of POSTFIX_TEMPLATES) {
+      const body = template.body("EXP").replace(/\$\d/g, "");
+      expect((body.match(/\(/g) ?? []).length).toBe((body.match(/\)/g) ?? []).length);
+      expect((body.match(/\{/g) ?? []).length).toBe((body.match(/\}/g) ?? []).length);
+    }
   });
 });
