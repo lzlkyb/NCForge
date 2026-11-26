@@ -824,10 +824,20 @@ button.wb-status-chip:hover { background: hsl(var(--secondary)); color: hsl(var(
 /* 阅读区同时容纳编辑器和固定结构，浮动结构锚定在代码区右上。 */
 .wb-reading-layout { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; container-type:inline-size; }
 .wb-java-sticky {
-  display:flex; align-items:center; box-sizing:border-box; overflow:hidden; white-space:nowrap;
+  display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden; white-space:nowrap;
   border-bottom:1px solid hsl(var(--border)); background:hsl(var(--secondary));
-  color:hsl(var(--foreground)); pointer-events:none; z-index:3;
+  color:hsl(var(--foreground)); z-index:3;
+  /* 只在行本身接管指针：这条带子盖在正文前几行上，整宽接管会让那几行点不动。 */
+  pointer-events:none;
 }
+/* 每一行都可点（跳回类/方法头），层级靠 padding 递进体现。 */
+.wb-java-sticky-row {
+  align-self:flex-start; max-width:100%; box-sizing:border-box; overflow:hidden;
+  padding-inline-end:8px; text-overflow:ellipsis; cursor:pointer;
+  /* 命中区域贴着文字宽度，别把整行都吃掉 */
+  pointer-events:auto;
+}
+.wb-java-sticky-row:hover { background:hsl(var(--accent)); color:hsl(var(--accent-foreground)); }
 .wb-java-sticky[hidden] { display:none; }
 .wb-reading-body { position:relative; display:flex; flex:1; min-width:0; min-height:0; }
 .wb-outline { position: absolute; top: 0; right: 8px; z-index: 45; display: flex; flex-direction: column; width: min(340px, calc(100% - 16px)); max-height: min(100%, 60vh); overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 6px; background: hsl(var(--popover, var(--card))); box-shadow: 0 8px 24px hsl(var(--foreground) / 0.16); }

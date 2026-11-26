@@ -69,6 +69,18 @@ describe("editorPrefs", () => {
     expect(String(o.fontFamily)).toContain("monospace");
   });
 
+  it("连字默认关、开了才给 Monaco true", () => {
+    expect(monacoOptionsOf(DEFAULT_PREFS).fontLigatures).toBe(false);
+    expect(monacoOptionsOf({ ...DEFAULT_PREFS, ligatures: true }).fontLigatures).toBe(true);
+  });
+
+  it("括号对引线默认开（Monaco 自身默认是关的），大文件跟着降级关掉", () => {
+    expect(monacoOptionsOf(DEFAULT_PREFS)).toMatchObject({
+      guides: { indentation: true, bracketPairs: true, highlightActiveBracketPair: true },
+    });
+    expect(monacoOptionsOf(DEFAULT_PREFS, true)).toMatchObject({ guides: { bracketPairs: false } });
+  });
+
   it("大文件只关「输入即弹」的补全，不关 . 触发与手动补全", () => {
     const heavy = monacoOptionsOf(DEFAULT_PREFS, true, true);
     const normal = monacoOptionsOf(DEFAULT_PREFS, false, true);

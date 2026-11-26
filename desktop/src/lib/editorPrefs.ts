@@ -16,6 +16,11 @@ export interface EditorPrefs {
   fontSize: number;
   /** 空串 = 用默认字体栈。 */
   fontFamily: string;
+  /**
+   * 字体连字（`!=` 渲染成 ≠ 一类）。默认关：连字改变字形宽度，光标落在符号附近会有
+   * 1px 级横向抖动；NC 代码里 `!=` / `->` 出现频率高，精确性优先于观感。
+   */
+  ligatures: boolean;
   wordWrap: boolean;
   /** 缩进宽度（空格数）。 */
   tabSize: number;
@@ -42,6 +47,7 @@ export interface EditorPrefs {
 export const DEFAULT_PREFS: EditorPrefs = {
   fontSize: 13,
   fontFamily: "",
+  ligatures: false,
   wordWrap: false,
   tabSize: 4,
   insertSpaces: false,
@@ -119,6 +125,16 @@ export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Re
     minimap: { enabled: p.minimap && !heavy, showSlider: "mouseover" },
     stickyScroll: { enabled: p.stickyScroll && !heavy && !java, maxLineCount: 1 },
     bracketPairColorization: { enabled: !heavy },
+    // 缩进参考线是 Monaco 默认（`editorOptions.js:2143` `indentation: true`），这里显式写出来；
+    // 括号对引线默认是关的（`:2140` `bracketPairs: false`），不开的话 B1 的六档括号色只在
+    // 光标所在对上有反应，看不到块边界。大文件（heavy）连引线也关：一次滚动要重画整屏。
+    guides: {
+      indentation: true,
+      highlightActiveIndentation: true,
+      bracketPairs: !heavy,
+      bracketPairsHorizontal: "active",
+      highlightActiveBracketPair: true,
+    },
     folding: !heavy,
     inlayHints: { enabled: p.inlayHints && !heavy ? "on" : "off" },
     // 大文件里「输入即弹」的补全实测 p50 1165 ms（6003 行，见 `npm run test:editor-gaps`）：
@@ -130,7 +146,7 @@ export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Re
 }
 
 /** Shared by Java and SQL; SQL keeps its own wrapping and editing behavior. */
-export function codeDisplayOptionsOf(p: Pick<EditorPrefs, "fontSize" | "fontFamily">) {
+export function codeDisplayOptionsOf(p: Pick<EditorPrefs, "fontSize" | "fontFamily"> & { ligatures?: boolean }) {
   return { fontSize: p.fontSize, lineHeight: Math.round(p.fontSize * 1.62),
-    fontFamily: codeFontFamilyOf(p.fontFamily), fontWeight: "400", fontLigatures: false };
+    fontFamily: codeFontFamilyOf(p.fontFamily), fontWeight: "400", fontLigatures: p.ligatures ?? false };
 }

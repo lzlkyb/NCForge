@@ -113,10 +113,18 @@ export function EditorSettings() {
           id="editor-wrap" keywords={["自动换行", "word wrap"]}
           label="自动换行"
           sub="长行折到下一行显示（不改文件内容）"
-          last
           checked={p.wordWrap}
           onChange={(v) => apply({ wordWrap: v }, "wrap")}
           {...toggleFeedback("wrap")}
+        />
+        <ToggleRow
+          id="editor-ligatures" keywords={["连字", "ligature", "JetBrains Mono", "字体特性"]}
+          label="字体连字"
+          sub="把 != 渲染成 ≠ 一类；会让符号附近的光标位置有 1px 级抖动，需要等宽字体带连字才生效"
+          last
+          checked={p.ligatures}
+          onChange={(v) => apply({ ligatures: v }, "ligatures")}
+          {...toggleFeedback("ligatures")}
         />
       </SettingsGroup>
 

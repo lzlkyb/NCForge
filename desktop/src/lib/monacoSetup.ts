@@ -111,9 +111,18 @@ export function applyMonacoTheme(theme: Theme): void {
       "editorIndentGuide.activeBackground1": primary + "80",
       "editorBracketMatch.background": occurrence,
       "editorBracketMatch.border": primary,
-      ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [
-        `editorBracketHighlight.foreground${i + 1}`, `#${javaPalette(theme).punctuation}`,
+      // 括号六档：从 `javaColors` 的 bracket 数组取，六色互不相同才能看出嵌套层级。
+      // 引线用同色低透明度：实色引线在密集代码里会把版面切碎。
+      ...Object.fromEntries(javaPalette(theme).bracket.flatMap((hex, i) => [
+        [`editorBracketHighlight.foreground${i + 1}`, `#${hex}`],
+        [`editorBracketPairGuide.background${i + 1}`, `#${hex}33`],
+        [`editorBracketPairGuide.activeBackground${i + 1}`, `#${hex}80`],
       ])),
+      // 诊断色必须与行尾 Error Lens 同源（`src/error-lens.css` 用的是 --*-ink）：
+      // 不覆盖的话波浪线走 Monaco 基色（深色 #f14c4c），同一个错误会显示成两个红。
+      "editorError.foreground": tokenHex("--destructive-ink"),
+      "editorWarning.foreground": tokenHex("--warning-ink"),
+      "editorInfo.foreground": `#${javaPalette(theme).namespace}`,
       "editorWidget.background": bg,
       "editorWidget.border": border,
       "editorSuggestWidget.background": bg,
