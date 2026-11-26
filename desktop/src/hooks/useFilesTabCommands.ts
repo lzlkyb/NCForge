@@ -22,6 +22,7 @@ import { registerJavaRunCommands } from "../lib/javaRun";
 import { registerDebugAdvancedCommands } from "../lib/debugAdvanced";
 import { registerRefactorWorkbenchCommands } from "../lib/refactorWorkbench";
 import { registerRefactorMenuCommand } from "../lib/refactorMenu";
+import { registerSurroundCommand } from "../lib/surroundMenu";
 import { registerProjectWorkbenchCommands } from "../lib/projectWorkbench";
 import { currentClassName, openVoTableDialog } from "../lib/voTables";
 
@@ -62,7 +63,7 @@ export interface FilesTabCommands {
  */
 export function useFilesTabCommands(deps: FilesTabCommands) {
   useEffect(() => {
-    const release = [registerJavaRunCommands(() => setSession({ panelOpen: true, panelTab: "tests" })), registerDebugAdvancedCommands(), registerRefactorWorkbenchCommands(), registerRefactorMenuCommand(), registerProjectWorkbenchCommands()];
+    const release = [registerJavaRunCommands(() => setSession({ panelOpen: true, panelTab: "tests" })), registerDebugAdvancedCommands(), registerRefactorWorkbenchCommands(), registerRefactorMenuCommand(), registerSurroundCommand(), registerProjectWorkbenchCommands()];
     return () => release.forEach(dispose => dispose());
   }, []);
   const live = useRef(deps);

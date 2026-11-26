@@ -190,6 +190,16 @@ export function currentModel(): ReturnType<typeof monaco.editor.createModel> | n
 }
 
 /**
+ * 当前编辑器实例。
+ *
+ * 只在「需要视口坐标或 view 区操作」时用（如包围浮层要贴着光标那一行弹）；
+ * 能只拿 model 的场景请用 `currentModel`——实例会随分屏焦点变，别长期持有。
+ */
+export function currentEditor(): monaco.editor.IStandaloneCodeEditor | null {
+  return editor();
+}
+
+/**
  * 在指定行首插入文本（代码生成用：生成的方法要落在类体末尾，不是光标所在处）。
  *
  * 光标会跟到插入内容的末尾——刚生成完就想接着改是常态。

@@ -26,6 +26,7 @@ import { libraryUri } from "../../lib/libraryFiles";
 import { NavigationChoices } from "./NavigationChoices";
 import { JavaEditingDialogs } from "./JavaEditingDialogs";
 import { RefactorMenuHost } from "./RefactorMenuHost";
+import { SurroundMenuHost } from "./SurroundMenuHost";
 import { VoTableDialog } from "./VoTableDialog";
 import { setSearchForm } from "../../lib/searchStore";
 import { RefactorWorkbenchHost } from "./RefactorWorkbenchHost";
@@ -217,6 +218,7 @@ export function FilePaneSlots({
       <NavigationChoices />
       <JavaEditingDialogs />
       <RefactorMenuHost />
+      <SurroundMenuHost />
       <RefactorWorkbenchHost />
       {/* B3：表名点「在工程中搜索」时跳到搜索页。和 TableRelations 用的是同一条路
           （setSearchForm + 切页事件），不另造一套导航。 */}

@@ -16,9 +16,42 @@ import { navigate } from "./lang";
 import { editorCommand, getKeymap, isTypeHierarchyKey } from "./keymap";
 import { toast } from "../components/ui/toast";
 import { openNavigation } from "./navigationService";
+import { openSurroundMenu } from "./surroundMenu";
 import type { NavigationKind } from "./navigationTargets";
 
 type Editor = ReturnType<typeof monaco.editor.create>;
+
+/**
+ * 「包围为」：右键菜单里的那 1 项 + 快捷键，同一个 action 一起给。
+ *
+ * 两套键位必须分开：Eclipse 方案下 Ctrl+Alt+T 已经给了「重新打开关闭的标签」，
+ * 而 Eclipse 原生把 Surround With 放在 Alt+Shift+Z。各沿用各的肌肉记忆，比硬塞
+ * 一个统一键更省事。换方案时重建 action，右键菜单右侧的提示才会跟着变。
+ */
+function registerSurroundAction(editor: Editor): void {
+  let action: { dispose: () => void } | null = null;
+  const mount = () => {
+    action?.dispose();
+    action = editor.addAction({
+      id: "ncforge.surround",
+      label: "包围为…",
+      keybindings: [
+        getKeymap() === "idea"
+          ? monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyT
+          : monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ,
+      ],
+      contextMenuGroupId: "1_modification",
+      contextMenuOrder: 100,
+      run: () => openSurroundMenu(),
+    });
+  };
+  mount();
+  window.addEventListener("ncforge-keymap-change", mount);
+  editor.onDidDispose(() => {
+    window.removeEventListener("ncforge-keymap-change", mount);
+    action?.dispose();
+  });
+}
 
 /**
  * 编辑器创建时一次性注册的快捷键与按键分发。
@@ -55,6 +88,8 @@ export function registerEditorBindings(editor: Editor, saveNow: () => void) {
   );
   // 提取参数（受限版，IDEA 同键 Ctrl+Alt+P）
   registerExtractParameterKey(editor);
+  // 包围为（Eclipse: Alt+Shift+Z / IDEA: Ctrl+Alt+T）：快捷键与右键菜单项一起注册
+  registerSurroundAction(editor);
   // F11 = 加/去书签（IDEA 同键）；Shift+F11 = 打开书签面板
   bind(monaco.KeyCode.F11, () => {
     const model = editor.getModel();
