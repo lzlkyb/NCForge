@@ -27,7 +27,10 @@ export function CallHierarchyPanel() {
         {st.loading ? "正在查询…" : `${st.root.name}${st.root.detail ? ` · ${st.root.detail}` : ""}`}
       </div>
       {st.error && <div role="alert" className="wb-panel-note wb-prow-warn">{st.error} · 显示上次成功查询的结果</div>}
-      <Section title="被调用（谁调了它）" items={st.incoming} empty="没有找到调用者" />
+      {/* 文案带「当前工程」不是啰嗦：jdt.ls 每个实例只挂一个 rootUri，别的工程
+          （哪怕 .classpath 里引用了它）不在这个实例的 workspace 里，源码级调用者
+          根本不可见。说「没有找到」会让用户以为真的没人调。 */}
+      <Section title="被调用（谁调了它）" items={st.incoming} empty="当前工程内没有找到调用者" />
       <Section title="调用（它调了谁）" items={st.outgoing} empty="它没有调用别的成员" />
     </div>
   );

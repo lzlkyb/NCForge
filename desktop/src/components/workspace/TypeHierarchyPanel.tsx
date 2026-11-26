@@ -34,8 +34,9 @@ export function TypeHierarchyPanel() {
         {st.loading ? "正在查询…" : `${st.root.qualifiedName} · ${kindLabel(st.root.kind)}${st.root.abstract ? "（抽象）" : ""}`}
       </div>
       {st.error && <div role="alert" className="wb-panel-note wb-prow-warn">{st.error} · 显示上次成功查询的结果</div>}
-      <Section title="父类型（它继承 / 实现了谁）" icon="arrowUp" items={st.supertypes} empty="没有父类型" />
-      <Section title="子类型（谁继承 / 实现了它）" icon="chevronDown" items={st.subtypes} empty="没有子类型" />
+      {/* 同调用层级：每个 jdt.ls 实例只挂一个工程，跨工程源码子类型看不到 */}
+      <Section title="父类型（它继承 / 实现了谁）" icon="arrowUp" items={st.supertypes} empty="当前工程内没有找到父类型" />
+      <Section title="子类型（谁继承 / 实现了它）" icon="chevronDown" items={st.subtypes} empty="当前工程内没有找到子类型" />
     </div>
   );
 }
