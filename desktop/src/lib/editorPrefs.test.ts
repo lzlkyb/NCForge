@@ -81,15 +81,28 @@ describe("editorPrefs", () => {
     expect(monacoOptionsOf(DEFAULT_PREFS, true)).toMatchObject({ guides: { bracketPairs: false } });
   });
 
-  it("大文件只关「输入即弹」的补全，不关 . 触发与手动补全", () => {
-    const heavy = monacoOptionsOf(DEFAULT_PREFS, true, true);
-    const normal = monacoOptionsOf(DEFAULT_PREFS, false, true);
-    expect(heavy.quickSuggestions).toBe(false);
-    expect(normal.quickSuggestions).toBe(true);
+  it("大文件降级矩阵：七项全关，但「只画可见行」的缩进参考线不动", () => {
+    const heavy = monacoOptionsOf({ ...DEFAULT_PREFS, minimap: true, inlayHints: true, stickyScroll: true }, true, true);
+    expect(heavy).toMatchObject({
+      quickSuggestions: false,
+      folding: false,
+      minimap: { enabled: false },
+      bracketPairColorization: { enabled: false },
+      inlayHints: { enabled: "off" },
+      stickyScroll: { enabled: false },
+      guides: { bracketPairs: false, indentation: true },
+    });
     // `.` 触发与 Ctrl+Space 是 Java 最常用的补全入口，降级不能把它们带走
     expect(heavy).not.toHaveProperty("suggestOnTriggerCharacters");
-    // 其余大文件降级项保持原样
-    expect(heavy).toMatchObject({ folding: false, bracketPairColorization: { enabled: false } });
+    // 同上：非大文件不该跟着降级任何一项
+    const normal = monacoOptionsOf({ ...DEFAULT_PREFS, minimap: true, inlayHints: true, stickyScroll: true }, false, true);
+    expect(normal).toMatchObject({
+      quickSuggestions: true,
+      folding: true,
+      minimap: { enabled: true },
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: true },
+    });
   });
 
   it("写入失败返回 false，保持本次生效，并允许重试同一个值", () => {

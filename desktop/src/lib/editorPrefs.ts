@@ -115,7 +115,23 @@ export function useEditorPrefs(): EditorPrefs {
   return useSyncExternalStore(subscribe, getEditorPrefs, getEditorPrefs);
 }
 
-/** Monaco 的 `updateOptions` 片段：只映射与选项有关的字段。 */
+/**
+ * Monaco 的 `updateOptions` 片段：只映射与选项有关的字段。
+ *
+ * 大文件（`isHeavyFile`：> 2000 行或 > 2 MB，两条线取或）降级矩阵——哪些必须关、哪些可以商量：
+ *
+ * | 选项 | heavy | 理由 |
+ * |---|---|---|
+ * | `quickSuggestions` | 关 | 输入即弹，实测 p50 1165ms（6003 行）。`.` 触发与 Ctrl+Space 保留 |
+ * | `folding` | 关 | 折叠要算全文区域，超大文件每次改动都重算 |
+ * | `minimap` | 关 | 缩略图要按全文行渲染，纯浪费 |
+ * | `bracketPairColorization` | 关 | 括号配对要扫全文 |
+ * | `guides.bracketPairs` | 关 | 引线逐行画，滚动时重画整屏 |
+ * | `inlayHints` | 关 | 每次视口变化都问 provider 要提示 |
+ * | `stickyScroll` | 关 | 原生粘性滚动按全文算作用域；Java 另有 `javaStickyScope` 自研版 |
+ *
+ * 反过来，`guides.indentation` 这类「只画可见行」的项不进降级——省不下什么还丢功能。
+ */
 export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Record<string, unknown> {
   return {
     ...codeDisplayOptionsOf(p),
@@ -137,10 +153,8 @@ export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Re
     },
     folding: !heavy,
     inlayHints: { enabled: p.inlayHints && !heavy ? "on" : "off" },
-    // 大文件里「输入即弹」的补全实测 p50 1165 ms（6003 行，见 `npm run test:editor-gaps`）：
-    // 每敲一个字都卡一秒，比没有补全更难受。这里只关自动弹出，`.` 触发与 Ctrl+Space
-    // 仍然可用——Eclipse 的 scalable editor 是大文件直接全关，NC 的巨型类文件还要改字段，
-    // 保留手动入口。`suggestOnTriggerCharacters` 不动：`.` 是 Java 最常用的补全入口。
+    // 只关「输入即弹」，`.` 触发与 Ctrl+Space 保留：NC 的巨型类文件还要改字段，全关等于没补全
+    // （Eclipse 的 scalable editor 是大文件直接全关，这里不跟）。补全贵在每次按键都请求。
     quickSuggestions: !heavy,
   };
 }
