@@ -17,6 +17,7 @@ import { editorCommand, getKeymap, isTypeHierarchyKey } from "./keymap";
 import { toast } from "../components/ui/toast";
 import { openNavigation } from "./navigationService";
 import { openSurroundMenu } from "./surroundMenu";
+import { runMoveStatement } from "./moveStatementAction";
 import type { NavigationKind } from "./navigationTargets";
 
 type Editor = ReturnType<typeof monaco.editor.create>;
@@ -90,6 +91,11 @@ export function registerEditorBindings(editor: Editor, saveNow: () => void) {
   registerExtractParameterKey(editor);
   // 包围为（Eclipse: Alt+Shift+Z / IDEA: Ctrl+Alt+T）：快捷键与右键菜单项一起注册
   registerSurroundAction(editor);
+  // 语句级上下移动：IDEA 原生就是 Ctrl+Shift+Up/Down，两套方案统一用它。
+  // Eclipse 里这组键原本是「滚动一行」，放弃它换语句移动是划算的；
+  // 行级移动仍是 Monaco 的 Alt+Up/Down（没动），识别不出语句时自动退回去。
+  bind(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.UpArrow, () => runMoveStatement(editor, "up"), "上移语句");
+  bind(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.DownArrow, () => runMoveStatement(editor, "down"), "下移语句");
   // F11 = 加/去书签（IDEA 同键）；Shift+F11 = 打开书签面板
   bind(monaco.KeyCode.F11, () => {
     const model = editor.getModel();
