@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCForge · 包围（Surround with）交互设计稿</title>
+<style>
+  /* 颜色取自 desktop/src/index.css 与 lib/javaColors.ts 的实际值 */
+  :root {
+    --bg: #f4f6f7; --chrome: #eef1f3; --card: #ffffff; --popover: #ffffff;
+    --fg: #2b3339; --muted-fg: #667079; --faint: #9aa3ab;
+    --border: #e0e5e8; --hover: #eef1f3; --primary: #24766e; --primary-weak: rgba(36,118,110,.12);
+    --sel: rgba(36,118,110,.16); --sel-border: rgba(36,118,110,.34);
+    --shadow: 0 8px 28px rgba(24,35,40,.16), 0 1px 3px rgba(24,35,40,.12);
+    --tk-keyword:#71379A; --tk-type:#20549A; --tk-field:#883E73; --tk-method:#075C73;
+    --tk-string:#2B683E; --tk-annotation:#8A4C15; --tk-number:#984921; --tk-comment:#536570;
+    --tk-param:#415C76; --tk-var:#273241; --tk-punc:#555E70;
+    --lens-bg: #fdecec; --lens-fg: #a4262c; --lens-border: #f3c9c9;
+  }
+  html[data-theme="dark"] {
+    --bg: #181b1e; --chrome: #1b1f22; --card: #202427; --popover: #292e33;
+    --fg: #e2e7eb; --muted-fg: #9aa5b0; --faint: #6b757e;
+    --border: #353b42; --hover: #2d3338; --primary: #78bfb4; --primary-weak: rgba(120,191,180,.14);
+    --sel: rgba(120,191,180,.20); --sel-border: rgba(120,191,180,.40);
+    --shadow: 0 10px 32px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.4);
+    --tk-keyword:#CEA5F1; --tk-type:#9EBCFF; --tk-field:#E5A1CD; --tk-method:#80CFDC;
+    --tk-string:#A8D5A1; --tk-annotation:#F0C18A; --tk-number:#F0AF86; --tk-comment:#A0B2BF;
+    --tk-param:#AFCAE1; --tk-var:#DCE6F2; --tk-punc:#A7B3C2;
+    --lens-bg: rgba(255,110,110,.14); --lens-fg: #ff9d9d; --lens-border: rgba(255,110,110,.25);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ── 顶部条 ── */
+  .topbar {
+    display: flex; align-items: center; gap: 16px; flex: 0 0 auto;
+    height: 42px; padding: 0 12px; background: var(--chrome); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 600; letter-spacing: .2px; font-size: 13px; }
+  .brand em { font-style: normal; color: var(--primary); }
+  .switcher { display: flex; gap: 2px; padding: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  .switcher button {
+    border: 0; background: transparent; color: var(--muted-fg); font: inherit; font-size: 12px;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: background .12s, color .12s;
+  }
+  .switcher button:hover { color: var(--fg); }
+  .switcher button[aria-selected="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 500; }
+  .topbar .spacer { flex: 1; }
+  .ghost {
+    border: 1px solid var(--border); background: var(--card); color: var(--muted-fg); font: inherit; font-size: 12px;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .ghost:hover { color: var(--fg); background: var(--hover); }
+
+  /* ── 主体 ── */
+  .body { display: flex; flex: 1; min-height: 0; }
+
+  .tree {
+    flex: 0 0 186px; border-right: 1px solid var(--border); background: var(--chrome);
+    padding: 8px 6px; overflow: auto; font-size: 12px; user-select: none;
+  }
+  .tree .proj { display: flex; align-items: center; gap: 6px; padding: 3px 6px; color: var(--muted-fg); font-weight: 600; font-size: 11px; letter-spacing: .3px; }
+  .tree .node { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 18px; border-radius: 5px; color: var(--fg); }
+  .tree .node.dim { color: var(--muted-fg); padding-left: 30px; }
+  .tree .node.on { background: var(--primary-weak); color: var(--primary); font-weight: 500; }
+  .tree .ico { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 auto; opacity: .85; }
+  .ico-j { background: #c98a2e; } .ico-d { background: #6b8fbf; } .ico-x { background: #7d8b96; }
+
+  .editor-area { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--card); }
+  .tabbar { display: flex; align-items: stretch; height: 34px; background: var(--chrome); border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .tab {
+    display: flex; align-items: center; gap: 7px; padding: 0 14px; font-size: 12px;
+    background: var(--card); border-right: 1px solid var(--border); color: var(--fg);
+  }
+  .tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+  .breadcrumb {
+    display: flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 26px; padding: 0 14px;
+    font-size: 11.5px; color: var(--muted-fg); border-bottom: 1px solid var(--border); background: var(--card);
+  }
+  .breadcrumb b { font-weight: 500; color: var(--fg); }
+
+  .hintbar {
+    display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+    padding: 6px 14px; font-size: 11.5px; color: var(--muted-fg);
+    background: var(--primary-weak); border-bottom: 1px solid var(--border);
+  }
+  .hintbar kbd {
+    font: inherit; font-size: 10.5px; padding: 1px 5px; border-radius: 4px;
+    background: var(--card); border: 1px solid var(--border); color: var(--fg); box-shadow: 0 1px 0 var(--border);
+  }
+  .hintbar .acts { margin-left: auto; display: flex; gap: 6px; }
+
+  /* ── 代码区 ── */
+  .editor { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 6px 0 40vh; }
+  .row { display: flex; align-items: flex-start; height: 21px; font: 13px/21px ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace; cursor: text; }
+  .row:hover .ln { color: var(--fg); }
+  .row.active { background: rgba(128,128,128,.07); }
+  .row.sel { background: var(--sel); box-shadow: inset 2px 0 0 var(--sel-border); }
+  .row.sel.first { border-top-left-radius: 3px; }
+  .ln {
+    flex: 0 0 56px; text-align: right; padding-right: 14px; color: var(--faint);
+    user-select: none; cursor: default; font-variant-numeric: tabular-nums;
+  }
+  .lc { flex: 1; white-space: pre; tab-size: 4; padding-right: 120px; color: var(--tk-var); }
+  .t-keyword { color: var(--tk-keyword); }
+  .t-type { color: var(--tk-type); }
+  .t-field { color: var(--tk-field); font-weight: 600; }
+  .t-method { color: var(--tk-method); }
+  .t-string { color: var(--tk-string); }
+  .t-annotation { color: var(--tk-annotation); }
+  .t-number { color: var(--tk-number); }
+  .t-comment { color: var(--tk-comment); font-style: italic; }
+  .t-param { color: var(--tk-param); }
+  .t-var { color: var(--tk-var); }
+  .t-punc { color: var(--tk-punc); }
+  .t-static { font-style: italic; }
+  .lens {
+    display: inline-block; margin-left: 14px; padding: 0 6px; border-radius: 3px;
+    font: 11px/17px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--lens-bg); color: var(--lens-fg); border: 1px solid var(--lens-border);
+    vertical-align: 1px;
+  }
+
+  /* ── 状态栏 ── */
+  .statusbar {
+    display: flex; align-items: center; gap: 16px; flex: 0 0 auto; height: 24px; padding: 0 12px;
+    font-size: 11px; color: var(--muted-fg); background: var(--chrome); border-top: 1px solid var(--border);
+  }
+  .statusbar .right { margin-left: auto; display: flex; gap: 14px; }
+
+  /* ── 说明面板 ── */
+  .notes {
+    flex: 0 0 306px; border-left: 1px solid var(--border); background: var(--chrome);
+    padding: 14px; overflow: auto; font-size: 12px; line-height: 1.62;
+  }
+  .notes h2 { margin: 0 0 2px; font-size: 13px; letter-spacing: .2px; }
+  .notes .sub { color: var(--muted-fg); font-size: 11.5px; margin-bottom: 12px; }
+  .notes h3 {
+    margin: 14px 0 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .6px;
+    text-transform: uppercase; color: var(--faint);
+  }
+  .notes ul { margin: 0; padding-left: 16px; }
+  .notes li { margin: 3px 0; }
+  .notes li.good::marker { color: var(--primary); }
+  .notes li.bad::marker { color: #c2703f; }
+  .notes code {
+    font: 11px/1.5 ui-monospace, Consolas, monospace; padding: 1px 4px; border-radius: 3px;
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .cost {
+    display: flex; align-items: baseline; gap: 8px; margin-top: 12px; padding: 8px 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 7px;
+  }
+  .cost .n { font: 600 15px/1 -apple-system, system-ui, sans-serif; color: var(--primary); }
+  .cost .l { color: var(--muted-fg); font-size: 11px; }
+  .verdict {
+    margin-top: 12px; padding: 9px 10px; border-radius: 7px; font-size: 11.5px;
+    background: var(--primary-weak); color: var(--fg); border: 1px solid var(--sel-border);
+  }
+  .verdict b { color: var(--primary); }
+  .simbtn {
+    margin-top: 12px; width: 100%; padding: 7px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit; font-size: 12px;
+  }
+  .simbtn:hover { background: var(--hover); }
+  .foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--faint); font-size: 10.5px; line-height: 1.6; }
+
+  /* ── 菜单（复刻 Monaco 右键菜单观感）── */
+  .menu {
+    position: fixed; z-index: 60; min-width: 236px; padding: 4px;
+    max-height: calc(100vh - 16px); overflow: auto;
+    background: var(--popover); border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: var(--shadow); font-size: 12.5px; user-select: none;
+    animation: pop .1s ease-out;
+  }
+  @keyframes pop { from { opacity: 0; transform: translateY(-3px) scale(.99); } to { opacity: 1; transform: none; } }
+  .mi {
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 10px;
+    border: 0; background: transparent; color: var(--fg); font: inherit; text-align: left;
+    border-radius: 4px; cursor: default; white-space: nowrap;
+  }
+  .mi:hover, .mi.on { background: var(--hover); }
+  .mi .lab { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .mi .key { color: var(--faint); font-size: 11px; padding-left: 24px; }
+  .mi .arrow { color: var(--muted-fg); font-size: 12px; padding-left: 18px; }
+  .mi[disabled] { color: var(--faint); opacity: .7; }
+  .mi[disabled]:hover { background: transparent; }
+  .sep { height: 1px; margin: 4px 8px; background: var(--border); }
+  .mhead { padding: 3px 10px 4px; font-size: 10.5px; letter-spacing: .4px; color: var(--faint); }
+
+  /* ── B · 快选浮层 ── */
+  .picker {
+    position: fixed; z-index: 70; width: 312px; background: var(--popover);
+    border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow);
+    overflow: hidden; animation: pop .12s ease-out;
+  }
+  .pick-input { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--border); }
+  .pick-input input {
+    flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg);
+    font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .pick-input input::placeholder { color: var(--faint); }
+  .pick-input .kbdhint { font-size: 10px; color: var(--faint); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; }
+  .pick-list { max-height: 232px; overflow: auto; padding: 4px; }
+  .pi { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px; border-radius: 6px; cursor: pointer; }
+  .pi.on { background: var(--primary-weak); }
+  .pi.on .pi-name { color: var(--primary); font-weight: 500; }
+  .pi-name { font-size: 12.5px; }
+  .pi-tpl {
+    margin-left: auto; font: 11px/1 ui-monospace, Consolas, monospace; color: var(--faint);
+    max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pick-empty { padding: 18px 12px; text-align: center; color: var(--faint); font-size: 12px; }
+  .pick-foot {
+    display: flex; gap: 12px; padding: 7px 11px; border-top: 1px solid var(--border);
+    font-size: 10.5px; color: var(--faint); background: var(--chrome);
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%);
+    padding: 8px 14px; border-radius: 8px; background: var(--popover); color: var(--fg);
+    border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 12px; z-index: 90;
+    opacity: 0; pointer-events: none; transition: opacity .16s;
+  }
+  .toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">NC<em>Forge</em></div>
+    <div class="switcher" role="tablist" aria-label="交互方案">
+      <button role="tab" data-v="a1">A1 · 右键平铺</button>
+      <button role="tab" data-v="a2">A2 · 右键子菜单</button>
+      <button role="tab" data-v="b">B · 快选浮层</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="ghost" id="resetBtn">重置代码</button>
+    <button class="ghost" id="themeBtn">深色</button>
+  </header>
+
+  <div class="body">
+    <aside class="tree">
+      <div class="proj">▾ nc-workbench</div>
+      <div class="node"><span class="ico ico-d"></span>src</div>
+      <div class="node dim"><span class="ico ico-d"></span>nc</div>
+      <div class="node dim"><span class="ico ico-d"></span>bs</div>
+      <div class="node dim"><span class="ico ico-d"></span>bd</div>
+      <div class="node dim"><span class="ico ico-d"></span>bill</div>
+      <div class="node on" style="padding-left:44px"><span class="ico ico-j"></span>BillSaveAction.java</div>
+      <div class="node" style="padding-left:30px"><span class="ico ico-x"></span>module.xml</div>
+      <div class="node"><span class="ico ico-d"></span>lib</div>
+      <div class="node" style="padding-left:30px"><span class="ico ico-x"></span>ncsvn.jar</div>
+      <div class="proj" style="margin-top:8px">▾ nc-upgrade</div>
+      <div class="node dim"><span class="ico ico-d"></span>src</div>
+    </aside>
+
+    <section class="editor-area">
+      <div class="tabbar">
+        <div class="tab"><span class="dot"></span>BillSaveAction.java<span style="color:var(--faint)">×</span></div>
+      </div>
+      <div class="breadcrumb">nc-workbench › src › nc.bs.bd.bill › <b>BillSaveAction</b> › <b>save()</b></div>
+      <div class="hintbar" id="hintbar"></div>
+      <div class="editor" id="editor">
+        <div id="rows"></div>
+      </div>
+      <div class="statusbar">
+        <span>Java</span>
+        <span id="selInfo">已选 5 行</span>
+        <span class="right"><span>行 16, 列 9</span><span>UTF-8</span><span>缩进: 4 空格</span><span>代码智能就绪</span></span>
+      </div>
+    </section>
+
+    <aside class="notes" id="notes"></aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* ══════════ 代码与高亮 ══════════ */
+const ORIGINAL = [
+  "package nc.bs.bd.bill;",
+  "",
+  "import nc.bs.dao.BaseDAO;",
+  "import nc.jdbc.framework.processor.BeanListProcessor;",
+  "import nc.vo.bd.bill.BillVO;",
+  "",
+  "/** 保存单据：按主键更新，返回影响行数。 */",
+  "public class BillSaveAction {",
+  "",
+  "    private static final String TABLE = \"bd_bill\";",
+  "",
+  "    public int save(BillVO vo) throws Exception {",
+  "        BaseDAO dao = new BaseDAO();",
+  "        List<BillVO> list = (List<BillVO>) dao.executeQuery(",
+  "            \"select * from \" + TABLE, new BeanListProcessor(BillVO.class));",
+  "        int rows = 0;",
+  "        for (BillVO item : list) {",
+  "            rows += dao.update(item);",
+  "        }",
+  "        return rows;",
+  "    }",
+  "}"
+];
+
+const KEYWORDS = new Set(("abstract assert boolean break byte case catch char class const continue default do double "
+  + "else enum extends final finally float for goto if implements import instanceof int interface long native "
+  + "new package private protected public return short static strictfp super switch synchronized this throw "
+  + "throws transient try void volatile while true false yield record sealed permits").split(/\s+/));
+
+let lines = ORIGINAL.slice();
+let sel = [15, 19];          // 0-based，第 16–20 行
+let activeLine = 11;         // 第 12 行（光标行）
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function highlight(text) {
+  let out = "", i = 0;
+  const n = text.length;
+  const put = (cls, s) => { if (s) out += '<span class="t-' + cls + '">' + esc(s) + "</span>"; };
+  while (i < n) {
+    if (text.startsWith("//", i)) { put("comment", text.slice(i)); break; }
+    if (text.startsWith("/*", i)) {
+      const e = text.indexOf("*/", i + 2);
+      const stop = e < 0 ? n : e + 2;
+      put("comment", text.slice(i, stop)); i = stop; continue;
+    }
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (text[j] === "\\") j += 2;
+        else if (text[j] === ch) { j++; break; }
+        else j++;
+      }
+      put("string", text.slice(i, j)); i = j; continue;
+    }
+    if (ch === "@") {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_.]/.test(text[j])) j++;
+      put("annotation", text.slice(i, j)); i = j; continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      let j = i;
+      while (j < n && /[0-9a-fA-FxX.]/.test(text[j])) j++;
+      put("number", text.slice(i, j)); i = j; continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i;
+      while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
+      const w = text.slice(i, j);
+      let k = j;
+      while (k < n && text[k] === " ") k++;
+      let cls;
+      if (KEYWORDS.has(w)) cls = "keyword";
+      else if (/^[A-Z][A-Z0-9_]{1,}$/.test(w)) cls = "field";
+      else if (/^[A-Z]/.test(w)) cls = "type";
+      else if (text[k] === "(") cls = "method";
+      else cls = "var";
+      put(cls, w); i = j; continue;
+    }
+    put("punc", ch); i++;
+  }
+  return out;
+}
+
+const rowsEl = document.getElementById("rows");
+const editorEl = document.getElementById("editor");
+
+function render() {
+  const html = lines.map((line, idx) => {
+    const cls = ["row"];
+    if (idx >= sel[0] && idx <= sel[1]) cls.push("sel");
+    if (idx === sel[0]) cls.push("first");
+    if (idx === activeLine && !(idx >= sel[0] && idx <= sel[1])) cls.push("active");
+    const lens = idx === 13 && lines[13].includes("executeQuery")
+      ? '<span class="lens">未处理的异常</span>' : "";
+    return '<div class="' + cls.join(" ") + '" data-i="' + idx + '">'
+      + '<span class="ln">' + (idx + 1) + "</span>"
+      + '<span class="lc">' + (highlight(line) || "&nbsp;") + lens + "</span></div>";
+  }).join("");
+  rowsEl.innerHTML = html;
+  document.getElementById("selInfo").textContent = "已选 " + (sel[1] - sel[0] + 1) + " 行";
+  const first = rowsEl.querySelector('.row[data-i="' + sel[0] + '"]');
+  if (first && !menuEl && !pickerEl) first.scrollIntoView({ block: "nearest" });
+}
+
+/* ══════════ 选区（点行号或行内拖动）══════════ */
+let dragging = false;
+function lineFromPoint(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const row = el && el.closest ? el.closest(".row") : null;
+  return row ? Number(row.dataset.i) : null;
+}
+function applySel(a, b) {
+  sel = [Math.min(a, b), Math.max(a, b)];
+  render();
+  updateHint();
+}
+rowsEl.addEventListener("pointerdown", (e) => {
+  if (e.button === 2) return;               // 右键交给 contextmenu
+  const row = e.target.closest(".row");
+  if (!row) return;
+  e.preventDefault();
+  closeMenu(); closePicker();
+  dragging = true;
+  applySel(Number(row.dataset.i), Number(row.dataset.i));
+});
+window.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  const i = lineFromPoint(e.clientX, e.clientY);
+  if (i !== null) applySel(sel[0] === sel[1] ? i : sel[0], i);
+});
+window.addEventListener("pointerup", () => { dragging = false; });
+
+/* ══════════ 包裹模板 ══════════ */
+const TEMPLATES = [
+  { key: "if",    name: "if 条件包围",    tpl: "if () { … }",                       open: "if (COND) {",  close: ["}"] },
+  { key: "try",   name: "try / catch 包围", tpl: "try { … } catch",                open: "try {",        close: ["} catch (Exception e) {", "    e.printStackTrace();", "}"] },
+  { key: "for",   name: "for 循环包围",   tpl: "for (…) { … }",                    open: "for (int i = 0; i < N; i++) {", close: ["}"] },
+  { key: "while", name: "while 循环包围", tpl: "while () { … }",                   open: "while (COND) {", close: ["}"] },
+  { key: "block", name: "代码块包围",     tpl: "{ … }",                            open: "{",            close: ["}"] }
+];
+
+function doWrap(key) {
+  const tpl = TEMPLATES.find((t) => t.key === key);
+  if (!tpl) return;
+  const [s, e] = sel;
+  const indent = (lines[s].match(/^\s*/) || [""])[0];
+  const inner = lines.slice(s, e + 1).map((l) => (l.trim() ? "    " + l : l));
+  const body = [indent + tpl.open, ...inner, ...tpl.close.map((c) => indent + c)];
+  lines.splice(s, e - s + 1, ...body);
+  activeLine = s;
+  sel = [s, s + body.length - 1];
+  closeMenu(); closePicker();
+  render();
+  toast("已用 " + tpl.name + " 包围 " + (e - s + 1) + " 行");
+}
+
+/* ══════════ 菜单（A1 / A2）══════════ */
+let menuEl = null, subEl = null, subTimer = 0;
+
+const BASE_ITEMS = [
+  { lab: "剪切", key: "Ctrl+X", id: "cut", needSel: true },
+  { lab: "复制", key: "Ctrl+C", id: "copy", needSel: true },
+  { lab: "粘贴", key: "Ctrl+V", id: "paste" },
+  { sep: true },
+  { lab: "转到定义", key: "F12", id: "definition" },
+  { lab: "查找引用", key: "Shift+F11", id: "references" },
+  { lab: "重命名符号", key: "F2", id: "rename" },
+  { sep: true },
+  { lab: "格式化文档", key: "Shift+Alt+F", id: "format" },
+  { lab: "整理导入", key: "Ctrl+Alt+O", id: "organize" },
+  { sep: true }
+];
+
+function buildItem(def) {
+  const wrap = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; };
+  if (def.sep) return wrap('<div class="sep"></div>');
+  if (def.head) return wrap('<div class="mhead">' + esc(def.lab) + "</div>");
+  const b = document.createElement("button");
+  b.className = "mi";
+  b.type = "button";
+  const disabled = def.needSel && sel[0] === sel[1] && lines[sel[0]].trim() === "";
+  if (disabled) b.disabled = true;
+  b.innerHTML = '<span class="lab">' + esc(def.lab) + "</span>"
+    + (def.sub ? '<span class="arrow">▸</span>' : "")
+    + (def.key ? '<span class="key">' + def.key + "</span>" : "");
+  if (def.sub) {
+    b.dataset.sub = "1";
+    b.addEventListener("pointerenter", () => {
+      clearTimeout(subTimer);
+      subTimer = setTimeout(() => openSub(b), 120);
+    });
+  } else {
+    // 只处理父菜单里的普通项：子菜单内部的项不能把自己的容器关掉
+    b.addEventListener("pointerenter", () => {
+      if (menuEl && b.parentElement === menuEl) { clearTimeout(subTimer); closeSub(); }
+    });
+  }
+  b.addEventListener("click", () => { if (def.onClick) def.onClick(); else closeMenu(); });
+  return b;
+}
+
+function openMenu(x, y, variant) {
+  closeMenu(); closePicker();
+  const el = document.createElement("div");
+  el.className = "menu";
+  el.setAttribute("role", "menu");
+
+  const frag = document.createDocumentFragment();
+  BASE_ITEMS.forEach((d) => frag.appendChild(buildItem(d)));
+
+  if (variant === "a1") {
+    frag.appendChild(buildItem({ lab: "包围为", head: true }));
+    TEMPLATES.forEach((t) => {
+      frag.appendChild(buildItem({ lab: t.name, onClick: () => doWrap(t.key) }));
+    });
+  } else {
+    frag.appendChild(buildItem({
+      lab: "包围为", sub: true,
+      onClick: () => openSub(el.querySelector('[data-sub="1"]'))
+    }));
+    frag.appendChild(buildItem({ sep: true }));
+    frag.appendChild(buildItem({ lab: "命令面板", key: "Ctrl+Shift+P", id: "palette" }));
+  }
+
+  el.appendChild(frag);
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.visibility = "hidden";
+  document.body.appendChild(el);
+  menuEl = el;
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
+  el.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
+  el.style.visibility = "";
+}
+
+function openSub(anchor) {
+  clearTimeout(subTimer);
+  if (!anchor || !menuEl) return;
+  closeSub();
+  const box = document.createElement("div");
+  box.className = "menu";
+  box.style.minWidth = "216px";
+  const head = document.createElement("div");
+  head.className = "mhead";
+  head.textContent = "包围为";
+  box.appendChild(head);
+  TEMPLATES.forEach((t) => {
+    box.appendChild(buildItem({
+      lab: t.name, key: t.tpl,
+      onClick: () => doWrap(t.key)
+    }));
+  });
+  document.body.appendChild(box);
+  subEl = box;
+  const a = anchor.getBoundingClientRect();
+  const br = box.getBoundingClientRect();
+  const flip = a.right + br.width + 6 > window.innerWidth;
+  box.style.left = (flip ? a.left - br.width + 2 : a.right - 2) + "px";
+  box.style.top = Math.min(a.top - 5, window.innerHeight - br.height - 8) + "px";
+  anchor.classList.add("on");
+}
+
+function closeSub() {
+  if (subEl) { subEl.remove(); subEl = null; }
+  menuEl && menuEl.querySelectorAll(".mi.on").forEach((n) => n.classList.remove("on"));
+}
+
+function closeMenu() {
+  clearTimeout(subTimer);
+  closeSub();
+  if (menuEl) { menuEl.remove(); menuEl = null; }
+}
+
+window.addEventListener("mousedown", (e) => {
+  if (menuEl && !menuEl.contains(e.target) && (!subEl || !subEl.contains(e.target))) closeMenu();
+  if (pickerEl && !pickerEl.contains(e.target)) closePicker();
+}, true);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeMenu(); closePicker(); }
+});
+
+editorEl.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (variant === "b") { openPicker(); return; }
+  const i = lineFromPoint(e.clientX, e.clientY);
+  if (i !== null && (i < sel[0] || i > sel[1])) applySel(i, i);
+  openMenu(e.clientX, e.clientY, variant);
+});
+
+/* ══════════ B · 快选浮层 ══════════ */
+let pickerEl = null, pickIndex = 0, pickQuery = "";
+let pickItems = TEMPLATES.slice();
+
+function openPicker() {
+  closeMenu(); closePicker();
+  const el = document.createElement("div");
+  el.className = "picker";
+  el.innerHTML =
+    '<div class="pick-input">'
+    + '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--faint)"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>'
+    + '<input id="pickInput" placeholder="输入 if / try / for / while / 块" autocomplete="off" spellcheck="false">'
+    + '<span class="kbdhint">Esc</span></div>'
+    + '<div class="pick-list" id="pickList"></div>'
+    + '<div class="pick-foot"><span>↑↓ 选择</span><span>Enter 确认</span><span>Esc 取消</span></div>';
+  document.body.appendChild(el);
+  pickerEl = el;
+  pickQuery = ""; pickIndex = 0;
+  renderPick();                 // 必须先填列表再测量，否则高度按空列表算，会误判成「下方放得下」
+
+  // 落在选区下方，不遮挡选中的代码；下方放不下才翻到选区上方
+  const firstRow = rowsEl.querySelector('.row[data-i="' + sel[0] + '"]');
+  const lastRow = rowsEl.querySelector('.row[data-i="' + sel[1] + '"]');
+  const rf = (firstRow || editorEl).getBoundingClientRect();
+  const rl = (lastRow || firstRow || editorEl).getBoundingClientRect();
+  el.style.visibility = "hidden";
+  el.style.top = "0px";
+  const h = el.offsetHeight;
+  const top = rl.bottom + 6 + h > window.innerHeight - 10 ? Math.max(10, rf.top - h - 6) : rl.bottom + 6;
+  el.style.top = top + "px";
+  el.style.left = Math.min(rf.left + 8, window.innerWidth - 320) + "px";
+  el.style.visibility = "";
+
+  const input = el.querySelector("#pickInput");
+  input.focus();
+  input.addEventListener("input", () => {
+    pickQuery = input.value.trim();
+    pickIndex = 0;
+    renderPick();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); pickIndex = (pickIndex + 1) % Math.max(1, pickItems.length); renderPick(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); pickIndex = (pickIndex - 1 + pickItems.length) % Math.max(1, pickItems.length); renderPick(); }
+    else if (e.key === "Enter") { e.preventDefault(); if (pickItems[pickIndex]) doWrap(pickItems[pickIndex].key); }
+    else if (e.key === "Escape") { e.preventDefault(); closePicker(); }
+  });
+}
+
+const PINYIN = { if: "tj", try: "yc", for: "xh", while: "d", block: "k" };
+
+function renderPick() {
+  if (!pickerEl) return;
+  const q = pickQuery.toLowerCase();
+  pickItems = TEMPLATES.filter((t) => {
+    if (!q) return true;
+    return t.key.includes(q) || t.name.toLowerCase().includes(q) || t.tpl.toLowerCase().includes(q)
+      || (PINYIN[t.key] || "").includes(q);
+  });
+  pickIndex = Math.min(pickIndex, Math.max(0, pickItems.length - 1));
+  const list = pickerEl.querySelector("#pickList");
+  if (!pickItems.length) {
+    list.innerHTML = '<div class="pick-empty">没有匹配的包围方式</div>';
+    return;
+  }
+  list.innerHTML = pickItems.map((t, i) =>
+    '<div class="pi' + (i === pickIndex ? " on" : "") + '" data-k="' + t.key + '">'
+    + '<span class="pi-name">' + esc(t.name) + "</span>"
+    + '<span class="pi-tpl">' + esc(t.tpl) + "</span></div>"
+  ).join("");
+  list.querySelectorAll(".pi").forEach((n) => {
+    n.addEventListener("pointerenter", () => {
+      pickIndex = pickItems.findIndex((t) => t.key === n.dataset.k);
+      list.querySelectorAll(".pi").forEach((m) => m.classList.toggle("on", m === n));
+    });
+    n.addEventListener("click", () => doWrap(n.dataset.k));
+  });
+}
+
+function closePicker() {
+  if (pickerEl) { pickerEl.remove(); pickerEl = null; }
+}
+
+/* ══════════ 方案切换与说明 ══════════ */
+let variant = "a1";
+
+const HINTS = {
+  a1: "选中代码（拖行号或行内拖动）→ 在选区上 <kbd>右键</kbd>，菜单末尾就是 5 个包围项",
+  a2: "选中代码 → <kbd>右键</kbd> → 把鼠标停在「包围为」上，右侧展开二级菜单",
+  b: "选中代码 → <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>（或点右侧「模拟快捷键」）→ 可输入过滤"
+};
+
+const NOTES = {
+  a1: {
+    title: "A1 · 右键平铺",
+    sub: "把 5 个动作直接摊在原生右键菜单末尾",
+    how: [
+      '用 <code>editor.addAction</code> 注册 5 条，<code>contextMenuGroupId</code> 自定义组 + <code>contextMenuOrder</code> 排序',
+      "不接管 <code>contextmenu</code>，原生项一个都不碰"
+    ],
+    good: ["成本最低：约半天，5 个 action 直接落 <code>javaEditing</code> 现有命令表", "键盘可走 <code>Shift</code>+<code>F10</code>，无障碍能力免费继承", "与 Monaco 升级无关，内置菜单增删不影响我们"],
+    bad: ["菜单从 9 项涨到 14 项、高约 130px，用户必须逐项读完", "IDEA 的 surround 有 20+ 种，继续加会失控", "和「格式化/整理导入」混在一起，语义层级不清"],
+    cost: "0.5", costUnit: "天 · 零维护",
+    verdict: "能交差，但不该是最终形态：它把复杂度从代码搬到了菜单上。"
+  },
+  a2: {
+    title: "A2 · 右键子菜单",
+    sub: "「包围为 ▸」悬停展开右侧二级菜单",
+    how: [
+      "Monaco 0.52 的原生右键菜单<strong>不支持嵌套</strong>，必须 <code>preventDefault</code> 接管整个 <code>contextmenu</code> 自绘",
+      "内置 9 项要逐条复刻并绑定 <code>editor.getAction(id).run()</code>"
+    ],
+    good: ["菜单长度不变，语义层级最清楚，最像桌面 IDE", "子菜单只有 5 项、带模板预览，扫读成本低"],
+    bad: ["接管原生菜单是长期负债：内置项清单要跟着 Monaco 版本核对", "快捷键列、禁用态、焦点环、<code>role=menu</code> 全要自己实现", "原生将来新增的菜单项不会自动出现（用户会以为功能没了）"],
+    cost: "1", costUnit: "天 + 每次升级核对",
+    verdict: "观感最好，但用一个长期维护点换 130px 的菜单高度，不划算。"
+  },
+  b: {
+    title: "B · 快选浮层",
+    sub: "Ctrl+Alt+T 在选区旁弹面板，可输入过滤",
+    how: [
+      "独立浮层组件（约 150 行 + 键盘处理），不碰原生右键菜单",
+      "键位与 IDEA 一致（IDEA 也是 <code>Ctrl</code>+<code>Alt</code>+<code>T</code>）",
+      "右键菜单里再加 1 项「包围为… Ctrl+Alt+T」，复用同一个浮层"
+    ],
+    good: ["一次按键直达，可搜索、可显示生成后的模板", "后续加 surround 类型零成本（加一行模板）", "不污染右键菜单，也不接管原生菜单"],
+    bad: ["可发现性差：不按快捷键的人永远不知道有这功能", "多一个浮层组件要维护键盘与定位", "必须有右键入口兜底，等于 B + A1 各一小半"],
+    cost: "1", costUnit: "天 · 一次投入",
+    verdict: "推荐。加「右键 1 项入口」兜底后，可发现性与 IDEA 对齐，长期最省。"
+  }
+};
+
+function renderNotes() {
+  const n = NOTES[variant];
+  const notes = document.getElementById("notes");
+  notes.innerHTML =
+    "<h2>" + n.title + "</h2><div class='sub'>" + n.sub + "</div>"
+    + "<h3>怎么实现</h3><ul>" + n.how.map((x) => "<li>" + x + "</li>").join("") + "</ul>"
+    + "<h3>优点</h3><ul>" + n.good.map((x) => "<li class='good'>" + x + "</li>").join("") + "</ul>"
+    + "<h3>代价</h3><ul>" + n.bad.map((x) => "<li class='bad'>" + x + "</li>").join("") + "</ul>"
+    + "<div class='cost'><span class='n'>" + n.cost + "</span><span class='l'>" + n.costUnit + "</span></div>"
+    + "<div class='verdict'>" + n.verdict + "</div>"
+    + (variant === "b" ? "<button class='simbtn' id='simBtn'>模拟 Ctrl+Alt+T</button>" : "")
+    + "<div class='foot'>可交互设计稿：着色取自 <code>javaColors.ts</code> 与 <code>index.css</code> 的实际色值，"
+    + "菜单项复刻现有右键菜单观感。用于比较交互形态，不是最终实现。顶部右可切浅色/深色。</div>";
+  const sim = document.getElementById("simBtn");
+  if (sim) sim.addEventListener("click", openPicker);
+}
+
+function updateHint() {
+  document.getElementById("hintbar").innerHTML =
+    "<span>" + HINTS[variant] + "</span>"
+    + (variant === "a1" || variant === "a2"
+      ? "<span class='acts'><button class='ghost' id='menuBtn'>预览菜单</button></span>"
+      : "<span class='acts'><button class='ghost' id='pickerBtn'>Ctrl+Alt+T</button></span>");
+  const mb = document.getElementById("menuBtn");
+  if (mb) mb.addEventListener("click", () => {
+    const r = rowsEl.querySelector('.row[data-i="' + sel[0] + '"]').getBoundingClientRect();
+    openMenu(r.left + 120, r.bottom - 2, variant);
+  });
+  const pb = document.getElementById("pickerBtn");
+  if (pb) pb.addEventListener("click", openPicker);
+}
+
+document.querySelectorAll(".switcher button").forEach((btn) => {
+  btn.addEventListener("click", () => setVariant(btn.dataset.v));
+});
+
+function setVariant(v) {
+  variant = v;
+  document.querySelectorAll(".switcher button").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.v === v));
+  });
+  closeMenu(); closePicker();
+  lines = ORIGINAL.slice();
+  sel = [15, 19];
+  activeLine = 11;
+  render();
+  updateHint();
+  renderNotes();
+}
+
+/* ══════════ 其它 ══════════ */
+document.getElementById("resetBtn").addEventListener("click", () => {
+  lines = ORIGINAL.slice(); sel = [15, 19]; activeLine = 11;
+  closeMenu(); closePicker(); render(); toast("代码已重置");
+});
+
+const themeBtn = document.getElementById("themeBtn");
+themeBtn.addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme === "dark";
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+  themeBtn.textContent = dark ? "深色" : "浅色";
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.altKey && (e.key === "t" || e.key === "T")) {
+    e.preventDefault();
+    if (variant === "b") openPicker();
+    else {
+      const r = rowsEl.querySelector('.row[data-i="' + sel[0] + '"]').getBoundingClientRect();
+      openMenu(r.left + 120, r.bottom - 2, variant);
+    }
+  }
+});
+
+const toastEl = document.getElementById("toast");
+let toastTimer = 0;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("on"), 1600);
+}
+
+setVariant("a1");
+</script>
+</body>
+</html>
