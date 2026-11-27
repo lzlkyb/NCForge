@@ -12,6 +12,7 @@ import "monaco-editor/esm/vs/basic-languages/css/css.contribution";
 import "monaco-editor/esm/vs/basic-languages/ini/ini.contribution";
 import "monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution";
 import { registerJsonLanguage } from "./monacoJson";
+import { registerNcXml, xmlThemeRules } from "./monacoNcXml";
 import { wireFixedContextViewGuard } from "./monacoContextViewGuard";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { javaPalette, javaTokenRules } from "./javaColors";
@@ -59,8 +60,10 @@ export function applyMonacoTheme(theme: Theme): void {
   const inactiveSelection = tokenHex("--selection-inactive");
   const marker = tokenHex("--selection-marker");
   // Translucent matches keep token colors and diagnostic decorations legible.
-  const occurrence = marker + (theme === "dark" ? "35" : "26");
-  const match = marker + (theme === "dark" ? "4D" : "38");
+  const occurrence = marker + (theme === "dark" ? "1C" : "20");
+  const match = marker + (theme === "dark" ? "24" : "2A");
+  const diffLineOpacity = "0D";
+  const diffTextOpacity = "16";
   const strip = (hex: string) => hex.slice(1);
   monaco.editor.defineTheme(THEME_NAME, {
     base: theme === "dark" ? "vs-dark" : "vs",
@@ -74,6 +77,7 @@ export function applyMonacoTheme(theme: Theme): void {
       { token: "function", foreground: strip(primary) },
       { token: "annotation", foreground: strip(tokenHex("--success-ink")) },
       ...javaTokenRules(theme),
+      ...xmlThemeRules(theme),
       ...sqlThemeRules(),
     ],
     colors: {
@@ -100,6 +104,10 @@ export function applyMonacoTheme(theme: Theme): void {
       "editor.findMatchBackground": match,
       "editor.findMatchBorder": marker,
       "editor.rangeHighlightBackground": marker + (theme === "dark" ? "1F" : "16"),
+      "diffEditor.insertedLineBackground": tokenHex("--success-ink") + diffLineOpacity,
+      "diffEditor.removedLineBackground": tokenHex("--destructive-ink") + diffLineOpacity,
+      "diffEditor.insertedTextBackground": tokenHex("--success-ink") + diffTextOpacity,
+      "diffEditor.removedTextBackground": tokenHex("--destructive-ink") + diffTextOpacity,
       "editorOverviewRuler.findMatchForeground": marker + "80",
       "editorOverviewRuler.selectionHighlightForeground": marker + "60",
       "minimap.findMatchHighlight": marker,
@@ -223,6 +231,7 @@ function wireTableHover(): void {
 export function initMonaco(): typeof monaco {
   registerSqlLanguages(monaco);
   registerJsonLanguage(monaco);
+  registerNcXml(monaco);
   wireFixedContextViewGuard(monaco);
   if (!themeWired) {
     themeWired = true;

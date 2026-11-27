@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { closeSurroundMenu, runSurround, useSurroundMenu } from "../../lib/surroundMenu";
+import { closeSurroundMenu, runSurround, useSurroundMenu, type SurroundAnchor } from "../../lib/surroundMenu";
 import { matchSurround } from "../../lib/surround";
 import { getKeymap } from "../../lib/keymap";
 
@@ -11,36 +11,39 @@ const WIDTH = 320;
  * 为什么不用 Modal：这个动作是在写代码中间插一脚，视线不该离开光标所在行。
  * 用 Modal 居中会把用户从上下文里拽出来（重构菜单可以，因为它要读说明）。
  *
- * 定位用锚点 + 实测高度：先渲染成 hidden 量一次真实高度，再决定放下方还是翻到上方。
- * 估算高度会在「列表被过滤空了」时翻错方向。
+ * 打开时用完整列表测量并固定外框，筛选时输入框和光标行的相对位置才不会变。
  */
 export function SurroundMenuHost() {
   const { open, anchor } = useSurroundMenu();
+  return open && anchor ? <SurroundMenu anchor={anchor} /> : null;
+}
+
+function SurroundMenu({ anchor }: { anchor: SurroundAnchor }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [placed, setPlaced] = useState<{ left: number; top: number } | null>(null);
+  const [placed, setPlaced] = useState<{ left: number; top: number; height: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const items = useMemo(() => matchSurround(query), [query]);
 
   useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setActive(0);
-    setPlaced(null);
     // 等一帧再抢焦点：Monaco 在同一帧里还会 focus 一次编辑器
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, []);
 
   useLayoutEffect(() => {
-    if (!open || !anchor || !boxRef.current) return;
-    const height = boxRef.current.offsetHeight;
+    if (!boxRef.current) return;
+    const naturalHeight = boxRef.current.offsetHeight;
     const below = anchor.bottom + 4;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - height - 4) : below;
-    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - WIDTH - 8));
-    setPlaced({ left, top });
-  }, [open, anchor, items.length]);
+    const above = anchor.top - 4;
+    const roomBelow = window.innerHeight - 8 - below;
+    const roomAbove = above - 8;
+    const placeAbove = naturalHeight > roomBelow && roomAbove > roomBelow;
+    const height = Math.max(0, Math.min(naturalHeight, placeAbove ? roomAbove : roomBelow));
+    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - boxRef.current.offsetWidth - 8));
+    setPlaced({ left, top: placeAbove ? above - height : below, height });
+  }, [anchor]);
 
   // 过滤后列表变短，选中项可能越界
   useEffect(() => {
@@ -48,20 +51,19 @@ export function SurroundMenuHost() {
   }, [items.length]);
 
   useEffect(() => {
-    if (!open) return;
     const outside = (target: EventTarget | null) => !(target instanceof Node) || !boxRef.current?.contains(target);
     const onDown = (event: MouseEvent) => { if (outside(event.target)) closeSurroundMenu(); };
     // 滚动后锚点就失效了，继续开着只会飘到错误的位置
     const onWheel = (event: WheelEvent) => { if (outside(event.target)) closeSurroundMenu(); };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("resize", closeSurroundMenu);
     return () => {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", closeSurroundMenu);
     };
-  }, [open]);
-
-  if (!open || !anchor) return null;
+  }, []);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
@@ -84,15 +86,17 @@ export function SurroundMenuHost() {
       ref={boxRef}
       role="dialog"
       aria-label="包围为"
-      className="ui-surface fixed z-50 overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
+      className="ui-surface fixed z-50 flex flex-col overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
       style={{
         width: WIDTH,
+        maxWidth: "calc(100vw - 16px)",
+        height: placed?.height,
         left: placed?.left ?? anchor.left,
         top: placed?.top ?? anchor.bottom + 4,
         visibility: placed ? "visible" : "hidden",
       }}
     >
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
         <input
           ref={inputRef}
           role="combobox"
@@ -110,7 +114,7 @@ export function SurroundMenuHost() {
         <span className="shrink-0 rounded border border-border px-1.5 text-[10px] text-muted-foreground">Esc</span>
       </div>
 
-      <div id="surround-list" role="listbox" aria-label="包围方式" className="max-h-[240px] overflow-auto p-1">
+      <div id="surround-list" role="listbox" aria-label="包围方式" className="min-h-0 max-h-[240px] flex-1 overflow-auto p-1">
         {!items.length && (
           <p className="px-2 py-3 text-center text-xs text-muted-foreground">没有匹配的包围方式</p>
         )}
@@ -133,7 +137,7 @@ export function SurroundMenuHost() {
         ))}
       </div>
 
-      <div className="flex items-center gap-3 border-t border-border bg-chrome px-3 py-1.5 text-[10px] text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-3 border-t border-border bg-chrome px-3 py-1.5 text-[10px] text-muted-foreground">
         <span>↑↓ 选择</span>
         <span>Enter 确认</span>
         <span>Esc 取消</span>

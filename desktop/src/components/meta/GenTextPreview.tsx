@@ -21,6 +21,7 @@ export function GenTextPreview({ id, text, original, language, scrollTop, onScro
     const monaco = initMonaco();
     if (!host.current) return;
     const options = { readOnly: true, domReadOnly: true, theme: "nc-forge", automaticLayout: true, fontSize: 13, lineHeight: 22,
+      "semanticHighlighting.enabled": true,
       minimap: { enabled: false }, scrollBeyondLastLine: false, padding: { top: 12 }, ariaLabel: diff ? "生成文件差异" : "生成文件内容" };
     const instance = diff ? monaco.editor.createDiffEditor(host.current, { ...options, originalEditable: false,
       ignoreTrimWhitespace: false, renderSideBySide: host.current.clientWidth >= 680, maxComputationTime: 5000 }) : monaco.editor.create(host.current, options);

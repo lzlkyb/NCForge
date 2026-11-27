@@ -147,7 +147,7 @@
 }
 .dbx-sql-action-keys > span { display:flex; align-items:center; gap:4px; }
 .dbx-sql-action-keys kbd { color:var(--color-foreground); font-family:var(--font-mono); }
-.dbx-sql-action-preview:not([data-state="ready"]) ~ .dbx-sql-action-keys [data-sql-apply] { display:none; }
+.dbx-sql-action-preview:not([data-state="ready"], [data-sql-preview-unavailable]) ~ .dbx-sql-action-keys [data-sql-apply] { display:none; }
 .dbx-sql-action-preview {
   display:grid; grid-template-rows:auto minmax(0,1fr); gap:var(--gap-control); min-width:0; min-height:0;
   padding:var(--gap-control) var(--sql-action-inset); border-inline-start:1px solid var(--color-border); color:var(--color-foreground);

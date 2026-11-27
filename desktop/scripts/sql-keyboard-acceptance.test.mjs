@@ -106,6 +106,7 @@ test("SQL editing stays keyboard-driven and uses explicit previews", async () =>
   const read=()=>page.evaluate(()=>window.billMonaco.editor.getEditors().find(editor=>editor.getContainerDomNode().closest(".dbx-editor")).getValue().replace(/\r\n/g,"\n"));
   const action=id=>page.evaluate(id=>window.billMonaco.editor.getEditors().find(e=>e.getContainerDomNode().closest(".dbx-editor")).getAction(id).run(),id);
   async function focus(pattern){
+    await suggest.waitFor();
     for(let n=0;n<25;n++){
       if (await selected.count() && pattern.test(await selected.first().innerText())) return;
       await page.keyboard.press("ArrowDown");
@@ -126,11 +127,47 @@ test("SQL editing stays keyboard-driven and uses explicit previews", async () =>
     await page.keyboard.press("Escape");
     assert.equal(await read(),main);
 
+    const preview = suggest.locator(".dbx-sql-suggest-preview pre");
+    const template = suggest.getByText("SELECT * FROM so_saleorder", { exact: true });
+    await select("so_saleorder");
+    await page.keyboard.press("Control+Space");
+    await template.waitFor();
+    await focus(/^SELECT \* FROM so_saleorder\s/);
+    await preview.filter({hasText:/SELECT \* FROM so_saleorder;/}).waitFor();
+    const mixedBox = await suggest.boundingBox();
+    await focus(/^so_saleorder\s/);
+    await preview.filter({hasText:"此候选项无 SQL 预览"}).waitFor();
+    assert.deepEqual(await suggest.boundingBox(), mixedBox);
+    await template.hover();
+    await preview.filter({hasText:/SELECT \* FROM so_saleorder;/}).waitFor();
+    assert.deepEqual(await suggest.boundingBox(), mixedBox);
+    await page.keyboard.press("Escape");
+    await suggest.waitFor({state:"hidden"});
+
+    await page.evaluate(async () => {
+      const path = "/src/lib/sqlAssistPicker.ts";
+      const resource = window.performance.getEntriesByType("resource").find(entry => new URL(entry.name).pathname === path);
+      const { openSqlAssistPicker } = await import(resource?.name ?? path);
+      const editor = window.billMonaco.editor.getEditors().find(e => e.getContainerDomNode().closest(".dbx-editor"));
+      void openSqlAssistPicker(editor, "选择字段", "symbol-field", () => true, () => new Promise(resolve => {
+        window.completeFieldPicker = () => resolve(Array.from({ length: 24 }, (_, index) => ({
+          label: `字段 ${index + 1}`,
+          preview: { text: `SELECT FIELD_${index + 1} FROM so_saleorder;` },
+        })));
+      }));
+    });
+    await preview.filter({hasText:"正在读取所需信息"}).waitFor();
+    const loadingBox = await suggest.boundingBox();
+    await page.evaluate(() => window.completeFieldPicker());
+    await preview.filter({hasText:/SELECT FIELD_1 FROM/}).waitFor();
+    assert.deepEqual(await suggest.boundingBox(), loadingBox);
+    await page.keyboard.press("Escape");
+    await suggest.waitFor({state:"hidden"});
+
     await select(main.slice(0,-1));
     await page.keyboard.press("Control+Space");
     await suggest.getByText("so_saleorder",{exact:true}).waitFor();
-    await focus(/^so_saleorder\s/);
-    assert.equal(await suggest.locator(".dbx-sql-suggest-preview").isVisible(),false);
+    assert.equal(await preview.isVisible(), false);
     await pick(/^so_saleorder\s/);
     await detail.waitFor();
     await page.keyboard.press("Escape");
@@ -146,7 +183,6 @@ test("SQL editing stays keyboard-driven and uses explicit previews", async () =>
     await page.keyboard.press("Control+Space");
     await detail.waitFor();
     await focus(/销售订单明细/);
-    const preview = suggest.locator(".dbx-sql-suggest-preview pre");
     await preview.waitFor();
     assert.equal(await preview.evaluate(node => getComputedStyle(node).whiteSpace), "pre-wrap");
     assert.match(await preview.innerText(), /so_saleorder\.pk_order/);
@@ -760,12 +796,13 @@ test("SQL batch JOIN previews, appends, continues from a joined source and undoe
     await menu.getByRole("button", {name:"添加 2 条关联"}).waitFor();
     assert.equal(await tax.isChecked(), true);
     assert.equal(await origin.isChecked(), true);
+    await menu.getByRole("button", {name:"预览已选 2 项"}).click();
     const planned = await preview.textContent();
     assert.match(planned, /LEFT JOIN join_country join_country_corigcountryid\s+ON join_country_corigcountryid.pk_order = o.corigcountryid/);
     assert.match(planned, /LEFT JOIN join_country join_country_ctaxcountryid\s+ON join_country_ctaxcountryid.pk_order = o.ctaxcountryid/);
     assert.equal(await read(), original);
     await page.screenshot({path:fileURLToPath(new URL("batch-join-preview.png", artifacts))});
-    await page.keyboard.press("Enter");
+    await menu.getByRole("button", {name:"添加 2 条关联"}).click();
     const more = page.getByRole("button", {name:/^继续添加关联 ·/});
     await more.waitFor();
     const first = await read();

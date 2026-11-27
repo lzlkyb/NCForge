@@ -14,6 +14,7 @@
     "test:settings-ui": "node scripts/settings-acceptance.mjs",
     "test:search-palette": "node scripts/search-palette-acceptance.mjs",
     "test:code-controls": "node scripts/code-controls-acceptance.mjs",
+    "test:code-highlighting": "node scripts/code-highlighting-acceptance.mjs",
     "test:java-debug-settings": "node scripts/java-debug-settings-live.mjs",
     "test:java-diagnostics": "node scripts/java-diagnostics-acceptance.mjs",
     "test:java-editing": "node scripts/java-editing-qa.mjs",

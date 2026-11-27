@@ -6,7 +6,7 @@ const XML_HEAD = '<?xml version="1.0" encoding="gbk"?>\n<beans><component id="x"
 describe("格式表：newar 工程实测扩展名全覆盖（2026-11-19 盘点 22591 文件）", () => {
   it("主力文本格式都有着色，不落 plaintext", () => {
     const direct: Record<string, string> = {
-      java: "java", xml: "xml", upm: "xml", bmf: "xml", bpf: "xml",
+      java: "java", xml: "xml", upm: "ncforge-xml", bmf: "ncforge-xml", bpf: "ncforge-xml",
       properties: "ini", prefs: "ini", sql: "sql", html: "html", css: "css",
       js: "javascript", md: "markdown", json: "json", jsp: "html",
       xsd: "xml", xsl: "xml", wsdl: "xml", svg: "xml", fxml: "xml",

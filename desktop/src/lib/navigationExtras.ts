@@ -8,6 +8,7 @@ import { workspaceEpoch } from "./workspaceEpoch";
 import { javaTestLensTargets } from "./javaRunTargets";
 import { getSession, setSession } from "./workspaceSession";
 import { errorToast } from "./errorToast";
+import { NC_XML_LANGUAGE } from "./fileFormats";
 const KEY = "ncforge-code-relations-lenses";
 let registered = false;
 const changes = new Set<() => void>();
@@ -38,7 +39,7 @@ export function registerNavigationExtras() {
       await runJava(config);
     } catch (error) { errorToast("运行测试", error); }
   });
-  monaco.languages.registerLinkProvider(["xml", "properties"], {
+  monaco.languages.registerLinkProvider(["xml", NC_XML_LANGUAGE, "properties"], {
     provideLinks: (model, token) => {
       if (model.getValueLength() > 2 * 1024 * 1024 || token.isCancellationRequested) return null;
       const text = model.getValue(), links: monaco.languages.ILink[] = [];

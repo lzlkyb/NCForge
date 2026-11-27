@@ -69,7 +69,9 @@ export function SvnDiffEditor({ original, modified, language = "plaintext", sour
 
   useEffect(() => {
     if (!hostRef.current) return;
+    const highlighting = { "semanticHighlighting.enabled": true };
     const editor = initMonaco().editor.createDiffEditor(hostRef.current, {
+      ...highlighting,
       readOnly: true, originalEditable: false, automaticLayout: true,
       renderSideBySideInlineBreakpoint: 0, minimap: { enabled: false },
       renderOverviewRuler: false, scrollBeyondLastLine: false,

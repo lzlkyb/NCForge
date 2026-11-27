@@ -8,6 +8,7 @@ type Editor = monaco.editor.IStandaloneCodeEditor;
 type Size = { width: number; height: number };
 type SuggestionModel = { items: readonly { textLabel: string; completion: SqlCompletionItem }[] };
 type SuggestionEvent = { item: { completion: SqlCompletionItem } };
+const noPreview: SqlAssistPreview = { text: "此候选项无 SQL 预览", status: "empty" };
 type Renderer = { renderElement(item: SuggestionEvent["item"], index: number, data: {
   root: HTMLElement;
   iconContainer: HTMLElement;
@@ -72,14 +73,14 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
   node.prepend(top);
   node.append(panel, footer);
   let active: SqlAssistPreview | undefined;
-  let showing = false;
-  const isSplit = () => active !== undefined && !node.classList.contains("message");
+  let split = false;
+  const isSplit = () => split && !node.classList.contains("message");
   const setPreview = (completion?: SqlCompletionItem) => {
-    const next = completion?.ncforgePreview;
-    const changedLayout = (active === undefined) !== (next === undefined);
+    const preview = completion?.ncforgePreview;
+    const next = split ? preview ?? noPreview : undefined;
     node.toggleAttribute("data-sql-explicit", completion?.ncforgeExplicit === true);
-    node.toggleAttribute("data-sql-suggest-preview", next !== undefined);
-    node.toggleAttribute("data-sql-expanded-fields", next?.icon === "symbol-field");
+    node.toggleAttribute("data-sql-expanded-fields", preview?.icon === "symbol-field");
+    panel.toggleAttribute("data-sql-preview-unavailable", next === noPreview);
     if (next !== active) {
       active = next;
       if (next) {
@@ -88,7 +89,6 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
       }
       else previewView.clear();
     }
-    if (changedLayout && !showing && node.classList.contains("visible")) widget._layout();
   };
   const info = widget.getLayoutInfo;
   const layout = widget._layout;
@@ -141,33 +141,37 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     data.root.setAttribute("aria-label", `${text}，${[keys.primary && "主键", keys.foreign && "外键"].filter(Boolean).join("，")}`);
   };
   const showDetails = widget.showDetails, toggleDetails = widget.toggleDetails;
+  // Reserve enough room even while a picker is waiting for results. A change in
+  // row count must not make Monaco choose the other side of the same caret.
+  const splitBodyHeight = () => Math.floor(doc.documentElement.clientHeight * .36);
   widget.getLayoutInfo = () => {
     const native = info.call(widget);
     if (!isSplit()) return native;
     // Reserve the shared header and footer inside Monaco's placement budget.
-    const height = Math.min(244, Math.floor(doc.documentElement.clientHeight * .38));
     const chrome = (top.offsetHeight + footer.offsetHeight) || native.itemHeight * 3;
-    return { ...native, statusBarHeight: Math.max(chrome, height - Math.max(native.itemHeight, widget._list.contentHeight)) };
+    const body = Math.max(native.itemHeight, splitBodyHeight());
+    return { ...native, statusBarHeight: chrome + Math.max(0, body - widget._list.contentHeight) };
   };
   widget.showDetails = loading => { if (!isSplit()) showDetails.call(widget, loading); };
   widget.toggleDetails = () => { if (!isSplit()) toggleDetails.call(widget); };
   widget.showSuggestions = (model, index, frozen, auto, noFocus) => {
-    showing = true;
-    try {
-      const selected = model.items[index]?.completion;
-      const preview = selected?.ncforgePreview;
-      if (selected?.ncforgePicker) markSqlAssistPickerShown(editor.getModel(), editor, !!preview && "status" in preview && preview.status === "loading");
-      editorNode?.toggleAttribute("data-sql-suggest-open", model.items.length > 0);
-      setPreview(selected);
-      show.call(widget, model, index, frozen, auto, noFocus);
-      // Monaco 0.52 waits 100 ms before marking the list visible. Plain completions
-      // can show immediately; explicit previews follow the widget's usual focus/layout lifecycle.
-      if (selected && !selected.ncforgePreview && !selected.ncforgeExplicit
-        && !node.classList.contains("message") && !node.classList.contains("visible")) {
-        node.classList.add("visible");
-        if (needsMeasurement && !isSplit()) widget._layout(widget.element.size);
-      }
-    } finally { showing = false; }
+    const selected = model.items[index]?.completion;
+    const preview = selected?.ncforgePreview;
+    if (selected?.ncforgePicker) markSqlAssistPickerShown(editor.getModel(), editor, !!preview && "status" in preview && preview.status === "loading");
+    editorNode?.toggleAttribute("data-sql-suggest-open", model.items.length > 0);
+    // Focus changes only replace the pane contents. Keep its space during
+    // filtering or asynchronous refreshes until the widget closes.
+    split = model.items.length > 0 && (split || model.items.some(item => item.completion.ncforgePreview));
+    node.toggleAttribute("data-sql-suggest-preview", split);
+    setPreview(noFocus ? undefined : selected);
+    show.call(widget, model, index, frozen, auto, noFocus);
+    // Keep the fast path when a regular completion is initially selected, even
+    // if another candidate in the same list has a preview.
+    if (selected && !preview && !selected.ncforgeExplicit
+      && !node.classList.contains("message") && !node.classList.contains("visible")) {
+      node.classList.add("visible");
+      if (needsMeasurement) widget._layout(widget.element.size);
+    }
   };
   const geometry = view.virtualDelegate;
   const previousDynamic = view.supportDynamicHeights;
@@ -182,7 +186,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     // at that point would cache zero and collapse all of its virtual rows.
     if (canMeasure()) return null;
     needsMeasurement = true;
-    return widget.getLayoutInfo().itemHeight;
+    return info.call(widget).itemHeight;
   };
   node.classList.add("dbx-suggest-fit");
 
@@ -197,7 +201,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     const available = Math.max(1, node.ownerDocument.body.clientWidth - 32);
     if (isSplit()) {
       const { statusBarHeight, itemHeight, borderHeight } = widget.getLayoutInfo();
-      const content = Math.min(widget._list.contentHeight, doc.documentElement.clientHeight * .36);
+      const content = Math.min(widget._list.contentHeight, Math.max(itemHeight, splitBodyHeight()));
       layout.call(widget, { width: Math.min(660, available), height: statusBarHeight + Math.max(itemHeight, content) + borderHeight });
       if (listNode.clientWidth > 0) widget._list.layout(listNode.clientHeight, listNode.clientWidth);
       return;
@@ -236,6 +240,8 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
   const hidden = widget.onDidHide(() => {
     editorNode?.removeAttribute("data-sql-suggest-open");
     dismissSqlAssistPicker(editor.getModel());
+    split = false;
+    node.removeAttribute("data-sql-suggest-preview");
     setPreview();
   });
   const focused = widget.onDidFocus(({ item }) => setPreview(item.completion));
@@ -243,7 +249,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     const row = (event.target as HTMLElement).closest<HTMLElement>(".monaco-list-row[data-index]");
     if (!row) return;
     const index = Number(row.dataset.index), item = widget._completionModel?.items[index];
-    if (item && (active || item.completion.ncforgePreview) && widget._list.getFocus()[0] !== index) widget._list.setFocus([index]);
+    if (item && isSplit() && widget._list.getFocus()[0] !== index) widget._list.setFocus([index]);
   };
   listNode.addEventListener("pointermove", hover);
   const preview = editor.onKeyDown(event => {
@@ -254,6 +260,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
       event.preventDefault(); event.stopPropagation();
       return;
     }
+    if (isSplit()) return;
     if (!["ArrowRight", "ArrowLeft"].includes(key.key)) return;
     const selected = widget.getFocusedItem()?.item.completion;
     if (!selected?.ncforgeExplicit || !selected.documentation) return;

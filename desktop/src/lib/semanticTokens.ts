@@ -8,13 +8,9 @@
 import { pathOfModel } from "./editorStore";
 import { flushDoc, inLangModule, langCapabilityEpoch, langReady, langRequest, onLangReadyChange } from "./lang";
 import { monaco } from "./monacoSetup";
-import { JAVA_CONSTANT_KIND, javaSemanticToken } from "./javaColors";
+import { javaSemanticToken, javaStyledKind, javaStyleFlags } from "./javaColors";
 import { workspaceEpoch } from "./workspaceEpoch";
 import { invoke } from "./tauri";
-
-/** deprecated 修饰统一映射到这个附加类型：Monaco 的主题选择器按 `类型.修饰1.修饰2` 匹配，
- *  修饰顺序不定（public+deprecated / deprecated+protected…），只有换类型才能稳定画删除线。 */
-export const DEPRECATED_TOKEN_TYPE = "deprecated";
 
 export interface SemanticLegend {
   tokenTypes: string[];
@@ -39,31 +35,19 @@ export function toTokenData(raw: unknown): Uint32Array | null {
   return data;
 }
 
-/** 服务端 legend 的形状校验，并追加 DEPRECATED_TOKEN_TYPE。 */
+/** 校验服务端图例，保留线上的索引顺序。 */
 export function parseLegend(v: unknown): SemanticLegend | null {
   const o = v as { tokenTypes?: unknown; tokenModifiers?: unknown } | null;
   const strings = (x: unknown): x is string[] =>
     Array.isArray(x) && x.every((s) => typeof s === "string");
   if (!o || !strings(o.tokenTypes) || !strings(o.tokenModifiers)) return null;
   if (o.tokenTypes.length === 0) return null;
-  return {
-    tokenTypes: [...o.tokenTypes, DEPRECATED_TOKEN_TYPE],
-    tokenModifiers: o.tokenModifiers,
-  };
+  return { tokenTypes: o.tokenTypes, tokenModifiers: o.tokenModifiers };
 }
 
-/** `deprecated` 在 modifiers 里的位掩码；没有这个修饰符就返回 0。 */
-export function deprecatedBit(legend: SemanticLegend): number {
-  const i = legend.tokenModifiers.indexOf("deprecated");
-  return i < 0 || i > 30 ? 0 : 1 << i;
-}
-
-/** 把带 deprecated 位的 token 改成附加类型（原地改 data，它必须是 toTokenData 的产物）。 */
-export function markDeprecated(data: Uint32Array, bit: number, typeIndex: number): void {
-  if (bit === 0) return;
-  for (let i = 4; i < data.length; i += 5) {
-    if (data[i] & bit) data[i - 1] = typeIndex;
-  }
+function modifierBit(legend: SemanticLegend, modifier: string): number {
+  const i = legend.tokenModifiers.indexOf(modifier);
+  return i < 0 || i > 31 ? 0 : 1 << i;
 }
 
 /** 每个文件最近一次的结果，按 model 版本号复用（Monaco 会因配置/语言变化重复询问）。 */
@@ -78,18 +62,6 @@ function fireChange(): void {
   changeListeners.forEach((cb) => cb());
 }
 
-/** A field needs both modifiers to be rendered as a Java constant. */
-export function markConstants(data: Uint32Array, legend: SemanticLegend, constantIndex: number): void {
-  const field = legend.tokenTypes.indexOf("property");
-  const staticIndex = legend.tokenModifiers.indexOf("static");
-  const readonlyIndex = legend.tokenModifiers.indexOf("readonly");
-  if (field < 0 || staticIndex < 0 || readonlyIndex < 0 || staticIndex > 30 || readonlyIndex > 30) return;
-  const mask = (1 << staticIndex) | (1 << readonlyIndex);
-  for (let i = 3; i < data.length; i += 5) {
-    if (data[i] === field && (data[i + 1] & mask) === mask) data[i] = constantIndex;
-  }
-}
-
 async function fetchLegend(): Promise<SemanticLegend | null> {
   const res = await langRequest<unknown>(
     "workspace/executeCommand",
@@ -101,12 +73,23 @@ async function fetchLegend(): Promise<SemanticLegend | null> {
 }
 
 function makeProvider(l: SemanticLegend): monaco.languages.DocumentSemanticTokensProvider {
-  const bit = deprecatedBit(l);
-  const deprecatedIndex = l.tokenTypes.length - 1;
-  const constantIndex = l.tokenTypes.length;
-  const types = [...l.tokenTypes, JAVA_CONSTANT_KIND].map(javaSemanticToken);
+  const staticBit = modifierBit(l, "static");
+  const readonlyBit = modifierBit(l, "readonly");
+  const deprecatedBit = modifierBit(l, "deprecated");
+  const types: string[] = [];
+  const variants = (kind: string) => javaStyleFlags.map(([isStatic, isDeprecated]) => {
+    const token = javaSemanticToken(javaStyledKind(kind, isStatic, isDeprecated));
+    const index = types.indexOf(token);
+    return index >= 0 ? index : types.push(token) - 1;
+  });
+  const roles = l.tokenTypes.map(type => {
+    if (type === "property") return variants("field");
+    if (type === "member" || type === "function") return variants("method");
+    return variants(type);
+  });
+  const constants = variants("constant");
   return {
-    getLegend: () => ({ tokenTypes: types, tokenModifiers: l.tokenModifiers }),
+    getLegend: () => ({ tokenTypes: types, tokenModifiers: [] }),
     provideDocumentSemanticTokens: async (model, _lastResultId, cancel) => {
       const path = pathOfModel(model);
       if (!path || !langReady() || !inLangModule(path)) return null;
@@ -128,8 +111,26 @@ function makeProvider(l: SemanticLegend): monaco.languages.DocumentSemanticToken
       if (!current()) return null;
       const data = toTokenData(res?.data);
       if (!data) return null;
-      markConstants(data, l, constantIndex);
-      markDeprecated(data, bit, deprecatedIndex);
+      let line = 1, column = 1, previousEnd = 1, maxColumn = model.getLineMaxColumn(1);
+      const lines = model.getLineCount();
+      for (let i = 0; i < data.length; i += 5) {
+        if (data[i]) {
+          line += data[i];
+          if (line > lines) return null;
+          column = previousEnd = 1;
+          maxColumn = model.getLineMaxColumn(line);
+        }
+        column += data[i + 1];
+        const end = column + data[i + 2];
+        const type = data[i + 3], modifiers = data[i + 4];
+        if (!roles[type] || column < previousEnd || end > maxColumn) return null;
+        previousEnd = end;
+        const isStatic = !!(modifiers & staticBit);
+        const isDeprecated = !!(modifiers & deprecatedBit);
+        const role = (l.tokenTypes[type] === "property" && isStatic && (modifiers & readonlyBit)) ? constants : roles[type];
+        data[i + 3] = role[Number(isStatic) + 2 * Number(isDeprecated)];
+        data[i + 4] = 0;
+      }
       cache.set(model, { version, session, workspace, data });
       return { resultId: String(version), data };
     },

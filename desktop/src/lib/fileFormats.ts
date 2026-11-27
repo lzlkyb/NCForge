@@ -19,6 +19,7 @@ const xml = format("xml", "xml", "blue", "XML 文件", "xml");
 const html = format("html", "xml", "amber", "HTML 文件", "html");
 const picture = format("image", "image", "green", "图片");
 const zip = format("archive", "archive", "amber", "归档文件");
+export const NC_XML_LANGUAGE = "ncforge-xml";
 const formats: Record<string, Format> = {
   java,
   rest: { ...format("rest", "rest", "teal", "NC REST 声明", "xml-content"), badge: "REST" },
@@ -95,7 +96,8 @@ function looksLikeXml(text: string): boolean {
 }
 
 export function languageOfFormat(path: string, text?: string): string {
-  const { language } = fileFormat(path);
+  const { id, language } = fileFormat(path);
+  if (id === "upm" || id === "bmf" || id === "bpf") return NC_XML_LANGUAGE;
   if (language !== "xml-content") return language;
   return text !== undefined && looksLikeXml(text) ? "xml" : "plaintext";
 }

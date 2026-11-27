@@ -11,13 +11,10 @@ vi.mock("./lang", () => ({
   langCapabilityEpoch: () => mocks.session,
   onLangReadyChange: (cb: (ready: boolean) => void) => cb(true),
   flushDoc: async () => {},
-  langRequest: async () => ({ tokenTypes: ["property", "type", "variable"], tokenModifiers: ["static", "readonly", "deprecated"] }),
+  langRequest: async () => ({ tokenTypes: ["property", "type", "variable", "member", "function"], tokenModifiers: ["declaration", "deprecated", "readonly", "static"] }),
 }));
 
 import {
-  DEPRECATED_TOKEN_TYPE,
-  deprecatedBit,
-  markDeprecated,
   initSemanticTokens,
   parseLegend,
   toTokenData,
@@ -52,11 +49,10 @@ describe("语义 token 流解码", () => {
   });
 });
 
-describe("legend 与 deprecated 修饰", () => {
-  it("校验形状并追加 deprecated 类型（主题规则按类型名匹配）", () => {
+describe("服务端 legend", () => {
+  it("保留类型和修饰符索引", () => {
     const l = parseLegend({ tokenTypes: ["type"], tokenModifiers: ["static", "deprecated"] });
-    expect(DEPRECATED_TOKEN_TYPE).toBe("deprecated");
-    expect(l).toEqual({ tokenTypes: ["type", "deprecated"], tokenModifiers: ["static", "deprecated"] });
+    expect(l).toEqual({ tokenTypes: ["type"], tokenModifiers: ["static", "deprecated"] });
   });
 
   it("缺字段 / 类型不对 / tokenTypes 为空 → null", () => {
@@ -66,45 +62,29 @@ describe("legend 与 deprecated 修饰", () => {
     expect(parseLegend({ tokenTypes: [], tokenModifiers: [] })).toBeNull();
   });
 
-  it("deprecated 位按 legend 顺序算；没有这个修饰符就是 0", () => {
-    const l = parseLegend({ tokenTypes: ["type"], tokenModifiers: ["static", "readonly", "deprecated"] });
-    expect(deprecatedBit(l as NonNullable<typeof l>)).toBe(4);
-    const noDep = parseLegend({ tokenTypes: ["type"], tokenModifiers: ["static"] });
-    expect(deprecatedBit(noDep as NonNullable<typeof noDep>)).toBe(0);
-  });
-
-  it("只把带该位的 token 换成附加类型，修饰位原样保留", () => {
-    const l = parseLegend({ tokenTypes: ["function"], tokenModifiers: ["deprecated"] });
-    const data = toTokenData([0, 0, 3, 0, 0, 1, 4, 5, 0, 1]) as Uint32Array;
-    // 第一枚不带 deprecated，第二枚带
-    markDeprecated(data, deprecatedBit(l as NonNullable<typeof l>), 1);
-    expect([...data]).toEqual([0, 0, 3, 0, 0, 1, 4, 5, 1, 1]);
-  });
-
-  it("legend 里没有 deprecated 时什么都不改", () => {
-    const data = toTokenData([0, 0, 3, 0, 1]) as Uint32Array;
-    markDeprecated(data, 0, 9);
-    expect(data[3]).toBe(0);
-  });
 });
 
 
 it("常量保留独立样式，编辑或语言服务切换后的旧结果不会着色", async () => {
   let version = 1;
-  const model = { getVersionId: () => version, isDisposed: () => false };
+  const model = { getVersionId: () => version, isDisposed: () => false, getLineCount: () => 2, getLineMaxColumn: () => 30 };
   const cancel = { isCancellationRequested: false };
   initSemanticTokens();
   await vi.waitFor(() => expect(mocks.register).toHaveBeenCalledOnce());
   const provider = mocks.register.mock.calls[0][1];
   const types: string[] = provider.getLegend().tokenTypes;
-  const tokens = { data: [0, 0, 4, 0, 3, 0, 6, 4, 0, 1, 0, 6, 4, 0, 7] };
+  const tokens = { data: [0, 0, 4, 0, 12, 0, 6, 4, 0, 9, 0, 6, 4, 0, 15, 1, 0, 4, 3, 11, 0, 6, 4, 4, 0] };
   mocks.invoke.mockImplementationOnce(async () => { version++; return tokens; });
   expect(await provider.provideDocumentSemanticTokens(model, null, cancel)).toBeNull();
   mocks.invoke.mockImplementationOnce(async () => { mocks.session++; return tokens; });
   expect(await provider.provideDocumentSemanticTokens(model, null, cancel)).toBeNull();
+  for (const data of [[2, 0, 3, 0, 0], [0, 29, 3, 0, 0], [0, 0, 3, 99, 0], [0, 0, 3, 0, 0, 0, 2, 3, 0, 0]]) {
+    mocks.invoke.mockResolvedValueOnce({ data });
+    expect(await provider.provideDocumentSemanticTokens(model, null, cancel)).toBeNull();
+  }
   mocks.invoke.mockResolvedValueOnce(tokens);
   const result = await provider.provideDocumentSemanticTokens(model, null, cancel);
-  expect([types[result.data[3]], types[result.data[8]], types[result.data[13]]]).toEqual([
-    "nc-java-constant", "nc-java-property", "nc-java-deprecated",
+  expect([3, 8, 13, 18, 23].map(index => types[result.data[index]])).toEqual([
+    "nc-java-constant-static", "nc-java-field-static", "nc-java-constant-static-deprecated", "nc-java-method-static-deprecated", "nc-java-method",
   ]);
 });

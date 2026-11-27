@@ -27,22 +27,16 @@ const javaKeywords = `abstract assert boolean break byte case catch char class c
   throws transient try void volatile while true false yield record sealed non-sealed permits`.split(/\s+/);
 
 export const javaSemanticToken = (kind: string): string => `nc-java-${kind}`;
-export const JAVA_CONSTANT_KIND = "constant";
 export const javaPalette = (theme: Theme) => palettes[theme];
 
-/**
- * 修饰符档：只在基础档上补 fontStyle，foreground 传 null 表示「继承基础档的颜色」。
- *
- * 依据：Monaco 0.52 的语义着色按 `type.modifier1.modifier2` 取主题规则
- * （`standaloneThemeService.js:139`：`[type].concat(modifiers).join('.')`），
- * 且建 trie 时子规则 `acceptOverwrite` 继承父规则（`tokenization.js:205`），
- * 所以这里只写 fontStyle 不会把方法色冲成默认色。
- */
-const javaModifierRules: [string, string | null, string][] = [
-  ["method.static", null, "italic"],
-  ["function.static", null, "italic"],
-  ["field.static", null, "italic"],
-];
+// Monaco matches an ordered modifier string. Resolve the two visible modifiers
+// together so declaration/access modifiers cannot mask either style.
+export function javaStyledKind(kind: string, isStatic: boolean, isDeprecated: boolean) {
+  const staticMember = isStatic && (kind === "method" || kind === "field" || kind === "constant");
+  return kind + (staticMember ? "-static" : "") + (isDeprecated ? "-deprecated" : "");
+}
+
+export const javaStyleFlags = [[false, false], [true, false], [false, true], [true, true]] as const;
 
 export function javaTokenRules(theme: Theme) {
   const color = javaPalette(theme);
@@ -56,20 +50,24 @@ export function javaTokenRules(theme: Theme) {
   ];
   const semantic: [string, string, string?][] = [
     ["keyword", color.keyword], ["type", color.type], ["class", color.type],
-    ["interface", color.type, "italic"], ["enum", color.type, "bold"],
-    ["typeParameter", color.type], ["struct", color.type], ["property", color.field],
-    [JAVA_CONSTANT_KIND, color.field, "bold"], ["function", color.method], ["method", color.method],
-    ["member", color.method], ["variable", color.variable], ["parameter", color.parameter],
+    ["interface", color.type, "italic"], ["enum", color.type],
+    ["typeParameter", color.type, "italic"], ["struct", color.type], ["field", color.field],
+    ["constant", color.field, "bold"], ["method", color.method],
+    ["variable", color.variable], ["parameter", color.parameter],
     ["namespace", color.namespace], ["annotation", color.annotation], ["string", color.string],
     ["number", color.number], ["operator", color.punctuation], ["comment", color.comment, "italic"],
-    ["deprecated", color.comment, "strikethrough"],
+    ["regexp", color.string], ["macro", color.annotation], ["label", color.annotation],
   ];
   return [
     ...lexical,
-    ...semantic.map(([kind, foreground, fontStyle]) => ({ token: javaSemanticToken(kind), foreground, fontStyle })),
-    ...javaModifierRules.map(([kind, foreground, fontStyle]) => (
-      foreground ? { token: javaSemanticToken(kind), foreground, fontStyle }
-        : { token: javaSemanticToken(kind), fontStyle }
-    )),
+    ...semantic.flatMap(([kind, foreground, baseStyle]) => {
+      const rules = new Map<string, { token: string; foreground: string; fontStyle: string }>();
+      for (const [isStatic, isDeprecated] of javaStyleFlags) {
+        const styled = javaStyledKind(kind, isStatic, isDeprecated);
+        const fontStyle = [baseStyle, styled.startsWith(kind + "-static") && "italic", isDeprecated && "strikethrough"].filter(Boolean).join(" ");
+        rules.set(styled, { token: javaSemanticToken(styled), foreground, fontStyle });
+      }
+      return [...rules.values()];
+    }),
   ];
 }

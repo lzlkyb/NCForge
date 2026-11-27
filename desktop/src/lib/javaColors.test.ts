@@ -22,19 +22,12 @@ describe("括号六档色", () => {
   });
 });
 
-describe("static 修饰符", () => {
-  it("只补斜体，不写 foreground（靠主题规则继承基础档颜色）", () => {
-    const rule = javaTokenRules("light").find((r) => r.token === javaSemanticToken("method.static"));
-    expect(rule).toEqual({ token: "nc-java-method.static", fontStyle: "italic" });
-    expect(rule).not.toHaveProperty("foreground");
-  });
-
-  it("方法和字段各一条，修饰符名按 Monaco 的 `type.modifier` 拼", () => {
-    const tokens = javaTokenRules("dark").map((r) => r.token);
-    expect(tokens).toEqual(expect.arrayContaining([
-      "nc-java-method.static",
-      "nc-java-function.static",
-      "nc-java-field.static",
-    ]));
-  });
+it("组合修饰符保留基础角色颜色", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const rules = new Map(javaTokenRules(theme).map(rule => [rule.token, rule]));
+    const style = (role: string) => rules.get(javaSemanticToken(role));
+    expect(style("method-static-deprecated")).toMatchObject({ foreground: style("method")?.foreground, fontStyle: "italic strikethrough" });
+    expect(style("field-static")).toMatchObject({ foreground: style("field")?.foreground, fontStyle: "italic" });
+    expect(style("constant-static-deprecated")).toMatchObject({ foreground: style("constant")?.foreground, fontStyle: "bold italic strikethrough" });
+  }
 });

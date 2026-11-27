@@ -24,7 +24,8 @@ describe("workspace 路径与语言工具", () => {
 
   it("languageOf 按扩展名选语言，NC 元数据文件按 xml", () => {
     expect(languageOf("x\\A.java")).toBe("java");
-    expect(languageOf("x\\module.upm")).toBe("xml");
+    // upm/bmf/bpf 走自定义 Monaco 语言 `ncforge-xml`（`fileFormats.ts` 的 NC_XML_LANGUAGE）。
+    expect(languageOf("x\\module.upm")).toBe("ncforge-xml");
     expect(languageOf("x\\.classpath")).toBe("xml");
     expect(languageOf("x\\a.PROPERTIES")).toBe("ini");
     expect(languageOf("x\\Makefile")).toBe("plaintext");
