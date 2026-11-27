@@ -53,7 +53,11 @@ export function useImportProjects() {
         // 候选与配置并行：两条命令互不依赖，串行要多等一次 IPC
         const [cands, cfg] = await Promise.all([workspaceCandidates(), getConfig()]);
         if (!alive) return;
-        const members = cfg.project_members ?? [];
+        // 清单为 null = 自动模式（后端 `merge` 按工作区目录全量扫）。此时弹框必须
+        // 把候选全部预选上，否则「树上 8 个、弹框说 0 个」当场自相矛盾。
+        // 用户取消勾选并保存后，清单才变成显式的排除结果（落盘仍是全量替换）。
+        const members: ProjectMember[] =
+          cfg.project_members ?? cands.map((c) => ({ name: c.name, path: c.path }));
         setCandidates(cands);
         setWorkspaceDir(cfg.workspace_dir);
         setSelected(members);
@@ -121,6 +125,25 @@ export function useImportProjects() {
     setSelected((prev) => [...prev, { name, path: picked }]);
   };
 
+  /**
+   * 全选 / 全不选（对应 Eclipse Import 对话框的 Select All / Deselect All）。
+   *
+   * 只增删**候选区**里的工程；「浏览…」链接导入的工程不在候选区，全选时保留在尾部，
+   * 全不选时一并清掉（用户点的就是「全不选」，留着才是意外）。
+   */
+  const selectAll = (on: boolean) => {
+    if (!on) {
+      setSelected([]);
+      return;
+    }
+    setSelected((prev) => {
+      const keep = prev.filter(
+        (m) => !candidates.some((c) => memberKey(c.path) === memberKey(m.path)),
+      );
+      return [...candidates.map((c) => ({ name: c.name, path: c.path })), ...keep];
+    });
+  };
+
   const save = async () => {
     setSaveState({ saving: true, error: null });
     try {
@@ -155,6 +178,7 @@ export function useImportProjects() {
     dirty,
     reload,
     toggleCandidate,
+    selectAll,
     removeMember,
     browse,
     save,

@@ -66,6 +66,8 @@ export function TreeHeader({
             onClick={toggleRevealOnOpen}><Icon name="target" size={16} /></button>
           <button type="button" className="wb-icon-btn" aria-label="过滤资源树入口" title="过滤文件名和包名" aria-expanded={filter.open} aria-pressed={!!filter.text}
             onClick={() => treeFilterFor(root).set({ open: !filter.open, ...(!filter.open ? {} : { text: "" }) })}><Icon name="filter" size={16} /></button>
+          <button type="button" className="wb-icon-btn" aria-label="导入或管理工程" title="导入 / 管理工程：同工作区的工程可一并显示"
+            disabled={switching} onClick={() => openImportDialog()}><Icon name="folderPlus" size={16} /></button>
           <Menu portal width="w-72" trigger={(open, toggle) => <button type="button" className="wb-icon-btn" aria-label="更多资源操作" title="资源树设置与新建" disabled={switching} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="more" size={16} /></button>}>
             {close => <>
               <MenuItem label="新建文件" icon="filePlus" onClick={() => { close(); onCreateFile(); }} />
@@ -81,9 +83,13 @@ export function TreeHeader({
         </div>
       </div>
       {/* v2：没有任何工程拥有「当前」身份——编译按焦点文件所属工程走，SVN 按各工程
-          各自 wc 走，显示集合里每个工程都同等可用；首次启动只有主工程兜底一行也摆。 */}
+          各自 wc 走，显示集合里每个工程都同等可用。
+          只有一个工程时明说「怎么变成多个」：这是用户最容易卡住的地方
+          （入口在右上角文件夹图标，不是文件树里右键）。 */}
       <div className="wb-tree-scope">
-        共 {projectCount} 个工程 · 均可编译 / 查看 SVN
+        {projectCount > 1
+          ? `共 ${projectCount} 个工程 · 均可编译 / 查看 SVN`
+          : "只显示 1 个工程 · 点右上角文件夹图标可显示同工作区的其它工程"}
       </div>
     </>
   );

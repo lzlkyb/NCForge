@@ -48,6 +48,9 @@ pub async fn workspace_projects(
     }
     let working_set = cfg.project_working_set.clone();
     let members = cfg.project_members.clone();
+    // 工作区目录（Eclipse 的 workspace）：清单未编辑过时，merge 用它做「自动全量」
+    let workspace =
+        crate::workspace_projects::workspace_dir_of(&primary, cfg.workspace_dir.as_deref());
     let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
     tauri::async_runtime::spawn_blocking(move || {
         crate::workspace_projects::merge(
@@ -55,6 +58,7 @@ pub async fn workspace_projects(
             &overrides,
             members.as_deref(),
             working_set.as_deref(),
+            workspace.as_deref(),
         )
     })
     .await

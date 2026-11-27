@@ -282,6 +282,8 @@ fn workspace_search_roots(cfg: &AppConfig) -> (Vec<(String, String)>, Vec<String
         &crate::eclipse_cp::active_overrides(&cfg.linked_overrides),
         cfg.project_members.as_deref(),
         cfg.project_working_set.as_deref(),
+        crate::workspace_projects::workspace_dir_of(&primary_path, cfg.workspace_dir.as_deref())
+            .as_deref(),
     ) {
         let Some(root) = project.root else {
             errors.push(format!("{}：工程目录不可用", project.name));

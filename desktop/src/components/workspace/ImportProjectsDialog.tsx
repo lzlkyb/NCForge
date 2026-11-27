@@ -7,11 +7,16 @@ import { useImportProjects } from "./useImportProjects";
 import "./import-projects.css";
 
 /**
- * 「导入工程」弹框（v2，2026-11-24 拍板：用户主动导入、零自动）。
+ * 「导入工程」弹框（v2 起点；2026-11-27 改口径：**默认全量、可排除**）。
+ *
+ * 🔴 口径变更：v2 原本是「用户主动导入、零自动」，用户实际反馈「左侧树永远只有一行」
+ * ——因为没人会想到去设置页点导入。现在与 Eclipse 对齐：工作区目录下所有含 `.project`
+ * 的工程**默认全部显示**（后端 `workspace_projects::merge` 在清单为 `None` 时自动全扫），
+ * 这个弹框的职责从「挑要哪些」变成「取消不要哪些」。
  *
  * 三块内容（方案 §2.2）：
- * 1. **候选区**：`workspace_candidates` 扫工作区目录里含 `.project` 的直接子目录
- *    ——扫出来只是候选，用户不点就不进清单；未导入的排在前。
+ * 1. **候选区**：`workspace_candidates` 扫工作区目录里含 `.project` 的直接子目录；
+ *    清单未编辑过时全部预选（全选 / 全不选一键切换）。
  * 2. **「浏览…」**：系统文件夹选择器，选任意目录做**链接导入**（允许工作区外，
  *    配置里记绝对路径）。链接导入的工程不在候选区，只出现在已导入列表里。
  * 3. **已导入列表**：当前 `project_members`（整表替换保存）。空态时主工程行
@@ -38,6 +43,7 @@ export function ImportProjectsDialog() {
     dirty,
     reload,
     toggleCandidate,
+    selectAll,
     removeMember,
     browse,
     save,
@@ -54,7 +60,7 @@ export function ImportProjectsDialog() {
         <div className="imp-head">
           <Icon name="folderPlus" size={16} />
           <h2>导入工程</h2>
-          <span className="imp-hint">只有导入的工程会显示在资源树里，可编译、可查看 SVN；不碰磁盘</span>
+          <span className="imp-hint">工作区里的工程默认全部显示；取消勾选的不出现在资源树（不碰磁盘）</span>
         </div>
 
         {loading ? (
@@ -97,10 +103,20 @@ export function ImportProjectsDialog() {
                   );
                 })
               )}
-              <div>
+              <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" className="h-7" onClick={() => void browse()}>
                   <Icon name="folderPlus" size={13} /> 浏览…
                 </Button>
+                {candidates.length > 0 && (
+                  <>
+                    <Button size="sm" variant="link" className="h-7" onClick={() => selectAll(true)}>
+                      全选
+                    </Button>
+                    <Button size="sm" variant="link" className="h-7" onClick={() => selectAll(false)}>
+                      全不选
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
 

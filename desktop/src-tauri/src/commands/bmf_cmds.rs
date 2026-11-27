@@ -49,6 +49,8 @@ pub(super) fn roots(cfg: &AppConfig) -> Vec<RootSpec> {
         &eclipse_cp::active_overrides(&cfg.linked_overrides),
         cfg.project_members.as_deref(),
         cfg.project_working_set.as_deref(),
+        crate::workspace_projects::workspace_dir_of(&primary, cfg.workspace_dir.as_deref())
+            .as_deref(),
     );
     let mut out = vec![RootSpec {
         origin: "工作区".to_string(),

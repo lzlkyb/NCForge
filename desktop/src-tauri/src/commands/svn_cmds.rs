@@ -339,7 +339,16 @@ pub(super) fn roots_of(cfg: &AppConfig) -> Result<Vec<PathBuf>, String> {
     let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
     let members = cfg.project_members.clone();
     let mut roots: Vec<PathBuf> = Vec::new();
-    for p in crate::workspace_projects::merge(&primary, &overrides, members.as_deref(), None) {
+    // working_set 传 None：SVN 计数/提交判据要覆盖显示集合里的每个工程，不跟工作集筛
+    let workspace =
+        crate::workspace_projects::workspace_dir_of(&primary, cfg.workspace_dir.as_deref());
+    for p in crate::workspace_projects::merge(
+        &primary,
+        &overrides,
+        members.as_deref(),
+        None,
+        workspace.as_deref(),
+    ) {
         let Some(root) = p.root else { continue };
         push_root(&mut roots, PathBuf::from(root));
     }

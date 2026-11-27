@@ -122,9 +122,29 @@ afterEach(async () => {
 });
 
 describe("ImportProjectsDialog", () => {
-  it("候选点击进清单，保存走整表替换并让各处缓存失效", async () => {
+  // 🔴 2026-11-27 新口径：清单为 null = 后端按工作区目录自动全量显示，
+  // 所以弹框必须把候选全部预选上，否则「树上有 N 个、弹框说 0 个」自相矛盾。
+  it("清单为 null ⇒ 自动全选（打开 workspace 就看到全部工程）", async () => {
+    stored = null;
     await open();
-    // 未导入的候选都在（members 为 null：三个都未导入，按后端序）
+    expect(btn("导入 3 个工程")).toBeTruthy();
+    expect(document.body.textContent).toContain("已导入 3 个工程");
+  });
+
+  it("全不选 / 全选 可来回切（数量跟着变）", async () => {
+    stored = null;
+    await open();
+    await act(async () => btn("全不选")!.click());
+    expect(btn("导入 0 个工程")).toBeTruthy();
+    await act(async () => btn("全选")!.click());
+    expect(btn("导入 3 个工程")).toBeTruthy();
+  });
+
+  it("候选点击进清单，保存走整表替换并让各处缓存失效", async () => {
+    // 显式空清单（`[]`）：候选全部未导入。`null` 是「自动全选」，见后面两条用例
+    stored = [];
+    await open();
+    // 三个候选都未导入（显式空清单 ⇒ 预选为空，按后端序排列）
     expect(btn("pm")).toBeTruthy();
     expect(btn("EyePortal")).toBeTruthy();
 
@@ -155,6 +175,7 @@ describe("ImportProjectsDialog", () => {
   });
 
   it("「浏览…」链接导入工作区外的目录（候选区没有也算数）", async () => {
+    stored = [];
     picked = "D:\\elsewhere\\lib";
     await open();
     await act(async () => btn("浏览…")!.click());
@@ -170,6 +191,7 @@ describe("ImportProjectsDialog", () => {
   });
 
   it("重复链接同一目录只进一次清单", async () => {
+    stored = [];
     picked = "D:\\elsewhere\\lib";
     await open();
     await act(async () => btn("浏览…")!.click());

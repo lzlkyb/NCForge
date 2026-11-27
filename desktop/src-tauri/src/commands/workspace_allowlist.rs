@@ -37,8 +37,16 @@ pub(crate) fn allowed_roots_from(cfg: &crate::config::AppConfig) -> Vec<String> 
     }
     let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
     let members = cfg.project_members.clone();
+    let workspace =
+        crate::workspace_projects::workspace_dir_of(&primary_path, cfg.workspace_dir.as_deref());
     let mut roots = vec![primary];
-    for p in crate::workspace_projects::merge(&primary_path, &overrides, members.as_deref(), None) {
+    for p in crate::workspace_projects::merge(
+        &primary_path,
+        &overrides,
+        members.as_deref(),
+        None,
+        workspace.as_deref(),
+    ) {
         let Some(root) = p.root else { continue };
         if !PathBuf::from(&root).is_dir() {
             continue;

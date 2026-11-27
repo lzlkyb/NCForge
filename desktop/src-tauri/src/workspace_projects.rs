@@ -109,11 +109,19 @@ pub fn candidates(
 ///
 /// `working_set`：`Some` 时只保留名单里的工程 + 主工程（主工程永远在，否则树是空的）；
 /// 名单里匹配不到的名字**当作没配过**，由调用方决定要不要提示。
+///
+/// `workspace`：工作区目录（Eclipse 的 workspace，通常 = 主工程父目录）。只在
+/// `members == None` 时用：**自动扫描该目录下全部含 `.project` 的工程**并纳入显示集合。
+/// 🔴 2026-11-27 推翻 v2「不自动导入、零自动」口径：用户要的是 Eclipse 那种
+/// 「打开 workspace 就看到全部工程」。清单为 `None` 表示「还没被用户编辑过」⇒ 自动全量；
+/// 一旦用户在导入弹框里保存过（哪怕是空表），就按显式清单走——这就是「默认全选、
+/// 可取消勾选」的排除法，落盘语义仍然是全量替换，没有第二套语义。
 pub fn merge(
     primary: &Path,
     overrides: &[LinkedOverride],
     members: Option<&[ProjectMemberConfig]>,
     working_set: Option<&[String]>,
+    workspace: Option<&Path>,
 ) -> Vec<LinkedProject> {
     let mut out: Vec<LinkedProject> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -129,8 +137,14 @@ pub fn merge(
         out.push(p);
     }
 
-    // ② 用户导入清单（按导入顺序；目录已消失的成员不占行——展开只会报错，
-    //    导入管理卡里会标「目录已不存在」，树保持干净）
+    // ② 显示集合：显式导入清单优先；清单为 `None` ⇒ 自动扫描工作区目录。
+    //
+    // 目录已消失的成员不占行——展开只会报错，导入管理卡里会标「目录已不存在」，树保持干净。
+    // 自动扫描同理只认盘上还在的目录（`candidates` 本身就只返回真实子目录）。
+    //
+    // 🔴 自动分支的 origin 也记 `member`：语义就是「工作区成员」，不引入第三档，
+    // 徽标（`projectBadgeOf`）无需跟着改。主工程若被自动扫进来同样是 `member`——
+    // v2 起没有「当前工程」身份，兜底行只在工作区目录不可用时才出现。
     if let Some(ms) = members {
         for m in ms {
             let dir = Path::new(&m.path);
@@ -142,16 +156,25 @@ pub fn merge(
                 continue;
             }
             seen.push(key);
-            out.push(LinkedProject {
-                name: m.name.clone(),
-                root: Some(m.path.clone()),
-                origin: "member".to_string(),
-                depth: 0,
-                exported: false,
-                class_dirs: Vec::new(),
-                disabled: false,
-                has_classpath: dir.join(".classpath").is_file(),
-            });
+            out.push(member_project(
+                m.name.clone(),
+                m.path.clone(),
+                dir.join(".classpath").is_file(),
+            ));
+        }
+    } else if let Some(ws) = workspace {
+        for c in candidates(Some(ws), None) {
+            // 先把判据算成 bool 再交出 `c.path` 的所有权（否则 `dir` 的借用还没结束）
+            let has_classpath = Path::new(&c.path).join(".classpath").is_file();
+            if !Path::new(&c.path).is_dir() {
+                continue;
+            }
+            let key = c.path.replace('\\', "/").to_lowercase();
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            out.push(member_project(c.name, c.path, has_classpath));
         }
     }
 
@@ -198,6 +221,23 @@ pub fn merge(
         });
     }
     out
+}
+
+/// 一条「工作区成员」工程行（显式导入与自动扫描共用，避免两处各写一份字段）。
+///
+/// `has_classpath` 由调用方算好传进来：调用点手里只有字符串路径，
+/// 传 `&Path` 会让「借用未结束」和「所有权已交出」撞在一起（E0505）。
+fn member_project(name: String, path: String, has_classpath: bool) -> LinkedProject {
+    LinkedProject {
+        name,
+        root: Some(path),
+        origin: "member".to_string(),
+        depth: 0,
+        exported: false,
+        class_dirs: Vec::new(),
+        disabled: false,
+        has_classpath,
+    }
 }
 
 /// 工程根比较：Windows 大小写不敏感、分隔符可能混用（与 `resolvableProjects` 同口径）。
@@ -256,7 +296,7 @@ mod tests {
         );
         // 只导入 pm 和 EyePortal（顺序即导入先后），db 有 .project 但没导入
         let ms = members_of(&ws, &["pm", "EyePortal"]);
-        let out = merge(&primary, &[], Some(&ms), None);
+        let out = merge(&primary, &[], Some(&ms), None, None);
         let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
         // 主工程兜底（清单里没有它时兜底插入）+ 导入顺序，无强制第一
         assert_eq!(names, vec!["newar", "pm", "EyePortal"]);
@@ -267,14 +307,46 @@ mod tests {
         assert!(out.iter().all(|p| p.has_classpath));
     }
 
-    /// `None` = 未初始化：只有主工程兜底一行（不自动扫目录）。
+    /// `None` 清单 + **没给工作区目录**：只有主工程兜底一行。
+    ///
+    /// 自动扫描是「清单为 None 且工作区目录可用」才生效（见
+    /// `null_members_scans_workspace`）；工作区推不出来时仍必须给出一行，
+    /// 否则树是空的。
     #[test]
-    fn null_members_shows_primary_only() {
+    fn null_members_without_workspace_shows_primary_only() {
         let (primary, _ws) = make_projects("wsp-null", &[("newar", true), ("EyePortal", true)]);
-        let out = merge(&primary, &[], None, None);
+        let out = merge(&primary, &[], None, None, None);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].name, "newar");
         assert_eq!(out[0].origin, "primary");
+    }
+
+    /// 🔴 2026-11-27 新口径：清单为 `None` 且工作区目录可用 ⇒ **自动扫描全部工程**。
+    ///
+    /// 这是「Eclipse 打开 workspace 就看到所有工程」的实现点。用户真机场景：
+    /// `C:\work\aier` 下 8 个含 `.project` 的目录，清单一栏为 null ⇒ 树顶直接 8 行，
+    /// 不需要先进设置页逐个勾选。
+    #[test]
+    fn null_members_scans_workspace() {
+        let (primary, ws) = make_projects(
+            "wsp-auto",
+            &[
+                ("newar", true),
+                ("EyePortal", true),
+                ("pm", true),
+                ("aiertest", false),
+            ],
+        );
+        let out = merge(&primary, &[], None, None, Some(&ws));
+        let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
+        // 闭包先给 newar，自动扫描按目录名补其余（大小写不敏感序），主工程不重复占行
+        assert_eq!(names, vec!["newar", "aiertest", "EyePortal", "pm"]);
+        // 自动扫进来的条目都记 member（不引入第三档 origin，徽标逻辑不用改）
+        assert_eq!(out[0].origin, "primary");
+        assert!(out[1..].iter().all(|p| p.origin == "member"));
+        assert!(out[1..]
+            .iter()
+            .all(|p| p.has_classpath == (p.name != "aiertest")));
     }
 
     /// 主工程自己也在导入清单里：不重复占行（闭包赢，保留闭包的名字与来路）。
@@ -282,7 +354,7 @@ mod tests {
     fn primary_in_members_does_not_duplicate() {
         let (primary, ws) = make_projects("wsp-dup", &[("newar", true), ("pm", true)]);
         let ms = members_of(&ws, &["pm", "newar"]);
-        let out = merge(&primary, &[], Some(&ms), None);
+        let out = merge(&primary, &[], Some(&ms), None, None);
         let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["newar", "pm"]);
     }
@@ -299,7 +371,7 @@ mod tests {
             name: "ghost".to_string(),
             path: ghost.to_string_lossy().into_owned(),
         });
-        let out = merge(&primary, &[], Some(&ms), None);
+        let out = merge(&primary, &[], Some(&ms), None, None);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].name, "newar");
     }
@@ -318,7 +390,7 @@ mod tests {
         );
         let ms = members_of(&ws, &["EyePortal", "pm", "db"]);
         let set = vec!["pm".to_string(), "不存在的工程".to_string()];
-        let out = merge(&primary, &[], Some(&ms), Some(&set));
+        let out = merge(&primary, &[], Some(&ms), Some(&set), None);
         let names: Vec<&str> = out.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["newar", "pm"]);
     }
