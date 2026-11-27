@@ -17,7 +17,7 @@ impl LspHandler for Handler {
     fn on_request(&self, method: &str, params: &Value) -> Value {
         if method == "workspace/configuration" {
             return Value::Array(vec![
-                build_settings(&self.0);
+                build_settings(&self.0, None);
                 params["items"].as_array().map_or(0, Vec::len)
             ]);
         }
@@ -226,6 +226,7 @@ fn formatting_and_real_parameter_names() {
                 &java_home.to_string_lossy(),
                 std::process::id(),
                 &[],
+                None,
             ),
             Duration::from_secs(90),
         )

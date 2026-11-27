@@ -766,8 +766,8 @@ export function startLangNow(path: string): void {
 
 /**
  * 关掉语言服务。不带根 = **停全部实例**（换工作区时调用：旧工作区的影子工程对新工作区
- * 没有意义，而且多实例上限 3 个 × 约 700MB，留着只会占内存、还会让「清理索引缓存」
- * 一直报「代码智能正在运行」）。
+ * 没有意义）。v3 起一个实例服务整个工作区，所以停全部就是停那一个；
+ * 留着只会占内存、还会让「清理索引缓存」一直报「代码智能正在运行」。
  */
 export function stopLang(): Promise<void> {
   clearTimeout(startTimer);
@@ -787,8 +787,9 @@ export async function restartLang(path: string): Promise<void> {
   clearTimeout(startTimer);
   const gen = freshIntent();
   try {
-    // 只停这个文件所属工程的实例：不带 root 会停掉全部（别的工程正在跑的实例也会被杀），
-    // 而用户点的是「重启当前文件的代码智能」。
+    // 停「覆盖这个文件所属工程的那个实例」。v3 起一个实例服务整个工作区，
+    // 所以实际效果是整个工作区的语言服务重启一次（索引也是全区一份）——
+    // 这正是「重新生成」要的结果，别的工程会在下次打开文件时按需并回来。
     await serialize(() => invoke("lang_stop", { root: located.root }));
     await serialize(async () => {
       // 停的途中又停过一次（比如接着切了工作区）：重启的目标也过期了。

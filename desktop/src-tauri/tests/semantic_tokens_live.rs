@@ -104,21 +104,18 @@ fn write_project(ws: &Path) {
     std::fs::write(src.join("TokenDemo.java"), TOKEN_DEMO).unwrap();
 }
 
-fn wait_project_ready(client: &LspClient) {
+fn wait_document_ready(client: &LspClient, uri: &str) {
     let deadline = Instant::now() + Duration::from_secs(90);
     loop {
         let found = client
             .request(
-                "workspace/symbol",
-                json!({ "query": "TokenDemo" }),
+                "textDocument/documentSymbol",
+                json!({ "textDocument": { "uri": uri } }),
                 Duration::from_secs(20),
             )
             .ok()
             .and_then(|v| v.as_array().cloned())
-            .is_some_and(|a| {
-                a.iter()
-                    .any(|s| s["name"] == "TokenDemo" && s["location"]["uri"].as_str().is_some())
-            });
+            .is_some_and(|a| a.iter().any(|s| s["name"] == "TokenDemo"));
         if found {
             return;
         }
@@ -191,12 +188,12 @@ fn 语义高亮命令返回标准五元组并且认影子路径() {
             &jh.to_string_lossy(),
             std::process::id(),
             &[],
+            None,
         ),
         Duration::from_secs(120),
     )
     .expect("initialize");
     lsp.notify("initialized", json!({})).unwrap();
-    wait_project_ready(&lsp);
 
     let session = LangSession::new(lsp, "gl", &real, &shadow);
 
@@ -259,6 +256,9 @@ fn 语义高亮命令返回标准五元组并且认影子路径() {
             json!({ "textDocument": { "uri": uri, "languageId": "java", "version": 1, "text": buffer } }),
         )
         .unwrap();
+    // A document opened through a junction can be usable before workspace-wide
+    // symbols cover the shadow project. Wait on the same document we color.
+    wait_document_ready(&session.client, &uri);
 
     // ── ③ 拉取 token ──
     let res = execute(&session, "java.project.provideSemanticTokens", json!([uri]));

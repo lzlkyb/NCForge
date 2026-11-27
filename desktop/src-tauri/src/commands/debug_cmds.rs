@@ -102,12 +102,15 @@ pub async fn debug_start(
         DebugTarget::Remote => debug::remote_endpoint(host.as_deref(), port)?,
         _ => ("127.0.0.1".to_string(), jdwp_port_for(&st, target)?),
     };
-    let lang = {
+    let (lang, project_name) = {
         // 🔴 要**会话根**那份实例，不是焦点实例：调试的目标 JVM（中间件/客户端）
         // 是会话级进程，源码根与类解析都按会话根算。v2 起用户可以把标签切到另一个
         // 导入工程的 .java 上（焦点实例变成那个工程），拿它去解析会指到别的工程的
         // 源码——断点落不上、栈帧显示错文件，而且没有任何报错。
         // 会话根没有实例时（极少：lang_start 通常早跑过）退回焦点，至少不至于不能用。
+        //
+        // `projectName` 必须跟着**选中的实例**走：影子工程名按工程根唯一
+        // （`shadow::project_name_for`），用错名字 java-debug 找不到工程、断点全不生效。
         let session_root = st.config.read().await.workspace_root.clone();
         let run = st.lang.lock().map_err(|_| "代码智能状态异常".to_string())?;
         let inst = session_root
@@ -118,9 +121,13 @@ pub async fn debug_start(
                     .iter()
                     .find(|i| crate::build_layout::eq_path(&i.root, r))
             })
-            .or_else(|| run.focus());
-        inst.and_then(|i| i.session.clone())
-            .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?
+            .or_else(|| run.focus())
+            .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?;
+        let session = inst
+            .session
+            .clone()
+            .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?;
+        (session, shadow::project_name_for(&inst.root))
     };
 
     tauri::async_runtime::spawn_blocking(move || -> Result<DebugStatus, String> {
@@ -167,7 +174,7 @@ pub async fn debug_start(
         let source_paths = vec![lang.shadow_root().to_string_lossy().into_owned()];
         if let Err(e) = client.request(
             "attach",
-            debug::attach_args(&jdwp_host, jdwp_port, shadow::PROJECT_NAME, &source_paths),
+            debug::attach_args(&jdwp_host, jdwp_port, &project_name, &source_paths),
             Duration::from_secs(40),
         ) {
             client.kill();

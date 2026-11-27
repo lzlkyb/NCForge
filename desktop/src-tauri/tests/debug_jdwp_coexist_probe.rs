@@ -350,6 +350,7 @@ fn jdwp_双连接共存_探针() {
             &jh.to_string_lossy(),
             std::process::id(),
             &[jar.to_string_lossy().into_owned()],
+            None,
         ),
         Duration::from_secs(120),
     );

@@ -146,12 +146,10 @@ pub struct LangSession {
     pub client: LspClient,
     /// 前端语义上的「当前模块」。flat 下**不再决定映射**，只用于文案与补全目录。
     pub module: String,
-    /// 真实目录 ↔ 影子目录。single 时 1 条；flat 时每个源码模块 1 条（实测 53 条）。
-    roots: Vec<(PathBuf, PathBuf)>,
+    /// 真实目录 ↔ 影子目录（含运行期并进来的其他工程）。消息翻译与路径映射共享同一份。
+    roots: SharedRoots,
     /// 影子工程根（`.project` 所在目录）。flat 下是各模块影子目录的共同父目录。
     shadow_root: PathBuf,
-    /// 由 `roots` 派生的 URI 前缀对，避免每次请求都重新格式化。
-    pairs: Vec<PathPair>,
     pub completion_catalog: Option<(Arc<ClassIndex>, Arc<TypeCatalog>, PathBuf)>,
 }
 
@@ -163,15 +161,66 @@ fn pairs_of(roots: &[(PathBuf, PathBuf)]) -> Vec<PathPair> {
         .collect()
 }
 
+/// 一个实例覆盖的「真实目录 ↔ 影子目录」全集，**可增长**。
+///
+/// v2 B8 时它是定长的：一个实例只服务一个工程根，映射表在 `LangSession::new` 时一次算好。
+/// 现在一个 jdt.ls 实例可以同时服务多个工程（`workspace/didChangeWorkspaceFolders`
+/// 实测 0.57 支持，见 `docs/多工程语言服务-行业对标与轻量化方案-2026-11-28.md`），
+/// 新工程是**按需并进来**的，所以映射表要在运行期追加，且必须与消息翻译共享同一份——
+/// 各自留一份副本的话，新工程返回的诊断/跳转会按旧表翻译，路径原样漏回前端。
+///
+/// 读写分离：每条消息只读（`pairs` 已是缓存好的 URI 前缀对），只有并工程时写一次。
+#[derive(Default)]
+pub struct RootMap {
+    roots: Vec<(PathBuf, PathBuf)>,
+    pairs: Vec<PathPair>,
+}
+
+/// 共享句柄：`LangSession` 与消息处理器各持一份 `Arc`，指向同一个 `RootMap`。
+pub type SharedRoots = Arc<std::sync::RwLock<RootMap>>;
+
+impl RootMap {
+    /// 从一批（真实目录 ↔ 影子目录）建表。
+    pub fn from_roots(roots: Vec<(PathBuf, PathBuf)>) -> Self {
+        let pairs = pairs_of(&roots);
+        Self { roots, pairs }
+    }
+
+    /// 已经登记过的「真实目录 ↔ 影子目录」。
+    pub fn roots(&self) -> &[(PathBuf, PathBuf)] {
+        &self.roots
+    }
+
+    /// 缓存的 URI 前缀对（消息翻译用）。
+    pub fn pairs(&self) -> &[PathPair] {
+        &self.pairs
+    }
+
+    /// 追加一批映射。同一个真实目录重复 ensure 时跳过（幂等）。
+    fn extend(&mut self, more: &[(PathBuf, PathBuf)]) {
+        for (real, shadow) in more {
+            if self.roots.iter().any(|(r, _)| r == real) {
+                continue;
+            }
+            self.roots.push((real.clone(), shadow.clone()));
+            self.pairs.push(PathPair::new(real, shadow));
+        }
+    }
+}
+
+/// 读 `SharedRoots`；锁中毒时取回内部值（写侧只做 push，不会留下半截状态）。
+pub fn read_roots(map: &SharedRoots) -> std::sync::RwLockReadGuard<'_, RootMap> {
+    map.read().unwrap_or_else(|e| e.into_inner())
+}
+
 impl LangSession {
     pub fn new(client: LspClient, module: &str, real_dir: &Path, shadow_dir: &Path) -> Self {
         let roots = vec![(real_dir.to_path_buf(), shadow_dir.to_path_buf())];
         Self {
             client,
             module: module.to_string(),
-            pairs: pairs_of(&roots),
+            roots: Arc::new(std::sync::RwLock::new(RootMap::from_roots(roots))),
             shadow_root: shadow_dir.to_path_buf(),
-            roots,
             completion_catalog: None,
         }
     }
@@ -186,10 +235,35 @@ impl LangSession {
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|| first_shadow.clone());
-            self.pairs = pairs_of(&roots);
-            self.roots = roots;
+            self.roots = Arc::new(std::sync::RwLock::new(RootMap::from_roots(roots)));
         }
         self
+    }
+
+    /// 运行期并入另一个工程：把它的（真实目录 ↔ 影子目录）追加进共享映射表。
+    ///
+    /// 消息处理器持有同一个 `Arc`，所以追加之后新工程的路径立刻能双向翻译，
+    /// 不需要重建会话、也不需要重启进程。
+    pub fn grow(&self, more: Vec<(PathBuf, PathBuf)>) {
+        self.roots
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(&more);
+    }
+
+    /// 用一份**已存在**的共享映射表建会话。
+    ///
+    /// 处理器要在会话建好之前就拿到映射表（它随 `LspClient` 一起交给进程），
+    /// 所以表先建、两边共用同一个 `Arc`——各建一份的话运行期增长只改到一边。
+    pub fn with_shared_roots(mut self, roots: SharedRoots, shadow_root: PathBuf) -> Self {
+        self.roots = roots;
+        self.shadow_root = shadow_root;
+        self
+    }
+
+    /// 共享映射表句柄（处理器与实例路由都读这一份）。
+    pub fn root_map(&self) -> SharedRoots {
+        self.roots.clone()
     }
 
     pub fn with_completion_catalog(
@@ -213,7 +287,8 @@ impl LangSession {
 
     /// 真实文件路径 → 影子工程里的 URI。不在当前模块内返回 `Err`。
     pub fn shadow_uri_of(&self, real_path: &str) -> Result<String, String> {
-        match find_root(&self.roots, real_path, false) {
+        let map = read_roots(&self.roots);
+        match find_root(map.roots(), real_path, false) {
             Some((shadow, rel)) => Ok(path_to_uri(&shadow.join(rel).to_string_lossy())),
             None => Err(format!("文件不在当前代码智能工程（{}）内", self.module)),
         }
@@ -221,12 +296,12 @@ impl LangSession {
 
     /// 发给 jdt.ls 的消息：真实前缀 → 影子前缀。
     pub fn to_server(&self, v: &Value) -> Value {
-        swap_prefix_multi(v, &self.pairs, true)
+        swap_prefix_multi(v, read_roots(&self.roots).pairs(), true)
     }
 
     /// jdt.ls 返回的消息：影子前缀 → 真实前缀。
     pub fn from_server(&self, v: &Value) -> Value {
-        swap_prefix_multi(v, &self.pairs, false)
+        swap_prefix_multi(v, read_roots(&self.roots).pairs(), false)
     }
 
     /// 调试适配器返回的消息：`path` 字段里的影子目录路径 → 真实目录路径。
@@ -234,20 +309,29 @@ impl LangSession {
     /// DAP 的 `source.path` 是普通文件路径而不是 URI，`from_server` 换不到它，
     /// 栈帧点开就是影子 junction 里的那份副本（编辑器里的标签、断点都对不上）。
     pub fn from_server_paths(&self, v: &Value) -> Value {
-        swap_path_fields_multi(v, &self.roots)
+        swap_path_fields_multi(v, read_roots(&self.roots).roots())
     }
 }
 
-/// 语言服务实例上限（v2 B8）。
+/// 语言服务实例上限。
 ///
-/// 一个 jdt.ls 约 700MB；三份已接近一台开发机的承受上限，而现场顾问同时跟的
-/// 工程数（开发 / 测试 / 生产各一份代码）不超过三个。超出走 LRU 淘汰，不懒加载。
-pub const LANG_INSTANCE_MAX: usize = 3;
+/// **1 个**：一个实例服务整个工作区（跟 Eclipse 的 1 个 JVM / IDEA 的 1 个 JVM /
+/// VS Code Java 的 1 个 jdt.ls 一致）。多工程靠 `workspace/didChangeWorkspaceFolders`
+/// 按需并进来，不再为每个工程根另起一个 700MB 的进程。
+///
+/// 历史：B8 时是 3（按「同时跟开发/测试/生产三份代码」估的），代价是切到第 4 个工程
+/// 就要淘汰一个、切回去等于重新索引。改成按工作区单实例后这个权衡不存在了。
+pub const LANG_INSTANCE_MAX: usize = 1;
 
-/// 一个工程根上的语言服务实例（v2 B8，「打开谁编译谁」的语言服务侧）。
+/// 一个工作区上的语言服务实例。
+///
+/// `root` 是**建实例时的那个工程根**（身份，不可变，路由按 `roots` 最长匹配）；
+/// `roots` 是它当前覆盖的全部工程根 —— 运行期可以增长（见 `grow`）。
 pub struct LangInstance {
-    /// 归属根（canonicalize + 去 `\\?\`）：实例表的键。
+    /// 归属根（canonicalize + 去 `\\?\`）：实例身份，不再单独作路由键。
     pub root: PathBuf,
+    /// 当前覆盖的全部工程根（`root` 一定在里面，且排第一）。路由与「是否已覆盖」都看它。
+    pub roots: Vec<PathBuf>,
     pub session: Option<Arc<LangSession>>,
     pub status: LangStatus,
     /// 前端语义上的「当前页模块」。flat 下**不再决定映射**，只用于文案与
@@ -264,6 +348,9 @@ pub struct LangInstance {
     /// 开关或换了工程，一个约 700MB 的 jdt.ls 还在跑。拉起时记下这个计数，登记前比一次，
     /// 对不上（或实例已被淘汰出表）就把刚起的 client 杀掉、不登记。
     pub cancel_epoch: u64,
+    /// 拉起期间排队等并入的工程（`(根, 模块)`）：那时还没有 session，无法立刻
+    /// `didChangeWorkspaceFolders`。launch 登记完会话后按序处理。
+    pub pending: Vec<(PathBuf, String)>,
 }
 
 impl LangInstance {
@@ -278,12 +365,19 @@ impl LangInstance {
                 message: "正在准备…".into(),
                 ..LangStatus::stopped()
             },
+            roots: vec![root.clone()],
             root,
             session: None,
             module,
             generation: 0,
             cancel_epoch: 0,
+            pending: Vec::new(),
         }
+    }
+
+    /// 这个实例是否已经覆盖 `root`（在建的那个根算，运行期并进来的也算）。
+    pub fn covers(&self, root: &Path) -> bool {
+        self.roots.iter().any(|r| r == root)
     }
 
     /// 在跑或在途。
@@ -321,13 +415,16 @@ impl Default for LangRun {
 }
 
 impl LangRun {
-    /// 按键（canonical 根）找实例。
+    /// 找**覆盖** `root` 的实例（不再按键精确相等）。
+    ///
+    /// 单实例服务整个工作区之后，`root` 可能只是实例里后来并进来的一个工程根：
+    /// 按精确键查会让「这个工程的请求」找不到实例，于是白白再拉一个进程。
     pub fn instance(&self, root: &Path) -> Option<&LangInstance> {
-        self.instances.iter().find(|i| i.root == root)
+        self.instances.iter().find(|i| i.covers(root))
     }
 
     pub fn instance_mut(&mut self, root: &Path) -> Option<&mut LangInstance> {
-        self.instances.iter_mut().find(|i| i.root == root)
+        self.instances.iter_mut().find(|i| i.covers(root))
     }
 
     /// 焦点实例（最近使用的；空表 None）。
@@ -339,9 +436,9 @@ impl LangRun {
         self.instances.last_mut()
     }
 
-    /// 把某个根挪到 LRU 末端（设为焦点）。不存在的根忽略。
+    /// 把覆盖某个根的实例挪到 LRU 末端（设为焦点）。不存在则忽略。
     pub fn touch(&mut self, root: &Path) {
-        if let Some(pos) = self.instances.iter().position(|i| i.root == root) {
+        if let Some(pos) = self.instances.iter().position(|i| i.covers(root)) {
             let inst = self.instances.remove(pos);
             self.instances.push(inst);
         }
@@ -357,244 +454,36 @@ impl LangRun {
     }
 }
 
-/// 按真实文件路径找实例：归属根**最长匹配**（大小写不敏感，复用 [`rel_under`]）。
+/// 按真实文件路径找实例：覆盖根**最长匹配**（大小写不敏感，复用 [`rel_under`]）。
 ///
-/// 多实例下每个 LSP 请求都要按文件归属路由到对应实例——影子 URI 是按实例的根算的，
-/// 路由错了映射全错（补全静默失效、跳转指向别的工程的 junction）。
+/// 一个实例可以覆盖多个工程根，所以匹配是在「全部实例 × 各自覆盖的根」上取最长：
+/// 嵌套工程归更具体的根。路由错了映射全错（补全静默失效、跳转指向别的工程的 junction）。
 /// path 不属于任何已跑实例返回 `None`：调用方报「代码智能未运行」，前端
 /// `ensureLang` 会用同款判据先把它拉起来。
 pub fn instance_for_path<'a>(run: &'a LangRun, path: &str) -> Option<&'a LangInstance> {
     let mut best: Option<(usize, &LangInstance)> = None;
     for inst in &run.instances {
-        let root_s = inst.root.to_string_lossy();
-        if rel_under(&root_s, path).is_none() {
-            continue;
-        }
-        let better = match best {
-            Some((n, _)) => root_s.len() > n,
-            None => true,
-        };
-        if better {
-            best = Some((root_s.len(), inst));
+        for root in &inst.roots {
+            let root_s = root.to_string_lossy();
+            if rel_under(&root_s, path).is_none() {
+                continue;
+            }
+            let better = match best {
+                Some((n, _)) => root_s.len() > n,
+                None => true,
+            };
+            if better {
+                best = Some((root_s.len(), inst));
+            }
         }
     }
     best.map(|(_, i)| i)
 }
 
-/// `path` 在 `base` 目录下的相对部分；不在其下返回 `None`。
-///
-/// Windows 路径不区分大小写，而前端传来的路径大小写取决于用户填的工作区根，
-/// `base` 却是 canonicalize 后的真实大小写——用 `Path::strip_prefix` 会把大小写不同的同一目录当成不同目录，
-/// 于是整个模块的文件都会被判成「不在模块里」，补全全部静默失效。
-/// 只对 ASCII 折叠大小写（保持字节长度，返回的相对部分取自原路径）。
-///
-/// 返回的相对部分必须仍是「模块目录下的普通子路径」：`..` / `.` 段一律拒绝。
-/// 调用方会把它拼到影子目录上（`shadow_dir.join(rel)`），放行 `..\..\x` 等于让
-/// 前端指定的任意路径越过影子根，映射出的 URI 再发给 jdt.ls。
-pub fn rel_under(base: &str, path: &str) -> Option<String> {
-    let norm = |s: &str| s.trim_start_matches(r"\\?\").replace('/', "\\");
-    let (b, p) = (norm(base), norm(path));
-    let b = b.trim_end_matches('\\');
-    let head = p.get(..b.len())?;
-    if !head.eq_ignore_ascii_case(b) {
-        return None;
-    }
-    let rest = &p[b.len()..];
-    let rel = rest.strip_prefix('\\').filter(|r| !r.is_empty())?;
-    if rel.split(['\\', '/']).any(|seg| seg == ".." || seg == ".") {
-        return None;
-    }
-    Some(rel.to_string())
-}
-
-/// 一条「真实目录 ↔ 影子目录」的对应，两侧都是 **URI 前缀**（不带尾斜杠）。
-///
-/// single 模式下只有一条；flat 模式下每个源码模块一条（实测 53 条）。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PathPair {
-    pub real: String,
-    pub shadow: String,
-}
-
-impl PathPair {
-    pub fn new(real_dir: &Path, shadow_dir: &Path) -> Self {
-        Self {
-            real: path_to_uri(&real_dir.to_string_lossy()),
-            shadow: path_to_uri(&shadow_dir.to_string_lossy()),
-        }
-    }
-}
-
-/// 多前缀映射：按**最长前缀**选一条 `PathPair` 再做头替换。
-///
-/// 为什么必须最长优先：模块名之间存在前缀关系（实测工作区里有 `gl` 与 `gl2`、
-/// `ic` 与 `ic-*`）。若按声明顺序取第一条，`file:///…/ws/gl2/A.java` 会被
-/// `gl` 这条误命中——`swap_head` 的「rest 必须以 `/` 开头」保护在这里不成立，
-/// 因为 `gl2` 的 rest 是 `2/A.java`，本来就过不了；真正的风险是
-/// **同一个影子目录被两条规则都能解释**的嵌套布局（`ws` 与 `ws/gl` 都建了链接）。
-///
-/// 语义与 `swap_prefix` 完全一致：只换字符串值的开头与对象的键，不动正文。
-pub fn swap_prefix_multi(v: &Value, pairs: &[PathPair], to_shadow: bool) -> Value {
-    match v {
-        Value::String(s) => Value::String(swap_one_multi(s, pairs, to_shadow)),
-        Value::Array(a) => Value::Array(
-            a.iter()
-                .map(|x| swap_prefix_multi(x, pairs, to_shadow))
-                .collect(),
-        ),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, x)| {
-                    (
-                        swap_one_multi(k, pairs, to_shadow),
-                        swap_prefix_multi(x, pairs, to_shadow),
-                    )
-                })
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
-}
-
-/// 单个字符串的多前缀替换。没有命中原样返回。
-fn swap_one_multi(s: &str, pairs: &[PathPair], to_shadow: bool) -> String {
-    let mut best: Option<(usize, &str)> = None; // (前缀长度, 目标前缀)
-    for p in pairs {
-        let (from, to) = if to_shadow {
-            (p.real.as_str(), p.shadow.as_str())
-        } else {
-            (p.shadow.as_str(), p.real.as_str())
-        };
-        let Some(rest) = s.strip_prefix(from) else {
-            continue;
-        };
-        // 与 `swap_head` 同一条边界规则：前缀之后必须是 `/` 或结束。
-        if !(rest.is_empty() || rest.starts_with('/')) {
-            continue;
-        }
-        // 不用 `is_none_or`：它要 Rust 1.82+，而本项目的 MSRV 没定那么高。
-        let better = match best {
-            Some((n, _)) => from.len() > n,
-            None => true,
-        };
-        if better {
-            best = Some((from.len(), to));
-        }
-    }
-    match best {
-        Some((n, to)) => format!("{to}{}", &s[n..]),
-        None => s.to_string(),
-    }
-}
-
-/// 把 JSON 里所有以 `from` 开头的 URI 字符串换成 `to` 开头。
-///
-/// 只换「字符串值的开头」，不会动正文里碰巧出现的同样文字（比如源码里写着一个 file:/// 路径）。
-/// 对象的**键**也要换：`WorkspaceEdit.changes` 的键就是文件 URI，
-/// 漏掉的话编辑清单里每个文件仍停在影子路径上——前端按真实路径找 model、
-/// 找标签页全部落空，表现是「改了但哪儿也看不见」，重命名的预览也会列出影子目录。
-pub fn swap_prefix(v: &Value, from: &str, to: &str) -> Value {
-    match v {
-        Value::String(s) => Value::String(swap_head(s, from, to)),
-        Value::Array(a) => Value::Array(a.iter().map(|x| swap_prefix(x, from, to)).collect()),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, x)| (swap_head(k, from, to), swap_prefix(x, from, to)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
-}
-
-/// 把 JSON 里所有名为 `path` 的字符串字段，从 `from_dir` 目录下换到 `to_dir` 目录下。
-///
-/// 只认 `path` 键（DAP 的 `Source.path`），其它字符串不动；大小写、斜杠风格不敏感，
-/// 含 `..` 的路径不换（见 `rel_under`）。
-/// 单模块版路径字段映射 —— 现在只给单测当「一条特例」的回归基线用，
-/// 生产走 `swap_path_fields_multi`（`LangSession::from_server_paths`）。
 #[cfg(test)]
-fn swap_path_fields(v: &Value, from_dir: &Path, to_dir: &Path) -> Value {
-    // 参数方向是 (影子, 真实)，而 `roots` 存 (真实, 影子)，这里刻意反过来传。
-    swap_path_fields_multi(v, &[(to_dir.to_path_buf(), from_dir.to_path_buf())])
-}
-
-/// 多模块版本：`path` 字段按**最长影子前缀**换回对应模块的真实目录。
-///
-/// 单模块（single 模式）时与旧实现逐字节等价 —— 旧实现就是它的 1 条特例。
-fn swap_path_fields_multi(v: &Value, roots: &[(PathBuf, PathBuf)]) -> Value {
-    match v {
-        Value::Array(a) => {
-            Value::Array(a.iter().map(|x| swap_path_fields_multi(x, roots)).collect())
-        }
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, x)| {
-                    let swapped = match (k.as_str(), x) {
-                        ("path", Value::String(s)) => map_one_path(s, roots),
-                        _ => swap_path_fields_multi(x, roots),
-                    };
-                    (k.clone(), swapped)
-                })
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
-}
-
-/// 把一个影子路径换到它所属模块的真实目录下；不属于任何模块则原样返回。
-fn map_one_path(s: &str, roots: &[(PathBuf, PathBuf)]) -> Value {
-    match find_root(roots, s, true) {
-        Some((real, rel)) => {
-            // rel_under 只做字符串替换，返回的相对部分始终是反斜杠分隔。
-            // 直接 Path::join 在 unix 上会拼出 `…/gl\src\A.java` 这种混斜杠路径，
-            // 这里先换回本平台的分隔符再拼。
-            let rel = rel.replace('\\', std::path::MAIN_SEPARATOR_STR);
-            Value::String(real.join(rel).to_string_lossy().into_owned())
-        }
-        None => Value::String(s.to_string()),
-    }
-}
-
-/// 在 `roots` 里按**最长前缀**找 `path` 属于哪一条，返回（对侧目录, 相对路径）。
-///
-/// `from_shadow = true` 表示 `path` 是影子侧路径，返回真实目录；反之返回影子目录。
-/// 最长优先是必需的：flat 下 53 条前缀里存在嵌套（工作区根与某个模块目录都登记过）。
-fn find_root<'a>(
-    roots: &'a [(PathBuf, PathBuf)],
-    path: &str,
-    from_shadow: bool,
-) -> Option<(&'a PathBuf, String)> {
-    let mut best: Option<(usize, &PathBuf, String)> = None;
-    for (real, shadow) in roots {
-        let (base, target) = if from_shadow {
-            (shadow, real)
-        } else {
-            (real, shadow)
-        };
-        let base_s = base.to_string_lossy();
-        let Some(rel) = rel_under(&base_s, path) else {
-            continue;
-        };
-        let better = match best {
-            Some((n, _, _)) => base_s.len() > n,
-            None => true,
-        };
-        if better {
-            best = Some((base_s.len(), target, rel));
-        }
-    }
-    best.map(|(_, target, rel)| (target, rel))
-}
-
-/// 字符串开头是 `from` 就换成 `to` 开头，否则原样返回。
-///
-/// 前缀后必须是结尾或 `/`，否则 `…/gl` 会误伤同名前缀的 `…/gl2`。
-fn swap_head(s: &str, from: &str, to: &str) -> String {
-    match s.strip_prefix(from) {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
-        _ => s.to_string(),
-    }
-}
+use crate::lang_pathmap::swap_path_fields;
+use crate::lang_pathmap::{find_root, swap_path_fields_multi};
+pub use crate::lang_pathmap::{rel_under, swap_prefix, swap_prefix_multi, PathPair};
 
 #[cfg(test)]
 mod tests {
@@ -970,5 +859,50 @@ mod tests {
         assert_eq!(p.module, "pu");
         assert!(p.session.is_none());
         assert!(p.alive());
+    }
+
+    /// 一个实例覆盖多个工程根（v3 单实例多工程）：按兄弟根查实例必须命中同一个，
+    /// 否则「打开 pm 里的文件」会被判成「没有实例」，白拉一个新进程。
+    #[test]
+    fn 单实例覆盖兄弟工程_查询与路由都命中同一个实例() {
+        let mut run = LangRun::default();
+        let mut i = inst("C:/ws/newar", "ready", "gl");
+        i.roots.push(PathBuf::from("C:/ws/pm"));
+        run.instances.push(i);
+        run.sync_focus();
+
+        assert!(run.instance(Path::new("C:/ws/pm")).is_some());
+        let by_file = instance_for_path(&run, "C:/ws/pm/src/pm/A.java").expect("应命中");
+        assert_eq!(by_file.root, PathBuf::from("C:/ws/newar"));
+        // 覆盖范围外的路径仍然 None：前端据此判定「这个工程还没起」
+        assert!(instance_for_path(&run, "C:/other/A.java").is_none());
+        // touch 兄弟根不会凭空造出第二个实例
+        run.touch(Path::new("C:/ws/pm"));
+        assert_eq!(run.instances.len(), 1);
+    }
+
+    /// 覆盖根**最长匹配**：嵌套的工程根归更具体的那个（与编译同一口径）。
+    #[test]
+    fn 覆盖根最长匹配_嵌套工程归更具体的根() {
+        let mut run = LangRun::default();
+        run.instances.push(inst("C:/ws/outer", "ready", "gl"));
+        run.instances.push(inst("C:/ws/outer/inner", "ready", "gl"));
+        let hit = instance_for_path(&run, "C:/ws/outer/inner/src/a/A.java").expect("应命中");
+        assert_eq!(hit.root, PathBuf::from("C:/ws/outer/inner"));
+    }
+
+    /// 映射表可以被追加（运行期并工程），且同一真实目录重复追加只留一条。
+    #[test]
+    fn 映射表按真实目录去重() {
+        let mut m = RootMap::from_roots(vec![(
+            PathBuf::from("C:/ws/a/gl"),
+            PathBuf::from("C:/sh/a/gl"),
+        )]);
+        m.extend(&[(PathBuf::from("C:/ws/a/gl"), PathBuf::from("C:/sh/a/gl"))]);
+        assert_eq!(m.roots().len(), 1);
+        m.extend(&[(PathBuf::from("C:/ws/b/pm"), PathBuf::from("C:/sh/b/pm"))]);
+        assert_eq!(m.pairs().len(), 2);
+        // URI 前缀对按新表派生：并进来的工程也能双向翻译
+        assert_eq!(m.pairs()[1].real, "file:///C:/ws/b/pm");
     }
 }

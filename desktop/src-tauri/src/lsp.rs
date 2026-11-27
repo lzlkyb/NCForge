@@ -265,6 +265,18 @@ impl JdtlsLaunch<'_> {
             "-Dosgi.bundles.defaultStartLevel=4",
             "-Declipse.product=org.eclipse.jdt.ls.core.product",
             "-noverify",
+            // jar 走 mmap 会占住物理页：任务管理器里看不出来（算在共享工作集），
+            // 实际吃内存。NC 现场 `.classpath` 里是 99 个 jar / 7230 条条目，
+            // 这几十 MB 是白占的。VS Code Java 扩展给 jdt.ls 也开着这条。
+            "-Dsun.zip.disableMemoryMapping=true",
+            // 起手就预留一批，避免导入期反复扩容（扩容要整堆拷贝）。
+            "-Xms100m",
+            // 与 VS Code Java 扩展的推荐值一致：ParallelGC + 放宽 GC 时间目标 +
+            // 让自适应尺寸策略更保守。目标是「少停顿、别为省内存频繁收缩堆」——
+            // 收缩后下一次分配又要扩回来，反而更慢。
+            "-XX:+UseParallelGC",
+            "-XX:GCTimeRatio=4",
+            "-XX:AdaptiveSizePolicyWeight=90",
         ]);
         // 🔴 必须在 `-jar` 之前：放到 launcher 后面就成了 Equinox 的程序参数，JVM 不认。
         if self.syntax_server {
@@ -918,6 +930,22 @@ pub(crate) mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         assert!(args.contains(&"-Xmx1024m".to_string()));
+        // 内存相关参数必须都在 `-jar` 之前：放到 launcher 后面就成了 Equinox 的
+        // 程序参数，JVM 直接忽略（没有任何报错，只是白写）。
+        let jar_at = args.iter().position(|a| a == "-jar").unwrap();
+        for flag in [
+            "-Xms100m",
+            "-XX:+UseParallelGC",
+            "-XX:GCTimeRatio=4",
+            "-XX:AdaptiveSizePolicyWeight=90",
+            "-Dsun.zip.disableMemoryMapping=true",
+        ] {
+            let at = args
+                .iter()
+                .position(|a| a == flag)
+                .unwrap_or_else(|| panic!("缺 JVM 参数 {flag}"));
+            assert!(at < jar_at, "{flag} 必须在 -jar 之前");
+        }
         assert!(args
             .iter()
             .any(|a| a.ends_with("org.eclipse.equinox.launcher_1.5.800.jar")));

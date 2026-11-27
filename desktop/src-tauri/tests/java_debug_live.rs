@@ -292,6 +292,7 @@ fn 真机走完一条调试会话() {
                 &jh.to_string_lossy(),
                 std::process::id(),
                 &[jar.to_string_lossy().into_owned()],
+                None,
             ),
             Duration::from_secs(120),
         )

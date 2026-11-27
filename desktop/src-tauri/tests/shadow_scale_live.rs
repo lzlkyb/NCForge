@@ -200,7 +200,7 @@ impl LspHandler for H {
         if method == "workspace/configuration" {
             let n = params["items"].as_array().map_or(1, Vec::len).max(1);
             let runtime = nc_home().join("ufjdk").to_string_lossy().into_owned();
-            return Value::Array((0..n).map(|_| build_settings(&runtime)).collect());
+            return Value::Array((0..n).map(|_| build_settings(&runtime, None)).collect());
         }
         Value::Null
     }
@@ -403,15 +403,15 @@ fn build_multi_project(
                 cp_bytes += std::fs::metadata(proj.join(".classpath"))
                     .map(|x| x.len())
                     .unwrap_or(0);
-                // 🔴 必须改工程名：`shadow::render_project()` 把名字硬编码成
-                // `nc-forge-shadow`（`PROJECT_NAME`）。Eclipse workspace 里工程名
-                // **必须唯一**，59 个同名 .project 只会导入第一个，实测就变成
-                // 「假 multi」——量出来的数会和 single 一样，据此判 B 不可行就错了。
-                // 生产若采用 B，这一处是必须改的（也是 B 的真实改动面之一）。
+                // 🔴 必须改工程名：Eclipse workspace 里工程名**必须唯一**。这个测试
+                // 故意给每个模块各建一个影子工程（模拟方案 B 的合并形态），而生产代码
+                // 现在按**工程根**命名（`shadow::project_name_for`）——同一个根下的
+                // 59 个模块会同名，只会导入第一个，实测就变成「假 multi」，
+                // 量出来的数会和 single 一样，据此判 B 不可行就错了。
                 let pj = proj.join(".project");
                 if let Ok(xml) = std::fs::read_to_string(&pj) {
                     let renamed = xml.replace(
-                        "<name>nc-forge-shadow</name>",
+                        &format!("<name>{}</name>", p.name),
                         &format!("<name>nc-forge-{m}</name>"),
                     );
                     let _ = std::fs::write(&pj, renamed);
@@ -534,7 +534,7 @@ fn run_one(
         .unwrap_or_else(|e| panic!("{mode}: 拉起 jdt.ls 失败 {e}"));
     let root_s = root.to_string_lossy().into_owned();
     let runtime = home.join("ufjdk").to_string_lossy().into_owned();
-    let mut init = build_initialize_params(&root_s, &runtime, std::process::id(), &[]);
+    let mut init = build_initialize_params(&root_s, &runtime, std::process::id(), &[], None);
     if mode == "multi" {
         // 显式把每个模块 project 作为 workspaceFolder 报上去。
         // jdt.ls 本来也会递归扫 rootUri 下的 `.project`，但显式声明消除「它到底扫没扫到」
@@ -557,7 +557,7 @@ fn run_one(
     client
         .notify(
             "workspace/didChangeConfiguration",
-            json!({ "settings": build_settings(&runtime) }),
+            json!({ "settings": build_settings(&runtime, None) }),
         )
         .unwrap();
     while !rec.ready.load(Ordering::SeqCst) && t0.elapsed() < ready_timeout {
@@ -873,7 +873,7 @@ fn boot_flat(
         .unwrap_or_else(|e| panic!("{tag}: 拉起 jdt.ls 失败 {e}"));
     let root_s = root.to_string_lossy().into_owned();
     let runtime = home.join("ufjdk").to_string_lossy().into_owned();
-    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[]);
+    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[], None);
     client
         .request("initialize", init, Duration::from_secs(300))
         .unwrap_or_else(|e| panic!("{tag}: initialize 失败 {e}"));
@@ -882,7 +882,7 @@ fn boot_flat(
     client
         .notify(
             "workspace/didChangeConfiguration",
-            json!({ "settings": build_settings(&runtime) }),
+            json!({ "settings": build_settings(&runtime, None) }),
         )
         .unwrap();
     while !rec.ready.load(Ordering::SeqCst) && t0.elapsed() < timeout {
@@ -1415,7 +1415,7 @@ fn s0_import期间能否响应跳转() {
 
     let root_s = root.to_string_lossy().into_owned();
     let runtime = home.join("ufjdk").to_string_lossy().into_owned();
-    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[]);
+    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[], None);
     client
         .request("initialize", init, Duration::from_secs(300))
         .unwrap();
@@ -1424,7 +1424,7 @@ fn s0_import期间能否响应跳转() {
     client
         .notify(
             "workspace/didChangeConfiguration",
-            json!({ "settings": build_settings(&runtime) }),
+            json!({ "settings": build_settings(&runtime, None) }),
         )
         .unwrap();
 

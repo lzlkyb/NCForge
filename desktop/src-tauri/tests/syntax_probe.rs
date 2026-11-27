@@ -117,7 +117,7 @@ impl LspHandler for H {
         if method == "workspace/configuration" {
             let n = params["items"].as_array().map_or(1, Vec::len).max(1);
             let runtime = nc_home().join("ufjdk").to_string_lossy().into_owned();
-            return Value::Array((0..n).map(|_| build_settings(&runtime)).collect());
+            return Value::Array((0..n).map(|_| build_settings(&runtime, None)).collect());
         }
         Value::Null
     }
@@ -217,7 +217,11 @@ fn build_shadow(base: &Path, ws: &Path, mods: &[String]) -> (PathBuf, usize) {
         java_files(&ws.join(m), &mut v, usize::MAX);
         files += v.len();
     }
-    std::fs::write(root.join(".project"), shadow::render_project()).unwrap();
+    std::fs::write(
+        root.join(".project"),
+        shadow::render_project(&shadow::project_name_for(ws)),
+    )
+    .unwrap();
     let xml = shadow::render_classpath(&ClasspathInputs {
         src_dirs: &src_dirs,
         src_outputs: &[],
@@ -343,7 +347,7 @@ fn 语法服务器_跨模块跳转与启动耗时() {
         .expect("拉起语法服务器失败");
     let root_s = root.to_string_lossy().into_owned();
     let runtime = home.join("ufjdk").to_string_lossy().into_owned();
-    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[]);
+    let init = build_initialize_params(&root_s, &runtime, std::process::id(), &[], None);
     client
         .request("initialize", init, Duration::from_secs(180))
         .expect("initialize 失败");
@@ -352,7 +356,7 @@ fn 语法服务器_跨模块跳转与启动耗时() {
     client
         .notify(
             "workspace/didChangeConfiguration",
-            json!({ "settings": build_settings(&runtime) }),
+            json!({ "settings": build_settings(&runtime, None) }),
         )
         .unwrap();
     client

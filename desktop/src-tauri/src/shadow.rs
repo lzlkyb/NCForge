@@ -35,8 +35,42 @@ use crate::launch::project_class_dirs;
 use crate::nc_index::ClassIndex;
 use crate::workspace::{detect_encoding, TextEncoding};
 
-/// 影子工程的工程名。
+/// 影子工程名的**前缀**。真正的工程名由 [`project_name_for`] 按工程根拼出来。
+///
+/// 前缀留着是因为它在两处被外部看见：`jdt://contents/...?=<工程名>=` 形式的类文件
+/// URI，以及 java-debug 的 `attach` 参数 `projectName`。带上前缀一眼能认出「这是影子工程」。
 pub const PROJECT_NAME: &str = "nc-forge-shadow";
+
+/// 影子工程在 Eclipse 工作区里的**工程名**：按工程根唯一。
+///
+/// 🔴 必须唯一（v3 单实例多工程）：一个 Equinox 工作区里同时存在多个影子工程，
+/// 而工程名是工作区级主键。共用同一个名字时 jdt.ls 会拒绝导入后一个——
+/// 现象是「并入的工程完全没有补全/诊断」，且没有任何报错。
+///
+/// 规则与 `lang_cache_paths::dir_label` 一致：取根目录末段、非字母数字换下划线、
+/// 最多 40 字符。根名唯一（同一个工作区里的工程目录不会重名），所以拼出来也唯一。
+pub fn project_name_for(root: &Path) -> String {
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(40)
+        .collect();
+    if clean.is_empty() {
+        PROJECT_NAME.to_string()
+    } else {
+        format!("{PROJECT_NAME}-{clean}")
+    }
+}
 /// jdt.ls 的编译产物目录（相对影子根）。显式指定在影子目录内，否则会默认落到别处；
 /// 再配合 `java.autobuild.enabled=false`，双保险不把 class 写进用户的工作副本。
 ///
@@ -128,9 +162,9 @@ pub fn render_classpath(inp: &ClasspathInputs) -> String {
 }
 
 /// 生成 `.project`：只保留 java nature，去掉 `nc.uap.mde.*` 的 builder/nature（jdt.ls 没有那个插件）。
-pub fn render_project() -> String {
+pub fn render_project(name: &str) -> String {
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<projectDescription>\n\t<name>{PROJECT_NAME}</name>\n\t<comment></comment>\n\t<projects></projects>\n\t<buildSpec>\n\t\t<buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand>\n\t</buildSpec>\n\t<natures><nature>org.eclipse.jdt.core.javanature</nature></natures>\n</projectDescription>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<projectDescription>\n\t<name>{name}</name>\n\t<comment></comment>\n\t<projects></projects>\n\t<buildSpec>\n\t\t<buildCommand><name>org.eclipse.jdt.core.javabuilder</name><arguments></arguments></buildCommand>\n\t</buildSpec>\n\t<natures><nature>org.eclipse.jdt.core.javanature</nature></natures>\n</projectDescription>\n"
     )
 }
 
@@ -218,6 +252,9 @@ pub fn workspace_modules(workspace_root: &Path) -> Vec<String> {
 #[derive(Debug)]
 pub struct ShadowProject {
     pub root: PathBuf,
+    /// Eclipse 工程名（`nc-forge-shadow-<根名>`，见 [`project_name_for`]）。
+    /// 调试 attach 的 `projectName` 与 `jdt://` 类文件 URI 都要用它。
+    pub name: String,
     /// 本次是否有文件或链接发生变化。没变就不用让 jdt.ls 重新导入。
     pub changed: bool,
     /// 被改名挪开的非链接实体（原路径 → 新路径）。正常应为空，非空说明影子目录
@@ -449,7 +486,9 @@ pub fn generate(spec: &ShadowSpec) -> Result<ShadowProject, String> {
         jars: &jars,
     });
     let classpath = crate::classpath_sources::apply_shadow_javadoc(&classpath, &attachments);
-    changed |= write_if_changed(&root.join(".project"), &render_project())?;
+    // 工程名按**工程根**唯一：一个 Equinox 工作区里可能同时有多个影子工程（v3 单实例多工程）
+    let project_name = project_name_for(spec.workspace_root);
+    changed |= write_if_changed(&root.join(".project"), &render_project(&project_name))?;
     changed |= write_if_changed(&root.join(".classpath"), &classpath)?;
     changed |= write_if_changed(
         &root
@@ -460,6 +499,7 @@ pub fn generate(spec: &ShadowSpec) -> Result<ShadowProject, String> {
 
     Ok(ShadowProject {
         root: root.to_path_buf(),
+        name: project_name,
         changed,
         displaced,
         modules: linked,
@@ -584,10 +624,16 @@ mod tests {
 
     #[test]
     fn project_keeps_only_java_nature() {
-        let p = render_project();
+        let p = render_project(&project_name_for(Path::new("C:/ws/newar")));
         assert!(p.contains("org.eclipse.jdt.core.javanature"));
         assert!(!p.contains("nc.uap.mde"));
         assert!(p.contains(PROJECT_NAME));
+        // 工程名按根唯一：同一个工作区里两个影子工程不能同名，否则 jdt.ls 拒导后一个
+        assert!(p.contains("nc-forge-shadow-newar"));
+        assert_ne!(
+            project_name_for(Path::new("C:/ws/newar")),
+            project_name_for(Path::new("C:/ws/pm"))
+        );
     }
 
     #[test]

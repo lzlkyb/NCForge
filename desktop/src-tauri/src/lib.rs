@@ -98,6 +98,7 @@ pub mod java_type_completion;
 pub mod java_types;
 pub mod jvm_runtime;
 pub mod lang;
+pub mod lang_pathmap;
 pub mod launch;
 pub mod launch_config;
 pub mod library_index;

@@ -183,6 +183,7 @@ fn 传真实诊断能拿到快速修复而传空数组拿不到() {
             &jh.to_string_lossy(),
             std::process::id(),
             &[],
+            None,
         ),
         Duration::from_secs(120),
     )
@@ -197,7 +198,7 @@ fn 传真实诊断能拿到快速修复而传空数组拿不到() {
     // 与产品侧 `shadow.rs:718-734` 一致。少任何一步都只会有兜底工程 `jdt.ls-java-project`。
     lsp.notify(
         "workspace/didChangeConfiguration",
-        json!({ "settings": nc_forge::lsp::build_settings(&jh.to_string_lossy()) }),
+        json!({ "settings": nc_forge::lsp::build_settings(&jh.to_string_lossy(), None) }),
     )
     .expect("didChangeConfiguration");
     let ready_deadline = Instant::now() + Duration::from_secs(120);
