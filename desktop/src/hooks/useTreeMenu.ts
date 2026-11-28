@@ -5,7 +5,7 @@ import { pathKey } from "../lib/treeSvn";
 import { toast } from "../components/ui/toast";
 import type { ContextMenuItem } from "../components/workspace/ContextMenu";
 import { buildTreeMenu } from "../components/workspace/treeMenu";
-import { moduleOf } from "../lib/ncModule";
+import { moduleOfOwned } from "../lib/ncModule";
 import { dirName, type NewEntryKind } from "../lib/workspace";
 import type { ProblemMark } from "../lib/problemMarks";
 import { diagnosticPathKey } from "../lib/diagnosticScope";
@@ -76,7 +76,7 @@ export function useTreeMenu({
       root,
       canEdit: isEditable(m.path),
       // 文件先取所在目录再判模块：直接拿文件路径算会得到「模块名 = 文件名」
-      module: moduleOf(root, m.isDir ? m.path : dirName(m.path)),
+      module: moduleOfOwned(m.isDir ? m.path : dirName(m.path), root),
       onCompileModule,
       onCleanModule,
       onRebuildModule,

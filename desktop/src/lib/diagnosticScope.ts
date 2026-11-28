@@ -1,5 +1,6 @@
 import type { UnifiedProblem } from "./problemList";
-import { moduleOf } from "./ncModule";
+import { moduleOfOwned } from "./ncModule";
+import { isSameRoot, owningRoot } from "./projectRoots";
 import { dirName } from "./workspace";
 
 export type ProblemPathScope = "file" | "branch" | "package";
@@ -20,8 +21,13 @@ export function scopeProblems(problems: UnifiedProblem[], scope: DiagnosticScope
   if (scope === "project") return problems;
   if (!activePath) return [];
   if (scope === "file") return problems.filter(p => diagnosticPathKey(p.path) === diagnosticPathKey(activePath));
-  const module = root ? moduleOf(root, dirName(activePath)) : null;
-  return module && root ? problems.filter(p => moduleOf(root, dirName(p.path))?.toLowerCase() === module.toLowerCase()) : [];
+  // 模块作用域要同时限定**工程**：两个工程都有 `bill` 模块时，只比模块名会把
+  // 兄弟工程的诊断混进当前工程的结果里（v2 起每个工程各有自己的模块表）。
+  const owner = owningRoot(activePath, root);
+  const module = moduleOfOwned(dirName(activePath), root);
+  return module && owner
+    ? problems.filter(p => isSameRoot(owningRoot(p.path, root) ?? "", owner) && moduleOfOwned(dirName(p.path), root)?.toLowerCase() === module.toLowerCase())
+    : [];
 }
 /** Context is bounded by lines and columns even when a diagnostic points at a very long generated line. */
 export function sourceContext(text: string, line: number, radius = 3): { line: number; text: string; current: boolean }[] {

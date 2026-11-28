@@ -32,9 +32,10 @@ export function buildTreeMenu({
    */
   canEdit?: boolean;
   /**
-   * 右键目标所属的模块名（`lib/ncModule::moduleOf`，只按范围 root 算）；
-   * `null` = 不在编译范围的任何模块里（工作区根、别工程的文件），此时不显示
-   * 编译项——编译 / SVN / 元数据仍只归范围工程，后端也一定会拒。
+   * 右键目标所属的模块名（`lib/ncModule::moduleOfOwned`，按**归属工程根**算）；
+   * `null` = 不在任何工程的模块里（工程根本身、工作区外的文件），此时不显示编译项。
+   * v2 起编译按文件所属工程走，兄弟工程的文件同样会有编译项——后端
+   * `compile_roots::ProjectRoots` 已经按归属根解析，不再是「只认当前工程」。
    */
   module?: string | null;
   onOpen: (path: string) => void;

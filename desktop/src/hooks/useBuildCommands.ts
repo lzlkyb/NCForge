@@ -3,7 +3,7 @@ import { registerCommands } from "../lib/commandRegistry";
 import { getSession } from "../lib/workspaceSession";
 import { isJavaFile } from "../lib/autoCompile";
 import { dirName } from "../lib/workspace";
-import { moduleOf } from "../lib/ncModule";
+import { moduleOfOwned } from "../lib/ncModule";
 import { askCleanTmp } from "../lib/buildMaintenance";
 import type { BuildMaintenance } from "./useBuildMaintenance";
 
@@ -72,6 +72,6 @@ function activeModule(): { path: string; module: string } | null {
   const s = getSession();
   const path = s.activePath;
   if (!path || path.includes("://") || !isJavaFile(path)) return null;
-  const module = moduleOf(s.root ?? "", dirName(path));
+  const module = moduleOfOwned(dirName(path), s.root);
   return module ? { path, module } : null;
 }

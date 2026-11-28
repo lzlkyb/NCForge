@@ -4,10 +4,10 @@ import { toast } from "../ui/toast";
 import { baseName, dirName } from "../../lib/workspace";
 import { copyText } from "../../lib/utils";
 import { compileSourceChanged } from "../../lib/compileFreshness";
-import { moduleOf } from "../../lib/ncModule";
+import { moduleOfOwned } from "../../lib/ncModule";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import type { CompileDiagnostic, CompileResult, Problem } from "../../lib/compile";
-import { filterProblems, formatProblems, groupProblems, type ProblemFilter, type UnifiedProblem } from "../../lib/problemList";
+import { filterProblems, formatProblems, groupProblems, problemKey, type ProblemFilter, type UnifiedProblem } from "../../lib/problemList";
 import { problemsAtPath, scopeProblems, type DiagnosticScope, type ProblemPathScope } from "../../lib/diagnosticScope";
 import { ProblemRow, ProblemCause } from "./ProblemRow";
 import { ProblemDiagnostics } from "./ProblemDiagnostics";
@@ -35,15 +35,17 @@ export const ProblemsView = memo(function ProblemsView({ problems, diags, runnin
   const [filter, setFilter] = useState<ProblemFilter>("all");
   const [grouped, setGrouped] = useState(false);
   const [scope, setScope] = useState<DiagnosticScope>("project");
-  const [selection, setSelection] = useState<{ problem: UnifiedProblem; root: string | null } | null>(null);
-  const selected = selection?.root === root ? selection.problem : null;
-  const setSelected = (problem: UnifiedProblem | null) => setSelection(problem ? { problem, root } : null);
+  const [selection, setSelection] = useState<{ key: string; root: string | null } | null>(null);
+  // 只在工程根变化时使选择失效；同工程刷新诊断后按稳定 key 找回新对象。
+  if (selection && selection.root !== root) setSelection(null);
+  const selectedKey = selection?.root === root ? selection.key : null;
+  const setSelected = (problem: UnifiedProblem | null) => setSelection(problem ? { key: problemKey(problem), root } : null);
   const tabs = useWorkspaceSelector(s => s.tabs);
-  const currentModule = root && activePath ? moduleOf(root, dirName(activePath)) : null;
+  const currentModule = root && activePath ? moduleOfOwned(dirName(activePath), root) : null;
   const scoped = useMemo(() => pathFilter ? problemsAtPath(problems, pathFilter, pathFilterScope) : scopeProblems(problems, scope, root, activePath), [problems, pathFilter, pathFilterScope, scope, root, activePath]);
   const shown = useMemo(() => filterProblems(scoped, filter), [scoped, filter]);
   const groups = useMemo(() => groupProblems(shown), [shown]);
-  const preview = selected && shown.includes(selected) ? selected : null;
+  const preview = selectedKey === null ? null : shown.find(p => problemKey(p) === selectedKey) ?? null;
   const changed = tabs.filter(t => compileSourceChanged(t, result));
   const open = (p: UnifiedProblem) => {
     if (p.column !== undefined) onOpenAt(p.path, p.line, true, p.column);
@@ -52,7 +54,7 @@ export const ProblemsView = memo(function ProblemsView({ problems, diags, runnin
   };
   // 根因单独一行挂在错误下面（B4）：包一层容器只是为了让「行 + 说明」成组，
   // 不动 `.dw-problem-row` 自己的 flex 布局——那一行还有预览按钮，改布局会牵动面板宽度
-  const row = (p: UnifiedProblem, key: string) => <div key={key} className="dw-problem-item"><ProblemRow problem={p} selected={preview === p} onOpen={() => open(p)} onPreview={() => setSelected(selected === p ? null : p)} /><ProblemCause message={p.message} /></div>;
+  const row = (p: UnifiedProblem, key: string) => <div key={key} className="dw-problem-item"><ProblemRow problem={p} selected={selectedKey === problemKey(p)} onOpen={() => open(p)} onPreview={() => setSelected(selectedKey === problemKey(p) ? null : p)} /><ProblemCause message={p.message} /></div>;
   return <div className="dw-problems-shell">
     <div className="dw-problem-scopes">
       <label>范围 <select aria-label="问题范围" value={scope} disabled={!!pathFilter} onChange={event => { setScope(event.target.value as DiagnosticScope); setSelected(null); }}>

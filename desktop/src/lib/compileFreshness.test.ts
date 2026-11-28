@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { captureCompileSources, stampCompileResult } from "./compileFreshness";
+import { clearProjectRoots, publishProjectRoots } from "./projectRoots";
 import { mergeFileResult, mergeModuleResult } from "./autoCompile";
 import type { CompileResult, ModuleBuildResult } from "./compile";
 const result = (): CompileResult => ({ ok: true, problems: [], diagnostics: [], sourceCount: 1, errorCount: 0, warningCount: 0, durationMs: 1, jarCount: 0, rounds: 1, outDir: "classes" });
 const module = (name: string, status: ModuleBuildResult["status"] = "ok"): ModuleBuildResult => ({ module: name, status, errorCount: 0, warningCount: 0, durationMs: 1, sourceCount: 1, outDir: "classes", cleaned: 0, reason: null });
+afterEach(() => clearProjectRoots());
 describe("compile freshness", () => {
   it("captures disk versions before a save during the build", () => {
     const tabs = [{ path: "D:/p/gl/src/A.java", mtimeMs: 10 }];
@@ -26,5 +28,11 @@ describe("compile freshness", () => {
     expect(Object.keys(next.sourceSnapshots ?? {})).toEqual(["d:/p/gl/src/a.java"]);
     const merged = mergeModuleResult(previous, next, "D:/p");
     expect(merged.sourceSnapshots?.["d:/p/ar/src/b.java"].atMs).toBe(100);
+  });
+  it("兄弟工程的源码也进快照——归属按显示清单，不是会话根", () => {
+    publishProjectRoots("D:/p", ["D:/sib"]);
+    const captured = { "d:/p/gl/src/a.java": 10, "d:/sib/gl/src/b.java": 11, "d:/other/gl/src/c.java": 12 };
+    const stamped = stampCompileResult(result(), captured, "D:/p", undefined, 100);
+    expect(Object.keys(stamped.sourceSnapshots ?? {})).toEqual(["d:/p/gl/src/a.java", "d:/sib/gl/src/b.java"]);
   });
 });

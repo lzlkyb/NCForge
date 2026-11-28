@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { relativeTo, type CompileResult, type ModuleBuildResult, type Problem } from "../../lib/compile";
 import { dirName } from "../../lib/workspace";
-import { moduleOf } from "../../lib/ncModule";
+import { moduleOfOwned } from "../../lib/ncModule";
 import { isJavaFile } from "../../lib/autoCompile";
 import type { BuildMaintenance } from "../../hooks/useBuildMaintenance";
 import { BuildActions } from "./BuildActions";
@@ -23,7 +23,7 @@ export function BuildOutputView({ root, log, result, activePath, onOpenProblem, 
   const modules = result?.modules ?? [];
   const notOk = modules.filter(m => m.status === "failed" || m.status === "blocked").length;
   const modulePath = activePath && !activePath.includes("://") && isJavaFile(activePath) ? activePath : null;
-  const activeModule = modulePath ? moduleOf(root, dirName(modulePath)) : null;
+  const activeModule = modulePath ? moduleOfOwned(dirName(modulePath), root) : null;
   return <div className="wb-build">
     <BuildTaskFeedback root={root} resultCompletedAt={result?.completedAtMs} onShowLog={() => setSection("raw")} />
     <div className="dw-build-nav" aria-label="编译输出层次">

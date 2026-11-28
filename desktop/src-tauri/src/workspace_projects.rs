@@ -14,7 +14,7 @@
 //! 位置；编译 / SVN / 启动按**焦点文件 / 选中项所属工程**走（见 `svn_cmds::roots_of`、
 //! `compile` 的目标 root 入参）。主工程只在未导入任何工程时兜底显示一行。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::config::ProjectMemberConfig;
 use crate::eclipse_cp::{self, LinkedOverride, LinkedProject};
@@ -95,6 +95,45 @@ pub fn candidates(
     }
     found.sort_by_key(|c| c.name.to_lowercase());
     found
+}
+
+/// 把目录选择器的结果收敛成一个**工程根**。
+///
+/// 用户常常选的是 Eclipse 工作区目录（`C:\work\aier`），而不是里面某个工程目录。
+/// 直接拿它当 `workspace_root` 会出两个静默错误：
+/// 1. `compile::module_of` = 根下第一级目录 ⇒ `aierhh` / `pm` 这些**工程**会被当成
+///    NC 模块，编译与诊断的模块名全错；
+/// 2. 索引 / 启动 / 调试按这个根解析，找不到 `.project` 与 `.classpath`。
+///
+/// 规则（确定性、可复跑）：
+/// - 目录自身含 `.project` ⇒ 原样返回（它就是工程）；
+/// - 否则扫**直接子目录**里的 Eclipse 工程（复用 `candidates` 的判据：排除
+///   `.metadata` / `Servers` 等 Eclipse 自带目录与隐藏目录）；
+/// - 优先选与「上一个会话根」同名的那个（从 `newar` 切到工作区目录时保持不变）；
+/// - 否则按目录名小写字典序取第一个；
+/// - 一个候选都没有 ⇒ 明确报错，绝不悄悄把工作区目录当工程用。
+///
+/// 不动 `cfg.workspace_dir`：那是用户可显式配置的锚，且自动挑中工程的父目录通常
+/// 就等于用户所选目录（`workspace_dir_of` 的默认推导），写回反而会覆盖用户配置。
+pub fn pick_workspace_root(dir: &Path, previous: Option<&Path>) -> Result<PathBuf, String> {
+    if dir.join(".project").is_file() {
+        return Ok(dir.to_path_buf());
+    }
+    let found = candidates(Some(dir), None);
+    if found.is_empty() {
+        return Err(format!(
+            "所选目录不是工程目录（没有 .project），其下也没有可打开的子工程：{}\n请选择含 .project 的工程目录，或选择包含工程的工作区目录。",
+            dir.display()
+        ));
+    }
+    let prev = previous
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().to_lowercase());
+    let chosen = prev
+        .as_deref()
+        .and_then(|n| found.iter().find(|c| c.name.to_lowercase().as_str() == n))
+        .unwrap_or(&found[0]);
+    Ok(PathBuf::from(&chosen.path))
 }
 
 /// 合并成显示集合。
@@ -448,5 +487,36 @@ mod tests {
             "C:\\work\\aier\\newar",
             "C:\\work\\aier\\newar2"
         ));
+    }
+
+    /// 目录选择器选到工作区目录时自动收敛到子工程；选中的本身就是工程则原样返回。
+    #[test]
+    fn pick_workspace_root_resolves_workspace_dir() {
+        let (primary, ws) = make_projects(
+            "wsp-pick",
+            &[("newar", true), ("aierhh", true), ("pm", true)],
+        );
+        // 1. 选中的就是工程 → 原样
+        assert_eq!(pick_workspace_root(&primary, None).unwrap(), primary);
+        // 2. 选工作区目录 + 上一个会话根是 newar → 保持 newar（不无故换工程）
+        assert_eq!(pick_workspace_root(&ws, Some(&primary)).unwrap(), primary);
+        // 3. 没有上一个根 → 按目录名字典序（aierhh < newar < pm）
+        assert_eq!(pick_workspace_root(&ws, None).unwrap(), ws.join("aierhh"));
+    }
+
+    /// 黑名单 / 隐藏目录不算子工程；一个候选都没有必须明确报错，不能把工作区
+    /// 目录悄悄当工程用（否则 `module_of` 会把这些目录当成 NC 模块）。
+    #[test]
+    fn pick_workspace_root_rejects_dir_without_projects() {
+        let empty = crate::test_support::tmp("wsp-pick-empty");
+        let _ = std::fs::remove_dir_all(&empty);
+        std::fs::create_dir_all(&empty).unwrap();
+        for junk in [".metadata", "Servers", ".hidden"] {
+            let d = empty.join(junk);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(".project"), "<projectDescription/>").unwrap();
+        }
+        let err = pick_workspace_root(&empty, None).unwrap_err();
+        assert!(err.contains("不是工程目录"), "{err}");
     }
 }

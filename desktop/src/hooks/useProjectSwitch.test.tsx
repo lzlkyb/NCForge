@@ -47,6 +47,11 @@ describe("工程切换等待",()=>{
     expect(h.toast).not.toHaveBeenCalled();
     expect(h.reqOpen).toHaveBeenCalledWith({path:"C:\\other\\x.java",line:7,column:3});
   });
+  it("选到工作区目录时提示后端自动挑中的子工程",async()=>{
+    h.apply.mockResolvedValueOnce("C:\\ws\\newar");
+    await act(async()=>{await api.applyRoot("C:\\ws");});
+    expect(h.toast).toHaveBeenCalledWith(expect.stringContaining("已自动打开工程"), "info");
+  });
   it("不在任何显示工程里的路径仍然只提示，不硬开",async()=>{
     await act(async()=>{api.openPath("C:\\elsewhere\\y.java");});
     expect(h.reqOpen).not.toHaveBeenCalled();

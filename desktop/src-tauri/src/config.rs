@@ -43,7 +43,10 @@ pub struct AppConfig {
     /// 开机自启（与 tauri-plugin-autostart 同步的镜像值，供前端读取）。
     #[serde(default)]
     pub autostart_enabled: bool,
-    /// 当前工作区根目录（如 newar 工程）。文件读写只允许落在它之下（见 security::path）。
+    /// 会话根：一个**工程目录**（如 newar），由 `set_workspace` 收敛保证——选到
+    /// 工作区目录时自动挑一个子工程。供进程级能力（中间件 / 客户端 / 调试 /
+    /// 启动配置）与预热索引用；**不是「当前工程」身份**：显示集合与读写白名单
+    /// 另按工作区工程清单（`workspace_projects::merge`）算。
     #[serde(default)]
     pub workspace_root: Option<String>,
     /// NC 安装目录（NC home）。`None` = 用团队约定的默认位置（见 `nc_home::resolve`）。

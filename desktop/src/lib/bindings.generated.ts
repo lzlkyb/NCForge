@@ -66,20 +66,20 @@ export interface AppConfig {
   project_members: ProjectMemberConfig[] | null;
 }
 
-/** src-tauri/src/config.rs:245 · response */
+/** src-tauri/src/config.rs:248 · response */
 export interface ProjectMemberConfig {
   name: string;
   path: string;
 }
 
-/** src-tauri/src/config.rs:257 · response */
+/** src-tauri/src/config.rs:260 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:281 · response */
+/** src-tauri/src/config.rs:284 · response */
 export interface DbConnConfig {
   id: string;
   name: string;

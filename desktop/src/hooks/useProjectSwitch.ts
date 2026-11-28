@@ -4,6 +4,7 @@ import { toast } from "../components/ui/toast";
 import { applyWorkspace } from "../lib/switchWorkspace";
 import { requestOpenFile } from "../lib/openFileRequest";
 import { isUnderPath, projectForPath } from "../lib/treeProjects";
+import { isSameRoot } from "../lib/projectRoots";
 import { ensureFilesSaved } from "../lib/terminatePreflight";
 import type { LinkedProject } from "../lib/linkedProjects";
 import { getHistoryRestorePath } from "../lib/historyRestoreGuard";
@@ -21,9 +22,10 @@ import { getHistoryRestorePath } from "../lib/historyRestoreGuard";
  * 只有「最近工作区 / 打开其他工作区…」这些换目录的入口才真的切工作区
  * （关标签、重建索引，代价真实，保留保存确认）。
  *
- * 🔴 v2（2026-11-24）再进一步：`root` 只是「当前工程身份」——编译 / SVN / 启动 /
- * 索引按它走，而显示与可打开范围按工作区工程集合（`projects`）。换身份仍然只能
- * 走切换工作区（换个目录当主工程），但看 / 开别工程的文件不换身份、也不换目录。
+ * 🔴 v2 起 `root` 只是**会话根**（一个工程目录，进程级能力用它当锚），**不是
+ * 「当前工程」身份**：显示集合、读写白名单、编译 / SVN / 启动的目标都按工作区
+ * 工程清单（`projects`）走。换会话根只能走「切换工作区」，但看 / 开别工程的文件
+ * 不换根、也不换目录。
  */
 export function useProjectSwitch({
   root,
@@ -54,6 +56,12 @@ export function useProjectSwitch({
       // 各入口各写一套必然分叉
       const shown = await applyWorkspace(path, queryClient);
       setRoot(shown);
+      // 选到工作区目录时后端会挑一个子工程当会话根：别让用户以为打开的是他点的
+      // 那个目录（树头 / 状态栏显示的都是收敛后的工程名）。只在「挑中了子目录」
+      // 时提示，单纯的路径规范化不打扰。
+      if (!isSameRoot(shown, path) && isUnderPath(shown, path)) {
+        toast(`所选目录是工作区，已自动打开工程：${shown}`, "info");
+      }
       task.finish("success","工程已切换；代码智能按新工程单独准备");
       return { ok: true };
     } catch (e) {
@@ -77,10 +85,8 @@ export function useProjectSwitch({
    * 区别只在内部通道——主工程根内直接开（带行号/列号时走请求通道），别的工作区
    * 工程（导入清单里的，不一定在 `.classpath` 闭包里——归属判定用显示清单）走
    * 请求通道：它会在当前会话里消费这条打开请求，行号 / 列号一起带上。后端的读写
-   * 白名单覆盖同一份显示清单，别工程的文件读得到、也写得了。
-   *
-   * 暂仍按主工程走的几件事（批次 B / C 同构化后按文件所属工程）：保存不触发
-   * 自动编译、编译 / SVN / 元数据索引。
+   * 白名单覆盖同一份显示清单，别工程的文件读得到、也写得了；编译 / 自动编译 /
+   * SVN / 元数据索引同样按文件所属工程走（批次 B / C 已落地，`projectRoots.owningRoot`）。
    *
    * 不在任何显示工程里的路径仍然只提示：那种路径后端也会拒，硬开只会得到一个错误。
    */

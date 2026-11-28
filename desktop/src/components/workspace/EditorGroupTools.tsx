@@ -6,7 +6,7 @@ import { emptyEditorGroups, swapEditorGroups, type EditorGroupId } from "../../l
 import { swapGroupNavigation } from "../../lib/navHistory";
 import { tabKeyLabel } from "../../lib/keymap";
 import { swapGroupMru } from "../../lib/tabMru";
-import { moduleOf } from "../../lib/ncModule";
+import { moduleOfOwned } from "../../lib/ncModule";
 import { dirName } from "../../lib/workspace";
 import { setEditorPrefs, useEditorPrefs } from "../../lib/editorPrefs";
 
@@ -19,8 +19,8 @@ export function EditorGroupTools({ root, session, compiling, canCompile, onCompi
   const activePath = useWorkspaceSelector(s => s.activePath);
   const { minimap } = useEditorPrefs();
   const canOutline = !!activePath && !activePath.includes("://") && /\.(java|rest|upm)$/i.test(activePath);
-  const module = activePath ? moduleOf(root, dirName(activePath)) : null;
-  const reason = !root ? "请先打开工程" : !canCompile ? "请先打开可编辑的工程文件" : !module ? "当前文件不属于工作区模块" : null;
+  const module = activePath ? moduleOfOwned(dirName(activePath), root) : null;
+  const reason = !root ? "请先打开工程" : !canCompile ? "请先打开可编辑的工程文件" : !module ? "当前文件不属于任何工程的 NC 模块" : null;
   const focus = (group: EditorGroupId) => { setSession({ editorGroups: old => ({ ...(old ?? emptyEditorGroups()), focused: group }) }); const path = getSession().activePath; if (path) session.selectTab(path); };
   return <div className="wb-editor-tools" aria-label="代码执行与分组工具">
     {split ? <div className="wb-group-switch" role="group" aria-label="活动编辑器组">

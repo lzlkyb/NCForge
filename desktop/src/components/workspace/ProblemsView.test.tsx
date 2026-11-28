@@ -88,6 +88,19 @@ describe("ProblemsView 筛选与分组", () => {
     await render(problems, { root: "D:/other", activePath: problems[0].path });
     expect(container.querySelector('[aria-label="源码上下文预览"]')).toBeNull();
   });
+  it("同工程刷新诊断按稳定 key 保留预览，换根后不恢复旧选择", async () => {
+    const original = u({ line: 7, message: "同一个错误" });
+    await render([original], { root: "D:/p" });
+    await act(async () => container.querySelector<HTMLButtonElement>(".dw-preview-button")!.click());
+    const refreshed = { ...original, alsoInspected: true as const };
+    await render([refreshed], { root: "D:/p" });
+    expect(container.querySelector('[aria-label="源码上下文预览"]')).not.toBeNull();
+    expect(container.querySelector(".dw-problem-row")?.hasAttribute("data-selected")).toBe(true);
+    await render([refreshed], { root: "D:/other" });
+    expect(container.querySelector('[aria-label="源码上下文预览"]')).toBeNull();
+    await render([refreshed], { root: "D:/p" });
+    expect(container.querySelector('[aria-label="源码上下文预览"]')).toBeNull();
+  });
   it("saved disk changes remain visibly stale against the captured build version", async () => {
     const path = "D:/p/gl/A.java";
     setSession({ tabs: [{ path, name: "A.java", encoding: "UTF-8", hasBom: false, eol: "LF", mtimeMs: 20, dirty: false, eolChanged: false, readOnly: false, readOnlyReason: null, lines: 2, bytes: 64 }] });

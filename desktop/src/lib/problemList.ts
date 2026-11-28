@@ -26,6 +26,10 @@ export interface UnifiedProblem {
 const keyOf = (p: { path: string; line: number; message: string }) =>
   `${diagnosticPathKey(p.path)}|${p.line}|${p.message.trim()}`;
 
+/** 刷新会重建对象；位置、列号与来源共同构成跨刷新稳定的选择标识。 */
+export const problemKey = (p: UnifiedProblem) =>
+  `${keyOf(p)}|${p.column ?? ""}|${p.source}`;
+
 /**
  * 合并两份问题列表并去重，按「路径 → 行号」排序。
  *

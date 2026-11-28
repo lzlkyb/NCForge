@@ -249,7 +249,16 @@ pub async fn set_workspace(
     if !canonical.is_dir() {
         return Err("选择的不是目录".to_string());
     }
-    let shown = display_path(&canonical);
+    // 🔴 目录选择器可能选到**工作区目录**（`C:\work\aier`）而不是里面的工程：
+    // 直接拿它当会话根会把子工程当成 NC 模块（`module_of` = 根下第一级目录），
+    // 编译 / 诊断的模块名全错，且索引找不到 `.project` 与 `.classpath`。
+    // 先收敛成真正的工程根，后面的监听 / 预热 / 落盘一律用收敛后的值。
+    let previous = state.config.read().await.workspace_root.clone();
+    let resolved = crate::workspace_projects::pick_workspace_root(
+        &canonical,
+        previous.as_deref().map(std::path::Path::new),
+    )?;
+    let shown = display_path(&resolved);
     // update_config 而不是「读一份改一份写回去」：与服务页的 NC home / 堆上限
     // 共用同一把写锁，避免两处同时改配置时互相覆盖
     let target = shown.clone();
