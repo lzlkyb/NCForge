@@ -62,4 +62,29 @@ describe("调试动作失败恢复", () => {
     expect(getDebugSnapshot().threads).toEqual([{ id: 7, name: "main" }]);
     mock.invoke.mockImplementation(async cmd => cmd === "debug_status" ? { state: "stopped" } : {});
   });
+  it("继续失败恢复暂停现场时，被作废的变量读取会重取，不能永久显示读取中", async () => {
+    let release!: (value: { variables: unknown[] }) => void;
+    const firstRead = new Promise<{ variables: unknown[] }>(resolve => { release = resolve; });
+    let reads = 0;
+    mock.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "debug_threads") return { threads: [{ id: 7, name: "main" }] };
+      if (cmd === "debug_stack_trace") return { stackFrames: [{ id: 11, name: "main" }] };
+      if (cmd === "debug_scopes") return { scopes: [{ name: "Locals", variablesReference: 9 }] };
+      if (cmd === "debug_variables") {
+        reads++;
+        return reads === 1 ? firstRead : { variables: [{ name: "x", value: "1", variablesReference: 0 }] };
+      }
+      if (cmd === "debug_continue") throw new Error("continue failed");
+      return {};
+    });
+    await pause();
+    await vi.waitFor(() => expect(getDebugSnapshot().variableReads[9]?.loading).toBe(true));
+    await act(async () => { await resumeDebug(); });
+    await vi.waitFor(() => {
+      expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: true, error: null });
+      expect(getDebugSnapshot().variables[9]?.[0]?.name).toBe("x");
+    });
+    expect(reads).toBe(2);
+    release({ variables: [] });
+  });
 });

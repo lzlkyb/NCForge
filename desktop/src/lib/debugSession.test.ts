@@ -25,6 +25,7 @@ import {
   expandVariables,
   getDebugSnapshot,
   removeWatch,
+  retryVariables,
   selectFrame,
   setSuspendAll,
   __setDebugStatusForTest,
@@ -146,6 +147,36 @@ describe("调试控制台与变量分页", () => {
     expect(getDebugSnapshot().console).toEqual([]);
   });
 
+  it("变量读取失败按引用保留错误，重试成功前不变成空数组", async () => {
+    __setDebugFrameForTest(7);
+    mocks.invoke.mockImplementation(async (cmd: string, args: { variablesReference?: number }) => {
+      if (cmd === "debug_scopes") {
+        return { scopes: [
+          { name: "Locals", variablesReference: 9, expensive: false },
+          { name: "Empty", variablesReference: 10, expensive: false },
+        ] };
+      }
+      if (cmd === "debug_variables" && args.variablesReference === 9) throw new Error("variables failed");
+      if (cmd === "debug_variables") return { variables: [] };
+      return {};
+    });
+
+    await selectFrame(7);
+
+    expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: false, error: "variables failed" });
+    expect(getDebugSnapshot().variables[9]).toBeUndefined();
+    expect(getDebugSnapshot().variableReads[10]).toEqual({ loading: false, loaded: true, error: null });
+    expect(getDebugSnapshot().variables[10]).toEqual([]);
+
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "debug_variables") return { variables: [{ name: "x", value: "1", variablesReference: 0 }] };
+      return {};
+    });
+    await retryVariables(9);
+    expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: true, error: null });
+    expect(getDebugSnapshot().variables[9].map((v) => v.name)).toEqual(["x"]);
+  });
+
   it("集合分页按已加载条数续取，重叠页不产生重复行", async () => {
     __setDebugFrameForTest(7);
     mocks.invoke.mockResolvedValueOnce({
@@ -171,6 +202,34 @@ describe("调试控制台与变量分页", () => {
       start: 2,
       count: 100,
     });
+    expect(getDebugSnapshot().variables[9].map((v) => v.name)).toEqual(["0", "1", "2"]);
+  });
+
+  it("分页失败重试保留已加载页，从失败 offset 继续", async () => {
+    __setDebugFrameForTest(7);
+    mocks.invoke.mockResolvedValueOnce({
+      variables: [
+        { name: "0", value: "a", variablesReference: 0 },
+        { name: "1", value: "b", variablesReference: 0 },
+      ],
+    });
+    await expandVariables(9);
+    mocks.invoke.mockRejectedValueOnce(new Error("page failed"));
+    await expandVariables(9, 2);
+    expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: true, error: "page failed" });
+    expect(getDebugSnapshot().variables[9].map((v) => v.name)).toEqual(["0", "1"]);
+
+    mocks.invoke.mockResolvedValueOnce({
+      variables: [{ name: "2", value: "c", variablesReference: 0 }],
+    });
+    await retryVariables(9);
+    expect(mocks.invoke).toHaveBeenLastCalledWith("debug_variables", {
+      target: "server",
+      variablesReference: 9,
+      start: 2,
+      count: 100,
+    });
+    expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: true, error: null });
     expect(getDebugSnapshot().variables[9].map((v) => v.name)).toEqual(["0", "1", "2"]);
   });
 });

@@ -48,6 +48,6 @@ export function DebugInspectorContent({ snap }: { snap: ReturnType<typeof useDeb
   useLayoutEffect(() => () => container.remove(), [container]);
   const frame = snap.frames.find(f => f.id === snap.frameId);
   return <div className="dbg-col dw-debug-inline" ref={inline} data-docked={!!target || undefined}>
-    {createPortal(<div className="dw-debug-inspector"><div className="dbg-col-h">{debugTargetLabel(snap.target)} · 监视</div><DebugWatch paused={snap.paused} watches={snap.watches} /><div className="dbg-col-h">变量{frame && <span> · {frame.name}</span>}</div><div className="dbg-list"><DebugVariables paused={snap.paused} scopes={snap.scopes} variables={snap.variables} /></div></div>, container)}
+    {createPortal(<div className="dw-debug-inspector"><div className="dbg-col-h">{debugTargetLabel(snap.target)} · 监视</div><DebugWatch paused={snap.paused} watches={snap.watches} /><div className="dbg-col-h">变量{frame && <span> · {frame.name}</span>}</div><div className="dbg-list"><DebugVariables paused={snap.paused} scopes={snap.scopes} variables={snap.variables} variableReads={snap.variableReads} /></div></div>, container)}
   </div>;
 }

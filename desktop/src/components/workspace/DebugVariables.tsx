@@ -13,7 +13,7 @@ import { useState } from "react";
 import { Icon } from "../ui/icon";
 import { errorToast } from "../../lib/errorToast";
 import { toast } from "../ui/toast";
-import { expandVariables, setVariableValue, watchField } from "../../lib/debugSession";
+import { expandVariables, retryVariables, setVariableValue, watchField, type DebugVariableRead } from "../../lib/debugSession";
 import type { DapScope, DapVariable } from "../../lib/debug";
 
 const MAX_DEPTH = 6;
@@ -21,11 +21,13 @@ const MAX_DEPTH = 6;
 function VarRow({
   v,
   variables,
+  variableReads,
   depth,
   parentRef,
 }: {
   v: DapVariable;
   variables: Record<number, DapVariable[]>;
+  variableReads: Record<number, DebugVariableRead>;
   depth: number;
   /** 这个变量挂在哪个引用下：修改变量值时 DAP 要的是「父引用 + 变量名」。 */
   parentRef: number;
@@ -35,13 +37,16 @@ function VarRow({
   const [draft, setDraft] = useState("");
   const canExpand = v.variablesReference > 0 && depth < MAX_DEPTH;
   const children = variables[v.variablesReference];
+  const read = variableReads[v.variablesReference];
   const total = v.indexedVariables ?? 0;
   const loaded = children?.length ?? 0;
   const more = total > loaded;
 
   const toggle = () => {
     if (!canExpand) return;
-    if (!open && !children) void expandVariables(v.variablesReference);
+    if (!open && (!children || read?.error)) {
+      void (read?.error ? retryVariables(v.variablesReference) : expandVariables(v.variablesReference));
+    }
     setOpen((o) => !o);
   };
 
@@ -121,12 +126,19 @@ function VarRow({
       )}
       {open && (
         <>
-          {!children && <div className="dbg-empty" style={{ paddingLeft: 26 + depth * 14 }}>读取中…</div>}
+          {!children && read?.loading && <div className="dbg-empty" role="status" style={{ paddingLeft: 26 + depth * 14 }}>读取中…</div>}
+          {read?.error && (
+            <div className="dbg-error" role="alert" style={{ paddingLeft: 26 + depth * 14 }}>
+              读取失败：{read.error}{" "}
+              <button type="button" className="dbg-var-more" style={{ display: "inline", padding: 0 }} onClick={() => void retryVariables(v.variablesReference)}>重试</button>
+            </div>
+          )}
           {(children ?? []).map((k) => (
             <VarRow
               key={`${k.name}#${k.variablesReference}`}
               v={k}
               variables={variables}
+              variableReads={variableReads}
               depth={depth + 1}
               parentRef={v.variablesReference}
             />
@@ -137,12 +149,13 @@ function VarRow({
               className="dbg-var-more"
               style={{ paddingLeft: 26 + depth * 14 }}
               title="再取一页（100 条）"
+              disabled={read?.loading}
               onClick={() => void expandVariables(v.variablesReference, loaded)}
             >
-              加载更多（{loaded}/{total}）
+              {read?.loading ? "读取中…" : `加载更多（${loaded}/${total}）`}
             </button>
           )}
-          {children && children.length === 0 && !more && (
+          {read?.loaded && children?.length === 0 && !more && (
             <div className="dbg-empty" style={{ paddingLeft: 26 + depth * 14 }}>（没有字段）</div>
           )}
         </>
@@ -155,26 +168,37 @@ export function DebugVariables({
   paused,
   scopes,
   variables,
+  variableReads = {},
 }: {
   paused: boolean;
   scopes: DapScope[];
   variables: Record<number, DapVariable[]>;
+  variableReads?: Record<number, DebugVariableRead>;
 }) {
   if (!paused) return <div className="dbg-empty">暂停后显示当前帧的变量。</div>;
   if (scopes.length === 0) return <div className="dbg-empty">读取变量…</div>;
   return (
     <>
       {scopes.map((s) => {
-        const list = variables[s.variablesReference] ?? [];
+        const list = variables[s.variablesReference];
+        const read = variableReads[s.variablesReference];
         return (
           <div key={s.variablesReference}>
             <div className="dbg-scope">{s.name}</div>
-            {list.length === 0 && <div className="dbg-empty">（没有变量）</div>}
-            {list.map((v) => (
+            {!list && read?.loading && <div className="dbg-empty" role="status">读取中…</div>}
+            {read?.error && (
+              <div className="dbg-error" role="alert">
+                读取失败：{read.error}{" "}
+                <button type="button" className="dbg-var-more" style={{ display: "inline", padding: 0 }} onClick={() => void retryVariables(s.variablesReference)}>重试</button>
+              </div>
+            )}
+            {read?.loaded && list?.length === 0 && <div className="dbg-empty">（没有变量）</div>}
+            {(list ?? []).map((v) => (
               <VarRow
                 key={`${v.name}#${v.variablesReference}`}
                 v={v}
                 variables={variables}
+                variableReads={variableReads}
                 depth={0}
                 parentRef={s.variablesReference}
               />

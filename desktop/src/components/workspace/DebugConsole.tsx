@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
-import { copyText } from "../../lib/utils";
+import { copyText, isImeComposing } from "../../lib/utils";
 import {
   clearConsole,
   evaluateConsole,
@@ -89,7 +89,7 @@ export function DebugConsole({
           disabled={!paused}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
+            if (e.key === "Enter" && !isImeComposing(e.nativeEvent)) submit();
           }}
         />
         <button

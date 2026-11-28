@@ -82,6 +82,13 @@ export interface DebugException {
   message: string | null;
 }
 
+/** 单个 variablesReference 的读取状态；空数组只有 loaded=true 才是真正的「没有变量」。 */
+export interface DebugVariableRead {
+  loading: boolean;
+  loaded: boolean;
+  error: string | null;
+}
+
 /** 监视条数上限：再多就盖住变量区，而且 IDE 里也没人挂几十条。 */
 export const MAX_DEBUG_WATCHES = 12;
 
@@ -99,6 +106,8 @@ interface TargetState {
   scopes: DapScope[];
   /** key = variablesReference（DAP 用数字字符串做键，读的时候能用数字索引）。 */
   variables: Record<number, DapVariable[]>;
+  /** 每个引用的读取状态；变量读取失败不能伪装成空数组。 */
+  variableReads: Record<number, DebugVariableRead>;
   /** 每次 stopped +1：同一帧连停两次也能让面板重新定位到编辑器。 */
   stopSeq: number;
   busy: DebugBusy;
@@ -207,6 +216,7 @@ const emptyTarget = (target: DebugTarget): TargetState => ({
   frameId: null,
   scopes: [],
   variables: {},
+  variableReads: {},
   stopSeq: 0,
   busy: null,
   error: null,
@@ -276,18 +286,92 @@ export const subscribeDebug = subscribe;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const idleFields = (): Partial<TargetState> => ({
-  paused: false,
-  threadId: null,
-  threads: [],
-  frames: [],
-  frameId: null,
-  scopes: [],
-  variables: {},
-  stopReason: null,
-  stopText: null,
-  exception: null,
-});
+/** 切帧 / 继续运行时作废在途变量请求，旧回复不能再写进新现场。 */
+const variableContexts: Record<DebugTarget, number> = { server: 0, client: 0, remote: 0 };
+const variableRequests = new Map<string, number>();
+
+function invalidateVariableReads(target: DebugTarget): number {
+  variableContexts[target]++;
+  return variableContexts[target];
+}
+
+function variableKey(target: DebugTarget, ref: number): string {
+  return `${target}:${ref}`;
+}
+
+async function readVariables(
+  target: DebugTarget,
+  ref: number,
+  context: number,
+  start = 0,
+  append = false,
+): Promise<void> {
+  if (ref <= 0) return;
+  const key = variableKey(target, ref);
+  const request = (variableRequests.get(key) ?? 0) + 1;
+  variableRequests.set(key, request);
+  const current = () => variableContexts[target] === context && variableRequests.get(key) === request;
+  setFor(target, {
+    variableReads: {
+      ...states[target].variableReads,
+      [ref]: { loading: true, loaded: states[target].variableReads[ref]?.loaded ?? false, error: null },
+    },
+  });
+  try {
+    const vars = (await debugVariables(target, ref, start, DEBUG_VARIABLE_PAGE)).variables ?? [];
+    if (!current()) return;
+    const previous = append ? states[target].variables[ref] ?? [] : [];
+    const merged = [...previous];
+    const seen = new Set(merged.map((v) => v.name));
+    for (const v of vars) {
+      if (seen.has(v.name)) continue;
+      seen.add(v.name);
+      merged.push(v);
+    }
+    setFor(target, {
+      variables: { ...states[target].variables, [ref]: merged },
+      variableReads: { ...states[target].variableReads, [ref]: { loading: false, loaded: true, error: null } },
+    });
+  } catch (e) {
+    if (!current()) return;
+    setFor(target, {
+      variableReads: {
+        ...states[target].variableReads,
+        [ref]: { loading: false, loaded: states[target].variableReads[ref]?.loaded ?? false, error: errText(e) },
+      },
+    });
+  }
+}
+
+const idleFields = (target: DebugTarget): Partial<TargetState> => {
+  invalidateVariableReads(target);
+  return {
+    paused: false,
+    threadId: null,
+    threads: [],
+    frames: [],
+    frameId: null,
+    scopes: [],
+    variables: {},
+    variableReads: {},
+    stopReason: null,
+    stopText: null,
+    exception: null,
+  };
+};
+
+/** 继续/步进失败后恢复暂停现场；在途变量读取已被 idleFields 作废，需按新上下文重取。 */
+function restorePausedState(target: DebugTarget, previous: TargetState, error: string): void {
+  states[target] = { ...previous, error };
+  commit();
+  const context = variableContexts[target];
+  for (const scope of previous.scopes) {
+    const read = previous.variableReads[scope.variablesReference];
+    if (scope.variablesReference > 0 && (!read || read.loading)) {
+      void readVariables(target, scope.variablesReference, context);
+    }
+  }
+}
 
 /** 继续/断开后旧帧已经不存在：结果作废，但表达式留着，下次停住再算。 */
 function clearWatchResults(): void {
@@ -314,22 +398,14 @@ async function loadStack(target: DebugTarget, threadId: number, seq: number): Pr
 }
 
 async function selectFrameFor(target: DebugTarget, frameId: number): Promise<void> {
-  setFor(target, { frameId, scopes: [], variables: {} });
+  const context = invalidateVariableReads(target);
+  setFor(target, { frameId, scopes: [], variables: {}, variableReads: {} });
   try {
     const scopes = (await debugScopes(target, frameId)).scopes ?? [];
-    if (states[target].frameId !== frameId) return;
+    if (states[target].frameId !== frameId || variableContexts[target] !== context) return;
     setFor(target, { scopes });
-    const entries = await Promise.all(
-      scopes.map(async (s) => {
-        try {
-          return [s.variablesReference, (await debugVariables(target, s.variablesReference)).variables ?? []] as const;
-        } catch {
-          return [s.variablesReference, []] as const;
-        }
-      }),
-    );
-    if (states[target].frameId !== frameId) return;
-    setFor(target, { variables: Object.fromEntries(entries) as Record<number, DapVariable[]> });
+    await Promise.all(scopes.map((scope) => readVariables(target, scope.variablesReference, context)));
+    if (states[target].frameId !== frameId || variableContexts[target] !== context) return;
     refreshWatches(target, frameId);
   } catch (e) {
     if (states[target].frameId === frameId) setFor(target, { error: errText(e) });
@@ -353,24 +429,16 @@ export async function expandVariables(ref: number, start?: number): Promise<void
   const target = active;
   if (ref <= 0) return;
   const existing = states[target].variables[ref];
-  if (!start && existing) return;
-  try {
-    const offset = start ?? 0;
-    const vars = (await debugVariables(target, ref, offset, DEBUG_VARIABLE_PAGE)).variables ?? [];
-    const cur = states[target].variables[ref] ?? [];
-    // 「加载更多」可能与另一页请求交错（连点两次）：按变量名去重后追加。
-    // 用名字而不是 references：改写值后适配器可能给同一条目换引用，那不该变成两行。
-    const merged = [...cur];
-    const seen = new Set(merged.map((v) => v.name));
-    for (const v of vars) {
-      if (seen.has(v.name)) continue;
-      seen.add(v.name);
-      merged.push(v);
-    }
-    setFor(target, { variables: { ...states[target].variables, [ref]: merged } });
-  } catch (e) {
-    setFor(target, { error: errText(e) });
-  }
+  if (!start && existing && !states[target].variableReads[ref]?.error) return;
+  await readVariables(target, ref, variableContexts[target], start ?? 0, start !== undefined);
+}
+
+/** 重试一个读取失败的引用；已有页保留，从当前已加载条数继续取。 */
+export async function retryVariables(ref: number): Promise<void> {
+  if (ref <= 0) return;
+  const target = active;
+  const loaded = states[target].variables[ref]?.length ?? 0;
+  await readVariables(target, ref, variableContexts[target], loaded, loaded > 0);
 }
 
 /** 暂停时改写一个变量（DAP `setVariable`）。只改 JVM 现场，不改源码。 */
@@ -556,7 +624,8 @@ export async function selectThread(threadId: number): Promise<void> {
   const target = active;
   const st = states[target];
   if (!st.paused || threadId <= 0 || threadId === st.threadId) return;
-  setFor(target, { threadId, frames: [], frameId: null, scopes: [], variables: {} });
+  invalidateVariableReads(target);
+  setFor(target, { threadId, frames: [], frameId: null, scopes: [], variables: {}, variableReads: {} });
   await loadStack(target, threadId, st.stopSeq);
 }
 
@@ -692,7 +761,7 @@ function onEvent(e: DebugEvent): void {
             ? body.description
             : null;
       setFor(target, {
-        ...idleFields(),
+        ...idleFields(target),
         paused: true,
         threadId,
         stopSeq: seq,
@@ -723,7 +792,7 @@ function onEvent(e: DebugEvent): void {
     case "terminated":
       // 当前线程放行了，代为挂起的线程也要放行，否则它们僵在暂停态、程序看着像卡死
       void resumeAutoPaused(target);
-      setFor(target, idleFields());
+      setFor(target, idleFields(target));
       // 另一边继续运行不该把这一边的监视结果清掉
       if (target === active) {
         clearWatchResults();
@@ -771,7 +840,7 @@ function applyStatus(s: DebugStatus): void {
   const target = targetOf(s.target);
   const wasAttached = states[target].status.state === "attached";
   const nowAttached = s.state === "attached";
-  setFor(target, { status: s, ...(nowAttached ? {} : idleFields()) });
+  setFor(target, { status: s, ...(nowAttached ? {} : idleFields(target)) });
   if (nowAttached && !wasAttached) {
     void syncBreakpoints();
     void syncWatchpoints();
@@ -863,7 +932,7 @@ export async function detachDebugger(target: DebugTarget = active): Promise<void
   setFor(target, { busy: "detach", error: null });
   try {
     await debugStop(target);
-    setFor(target, { status: stoppedStatus(target), ...idleFields(), busy: null, console: [] });
+    setFor(target, { status: stoppedStatus(target), ...idleFields(target), busy: null, console: [] });
     resetBreakpointSync(target);
     resetWatchpointSync(target);
     if (DEBUG_TARGETS.every((t) => states[t].status.state !== "attached")) watches = [];
@@ -880,7 +949,7 @@ export async function resumeDebug(target: DebugTarget = active): Promise<void> {
   const revision = revisions[target];
   const threadId = previous.threadId;
   if (!previous.paused || !threadId) return;
-  setFor(target, idleFields());
+  setFor(target, idleFields(target));
   clearWatchResults();
   commit();
   try {
@@ -889,8 +958,7 @@ export async function resumeDebug(target: DebugTarget = active): Promise<void> {
     // 请求失败且没有新的调试事件时恢复暂停位置，保留可重试的按钮和上下文。
     const cur = states[target];
     if (revisions[target] === revision && cur.stopSeq === previous.stopSeq && cur.status.state === "attached") {
-      states[target] = { ...previous, error: errText(e) };
-      commit();
+      restorePausedState(target, previous, errText(e));
     } else setFor(target, { error: errText(e) });
   }
 }
@@ -901,7 +969,7 @@ export async function stepDebug(kind: Exclude<DebugAction, "resume">, target: De
   const threadId = previous.threadId;
   if (!previous.paused || !threadId) return;
   // 先松开 paused：步过要等下一次 stopped 事件，界面不能在这期间一直显示「已暂停」
-  setFor(target, idleFields());
+  setFor(target, idleFields(target));
   clearWatchResults();
   commit();
   try {
@@ -910,8 +978,7 @@ export async function stepDebug(kind: Exclude<DebugAction, "resume">, target: De
     // 请求失败且没有新的调试事件时恢复暂停位置，保留可重试的按钮和上下文。
     const cur = states[target];
     if (revisions[target] === revision && cur.stopSeq === previous.stopSeq && cur.status.state === "attached") {
-      states[target] = { ...previous, error: errText(e) };
-      commit();
+      restorePausedState(target, previous, errText(e));
     } else setFor(target, { error: errText(e) });
   }
 }
@@ -950,7 +1017,8 @@ export async function dropFrame(frameId: number): Promise<void> {
 
 /** 单测用：直接把快照摆到「暂停在某一帧」，不依赖事件桥。 */
 export function __setDebugFrameForTest(frameId: number | null): void {
-  set({ paused: frameId !== null, frameId, scopes: [], variables: {} });
+  invalidateVariableReads(active);
+  set({ paused: frameId !== null, frameId, scopes: [], variables: {}, variableReads: {} });
 }
 
 /** 单测用：按适配器的原样投递一个调试事件（走 onEvent 同一路径）。 */
