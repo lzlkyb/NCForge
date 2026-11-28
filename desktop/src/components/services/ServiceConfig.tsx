@@ -102,11 +102,11 @@ export function ServiceConfig({
       <div className="sv-cfg">
         <div className="sv-cfg-item">
           <span className="sv-cfg-k">NC home</span>
-          <span className="sv-cfg-v" title={probe.data?.root ?? "未配置"}>
-            {probe.data?.root ?? <span className="sv-cfg-empty">D:\ncc\1909home</span>}
+          <span className="sv-cfg-v" title={probe.data?.root ?? (probe.isPending ? "正在检测 NC 安装目录" : probe.error ? String(probe.error) : "未配置")}>
+            {probe.data?.root ?? <span className="sv-cfg-empty">{probe.isPending ? "检测中…" : probe.error ? "检测失败" : "未配置"}</span>}
           </span>
-          <span className="sv-cfg-hint" title={probe.data ? "已在设置的「NC 环境」页识别" : "未配置，去设置的「NC 环境」页指定"}>
-            {probe.data ? `${probe.data.moduleCount} 个模块` : "未配置"}
+          <span className="sv-cfg-hint" title={probe.data ? "已在设置的「NC 环境」页识别" : probe.error ? "NC home 配置不可用，去设置的「NC 环境」页检查" : "未配置，去设置的「NC 环境」页指定"}>
+            {probe.data ? `${probe.data.moduleCount} 个模块` : probe.error ? "配置不可用" : "未配置"}
           </span>
           <span className="sv-sp" />
           <button type="button" className="sv-link" onClick={goNcEnv}>

@@ -348,12 +348,19 @@ export interface BmfWriteResult {
 
 export interface BmfNewAttr {
   name: string;
+  field?: string;
   displayName?: string;
   style?: string;
   typeName?: string;
+  typeDisplayName?: string;
   dataType?: string;
   dbType?: string;
+  fieldType?: string;
   length?: number | null;
+  precision?: number | null;
+  sequence?: number;
+  refModel?: string;
+  refTarget?: string;
   nullable?: boolean;
   defaultValue?: string;
   isKey?: boolean;

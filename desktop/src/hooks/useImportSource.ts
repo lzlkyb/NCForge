@@ -61,9 +61,14 @@ export function useImportSource(opts: {
    */
   const [fmt, setFmt] = useState<Record<number, string>>({});
   const readSeq = useRef(0);
+  const manualMapRef = useRef(false);
   const parsed = src.csv;
 
   useEffect(() => {
+    if (cols) {
+      setTarget(cols);
+      return;
+    }
     if (target) return;
     let alive = true;
     dbApi.columns(connId, table).then(
@@ -73,7 +78,18 @@ export function useImportSource(opts: {
     return () => {
       alive = false;
     };
-  }, [connId, table, target, setErr]);
+  }, [connId, table, cols, target, setErr]);
+
+  // 文件与表结构谁先到都行：两边都齐才自动映射；用户手改后不再覆盖。
+  useEffect(() => {
+    if (!parsed || !target || manualMapRef.current) return;
+    setMap(autoMap(parsed.headers, target));
+  }, [parsed, target]);
+
+  const updateMap = (next: number[]) => {
+    manualMapRef.current = true;
+    setMap(next);
+  };
 
   const picked = useMemo(() => map.map((to, from) => ({ to, from })).filter((p) => p.to >= 0), [map]);
 
@@ -106,6 +122,9 @@ export function useImportSource(opts: {
   const readFile = async (f: File) => {
     setErr(null);
     const seq = ++readSeq.current;
+    manualMapRef.current = false;
+    setMap([]);
+    setFmt({});
     setSrc({ name: f.name, csv: null, encoding: "", reading: true, sheet: "" });
     const task = beginOperation(
       dbTaskSpec(`import.read:${connId}:${table}:${seq}`, "读取导入文件", connId, table, undefined, tabId),
@@ -123,7 +142,6 @@ export function useImportSource(opts: {
       }
       setSrc({ name: f.name, csv: r, encoding, reading: false, sheet });
       task?.finish("success", `已读取 ${r.rows.length} 行，尚未写入数据库`);
-      setMap(autoMap(r.headers, target ?? []));
     } catch (e) {
       task?.finish("failed", "文件读取失败，返回导入窗口查看原因");
       if (seq === readSeq.current) setErr(`读不了这个文件：${e instanceof Error ? e.message : String(e)}`);
@@ -132,5 +150,5 @@ export function useImportSource(opts: {
     }
   };
 
-  return { target, src, map, setMap, skip, setSkip, parsed, picked, dupTarget, readFile, fmt, setFmt, dateInfo };
+  return { target, src, map, setMap: updateMap, skip, setSkip, parsed, picked, dupTarget, readFile, fmt, setFmt, dateInfo };
 }

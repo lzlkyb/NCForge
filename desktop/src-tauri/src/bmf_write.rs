@@ -143,17 +143,31 @@ fn dflt_type() -> String {
 pub struct NewAttr {
     pub name: String,
     #[serde(default)]
+    pub field: String,
+    #[serde(default)]
     pub display_name: String,
     #[serde(default = "dflt_style")]
     pub style: String,
     #[serde(default = "dflt_type")]
     pub type_name: String,
     #[serde(default)]
+    pub type_display_name: String,
+    #[serde(default)]
     pub data_type: String,
     #[serde(default)]
     pub db_type: String,
     #[serde(default)]
+    pub field_type: String,
+    #[serde(default)]
     pub length: Option<u32>,
+    #[serde(default)]
+    pub precision: Option<u32>,
+    #[serde(default)]
+    pub sequence: Option<i32>,
+    #[serde(default)]
+    pub ref_model: String,
+    #[serde(default)]
+    pub ref_target: String,
     #[serde(default)]
     pub nullable: bool,
     #[serde(default)]
@@ -720,12 +734,18 @@ pub(crate) fn apply_snapshot(doc: &BmfDoc, ops: &[EditOp]) -> Result<Vec<u8>, St
                     class_id: &ent.id,
                     id: &attr_id,
                     name,
+                    field_name: name,
                     display_name,
                     type_name,
+                    type_display_name: "",
                     data_type,
                     db_type,
+                    field_type: "",
                     style,
                     length: *length,
+                    precision: None,
+                    ref_model: "",
+                    ref_target: "",
                     nullable: *nullable,
                     default_value,
                     is_key: *is_key,
@@ -851,6 +871,7 @@ pub(crate) fn apply_snapshot(doc: &BmfDoc, ops: &[EditOp]) -> Result<Vec<u8>, St
                 // 字段随实体一次写入：复制实体时字段必须和实体同批落地，
                 // 否则第二次保存前拿不到新实体的节点。
                 let mut seen = std::collections::HashSet::new();
+                let mut seen_fields = std::collections::HashSet::new();
                 let mut attr_xmls = Vec::new();
                 let mut key_id = String::new();
                 for (i, a) in attrs.iter().enumerate() {
@@ -862,6 +883,21 @@ pub(crate) fn apply_snapshot(doc: &BmfDoc, ops: &[EditOp]) -> Result<Vec<u8>, St
                     }
                     if !seen.insert(an.to_string()) {
                         return Err(format!("实体 {name} 里字段重复：{an}"));
+                    }
+                    let field_name = if a.field.trim().is_empty() {
+                        an
+                    } else {
+                        a.field.trim()
+                    };
+                    if !is_field_ident(field_name) {
+                        return Err(format!(
+                            "列名只能以小写字母开头，且只含小写字母、数字、下划线：{field_name}"
+                        ));
+                    }
+                    // ARRAY 属性不映射物理列：主子表的聚合属性可合法复用主键列名，
+                    // 与 bmf_rules 的 A004 判定保持一致。
+                    if a.style != "ARRAY" && !seen_fields.insert(field_name.to_string()) {
+                        return Err(format!("实体 {name} 里列名重复：{field_name}"));
                     }
                     if a.length == Some(0) {
                         return Err("length 必须大于 0".to_string());
@@ -886,16 +922,22 @@ pub(crate) fn apply_snapshot(doc: &BmfDoc, ops: &[EditOp]) -> Result<Vec<u8>, St
                         class_id: &new_id,
                         id: &aid,
                         name: an,
+                        field_name,
                         display_name: &a.display_name,
                         type_name: a.type_name.trim(),
+                        type_display_name: &a.type_display_name,
                         data_type: &a.data_type,
                         db_type: &a.db_type,
+                        field_type: &a.field_type,
                         style: &a.style,
                         length: a.length,
+                        precision: a.precision,
+                        ref_model: &a.ref_model,
+                        ref_target: &a.ref_target,
                         nullable: a.nullable,
                         default_value: &a.default_value,
                         is_key: a.is_key,
-                        seq: i as i32,
+                        seq: a.sequence.unwrap_or(i as i32),
                     }));
                 }
                 new_entities.insert(name.to_string(), new_id.clone());
@@ -1303,12 +1345,18 @@ struct AttributeSpec<'a> {
     class_id: &'a str,
     id: &'a str,
     name: &'a str,
+    field_name: &'a str,
     display_name: &'a str,
     type_name: &'a str,
+    type_display_name: &'a str,
     data_type: &'a str,
     db_type: &'a str,
+    field_type: &'a str,
     style: &'a str,
     length: Option<u32>,
+    precision: Option<u32>,
+    ref_model: &'a str,
+    ref_target: &'a str,
     nullable: bool,
     default_value: &'a str,
     is_key: bool,
@@ -1329,28 +1377,37 @@ fn attribute_xml(s: AttributeSpec) -> String {
         s.db_type
     };
     let length = s.length.or_else(|| base.and_then(|t| t.length));
-    let precision = base
-        .and_then(|t| t.precision)
-        .map(|n| n.to_string())
-        .unwrap_or_default();
+    let precision = s.precision.or_else(|| base.and_then(|t| t.precision));
+    let field_type = if s.field_type.trim().is_empty() {
+        db_type
+    } else {
+        s.field_type
+    };
+    let type_display_name = if s.type_display_name.trim().is_empty() {
+        s.type_name
+    } else {
+        s.type_display_name
+    };
     format!(
-        "<attribute accessStrategy=\"\" classID=\"{}\" dataType=\"{}\" dataTypeStyle=\"{}\" dbtype=\"{}\" defaultValue=\"{}\" displayName=\"{}\" fieldName=\"{}\" fieldType=\"{}\" id=\"{}\" isKey=\"{}\" isNullable=\"{}\" length=\"{}\" name=\"{}\" precise=\"{}\" sequence=\"{}\" typeDisplayName=\"{}\" typeName=\"{}\"/>",
+        "<attribute accessStrategy=\"\" classID=\"{}\" dataType=\"{}\" dataTypeStyle=\"{}\" dbtype=\"{}\" defaultValue=\"{}\" displayName=\"{}\" fieldName=\"{}\" fieldType=\"{}\" id=\"{}\" isKey=\"{}\" isNullable=\"{}\" length=\"{}\" name=\"{}\" precise=\"{}\" refModelName=\"{}\" refTarget=\"{}\" sequence=\"{}\" typeDisplayName=\"{}\" typeName=\"{}\"/>",
         xml_attr(s.class_id),
         xml_attr(data_type),
         xml_attr(s.style),
         xml_attr(db_type),
         xml_attr(s.default_value),
         xml_attr(s.display_name),
-        xml_attr(s.name),
-        xml_attr(db_type),
+        xml_attr(s.field_name),
+        xml_attr(field_type),
         s.id,
         s.is_key,
         s.nullable,
         length.map(|l| l.to_string()).unwrap_or_default(),
         xml_attr(s.name),
-        precision,
+        precision.map(|n| n.to_string()).unwrap_or_default(),
+        xml_attr(s.ref_model),
+        xml_attr(s.ref_target),
         s.seq,
-        xml_attr(s.type_name),
+        xml_attr(type_display_name),
         xml_attr(s.type_name)
     )
 }
@@ -2217,12 +2274,19 @@ mod tests {
                 attrs: vec![
                     NewAttr {
                         name: "pk_head".into(),
+                        field: "pk_head".into(),
                         display_name: "主键".into(),
                         style: "SINGLE".into(),
                         type_name: "UFID".into(),
+                        type_display_name: String::new(),
                         data_type: String::new(),
                         db_type: "char".into(),
+                        field_type: String::new(),
                         length: Some(20),
+                        precision: None,
+                        sequence: None,
+                        ref_model: String::new(),
+                        ref_target: String::new(),
                         nullable: false,
                         default_value: String::new(),
                         is_key: true,
@@ -2230,12 +2294,19 @@ mod tests {
                     },
                     NewAttr {
                         name: "vbillcode".into(),
+                        field: "bill_code".into(),
                         display_name: "单据号".into(),
                         style: "SINGLE".into(),
                         type_name: "String".into(),
+                        type_display_name: "单据编号".into(),
                         data_type: String::new(),
-                        db_type: "varchar".into(),
+                        db_type: String::new(),
+                        field_type: "varchar2".into(),
                         length: Some(40),
+                        precision: Some(8),
+                        sequence: Some(9),
+                        ref_model: "nc.vo.m.c.Ref".into(),
+                        ref_target: "Ref".into(),
                         nullable: true,
                         default_value: "''".into(),
                         is_key: false,
@@ -2245,16 +2316,27 @@ mod tests {
             }],
         )
         .unwrap();
+        let xml = String::from_utf8(new.clone()).unwrap();
+        assert!(xml.contains("refModelName=\"nc.vo.m.c.Ref\""));
+        assert!(xml.contains("refTarget=\"Ref\""));
         let d2 = BmfDoc::from_bytes(PathBuf::from("t4.bmf"), new).unwrap();
         let e = d2.entities.iter().find(|x| x.id == "e2").unwrap();
         assert_eq!(e.name, "H2");
         assert_eq!(e.attrs.len(), 2);
         assert_eq!(e.key_attr_id, "b1");
+        let pk = e.attrs.iter().find(|a| a.name == "pk_head").unwrap();
+        assert_eq!(pk.field_type, "char");
+        assert_eq!(pk.type_display_name, "UFID");
         let code = e.attrs.iter().find(|a| a.name == "vbillcode").unwrap();
         assert_eq!(code.length, Some(40));
+        assert_eq!(code.field, "bill_code");
+        assert_eq!(code.field_type, "varchar2");
+        assert_eq!(code.type_display_name, "单据编号");
+        assert_eq!(code.precision, Some(8));
+        assert_eq!(code.ref_model, "nc.vo.m.c.Ref");
         assert!(code.nullable);
         assert_eq!(code.default_value, "''");
-        assert_eq!(e.attrs[1].sequence, 1);
+        assert_eq!(code.sequence, 9);
     }
 
     #[test]
@@ -2262,12 +2344,19 @@ mod tests {
         let d = doc();
         let attr = |id: &str| NewAttr {
             name: "same".into(),
+            field: "same".into(),
             display_name: String::new(),
             style: "SINGLE".into(),
             type_name: "String".into(),
+            type_display_name: String::new(),
             data_type: String::new(),
             db_type: String::new(),
+            field_type: String::new(),
             length: Some(20),
+            precision: None,
+            sequence: None,
+            ref_model: String::new(),
+            ref_target: String::new(),
             nullable: true,
             default_value: String::new(),
             is_key: false,
@@ -2288,6 +2377,93 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("字段重复"), "{err}");
+    }
+
+    #[test]
+    fn add_entity_with_attrs_allows_array_to_reuse_key_field() {
+        let d = doc();
+        let attr = |id: &str, name: &str, style: &str| NewAttr {
+            name: name.into(),
+            field: "pk_head".into(),
+            display_name: String::new(),
+            style: style.into(),
+            type_name: if style == "ARRAY" { "HBody" } else { "UFID" }.into(),
+            type_display_name: String::new(),
+            data_type: String::new(),
+            db_type: "char".into(),
+            field_type: String::new(),
+            length: Some(20),
+            precision: None,
+            sequence: None,
+            ref_model: String::new(),
+            ref_target: String::new(),
+            nullable: false,
+            default_value: String::new(),
+            is_key: style != "ARRAY",
+            id: id.into(),
+        };
+        let new = apply(
+            &d,
+            &[EditOp::AddEntity {
+                name: "H2".into(),
+                display_name: String::new(),
+                table: "t2".into(),
+                full_class: "nc.vo.m.c.H2".into(),
+                accessor: String::new(),
+                is_primary: false,
+                id: "e2".into(),
+                attrs: vec![
+                    attr("b1", "pk_head", "SINGLE"),
+                    attr("b2", "pk_body", "ARRAY"),
+                ],
+            }],
+        )
+        .unwrap();
+        let d2 = BmfDoc::from_bytes(PathBuf::from("t5.bmf"), new).unwrap();
+        let e = d2.entities.iter().find(|x| x.id == "e2").unwrap();
+        assert_eq!(e.attrs.len(), 2);
+        assert_eq!(e.attrs[1].style, "ARRAY");
+        assert_eq!(e.attrs[1].field, "pk_head");
+    }
+
+    #[test]
+    fn add_entity_with_attrs_rejects_duplicate_field_names() {
+        let d = doc();
+        let attr = |id: &str, name: &str| NewAttr {
+            name: name.into(),
+            field: "same_field".into(),
+            display_name: String::new(),
+            style: "SINGLE".into(),
+            type_name: "String".into(),
+            type_display_name: String::new(),
+            data_type: String::new(),
+            db_type: String::new(),
+            field_type: String::new(),
+            length: Some(20),
+            precision: None,
+            sequence: None,
+            ref_model: String::new(),
+            ref_target: String::new(),
+            nullable: true,
+            default_value: String::new(),
+            is_key: false,
+            id: id.into(),
+        };
+        let err = apply(
+            &d,
+            &[EditOp::AddEntity {
+                name: "H2".into(),
+                display_name: String::new(),
+                table: "t2".into(),
+                full_class: "nc.vo.m.c.H2".into(),
+                accessor: String::new(),
+                is_primary: false,
+                id: "e2".into(),
+                attrs: vec![attr("b1", "first"), attr("b2", "second")],
+            }],
+        )
+        .unwrap_err();
+        assert!(err.contains("列名重复"), "{err}");
     }
 
     #[test]

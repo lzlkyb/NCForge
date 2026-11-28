@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   apply: vi.fn(),
   memory: vi.fn(),
   release: vi.fn(),
+  setAuto: vi.fn(),
 }));
 vi.mock("../../lib/storageMaintenance", () => ({
   currentStorageUsage: api.usage,
@@ -18,7 +19,7 @@ vi.mock("../../lib/storageMaintenance", () => ({
   sampleMemory: api.memory,
   releaseIdleCompilers: api.release,
   autoStorageEnabled: () => true,
-  setAutoStorage: vi.fn(),
+  setAutoStorage: api.setAuto,
   storageReceipt: (report: { removed: number }) => `已移除 ${report.removed} 项`,
 }));
 
@@ -69,6 +70,20 @@ describe("存储与性能", () => {
     await act(async () => button("清理所选").click());
     expect(api.apply).toHaveBeenCalledWith(1, [0]);
     expect(host.textContent).toContain("已移除 1 项");
+  });
+
+  it("自动清理写配置失败时回滚并允许原意图内联重试", async () => {
+    api.setAuto.mockRejectedValueOnce(new Error("disk full")).mockResolvedValueOnce(undefined);
+    await render();
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("保存自动清理设置");
+    await act(async () => host.querySelector<HTMLButtonElement>(".settings-retry")!.click());
+    expect(api.setAuto).toHaveBeenNthCalledWith(2, false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("按 Escape 关闭预览并回到清理入口", async () => {

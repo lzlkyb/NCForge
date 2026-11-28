@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CleanReport } from "../lib/compile";
 import { applyClean, cleanTmpBuild, dryRunClean, reindexBuild } from "../lib/buildMaintenance";
 import { toast } from "../components/ui/toast";
@@ -38,19 +38,30 @@ export function useBuildMaintenance({
   rebuildAll: () => void;
 }): BuildMaintenance {
   const [pending, setPending] = useState<BuildConfirmState | null>(null);
+  const requestRef = useRef(0);
+  const scopeRef = useRef("");
 
-  const dry = async (path?: string): Promise<CleanReport[] | null> => {
+  const beginRequest = (scope: string) => {
+    const id = ++requestRef.current;
+    scopeRef.current = scope;
+    return { id, scope };
+  };
+  const isLatest = (request: { id: number; scope: string }) =>
+    requestRef.current === request.id && scopeRef.current === request.scope;
+
+  const dry = async (latest: () => boolean, path?: string): Promise<CleanReport[] | null> => {
     try {
       return await dryRunClean(path);
     } catch (e) {
-      toast(`无法统计将清理的产物：${e}`, "error");
+      if (latest()) toast(`无法统计将清理的产物：${e}`, "error");
       return null;
     }
   };
 
   const askClean = async (path?: string, module?: string) => {
-    const reports = await dry(path);
-    if (!reports) return;
+    const request = beginRequest(JSON.stringify(["clean", path ?? null, module ?? null]));
+    const reports = await dry(() => isLatest(request), path);
+    if (!reports || !isLatest(request)) return;
     setPending({
       title: module ? `清理模块 ${module} 的编译产物？` : "清理全部模块的编译产物？",
       description: describe(reports),
@@ -61,8 +72,9 @@ export function useBuildMaintenance({
   };
 
   const askRebuild = async (path?: string, module?: string) => {
-    const reports = await dry(path);
-    if (!reports) return;
+    const request = beginRequest(JSON.stringify(["rebuild", path ?? null, module ?? null]));
+    const reports = await dry(() => isLatest(request), path);
+    if (!reports || !isLatest(request)) return;
     setPending({
       title: module ? `清理并重编模块 ${module}？` : "清理并重编全部模块？",
       description: `${describe(reports)}然后全量重编；会重新生成 class 与构建清单。`,
@@ -76,6 +88,7 @@ export function useBuildMaintenance({
   };
 
   const askReindex = () => {
+    beginRequest("reindex");
     setPending({
       title: "重建类索引？",
       description:
@@ -93,9 +106,13 @@ export function useBuildMaintenance({
     askRebuild,
     askReindex,
     cleanTmp: () => void cleanTmpBuild(),
-    cancel: () => setPending(null),
+    cancel: () => {
+      beginRequest("cancelled");
+      setPending(null);
+    },
     // 先清确认框再执行：执行期间有进度 / 日志反馈，确认框留着会挡住面板
     confirm: () => {
+      beginRequest("confirmed");
       const run = pending?.run;
       setPending(null);
       if (run) void run();

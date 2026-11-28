@@ -30,20 +30,20 @@ const attr = {
   name: "pk",
   field: "pk",
   displayName: "主键",
-  typeName: "UFID",
-  typeDisplayName: "",
+  typeName: "String",
+  typeDisplayName: "字符串",
   dataType: "",
   style: "SINGLE",
-  dbType: "char",
-  fieldType: "char",
+  dbType: "",
+  fieldType: "varchar2",
   length: 20,
-  precision: null,
+  precision: 8,
   isKey: true,
   nullable: false,
-  defaultValue: "",
-  refModel: "",
-  sequence: 0,
-  refTarget: "",
+  defaultValue: "''",
+  refModel: "nc.vo.m.c.Ref",
+  sequence: 7,
+  refTarget: "Ref",
   raw: "",
 };
 
@@ -115,6 +115,10 @@ it("复制实体：字段随实体一次提交，id 不复制", async () => {
   expect(op.table).toBe("h2");
   expect(op.fullClass).toBe("nc.vo.m.c.H2");
   expect(op.attrs).toHaveLength(1);
-  expect(op.attrs[0]).toMatchObject({ name: "pk", typeName: "UFID", isKey: true, length: 20 });
+  expect(op.attrs[0]).toMatchObject({
+    name: "pk", field: "pk", typeName: "String", fieldType: "varchar2", typeDisplayName: "字符串",
+    isKey: true, length: 20, precision: 8, sequence: 7,
+    refModel: "nc.vo.m.c.Ref", refTarget: "Ref",
+  });
   expect(op.attrs[0].id).toBeUndefined();
 });

@@ -57,7 +57,8 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"][aria-modal="true"]:not([data-exiting])')) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
-        if (document.activeElement?.closest(".monaco-editor")) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || target?.isContentEditable || document.activeElement?.closest(".monaco-editor")) return;
         event.preventDefault(); store.set({ findOpen: true }); requestAnimationFrame(() => { find.current?.focus(); find.current?.select(); });
       } else if (event.key === "F3" || (event.key === "Enter" && document.activeElement === find.current)) {
         if (!search.current.matches.length) return;

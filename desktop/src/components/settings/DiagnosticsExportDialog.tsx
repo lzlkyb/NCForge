@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "../../lib/tauri";
 import { friendlyError } from "../../lib/friendlyError";
 import { getAppearance } from "../../lib/appearance";
@@ -33,13 +33,27 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
   const [phase, setPhase] = useState<Phase>("loading");
   const [outPath, setOutPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [revealError, setRevealError] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const openRef = useRef(open);
+  const outPathRef = useRef<string | null>(null);
+  const sessionRef = useRef(0);
+  openRef.current = open;
+  outPathRef.current = outPath;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setItems(null);
+      return;
+    }
+    const session = ++sessionRef.current;
     let alive = true;
+    setItems(null);
     setPhase("loading");
     setOutPath(null);
     setError(null);
+    setRevealError(null);
+    setRevealing(false);
     setSkipped(new Set());
     void invoke<PlanItem[]>("diagnostics_preview")
       .then((list) => {
@@ -54,7 +68,10 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
         setError(friendlyError(e));
         setPhase("ready");
       });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      if (sessionRef.current === session) sessionRef.current += 1;
+    };
   }, [open]);
 
   const toggle = (path: string) => {
@@ -67,7 +84,9 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
   };
 
   const exportNow = async () => {
-    if (!items) return;
+    if (!items || phase !== "ready") return;
+    const session = sessionRef.current;
+    const isCurrent = () => openRef.current && sessionRef.current === session;
     setPhase("busy");
     setError(null);
     const include = items.filter((i) => !skipped.has(i.path)).map((i) => i.path);
@@ -83,18 +102,43 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
         include,
         outDir: null,
       });
+      if (!isCurrent()) return;
       setOutPath(path);
       setPhase("done");
     } catch (e) {
+      if (!isCurrent()) return;
       setError(friendlyError(e));
       setPhase("ready");
+    }
+  };
+
+  const close = () => {
+    if (phase !== "busy") onClose();
+  };
+
+  const reveal = async () => {
+    if (!outPath || revealing) return;
+    const path = outPath;
+    const session = sessionRef.current;
+    const isCurrent = () =>
+      openRef.current && sessionRef.current === session && outPathRef.current === path;
+    setRevealing(true);
+    setRevealError(null);
+    try {
+      await invoke("diagnostics_reveal", { path });
+    } catch (e) {
+      if (isCurrent()) {
+        setRevealError(`无法打开导出位置：${friendlyError(e)}。可重试，或从上方路径手动复制。`);
+      }
+    } finally {
+      if (isCurrent()) setRevealing(false);
     }
   };
 
   const chosen = items ? items.filter((i) => !skipped.has(i.path)).length : 0;
 
   return (
-    <Modal open={open} onClose={onClose} ariaLabel="导出诊断包" className="modal-surface w-[var(--w-modal-lg)] p-5">
+    <Modal open={open} onClose={close} ariaLabel="导出诊断包" className="modal-surface w-[var(--w-modal-lg)] p-5">
       <h3 className="mb-1 text-sm font-medium text-foreground">导出诊断包</h3>
       <p className="mb-3 text-xs text-muted-foreground">
         下面这些内容会被打进一个 zip。<strong className="font-medium text-foreground">不含数据库密码、连接串与源码正文。</strong>
@@ -140,6 +184,8 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
         <p className="mt-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive" role="alert">{error}</p>
       )}
 
+      {revealError && <p className="mt-2 text-xs text-destructive-ink" role="alert">{revealError}</p>}
+
       {phase === "done" && outPath && (
         <div className="mt-3 rounded-md border border-border px-3 py-2" data-tone="ok">
           <p className="text-xs text-foreground">已导出 {chosen} 项</p>
@@ -153,19 +199,15 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
         </span>
         <span className="flex gap-2">
           {phase === "done" && outPath && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void invoke("diagnostics_reveal", { path: outPath }).catch(() => undefined)}
-            >
-              打开所在位置
+            <Button variant="outline" size="sm" disabled={revealing} onClick={() => void reveal()}>
+              {revealing ? "正在打开…" : revealError ? "重试打开位置" : "打开所在位置"}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={onClose}>{phase === "done" ? "关闭" : "取消"}</Button>
+          <Button variant="outline" size="sm" disabled={phase === "busy"} onClick={close}>{phase === "done" ? "关闭" : "取消"}</Button>
           {phase !== "done" && (
             <Button
               size="sm"
-              disabled={!items || chosen === 0 || phase === "busy"}
+              disabled={!items || chosen === 0 || phase !== "ready"}
               isLoading={phase === "busy"}
               loadingText="打包中…"
               onClick={() => void exportNow()}

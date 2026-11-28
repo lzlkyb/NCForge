@@ -25,7 +25,7 @@ const reasons = { changed: "文件已变化或正在使用", unsafe: "目录归�
 const sizeText = (bytes: number | null | undefined) => bytes == null ? "暂不可用" : formatBytes(bytes);
 type PreviewState = { scope: StorageScope; data: StoragePreview; excluded: number[] };
 type DiskState = { usage?: StorageUsage; estimate?: StoragePreview; preview?: PreviewState; report?: StorageReport;
-  error?: string; busy?: "scan" | "preview" | "apply" };
+  error?: string; autoError?: string; autoSaving?: boolean; busy?: "scan" | "preview" | "apply" };
 
 export function StorageSettings({ active }: { active: boolean }) {
   const [{ view, memoryVisited }, setView] = useState<{ view: "disk" | "memory"; memoryVisited: boolean }>({ view: "disk", memoryVisited: false });
@@ -90,6 +90,18 @@ function StorageDisk({ active }: { active: boolean }) {
     try { await refresh(await applyStorage(preview.data.id, selected)); }
     catch (error) {
       setState(current => ({ ...current, busy: undefined, error: failureText("清理存储，请重新预览后再试", error) }));
+    }
+  };
+
+  const updateAuto = async (next: boolean) => {
+    setState(current => ({ ...current, autoSaving: true, autoError: undefined }));
+    try {
+      await setAutoStorage(next);
+      setAuto(next);
+      setState(current => ({ ...current, autoSaving: false }));
+    } catch (error) {
+      // 写配置失败时保留原开关值，并提供原意图的内联重试。
+      setState(current => ({ ...current, autoSaving: false, autoError: failureText("保存自动清理设置", error) }));
     }
   };
 
@@ -168,10 +180,11 @@ function StorageDisk({ active }: { active: boolean }) {
       </ul>
     </section>
     <div className="storage-policy">
-      <ToggleRow id="storage-auto-cleanup" label="空闲时自动清理" checked={auto}
+      <ToggleRow id="storage-auto-cleanup" label="空闲时自动清理" checked={auto} pending={state.autoSaving}
+        error={state.autoError} onRetry={() => void updateAuto(!auto)}
         sub="处理超过 7 天的闲置残留"
         info="只处理已识别的编译残留、失败下载和旧日志。配置、运行组件、SQL 记录和本地历史会保留。"
-        onChange={next => { setAutoStorage(next); setAuto(next); }} last />
+        onChange={next => void updateAuto(next)} last />
     </div>
   </>;
 }
