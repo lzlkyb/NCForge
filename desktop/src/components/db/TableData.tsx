@@ -11,6 +11,7 @@ import { dbCancelled, dbTaskSpec } from "../../lib/dbOperations";
 import { PAGE, pageSql, tableQuerySql, stripPage } from "../../lib/tableEdit";
 import { seekPage, type PageAnchor, type TablePage as Page } from "../../lib/tablePaging";
 import { captureResultContext, resultTargetIssue } from "../../lib/dbResultContext";
+import { tableResultSources } from "../../lib/tableResultSources";
 import { useCompareBaseline } from "../../lib/dbCompareState";
 import { ResultBaselineSummary } from "./ResultCompare";
 import { ResultContextNotice } from "./ResultContextNotice";
@@ -85,6 +86,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
 
   // 新增行 / 待删除行都还在本地，写回时才落库。显示行 = 查询结果 + 新增草稿；放在这里是因为 `load` 的依赖数组要读到 `drafts.reset`。
   const page = data && "rows" in data ? data : null;
+  const sources = useMemo(() => page && tableResultSources(page, tab.id, tableRef, pk, timeoutSec), [page, tab.id, tableRef, pk, timeoutSec]);
   const drafts = useRowDrafts(page?.rows ?? null, page?.columns.length ?? 0);
   // 格子级动作（改一格 / 撤回一格 / 批量粘贴 / 复制整行）收在一处，见 hooks/useTableEdits。
   const edits = useTableEdits({ base: page?.rows.length ?? 0, rows: page?.rows ?? null, setChanged, drafts });
@@ -243,15 +245,13 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
       {page && <ResultContextNotice tabId={tab.id} context={page.context} />}
       {page && q && (
         <ResultTable editOwner={tab.id}
-          tabs={baseline ? <ResultBaselineSummary /> : undefined}
           key={`${q.where}|${order}|${q.page}|${page.at}`}
           columns={page.columns}
           rows={viewRows}
           table={tableRef.toLowerCase()}
           layoutKey={`${tab.connId}:${tableRef.toLowerCase()}`}
-          snapshot={{source:`${page.context.source} · ${tableRef} · 第 ${page.pageNumber} 页`,schema:page.context.schema,originTabId:tab.id,sql:page.sql,at:page.at,complete:page.pageNumber===1 && !page.hasNext,columns:page.columns,rows:page.rows}}
+          {...sources}
           connId={tab.connId}
-          transferSource={{connId:tab.connId,resultId:`${tab.id}:${page.at}`,tabId:tab.id,sql:page.exportSql,params:page.params,source:page.context.source,schema:page.context.schema,connectionKey:page.context.connectionKey,complete:page.pageNumber===1 && !page.hasNext,table:tableRef,keys:pk,timeoutSec}}
           onRelated={!resultTargetIssue(page.context, connOf(tab.connId), rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema)
             ? row=>setUi(v=>({...v,relationRow:row})) : undefined}
           requery={saving || loading || txLocked || connectionError ? undefined : match => {
@@ -275,13 +275,17 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
             onRestoreRow: (r) => drafts.restoreRow(r),
           } : undefined}
           blockedHint={tableBlockedHint({ readonly, isView, pk })}
-          tools={<button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}>+ 新增行</button>}
+          tools={<>
+            {baseline && <ResultBaselineSummary />}
+            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}>+ 新增行</button>
+          </>}
           foot={
             <>
               <TableEditTools count={changes.length} dirty={dirtyCount > 0} error={planError ? "无法写回：" + planError : undefined}
                 editable={editable} saving={saving} preview={preview} onUndo={() => { setChanged(new Map()); drafts.reset(); }}
                 onTogglePreview={() => setPreview(!preview)} onSave={() => void save()} />
-              {preview && <TableChangePreview changes={changes} columns={page.columns} rows={page.rows} pk={pk} zh={zh} disabled={saving} onUndo={undoChange} />}
+              {preview && <TableChangePreview changes={changes} columns={page.columns} rows={page.rows} pk={pk} zh={zh}
+                target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={undoChange} />}
               <TableDataFooter rows={page.rows.length} pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
                 previousDisabled={saving || loading || q.page===0} nextDisabled={saving || loading || !page.hasNext}
                 onPrevious={()=>void navTo({...q,page:q.page-1})} onNext={()=>void navTo({...q,page:q.page+1})}

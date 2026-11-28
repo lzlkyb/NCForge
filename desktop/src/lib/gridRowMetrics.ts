@@ -1,5 +1,6 @@
 import { CELL_CHROME, textWidth } from "./resultView";
 import type { Cell, ColumnMeta } from "./dbApi";
+import { isNumericType } from "./resultExport";
 
 /**
  * 自动换行时的行高测量。
@@ -19,23 +20,18 @@ export const MAX_WRAP_LINES = 8;
 /** 单元格左右 padding 各 10px，与 `.dbx-gc` 的 CSS 一致。 */
 const SAFE_PAD = 4;
 
-/** 按实际显示字体折行；复用测宽缓存，字体加载后字符宽度也一起失效。 */
-function charWidth(ch: string): number {
-  return textWidth(ch);
-}
-
 /**
  * 一段文本在宽度 `avail` 里占几行。显式 `\n` 一定断行，长行按字符宽度折。
  *
  * 快路径先整串测一次（`textWidth` 带缓存）：放得下就是 1 行，
  * 滚动时长文本只有第一次会走到逐字累加。
  */
-export function wrapLineCount(text: string, avail: number): number {
+export function wrapLineCount(text: string, avail: number, mono = false): number {
   if (!text) return 1;
   if (avail <= 0) return MAX_WRAP_LINES;
   // 快路径只在没有显式换行时走：`measureText` 不认 `\n`（量出来是一行的宽度），
   // 带着换行符走快路径会把多行文本判成一行。
-  if (!text.includes("\n") && textWidth(text) <= avail) return 1;
+  if (!text.includes("\n") && textWidth(text, false, mono) <= avail) return 1;
   let lines = 0;
   for (const paragraph of text.split("\n")) {
     if (!paragraph) {
@@ -45,7 +41,7 @@ export function wrapLineCount(text: string, avail: number): number {
     }
     let used = 0, n = 1;
     for (const ch of paragraph) {
-      const w = charWidth(ch);
+      const w = textWidth(ch, false, mono);
       // 英文单词中间不折（`word-break: break-word` 的近似）：只在超过宽度处断，
       // 与 CSS 的 `overflow-wrap: anywhere` 略有差别，但行数不会少算。
       if (used + w > avail && used > 0) {
@@ -78,12 +74,13 @@ export function rowHeights(
 ): number[] {
   if (!wrap) return rows.map(() => rowH);
   const avail = widths.map(wrapAvail);
+  const numeric = columns.map(column => isNumericType(column.type));
   return rows.map(row => {
     let lines = 1;
     for (let c = 0; c < columns.length; c += 1) {
       const v = row?.[c];
       if (v === null || v === undefined) continue;
-      const n = wrapLineCount(typeof v === "string" ? v : String(v), avail[c] ?? 0);
+      const n = wrapLineCount(typeof v === "string" ? v : String(v), avail[c] ?? 0, numeric[c]);
       if (n > lines) lines = n;
       // The remaining cells cannot increase an already capped row height.
       if (lines === MAX_WRAP_LINES) break;

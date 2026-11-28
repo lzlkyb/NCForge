@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Modal } from "../ui/Modal";
 import { identifier } from "../../lib/dbConditions";
 import { connOf, rtOf, useConnRt, useDbConns, useDbSelector } from "../../lib/dbStore";
@@ -11,8 +11,9 @@ import { dbTaskSpec } from "../../lib/dbOperations";
 import { Icon } from "../ui/icon";
 import { friendlyDbError } from "../../lib/db";
 import { isImeComposing } from "../../lib/utils";
-import { isTableObject, rankDbObjects, rememberDbObject } from "../../lib/dbObjectRanking";
+import { dbObjectUsageKey, isTableObject, rankDbObjects, rememberDbObject } from "../../lib/dbObjectRanking";
 import { connectionKey } from "../../lib/dbResultContext";
+import { forgetSqlUsage, getSqlUsageEnabled, setSqlUsagePinned, sqlUsageScope, subscribeSqlUsage, usageSnapshot } from "../../lib/sqlUsage";
 
 export function DbObjectFinder({ connId, onClose }: { connId:string|null; onClose:()=>void }) {
   const db = {
@@ -27,14 +28,26 @@ export function DbObjectFinder({ connId, onClose }: { connId:string|null; onClos
   const [scope,setScope] = useState(connId ?? db.conns[0]?.id ?? ""), [query,setQuery] = useState(""), [index,setIndex] = useState(0), [loading,setLoading] = useState(false);
   const rt = useConnRt(scope);
   const conn = connOf(scope), schema = rt.currentSchema ?? rt.info?.schema;
+  const usageScope = sqlUsageScope(connectionKey(conn), schema);
+  const learning = useSyncExternalStore(subscribeSqlUsage, getSqlUsageEnabled);
+  const usage = useSyncExternalStore(subscribeSqlUsage, () => usageSnapshot(usageScope));
   const [objectState,setObjects]=useState({scope:"",schema:undefined as string | undefined,rows:[] as DbObject[],loading:false,error:"",revision:0});
   const objects=objectState.scope === scope && objectState.schema === schema ? objectState.rows : EMPTY_OBJECTS;
   const actionLock=useRef(false);
   useEffect(()=>{let live=true;setObjects(v=>({...v,scope,schema,rows:[],loading:rt.status==="connected",error:""}));if(rt.status==="connected") void trackOperation(dbTaskSpec(`objects:${scope}`,"读取数据库对象清单",scope,"对象查找"),()=>dbApi.objects(scope)).then(r=>{if(live) setObjects(v=>({...v,rows:r.objects,loading:false}));},e=>{if(live) setObjects(v=>({...v,loading:false,error:friendlyDbError(e)}));});return()=>{live=false;};},[scope,schema,rt.status,rt.tablesAt,objectState.revision]);
   const names = useMemo(() => [...(rt.tables ?? Object.keys(rt.schema?.tables ?? {}).map(name => ({name,kind:"TABLE" as const}))),...objects.map(o=>({name:o.name,kind:o.type}))], [rt.tables, rt.schema, objects]);
   // 打分与排序只在清单 / 关键词变化时算：上下键移动选中项也会重渲染，不能每次都重扫几千个对象。
-  const hits = useMemo(() => rankDbObjects(names, query, rt.ncNames ?? {}, conn, schema), [names, query, rt.ncNames, conn, schema]);
+  const hits = useMemo(() => rankDbObjects(names, query, rt.ncNames ?? {}, conn, schema, 80, usage), [names, query, rt.ncNames, conn, schema, usage]);
   const chosen = hits[Math.min(index,Math.max(0,hits.length-1))];
+  const usageKey = chosen && dbObjectUsageKey(chosen);
+  const preference = usageKey ? usage[usageKey] : undefined;
+  const rememberPreference = (action: "pin" | "forget") => {
+    if (!usageKey) return;
+    const saved = action === "pin" ? setSqlUsagePinned(usageScope, usageKey, !preference?.pinned) : forgetSqlUsage(usageScope, usageKey);
+    if (!saved) toast("本机存储写入失败，使用记录未保存。", "error");
+    const updated = rankDbObjects(names, query, rt.ncNames ?? {}, conn, schema);
+    setIndex(Math.max(0, updated.findIndex(item => dbObjectUsageKey(item) === usageKey)));
+  };
   const pick = async (mode:"data"|"struct"|"insert"|"name", target=chosen) => {
     if (!target || actionLock.current) return;
     actionLock.current=true;
@@ -78,8 +91,12 @@ export function DbObjectFinder({ connId, onClose }: { connId:string|null; onClos
     <button type="button" className="dbx-btn" disabled={loading || !scope} onClick={() => void load()}>{loading ? "加载中…" : "加载此连接对象"}</button>
     {objectState.loading && <p role="status"><Icon name="spinner" size={12} />读取对象清单；已缓存的表仍可使用…</p>}
     {objectState.error && <div className="dbx-err" role="alert">对象清单读取失败：{objectState.error}<button type="button" className="dbx-btn" onClick={()=>setObjects(v=>({...v,revision:v.revision+1}))}>重新读取</button></div>}
-    <div id="dbx-object-options" className="dbx-object-options" role="listbox" aria-label="数据库对象结果">{hits.map((t,i) => <button key={`${t.kind}:${t.name}`} id={`dbx-object-${i}`} role="option" type="button" aria-selected={chosen?.name === t.name && chosen?.kind === t.kind} onClick={() => setIndex(i)} onDoubleClick={() => void pick("data",t)}><strong>{t.name.toLowerCase()}</strong><span>{t.zh}</span><small>{[conn?.name, schema ?? conn?.user, conn && ENV_LABEL[conn.env], t.kind].filter(Boolean).join(" · ")}</small></button>)}</div>
+    <div id="dbx-object-options" className="dbx-object-options" role="listbox" aria-label="数据库对象结果">{hits.map((t,i) => <button key={`${t.kind}:${t.name}`} id={`dbx-object-${i}`} role="option" type="button" aria-selected={chosen?.name === t.name && chosen?.kind === t.kind} onClick={() => setIndex(i)} onDoubleClick={() => void pick("data",t)}><strong>{t.name.toLowerCase()}</strong><span>{t.zh}</span><small>{[conn?.name, schema ?? conn?.user, conn && ENV_LABEL[conn.env], t.kind, t.reason].filter(Boolean).join(" · ")}</small></button>)}</div>
     {!hits.length && !objectState.loading && !objectState.error && <p>没有匹配对象，可加载当前连接或换一个关键词。</p>}
+    {learning && conn && chosen && <div className="dbx-filter-actions">
+      <button type="button" className="dbx-btn ghost" onClick={() => rememberPreference("pin")}>{preference?.pinned ? "取消固定" : "固定优先"}</button>
+      {preference && <button type="button" className="dbx-btn ghost" onClick={() => rememberPreference("forget")}>忘记使用记录</button>}
+    </div>}
     <div className="dbx-filter-actions"><button type="button" className="dbx-btn pri" disabled={!chosen} aria-keyshortcuts="Enter" onClick={() => void pick("data")}>{chosen && !isTableObject(chosen) ? "查看源码" : "打开数据"}</button><button type="button" className="dbx-btn" disabled={!chosen || !isTableObject(chosen)} aria-keyshortcuts="Shift+Enter" onClick={() => void pick("struct")}>查看结构</button><button type="button" className="dbx-btn" disabled={!chosen || !isTableObject(chosen)} onClick={() => void pick("insert")}>生成查询</button><button type="button" className="dbx-btn" disabled={!chosen || db.activeSqlConn!==scope} aria-keyshortcuts="Control+Enter Meta+Enter" onClick={()=>void pick("name")}>插入当前 SQL</button><button type="button" className="dbx-btn" onClick={onClose}>关闭</button></div>
   </Modal>;
 }

@@ -24,3 +24,18 @@ it("对象读取中不冒充空结果，失败能就地重新读取",async()=>{
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>("button")].find(b=>b.textContent==="重新读取")!.click());
   expect(host.textContent).toContain("test_package");expect(host.textContent).not.toContain("对象清单读取失败");expect(mock.objects).toHaveBeenCalledTimes(2);
 });
+
+it("显示固定理由，忘记记录后仍保留对象和选中项", async () => {
+  mock.objects.mockResolvedValueOnce({ objects: [{ name: "PO_ARRIVEORDER", type: "TABLE" }] });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root.render(<DbObjectFinder connId="c" onClose={() => {}} />));
+  const click = async (label: string) => act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
+  const selected = () => host.querySelector('[role="option"][aria-selected="true"]')?.textContent;
+  await click("固定优先");
+  expect(selected()).toContain("已固定");
+  await click("忘记使用记录");
+  expect(selected()).toContain("po_arriveorder");
+  expect(selected()).not.toContain("已固定");
+});

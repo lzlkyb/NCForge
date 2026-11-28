@@ -14,7 +14,7 @@ import { DbChangeSummary } from "./DbChangeSummary";
  * 提交动作本身（生产库确认、逐条 execBound、事务计数）仍归调用方的 save()，
  * 这里只管「执行前先给人看」。
  */
-export function DbWritebackDialog({ open, changes, columns, rows, pk, zh, saving, onUndo, onUndoAll, onSubmit, onClose }: {
+export function DbWritebackDialog({ open, changes, columns, rows, pk, zh, target, autoCommit, saving, onUndo, onUndoAll, onSubmit, onClose }: {
   open: boolean;
   changes: RowChange[];
   columns: ColumnMeta[];
@@ -22,6 +22,8 @@ export function DbWritebackDialog({ open, changes, columns, rows, pk, zh, saving
   rows: Cell[][];
   pk: string[];
   zh?: Record<string, string>;
+  target?: string;
+  autoCommit?: boolean;
   saving: boolean;
   /** 撤回单条变更（弹窗里逐项撤销）。 */
   onUndo: (change: RowChange) => void;
@@ -45,7 +47,7 @@ export function DbWritebackDialog({ open, changes, columns, rows, pk, zh, saving
         共 {changes.length} 条，按「删 → 改 → 增」顺序执行，中途失败即停止。要改动请关闭本窗在网格里修改；确认无误再提交。
       </p>
       <div className="max-h-[60vh] overflow-auto">
-        <DbChangeSummary changes={changes} columns={columns} rows={rows} pk={pk} zh={zh} disabled={saving} onUndo={onUndo} />
+        <DbChangeSummary changes={changes} columns={columns} rows={rows} pk={pk} zh={zh} target={target} autoCommit={autoCommit} disabled={saving} onUndo={onUndo} />
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="dbx-btn ghost" disabled={saving} onClick={onUndoAll}>撤销全部改动</button>

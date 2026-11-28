@@ -4,12 +4,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useSqlConsoleSplit } from "./useSqlConsoleSplit";
 
-let resize: () => void, bodyHeight = 600;
+let resize: () => void, bodyHeight = 600, splitterHeight = 16;
 let root: Root, host: HTMLDivElement;
 const disconnect = vi.fn();
 function Harness({ tabId = "a" }: { tabId?: string }) {
   const split = useSqlConsoleSplit(tabId);
-  return <div ref={split.bodyRef}><div data-height={split.height} data-focus={split.focus} data-result-height={split.resultHeight} /><div role="separator" aria-valuenow={split.height} data-dragging={split.dragging || undefined}
+  return <div ref={split.bodyRef}><div data-height={split.height} data-focus={split.focus} data-result-height={split.resultHeight} /><div ref={split.splitterRef} role="separator" aria-valuenow={split.height} data-dragging={split.dragging || undefined}
     onKeyDown={split.onKeyDown} onPointerDown={e => split.startDrag(e.clientY)} />
     <button onClick={() => split.setFocus("results")}>专注结果</button>
     <button onClick={() => split.setFocus("editor")}>专注编辑器</button>
@@ -17,10 +17,11 @@ function Harness({ tabId = "a" }: { tabId?: string }) {
   </div>;
 }
 beforeEach(() => {
-  bodyHeight = 600; localStorage.clear(); disconnect.mockClear();
+  bodyHeight = 600; splitterHeight = 16; localStorage.clear(); disconnect.mockClear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect = disconnect; });
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => bodyHeight);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => splitterHeight);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -30,7 +31,8 @@ const key = (value: string) => act(() => host.querySelector('[role="separator"]'
 const focus = (label: string) => act(() => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
 it("窗口变矮限制结果高度并计入分隔条，恢复窗口后保留原来的高度偏好", () => {
   mount(); expect(height()).toBe(300);
-  bodyHeight = 287; act(() => resize()); expect(height()).toBe(142);
+  bodyHeight = 287; act(() => resize()); expect(height()).toBe(131);
+  splitterHeight = 12; act(() => resize()); expect(height()).toBe(135);
   bodyHeight = 600; act(() => resize()); expect(height()).toBe(300);
 });
 it.each(["Infinity", "-30", "invalid"])("损坏的保存高度 %s 不破坏编辑区", value => {
@@ -38,7 +40,7 @@ it.each(["Infinity", "-30", "invalid"])("损坏的保存高度 %s 不破坏编�
 });
 it("键盘调整遵守当前高度限制并保存偏好", () => {
   mount(); bodyHeight = 287; act(() => resize()); key("End");
-  expect(height()).toBe(142); expect(localStorage.getItem("ncforge-db-result-height")).toBe("142");
+  expect(height()).toBe(131); expect(localStorage.getItem("ncforge-db-result-height")).toBe("131");
   key("Home"); expect(height()).toBe(90);
 });
 it("隐藏再显示不会将高度偏好清零，卸载释放尺寸监听", () => {
@@ -51,12 +53,12 @@ it("拖动不能吞掉输入区，取消指针后保存并移除拖动监听", (
   act(() => separator.dispatchEvent(new MouseEvent("pointerdown", { clientY: 300, buttons: 1, bubbles: true })));
   expect(separator.getAttribute("data-dragging")).toBe("true");
   act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientY: 0, buttons: 1 })));
-  expect(height()).toBe(455);
+  expect(height()).toBe(444);
   act(() => window.dispatchEvent(new Event("pointercancel")));
   expect(separator.hasAttribute("data-dragging")).toBe(false);
-  expect(localStorage.getItem("ncforge-db-result-height")).toBe("455");
+  expect(localStorage.getItem("ncforge-db-result-height")).toBe("444");
   act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientY: 400, buttons: 1 })));
-  expect(height()).toBe(455);
+  expect(height()).toBe(444);
 });
 
 it("专注结果与编辑器不覆盖分隔比例，恢复后仍使用原偏好", () => {

@@ -4,10 +4,10 @@ import { ContextMenu, type ContextMenuItem } from "../workspace/ContextMenu";
 import { newConsole } from "../../lib/dbActions";
 
 /**
- * 表页右上：导出 / 导入是每天要用的，做成常驻按钮，一次点击直达；结构对比、搬运、
+ * 表页右上：导出和非数据页的导入一次点击直达；结构对比、搬运、
  * 控制台查询几个月才用一次，收进「更多」。
  *
- * 三枚按钮由外层 `<span className="dbx-obj-actions">` 包住整体粘在右端：这条标签栏
+ * 按钮由外层 `<span className="dbx-obj-actions">` 包住整体粘在右端：这条标签栏
  * 是隐藏滚动条的横向容器（CSS 见 db-console.css），不粘的话窗口一窄就被推出可见区。
  */
 export function TableMoreActions({
@@ -23,7 +23,7 @@ export function TableMoreActions({
   table: string;
   disabled: boolean;
   onExport: () => void;
-  onImport: () => void;
+  onImport?: () => void;
   onStructDiff: () => void;
   onMove: () => void;
 }) {
@@ -40,7 +40,7 @@ export function TableMoreActions({
         <Icon name="download" size={12} />
         导出
       </button>
-      <button
+      {onImport && <button
         type="button"
         className="dbx-btn"
         disabled={disabled}
@@ -49,7 +49,7 @@ export function TableMoreActions({
       >
         <Icon name="upload" size={12} />
         导入
-      </button>
+      </button>}
       <button
         type="button"
         className="dbx-btn ghost"

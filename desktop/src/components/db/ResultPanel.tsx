@@ -26,8 +26,8 @@ export function ResultPanel({ tab: seed, height, onLocate, onFillSql, fixes, onR
     const live = state.tabs.find(candidate => candidate.id === seed.id);
     return live?.kind === "sql" ? live : seed;
   });
-  const { id, connId, slot, run, maxRows, timeoutSec } = tab;
-  const rowTab = useMemo(() => ({ id, connId, slot, run, maxRows, timeoutSec }), [id, connId, slot, run, maxRows, timeoutSec]);
+  const { id, connId, slot, run, maxRows, timeoutSec, review, tx } = tab;
+  const rowTab = useMemo(() => ({ id, connId, slot, run, maxRows, timeoutSec, review, tx }), [id, connId, slot, run, maxRows, timeoutSec, review, tx]);
   /** 看过的结果视图保活：切标签回来时本地筛选、排序、滚动与单元格选择都还在。 */
   const [kept, setKept] = useState<string[]>([]);
   // A single replacement query has its status in the header. Keep the old result tabs fixed until it returns.

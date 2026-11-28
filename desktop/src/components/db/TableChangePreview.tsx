@@ -12,15 +12,17 @@ import { DbChangeSummary } from "./DbChangeSummary";
  * 表页保留就地展开（不改成弹窗）：用户可以看着 diff 直接回网格改那一格，
  * 弹窗会把这个「边审边改」的循环切成两段。
  */
-export function TableChangePreview({ changes, columns, rows, pk, zh, disabled, onUndo }: {
+export function TableChangePreview({ changes, columns, rows, pk, zh, target, autoCommit, disabled, onUndo }: {
   changes: RowChange[];
   columns: ColumnMeta[];
   rows: Cell[][];
   pk: string[];
   zh?: Record<string, string>;
+  target?: string;
+  autoCommit?: boolean;
   disabled?: boolean;
   /** 撤销单条变更：调用方按 kind 决定是清格子还是还原草稿行。 */
   onUndo: (change: RowChange) => void;
 }) {
-  return <DbChangeSummary changes={changes} columns={columns} rows={rows} pk={pk} zh={zh} disabled={disabled} onUndo={onUndo} />;
+  return <DbChangeSummary changes={changes} columns={columns} rows={rows} pk={pk} zh={zh} target={target} autoCommit={autoCommit} disabled={disabled} onUndo={onUndo} />;
 }

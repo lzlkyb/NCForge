@@ -2,12 +2,12 @@
 .dbx-console .dbx-execution-bar {
   display:flex; align-items:center; flex-wrap:nowrap; gap:8px;
   height:40px; min-height:40px; padding:3px 8px;
-  border-bottom:1px solid hsl(var(--border)); background:hsl(var(--card));
+  border-bottom:1px solid var(--dbx-seam); background:var(--dbx-command);
   overflow:visible;
 }
 .dbx-console .dbx-execution-primary {
   display:flex; flex:none; flex-wrap:nowrap; gap:0; min-width:0;
-  min-height:0; padding:0 8px 0 0; border:0; border-right:1px solid hsl(var(--border)); background:none;
+  min-height:0; padding:0 8px 0 0; border:0; border-right:1px solid var(--dbx-grid-rule); background:none;
 }
 .dbx-execution-bar .dbx-btn { height:28px; min-height:28px; padding:0 5px; flex:none; }
 .dbx-execution-bar .dbx-btn.ghost { border-color:transparent; background:transparent; }
@@ -17,7 +17,7 @@
 .dbx-execution-bar .dbx-btn[data-on="true"] { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .dbx-execution-primary .dbx-run-controls { display:flex; align-items:center; width:auto; gap:2px; }
 .dbx-execution-primary .dbx-run-action { width:28px; min-width:28px; color:hsl(var(--primary)); }
-.dbx-execution-primary .dbx-stop-action { width:28px; }
+.dbx-execution-primary .dbx-stop-action { width:var(--h-icon); }
 .dbx-execution-primary .dbx-stop-action[data-running] { color:hsl(var(--destructive-ink)); }
 .dbx-execution-primary .dbx-run-menu { width:18px; padding:0; }
 .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-btn.pri { height:32px;min-height:32px;color:hsl(var(--primary-foreground));background:hsl(var(--primary));border:0; }
@@ -25,7 +25,7 @@
 .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-run-menu.pri { width:24px;padding:0;border-left:1px solid hsl(var(--primary-foreground) / .25);border-radius:0 var(--r-control) var(--r-control) 0; }
 .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-btn.pri:hover:not(:disabled) { background:hsl(var(--primary) / .9); }
 .dbx-query-clock { width:43px; display:inline-flex; justify-content:flex-end; font-variant-numeric:tabular-nums; font-size:var(--dbx-fs-meta); }
-.dbx-stop-slot { width:28px; flex:none; }
+.dbx-stop-slot { display:inline-flex; align-items:center; justify-content:center; width:var(--h-icon); height:var(--h-icon); flex:none; }
 .dbx-console > .dbx-txbar { order:1; }
 /* 执行范围仍向辅助技术播报，并完整出现在执行按钮提示里。 */
 .dbx-console .dbx-execution-bar .dbx-scope {
@@ -40,7 +40,7 @@
   display:flex; flex:1; flex-wrap:nowrap; justify-content:flex-end; gap:6px;
   min-width:0; padding:0; border:0; background:none;
 }
-.dbx-execution-bar .dbx-context-session { order:-1; display:flex; align-items:center; flex:none; overflow:visible; padding-right:6px; border-right:1px solid hsl(var(--border)); }
+.dbx-execution-bar .dbx-context-session { order:-1; display:flex; align-items:center; flex:none; overflow:visible; padding-right:6px; border-right:1px solid var(--dbx-grid-rule); }
 .dbx-context .dbx-session-trigger { margin:0; padding-inline:4px; color:hsl(var(--foreground)); }
 .dbx-session-trigger span { white-space:nowrap; }
 .dbx-execution-bar .dbx-tx-actions[data-compact] { gap:0; padding:0; border:0; }
@@ -72,8 +72,6 @@
   .dbx-execution-bar .dbx-context-connection .dbx-connpick { max-width:min(110px, 100%); }
   .dbx-execution-bar .dbx-schema-chip { max-width:86px; }
   .dbx-execution-bar .dbx-query-clock { width:39px; }
-  .dbx-execution-bar .dbx-query-clock:empty { width:0; }
-  .dbx-execution-bar .dbx-stop-slot:empty { width:0; }
 }
 
 @container (max-width:600px) {
@@ -101,6 +99,10 @@
 }
 .dbx-console :is(.dbx-execution-bar, .dbx-result-tools) :is(.dbx-btn, .dbx-ibtn):where(:not(.pri):not(.bad):not(.ok)):active:not(:disabled) {
   background:hsl(var(--foreground) / .11);
+}
+.dbx-console .dbx-execution-bar button:active:not(:disabled) {
+  box-shadow:inset 0 0 0 1px var(--dbx-seam);
+  transition-duration:var(--dur-press);
 }
 .dbx-console :is(.dbx-execution-bar, .dbx-result-tools) :is(.dbx-btn, .dbx-ibtn):disabled {
   color:hsl(var(--muted-foreground)); opacity:.38; background:transparent; border-color:transparent;

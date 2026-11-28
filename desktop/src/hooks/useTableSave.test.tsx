@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   execBound: vi.fn(),
   begin: vi.fn(),
+  targetIssue: vi.fn(),
 }));
 
 vi.mock("../components/ui/toast", () => ({ toast: vi.fn() }));
@@ -39,7 +40,7 @@ vi.mock("../lib/dbOperations", () => ({
   dbTaskSpec: (...args: unknown[]) => ({ key: String(args[0]) }),
   dbTxKey: (connId: string | null, slot?: string | null) => `tx:${connId ?? ""}:${slot || "primary"}`,
 }));
-vi.mock("../lib/dbResultContext", () => ({ resultTargetIssue: () => undefined }));
+vi.mock("../lib/dbResultContext", () => ({ writeTargetIssue: mocks.targetIssue }));
 vi.mock("../lib/dbOptimisticEdit", () => ({ lookupRow: vi.fn() }));
 vi.mock("../lib/tableRows", () => ({ missingRequired: () => [] }));
 
@@ -122,5 +123,21 @@ describe("表页写回：确认期间必须已锁页面", () => {
     // 取消确认要复位，否则页面永远停在只读。
     expect(mounted.setSaving).toHaveBeenLastCalledWith(false);
     expect(mocks.execBound).not.toHaveBeenCalled();
+  });
+
+  it("确认期间执行目标变化，关闭确认框后不写入任何行", async () => {
+    const gate = deferred<boolean>();
+    const finish = vi.fn();
+    mocks.confirm.mockReturnValue(gate.p);
+    mocks.begin.mockReturnValue({ id: 1, update: vi.fn(), finish });
+    mocks.targetIssue.mockReturnValueOnce(null).mockReturnValueOnce("连接环境已变化");
+    mounted = mountSave();
+    let running!: Promise<void>;
+    act(() => { running = mounted!.run(); });
+    gate.resolve(true);
+    await act(async () => { await running; });
+    expect(mocks.execBound).not.toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledWith("cancelled", "写回目标已变化，未执行写入");
+    expect(mounted.setSaving).toHaveBeenLastCalledWith(false);
   });
 });

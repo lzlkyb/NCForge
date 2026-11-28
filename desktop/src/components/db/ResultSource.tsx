@@ -1,13 +1,20 @@
 import { CodePreview } from "./CodePreview";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../ui/icon";
 import { isImeComposing } from "../../lib/utils";
 import type { ResultSnapshot } from "../../lib/dbResultTools";
+import type { QueryReviewSource } from "../../lib/dbQueryReview";
+import { canReviewQuery } from "../../lib/sqlQueryParameters";
+import { QueryReviewDialog } from "./QueryReviewDialog";
+import { SaveQueryTemplate } from "./SqlParameterDialog";
 
 /** Render outside the result's scroll container so a short result pane cannot clip its provenance. */
-export function ResultSource({ snapshot, meta }: { snapshot: ResultSnapshot; meta: ReactNode }) {
+export function ResultSource({ snapshot, meta, review }: { snapshot: ResultSnapshot; meta: ReactNode; review?: QueryReviewSource }) {
   const [open, setOpen] = useState(false);
+  const [action, setAction] = useState<{ kind: "review" | "template"; source: QueryReviewSource } | null>(null);
+  const sql = review?.sql;
+  const reviewable = useMemo(() => sql !== undefined && canReviewQuery(sql), [sql]);
   const [position, setPosition] = useState({ left: 12, top: 12 });
   const anchor = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const close = () => { setOpen(false); anchor.current?.focus({ preventScroll: true }); };
@@ -47,6 +54,13 @@ export function ResultSource({ snapshot, meta }: { snapshot: ResultSnapshot; met
       {snapshot.schema !== undefined && <div className="dbx-source-meta">执行 schema：{snapshot.schema || "登录账号"}</div>}
       <div className="dbx-source-meta"><span>{snapshot.complete ? "完整查询结果" : "已读取部分数据"}</span>{meta}</div>
       <CodePreview expandable={false} label="已执行的 SQL" text={snapshot.sql}/>
+      {review && reviewable && <div className="dbx-parameter-footer">
+        {review.connId && <button type="button" className="dbx-btn" onClick={() => { close(); setAction({ kind: "template", source: review }); }}>保存为模板</button>}
+        <button type="button" className="dbx-btn pri" onClick={() => { close(); setAction({ kind: "review", source: review }); }}>复查</button>
+      </div>}
     </div>, document.body)}
+    {action?.kind === "review" && <QueryReviewDialog review={action.source} onClose={() => setAction(null)} />}
+    {action?.kind === "template" && action.source.connId &&
+      <SaveQueryTemplate {...action.source} connId={action.source.connId} onClose={() => setAction(null)} />}
   </>;
 }

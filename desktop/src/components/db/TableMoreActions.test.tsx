@@ -7,7 +7,7 @@ vi.mock("../../lib/dbActions", () => ({ newConsole: mocks.newConsole }));
 import { TableMoreActions } from "./TableMoreActions";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const render = async (disabled = false) => {
+const render = async (disabled = false, showImport = true) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -17,7 +17,7 @@ const render = async (disabled = false) => {
   const onMove = vi.fn();
   await act(async () => root.render(
     <TableMoreActions connId="c" table="TEST" disabled={disabled}
-      onExport={onExport} onImport={onImport} onStructDiff={onStructDiff} onMove={onMove} />,
+      onExport={onExport} onImport={showImport ? onImport : undefined} onStructDiff={onStructDiff} onMove={onMove} />,
   ));
   const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes(name))!;
   return { host, button, onExport, onImport, onStructDiff, onMove, done: async () => { await act(async () => root.unmount()); host.remove(); } };
@@ -38,6 +38,15 @@ it("导出 / 导入是常驻按钮，一次点击直达；断连时禁用", asyn
     expect(off.button("导出").disabled).toBe(true);
     expect(off.button("导入").disabled).toBe(true);
   } finally { await off.done(); }
+});
+
+it("数据页自行提供导入入口时，对象动作栏仍显示导出和更多", async () => {
+  const t = await render(false, false);
+  try {
+    expect(t.button("导入")).toBeUndefined();
+    expect(t.button("导出")).toBeTruthy();
+    expect(t.button("更多")).toBeTruthy();
+  } finally { await t.done(); }
 });
 
 it("结构对比 / 搬运 / 控制台查询收进更多，且不受 disabled 限制", async () => {

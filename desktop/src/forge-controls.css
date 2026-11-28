@@ -178,9 +178,8 @@ html.forge-controls :is(.ui-surface[role="menu"], .ui-surface[role="listbox"], .
    带文字的 `.ghost` 变体（SQL 工具栏的「执行当前语句」，自带 min-width:114px）不参与
    图标尺寸统一，否则 28px 的盒子装不下文字，会溢到隔壁按钮上。 */
 .forge-controls .dbx-console .dbx-execution-primary .dbx-runsplit {
-  border-radius: var(--forge-radius);
+  border-radius: var(--r-control);
   background: hsl(var(--primary) / .10);
-  box-shadow: var(--forge-button-depth);
 }
 .forge-controls .dbx-console .dbx-execution-primary .dbx-run-action:not(.ghost) {
   width: var(--h-icon);
@@ -196,17 +195,12 @@ html.forge-controls :is(.ui-surface[role="menu"], .ui-surface[role="listbox"], .
 }
 .forge-controls .dbx-crow {
   border: 1px solid transparent;
-  border-radius: var(--r-card);
+  border-radius: var(--r-control);
   padding-inline: 7px;
 }
 .forge-controls .dbx-crow[data-active] {
-  border-color: hsl(var(--primary) / .20);
-  box-shadow: var(--forge-card-depth);
-}
-/* 选中行同时是拖放目标时，两个反馈都要画：卡片阴影 + 顶部 inset 指示线。
-   只写一个 box-shadow 会互相覆盖，用户看不到「能落在哪儿」。 */
-.forge-controls .dbx-crow[data-active][data-drop] {
-  box-shadow: var(--forge-card-depth), inset 0 2px 0 hsl(var(--primary));
+  border-color: var(--dbx-grid-rule);
+  background: color-mix(in srgb, var(--dbx-command) 62%, hsl(var(--selection-bg)));
 }
 .forge-controls .dbx-crow:hover:not([data-active]) { background: var(--forge-hover); }
 .forge-controls :is(.dbx-dlg .ft, .dbx-dlg .foot, .update-dialog-actions) :is(.ui-button, .dbx-btn) {

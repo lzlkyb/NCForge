@@ -13,7 +13,7 @@ import { lobLoaderFor } from "../../lib/lobLoader";
 import { ResultTransfer } from "./ResultTransfer";
 import type { TransferSource } from "../../lib/resultTransferContext";
 import { quickCopyTransfer } from "../../lib/resultTransferQuick";
-import { fitWidth, nextSort, type SortState, type ValueFilter } from "../../lib/resultView";
+import { nextSort, type SortState, type ValueFilter } from "../../lib/resultView";
 import { headMenuItems } from "../../lib/resultHeadMenu";
 import { ResultViewState } from "./ResultViewState";
 import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -30,11 +30,13 @@ import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
 import { GridColumns } from "./GridColumns";
 import { ResultCompare } from "./ResultCompare";
 import { ResultSource } from "./ResultSource";
-import { loadLayout, saveLayout, gridColumns, buildResultFrame, type Selection, type GridLayout, type ResultSnapshot } from "../../lib/dbResultTools";
+import { saveLayout, gridColumns, buildResultFrame, type Selection, type GridLayout, type ResultSnapshot } from "../../lib/dbResultTools";
 import { thousands } from "../../lib/db";
 import { cellMenuItems } from "../../lib/resultCellMenu";
 import { useResultTableUi } from "../../hooks/useResultTableUi";
+import { useResultGridLayout } from "../../hooks/useResultGridLayout";
 import type { ResultFilterMatch } from "../../lib/dbResultFollowup";
+import type { QueryReviewSource } from "../../lib/dbQueryReview";
 /**
  * 取大文本完整值需要的上下文。结果集只带 8K 预览，用户点「加载完整值」时
  * 后端按 `sql` 重查第 `row_index` 行、取 `column` 那一列。
@@ -54,10 +56,14 @@ export interface LobSource {
   sqlForRow?: (row: number) => string | null;
   binarySqlForRow?: (row: number, column: number) => string | null;
 }
-export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh, tools, foot, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, snapshot, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery }: {
+export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh, tools, foot, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange, snapshot, review, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery }: {
   columns: ColumnMeta[];
   layoutKey?:string; snapshot?:ResultSnapshot; connId?:string|null; onRelated?:(row:Cell[])=>void; editOwner?:string;
   templateLayoutKey?: string;
+  legacyLayoutKey?: string;
+  initialLayout?: GridLayout;
+  onLayoutChange?: (value: GridLayout) => void;
+  review?: QueryReviewSource;
   requery?: (match: ResultFilterMatch) => void;
   /** 大文本「加载完整值」的上下文；不传 = 这个结果不支持（表页 / 非查询结果）。 */
   lob?: LobSource;
@@ -106,16 +112,10 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
   const chosenValue = singleCell && !edit?.isDraftRow?.(singleCell.r) ? rows[singleCell.r]?.[singleCell.c] : undefined;
   const currentMatch = valueFilter?.original !== undefined ? { column: valueFilter.col, value: valueFilter.original, keyword: filter }
     : filter.trim() ? { keyword: filter } : singleCell && chosenValue !== undefined ? { column: singleCell.c, value: chosenValue } : null;
-  const [layout,setLayout] = useState(()=>loadLayout(templateLayoutKey, layoutKey));
+  const { layout, setLayoutOnly, fitAll, fitOne } = useResultGridLayout(columns, rows, { layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange });
   const visible=useMemo(() => gridColumns(columns,layout), [columns,layout]);
-  const setColumns=(value:GridLayout)=>{setLayout(value);setSelection(null);try{saveLayout(layoutKey,value);}catch{toast("列布局未能保存，当前布局仍可使用","error");}};
-  // 宽度 / 换行 / 解码只影响显示，不该把用户正选着的区域扔掉——于是不走 `setColumns`。
-  const setLayoutOnly=(value:GridLayout)=>{setLayout(value);try{saveLayout(layoutKey,value);}catch{toast("列布局未能保存，当前布局仍可使用","error");}};
+  const setColumns=(value:GridLayout)=>{setLayoutOnly(value);setSelection(null);};
   const select=(p:{r:number;c:number},extend=false)=>{ setSelectionAdjusted(false); setSelection(current=>({anchor:extend && current ? current.anchor : p,end:p})); };
-  // 自适应列宽：全部 = 清空手调值，回到 `fitWidth` 的测量结果；
-  // 单列 = 只把这一列记成手调宽度，其余列保持用户已经调好的样子。
-  const fitAll=()=>setLayoutOnly({...layout,widths:{}});
-  const fitOne=(c:number)=>{const name=columns[c]?.name; if(name) setLayoutOnly({...layout,widths:{...layout.widths,[name]:fitWidth(columns[c],rows,c)}});};
   // 筛选框 / 列布局 / 详情 / 两个右键菜单：一组「界面开关」收在一个状态袋里（联动时不容易漏）。
   const { filterOpen, columnOpen, detail, menu, head, setFilterOpen, setColumnOpen, setDetail, setMenu, setHead } = useResultTableUi();
   const { order, pending, error: orderError, retry } = useResultOrder(rows, columns, filter, sort, valueFilter);
@@ -215,7 +215,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
         <ResultTransfer frame={frame} edits={edit?.changed} />
         <button type="button" className="dbx-ibtn" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={14} /></button>
         <button type="button" className="dbx-ibtn" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={14} /></button>
-        {snapshot && <ResultSource snapshot={snapshot} meta={meta} />}
+        {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
         {settings}
       </div>
       <ResultViewState filter={filter} sort={sort} valueFilter={valueFilter} columns={columns}

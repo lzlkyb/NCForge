@@ -4,6 +4,8 @@
  * 读写都包 try/catch：隐私模式或存储满时历史丢了不要紧，但不能让执行本身报错。
  */
 
+import type { QueryReviewSource } from "./dbQueryReview";
+
 export interface HistoryEntry {
   at: number;
   sql: string;
@@ -12,6 +14,10 @@ export interface HistoryEntry {
   summary: string;
   ok: boolean;
   schema?: string;
+  source?: string;
+  fingerprint?: string;
+  parameterTypes?: QueryReviewSource["parameterTypes"];
+  layoutKey?: string;
   pinned?: boolean;
 }
 
@@ -86,7 +92,7 @@ export function getHistoryMap(): Readonly<Record<string, HistoryEntry[]>> {
 export function addHistory(connId: string, entry: HistoryEntry): void {
   const all = readAll();
   const before = all[connId] ?? [];
-  const same = (e: HistoryEntry) => e.sql === entry.sql && e.schema === entry.schema;
+  const same = (e: HistoryEntry) => e.sql === entry.sql && e.schema === entry.schema && e.fingerprint === entry.fingerprint;
   const prior = before.find(same);
   const recent = [{ ...entry, ...(prior?.pinned ? { pinned: true } : {}) }, ...before.filter(e => !same(e))];
   const list = recent.filter(e => e.pinned).concat(recent.filter(e => !e.pinned)).slice(0, MAX).sort((a, b) => b.at - a.at);

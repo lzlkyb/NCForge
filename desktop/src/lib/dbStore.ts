@@ -24,6 +24,9 @@ import { dbTabLabel } from "./dbPendingSessions";
 import { appendResultRows, fitResult, fitResults, retainedResultBytes, resultBytes, TOTAL_RESULT_BYTES, RESULT_LIMIT_NOTICE } from "./dbResultBudget";
 import type { MdDictOut, PickRow, ScopeKind } from "./mdDict";
 import { captureResultContext, connectionKey, type ResultExecutionContext } from "./dbResultContext";
+import { executedQuerySource, queryGridLayoutKey, reviewTargetMatches, type QueryReview } from "./dbQueryReview";
+import { queryParameterTypes } from "./sqlQueryParameters";
+import { guessTable } from "./resultExport";
 import { sqlUsageScope } from "./sqlUsage";
 import { sqlJoinHistoryGeneration } from "./sqlJoinHistory";
 import { clearSqlBusinessCache } from "./sqlBusiness";
@@ -89,6 +92,7 @@ export interface ResultEntry {
   disconnected?: boolean;
   replayBindings?: { sql: string; params: import("./dbApi").BoundCell[] };
   boundQuery?: boolean;
+  parameterTypes?: QueryReview["parameterTypes"];
   context?: ResultExecutionContext;
   completedAt?:number;
   startLine?:number;
@@ -157,6 +161,7 @@ export interface SqlTab {
   title: string;
   connId: string | null;
   sql: string;
+  review?: QueryReview;
   maxRows: number;
   timeoutSec: number;
   results: ResultEntry[];
@@ -348,7 +353,7 @@ function loadTabs(): Pick<DbState, "tabs" | "active"> {
     const tabs: DbTabItem[] = (v.tabs ?? []).flatMap((t): DbTabItem[] => {
       if (t.kind === "sql" && t.id) {
         const s = t as Partial<SqlTab>;
-        return [{ ...newSqlTab(s.connId ?? null, s.sql ?? "", s.title ?? "SQL"), id: s.id!, maxRows: s.maxRows ?? DEFAULT_MAX_ROWS, timeoutSec: s.timeoutSec ?? DEFAULT_TIMEOUT }];
+        return [{ ...newSqlTab(s.connId ?? null, s.sql ?? "", s.title ?? "SQL"), id: s.id!, maxRows: s.maxRows ?? DEFAULT_MAX_ROWS, timeoutSec: s.timeoutSec ?? DEFAULT_TIMEOUT, review: s.review }];
       }
       if (t.kind === "table" && t.id && (t as TableTab).table) return [t as TableTab];
       return [];
@@ -721,12 +726,13 @@ export const sqlTabOf = (id: string | null | undefined) => {
   return t?.kind === "sql" ? t : null;
 };
 
-export function openSqlTab(connId: string | null, sql = ""): string {
+export function openSqlTab(connId: string | null, sql = "", review?: QueryReview): string {
   // 用「最小未使用编号」而不是「标签数 + 1」：关掉中间一个后新建，不会和已有标签重名。
   const used = new Set(state.tabs.map((t) => (t.kind === "sql" ? /^SQL (\d+)$/.exec(t.title)?.[1] : null)).filter(Boolean));
   let n = 1;
   while (used.has(String(n))) n++;
   const tab = newSqlTab(connId, sql, `SQL ${n}`);
+  if (review) tab.review = review;
   set({ tabs: [...state.tabs, tab], active: tab.id });
   return tab.id;
 }
@@ -858,6 +864,7 @@ function tabFromSnapshot(snap: Record<string, unknown>, id: string): DbTabItem |
     return {
       kind: "sql", id, title: String(snap.title ?? "SQL"), connId,
       sql: typeof snap.sql === "string" ? snap.sql : "",
+      review: snap.review as QueryReview | undefined,
       maxRows: Number.isFinite(maxRows) && maxRows > 0 ? maxRows : DEFAULT_MAX_ROWS,
       timeoutSec: Number.isFinite(timeoutSec) && timeoutSec > 0 ? timeoutSec : DEFAULT_TIMEOUT,
       results: [], view: null, output: [], plan: null, slot: null,
@@ -1090,7 +1097,8 @@ export async function execOne(tabId: string, sql: string, index: number, context
   const identity = context ?? (tab?.connId ? captureResultContext(tab.connId, connOf(tab.connId), rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema, sql) : undefined);
   const joinGeneration = identity ? sqlJoinHistoryGeneration(sqlUsageScope(identity.connectionKey, identity.schema)) : undefined;
   const usageToken = tab?.run ? `run:${tab.run.id}` : identity ? String(identity.startedAt) : undefined;
-  const base = { id: newId("r"), index, sql, context: identity, startLine: identity?.target?.startLine, columns: [], rows: [], hasMore: false, updateCount: -1, ms: 0, ...(bound ? { boundQuery: true } : {}) };
+  const base = { id: newId("r"), index, sql, context: identity, startLine: identity?.target?.startLine, columns: [], rows: [], hasMore: false, updateCount: -1, ms: 0,
+    ...(bound ? { boundQuery: true, parameterTypes: queryParameterTypes(sql, bound.params) } : {}) };
   if (!tab?.connId) return { ...base, kind: "error", error: "这个标签还没选连接" };
   const connId = tab.connId;
   const t0 = Date.now();
@@ -1099,10 +1107,17 @@ export async function execOne(tabId: string, sql: string, index: number, context
   // 只有 primary 断了才清连接级的事务计数。
   let slot: string | null = null;
   const sameRequest = () => { const current = sqlTabOf(tabId); return current?.connId === connId && current.run?.id === tab.run?.id; };
+  const targetValid = () => {
+    const rt = rtOf(connId);
+    // ALTER SESSION can be in flight before the new schema appears in the store.
+    if ((tab.review || targetCurrent) && operationActive(`db.schema:${connId}`)) return false;
+    return (!tab.review || sqlTabOf(tabId)?.review?.target === tab.review.target && reviewTargetMatches(tab.review.target, connOf(connId), rt.currentSchema ?? rt.info?.schema))
+      && (targetCurrent?.() ?? true);
+  };
   try {
     slot = await ensureSlot(tabId, connId);
     if (!sameRequest()) return { ...base, kind: "error", error: "来源标签或执行已切换" };
-    if (targetCurrent && !targetCurrent()) return { ...base, kind: "error", error: "执行目标已变化，查询未执行", cancelled: true };
+    if (!targetValid()) return { ...base, kind: "error", error: "执行目标已变化，查询未执行", cancelled: true };
     registerResultCursor(base.id, connId, slot, tabId);
     const invoke = () => bound
       ? dbApi.execBound(connId, bound.sql, bound.params, tab.maxRows, tab.timeoutSec, slot, base.id)
@@ -1117,7 +1132,7 @@ export async function execOne(tabId: string, sql: string, index: number, context
         patchTab<SqlTab>(tabId, { slot: null, tx: undefined });
         slot = await ensureSlot(tabId, connId);
         if (!sameRequest()) return { ...base, kind: "error", error: "来源标签或执行已切换" };
-        if (targetCurrent && !targetCurrent()) return { ...base, kind: "error", error: "执行目标已变化，查询未执行", cancelled: true };
+        if (!targetValid()) return { ...base, kind: "error", error: "执行目标已变化，查询未执行", cancelled: true };
         registerResultCursor(base.id, connId, slot, tabId);
         r = await invoke();
       } else {
@@ -1202,7 +1217,10 @@ export async function execOne(tabId: string, sql: string, index: number, context
     text: `[${now()}] 第 ${index} 条 · ${summaryOf(entry)} · ${entry.ms} ms${clientMs > entry.ms+50 ? ` · 语句调用用时（含会话申请）${clientMs} ms` : ""}${entry.error ? ` · ${entry.error}` : ""}`,
     tone: entry.cancelled ? "info" : entry.kind === "error" ? "bad" : "ok",
   }]);
-  addHistory(connId, { at: Date.now(), sql, ms: entry.ms, summary: summaryOf(entry), ok: entry.kind !== "error", schema: identity?.schema });
+  const reviewSource = identity && executedQuerySource(identity, sql, entry.parameterTypes);
+  addHistory(connId, { at: Date.now(), sql, ms: entry.ms, summary: summaryOf(entry), ok: entry.kind !== "error",
+    schema: reviewSource?.schema, source: reviewSource?.source, fingerprint: reviewSource?.fingerprint, parameterTypes: reviewSource?.parameterTypes,
+    layoutKey: identity && entry.kind === "rows" ? queryGridLayoutKey(identity, guessTable(sql) || entry.columns.map(c => c.name).join("|")) : undefined });
   // Learning cannot delay execution feedback; the frozen identity rejects a switched database.
   if (entry.kind !== "error" && identity) void import("./sqlAssistLearning").then(({ recordSqlExecutionUsage }) => recordSqlExecutionUsage(identity, joinGeneration, usageToken)).catch(() => {});
   return entry;

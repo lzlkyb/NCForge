@@ -2,11 +2,11 @@ import { useCallback } from "react";
 import { toast } from "../components/ui/toast";
 import { friendlyDbError, parseDbError, qualifyTable, type DbError } from "../lib/db";
 import { dbApi, type BoundCell, type Cell, type ColumnInfo, type ColumnMeta } from "../lib/dbApi";
-import { confirmProdWrite } from "../lib/dbConfirm";
 import { claimCursor, connOf, rtOf, setTx, setTxNotice, type TableTab } from "../lib/dbStore";
 import { beginOperation, operationActive } from "../lib/operations";
 import { dbTaskSpec, dbTxKey } from "../lib/dbOperations";
-import { resultTargetIssue, type ResultExecutionContext } from "../lib/dbResultContext";
+import type { ResultExecutionContext } from "../lib/dbResultContext";
+import { confirmWriteTarget, currentWriteTargetIssue } from "../lib/dbWriteTarget";
 import { lookupRow, type RowChange } from "../lib/dbOptimisticEdit";
 import { missingRequired } from "../lib/tableRows";
 import type { ConflictValue } from "../components/db/TableDataStatus";
@@ -50,19 +50,25 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
     // 完全空白的草稿行是「还没用的模板行」——它不会生成 INSERT，也不该拦着别的写回。
     const missing = cols ? [...new Set(drafts.drafts.filter(d => d.values.size > 0).flatMap(d => missingRequired(page.columns, cols, d.values)))] : [];
     if (missing.length) { toast(`新增行还有必填列没填：${missing.join("、")}`, "warning"); return; }
-    const issue = resultTargetIssue(page.context, connOf(tab.connId), rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema);
+    const targetIssue = () => currentWriteTargetIssue(tab.connId, page.context);
+    const issue = targetIssue();
     if (issue) { toast(issue, "warning"); return; }
     const task = beginOperation(dbTaskSpec(`table.save:${tab.id}`, "写回表数据", tab.connId, tab.table, connOf(tab.connId)?.name, tab.id));
     if (!task) return;
     // 先锁页面再问生产库确认：确认框可能挂着几十秒，这期间若还能改格子，
     // 新改动不在这次 `changes` 快照里，写回成功后的 `load()` 会把它们静默清掉。
     setSaving(true);
-    if (!(await confirmProdWrite(tab.id, tab.connId, sqls.join(";\n"), { schema: page.context.schema, rows: changes.length }))) { task.finish("cancelled", "未确认写回，未执行写入"); setSaving(false); return; }
+    if (!(await confirmWriteTarget(task, targetIssue, tab.id, tab.connId, changes, page.context.schema))) {
+      setSaving(false);
+      return;
+    }
     setTxNotice(tab.connId, null, undefined);
     const auto = rtOf(tab.connId).tx?.autoCommit ?? connOf(tab.connId)?.autoCommit ?? false;
     let done = 0;
     try {
       for (const change of changes) {
+        const changedTarget = targetIssue();
+        if (changedTarget) throw new Error(changedTarget);
         task.update({ phase: `写回第 ${done + 1} / ${changes.length} 条`, progress: { done, total: changes.length } });
         claimCursor(tab.connId, null, tab.id);
         const r = await dbApi.execBound(tab.connId, change.sql, change.params, 1, 60);
@@ -104,7 +110,7 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
       // 看到一条永远停在「尚未提交」的记录，分不清是历史还是当前状态。
       task.finish("success", `已写回 ${done} 行${auto ? "（自动提交）" : ""}`);
       setPreview(false);
-      await load();
+      if (!targetIssue()) await load();
     } catch (e) {
       const error = parseDbError(e);
       if (error.code === "session-lost" || error.code === "probe-failed") {
@@ -123,7 +129,7 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
       // 强制回读当前页，宁可丢掉还没执行的那几条，也不要把假象留给用户。
       // 未自动提交时不能回读：前几条还在未提交事务里，回读看到的是旧值，
       // 而且会清掉失败那条的待写回改动，用户就没法改完再重试了。
-      if (done > 0 && auto) {
+      if (done > 0 && auto && !targetIssue()) {
         try { await load(); } catch { /* load 自己会把连接错误显示到状态条 */ }
       }
     } finally {

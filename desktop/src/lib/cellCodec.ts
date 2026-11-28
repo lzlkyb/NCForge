@@ -1,6 +1,7 @@
 import type { Cell, ColumnMeta } from "./dbApi";
 import { cellText, lobPreviewBody } from "./db";
 import { fitsCell } from "./resultView";
+import { isNumericType } from "./resultExport";
 import { isWideText } from "./wideText";
 
 /**
@@ -286,6 +287,7 @@ export function gridCodec(
   const on = (c: number) => !raw.has(columns[c]?.name) && (active.has(columns[c]?.name) || binary(c));
   const value = (v: Cell, c: number) => !on(c) ? null : !binary(c) ? decode(v)
     : active.has(columns[c]?.name) ? decodeBinaryText(v) : decodeBinary(v);
+  const numeric = columns.map(column => isNumericType(column.type));
   return {
     encoded: (c) => binary(c) || auto.has(c),
     active: on,
@@ -304,7 +306,7 @@ export function gridCodec(
       // 宽度判定走 `fitsCell`（带测量缓存），短值一次比较就能排除。
       if (colWidth !== undefined) {
         const text = cellText(v, 300);
-        if (text && !fitsCell(text, colWidth)) {
+        if (text && !fitsCell(text, colWidth, numeric[c])) {
           const full = typeof v === "string" ? v : String(v);
           return full.length > 500
             ? `${full.slice(0, 500)}…（共 ${full.length} 字符，按 F4 看完整值）`

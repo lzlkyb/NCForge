@@ -125,7 +125,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
               table={lower}
               disabled={rt.status !== "connected"}
               onExport={() => setDlg("exp")}
-              onImport={openImport}
+              onImport={tab.sub === "data" && rt.status === "connected" ? undefined : openImport}
               onStructDiff={() => setDlg("diff")}
               onMove={() => setDlg("move")}
             />)}

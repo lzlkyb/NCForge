@@ -112,8 +112,8 @@ describe("buildOffsets / offsetAt / rowAtOffset", () => {
 });
 
 describe("wrapAvail / averageHeight", () => {
-  it("可用宽度扣掉 padding 与安全余量", () => {
-    expect(wrapAvail(100)).toBe(76);
+  it("可用宽度扣掉 padding、列间细边与安全余量", () => {
+    expect(wrapAvail(100)).toBe(75);
     expect(wrapAvail(10)).toBe(0);
   });
 

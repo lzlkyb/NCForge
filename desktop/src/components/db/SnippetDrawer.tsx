@@ -10,7 +10,12 @@ import {
   snippetsSnapshot,
   subscribeSnippets,
   updateSnippet,
+  type Snippet,
 } from "../../lib/dbSnippets";
+import { queryTemplateLayoutKey } from "../../lib/dbQueryReview";
+import { loadLayout } from "../../lib/dbResultTools";
+import { queryParameters, canReviewQuery } from "../../lib/sqlQueryParameters";
+import { QueryReviewDialog } from "./QueryReviewDialog";
 
 /**
  * SQL 片段库（B4）：常用的几句话存下来，点一下就填回编辑器。
@@ -28,6 +33,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
 }) {
   const list = useSyncExternalStore(subscribeSnippets, () => snippetsSnapshot(connId));
   const [q, setQ] = useState("");
+  const [review, setReview] = useState<Snippet | null>(null);
   /** 正在编辑的片段：`id === null` 表示新建。 */
   const [draft, setDraft] = useState<{ id: string | null; name: string; sql: string; global: boolean } | null>(null);
   const shown = useMemo(() => filterSnippets(list, q), [list, q]);
@@ -123,7 +129,9 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
               : "还没有片段：在编辑器里写好 SQL，点右上角的 + 存下来"}
           </p>
         )}
-        {shown.map((s) => (
+        {shown.map((s) => {
+          const template = queryParameters(s.sql).length > 0 && canReviewQuery(s.sql);
+          return (
           <div key={s.id} className="dbx-hitem snip">
             <button
               type="button"
@@ -134,12 +142,16 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
               <span className="m">
                 <span className="dbx-hconn">{s.connId === null ? "全局" : "本连接"}</span>
                 {s.name}
+                {template && <span>查询模板</span>}
               </span>
               <code>
                 <Highlight text={s.sql} query={q} />
               </code>
             </button>
             <span className="dbx-snipacts">
+              {template && <button type="button" className="dbx-ibtn" title="复查查询模板" aria-label={`复查 ${s.name}`} onClick={() => setReview(s)}>
+                <Icon name="querySource" size={13} />
+              </button>}
               <button
                 type="button"
                 className="dbx-ibtn"
@@ -160,8 +172,11 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
               </button>
             </span>
           </div>
-        ))}
+          );
+        })}
       </div>
+      {review && <QueryReviewDialog review={{ ...review, layout: loadLayout(queryTemplateLayoutKey(review.id, review.connId, review.schema)) }}
+        onClose={() => setReview(null)} />}
     </div>
   );
 }

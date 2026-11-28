@@ -74,9 +74,9 @@ describe("textWidth", () => {
 });
 
 describe("initialWidths", () => {
-  // 🔴 表头文本之外还有 52px 固定开销（padding 20 + 列菜单 18 + 排序箭头 14），
+  // 表头文本还需留出 padding、列菜单、排序箭头和列间细边。
   // 少留这一截就会让每个列名都以 `…` 结尾——这是这次要守的回归点。
-  const headerNeed = (name: string) => textWidth(name.toLowerCase(), true) + HEADER_CHROME;
+  const headerNeed = (name: string) => textWidth(name.toLowerCase(), true, true) + HEADER_CHROME;
 
   it("列名能完整显示", () => {
     const long = [{ name: "OUTTRANSLATEJSON", type: "CLOB", precision: 0, scale: 0 }];

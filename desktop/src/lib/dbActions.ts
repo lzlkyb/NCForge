@@ -49,6 +49,8 @@ import { clearEditsForTab, pendingForTab } from "./dbDirtyEdits";
 import { closeTabResultCursors } from "./dbResultCursors";
 import { pendingResultId } from "./dbResultLayout";
 import { rememberDbObject } from "./dbObjectRanking";
+import { reviewTargetMatches, type QueryReview } from "./dbQueryReview";
+import { canReviewQuery, queryParameters } from "./sqlQueryParameters";
 
 /**
  * 数据库页的用户动作：把 store（状态）与 dbConfirm（要问一句的地方）串起来。
@@ -101,6 +103,23 @@ export async function newConsole(connId: string | null = defaultConnId(), sql = 
   const id = openSqlTab(connId, sql);
   if (connId) void ensureConnected(connId);
   return id;
+}
+
+function reviewStillTargets(review: QueryReview, connId: string | null | undefined): boolean {
+  if (connId !== review.target.connId || operationActive(`db.schema:${connId}`)) return false;
+  const rt = rtOf(connId);
+  return reviewTargetMatches(review.target, connOf(connId), rt.currentSchema ?? rt.info?.schema);
+}
+
+export async function openQueryReview(review: QueryReview): Promise<string | null> {
+  if (!canReviewQuery(review.sql)) throw new Error("复查需要一条可重用的查询 SQL");
+  const connId = review.target.connId;
+  const active = getDb().active;
+  if (!(await confirmDiscardEdits(active, "打开复查草稿"))) return null;
+  if (getDb().active !== active || !reviewStillTargets(review, connId) || rtOf(connId).status !== "connected") {
+    throw new Error("当前文档、连接或 schema 已变化，请重新确认执行目标");
+  }
+  return openSqlTab(connId, review.sql, review);
 }
 
 export async function openTable(connId: string, table: string, sub: TableSub = "data", objectType?: string) {
@@ -160,6 +179,10 @@ async function guardRunning(tab: SqlTab | null | undefined, reason: string): Pro
 export async function switchConn(tabId: string, connId: string) {
   const tab = sqlTabOf(tabId);
   if (!tab || tab.connId === connId) return;
+  if (tab.review) {
+    toast("请从「更换复查目标」选择连接与 schema。", "info");
+    return;
+  }
   // 换连接要清掉结果集，结果网格里的未写回改动会跟着一起消失
   if (!(await confirmDiscardEdits(tabId, "切换连接"))) return;
   if (!(await guardRunning(tab, "切换连接"))) return;
@@ -392,6 +415,15 @@ export async function runStatements(
     toast("先在工具条左边选一个连接", "warning");
     return outcome;
   }
+  if (tab.review && (stmts.length !== 1 || !canReviewQuery(stmts[0].text) || queryParameters(stmts[0].text).length > 0 && !opts.bindings?.[0])) {
+    toast("复查草稿只执行单条查询。有参数时请从编辑器执行并填写参数。", "warning");
+    return outcome;
+  }
+  const reviewCurrent = () => {
+    const current = sqlTabOf(tabId);
+    return !tab.review || current?.review?.target === tab.review.target && reviewStillTargets(tab.review, current?.connId);
+  };
+  const targetCurrent = tab.review || opts.targetCurrent ? () => reviewCurrent() && (opts.targetCurrent?.() ?? true) : undefined;
   // 重跑会整体替换结果集，而结果网格里的改动只存在组件 state 里（`useResultSetEdit`）。
   // 切标签 / 关标签 / 切连接 / 新建控制台 / 打开表页都问过一句，唯独「执行」不问——
   // 改了三格没写回，手顺按一下 Ctrl+Enter 就没了，界面连痕迹都不留。
@@ -475,7 +507,7 @@ export async function runStatements(
   catch {task.finish("failed","连接未建立，返回数据库页查看原因");endBeforeExecution();return outcome;}
   if(stopRequested) {task.finish("cancelled","执行请求尚未发出，语句未执行");outcome.stoppedByUser=true;endBeforeExecution();return outcome;}
   if(sqlTabOf(tabId)?.connId!==connId) {task.finish("cancelled","来源标签或连接已切换，语句未执行");endBeforeExecution();return outcome;}
-  if (opts.targetCurrent && !opts.targetCurrent()) {
+  if (targetCurrent && !targetCurrent()) {
     task.finish("cancelled", "执行目标已变化，语句未执行");
     toast("执行目标已变化，请重新发起查询。", "warning");
     endBeforeExecution();
@@ -520,8 +552,10 @@ export async function runStatements(
       let r: Awaited<ReturnType<typeof execOne>>;
       inFlight = true;
       try { r = opts.bindings?.[i]
-        ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, opts.bindings[i], opts.targetCurrent)
-        : await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats); }
+        ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, opts.bindings[i], targetCurrent)
+        : targetCurrent
+          ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, undefined, targetCurrent)
+          : await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats); }
       finally { inFlight = false; }
       // await 期间可能已经切连接：这条结果属于旧库，丢弃且不继续写回。
       if (!sameRun()) break;

@@ -16,6 +16,8 @@ export interface Snippet {
   /** `null` = 全局。 */
   connId: string | null;
   schema?: string;
+  source?: string;
+  fingerprint?: string;
   parameterTypes?: Record<string, QueryParameterType>;
   /** 最后修改时间（毫秒），列表按它倒序。 */
   at: number;
@@ -117,7 +119,7 @@ function newId(): string {
 }
 
 /** 存一条。名字留空时用 SQL 第一行兜底，免得列表里出现一堆空标题。 */
-export function addSnippet(input: { name: string; sql: string; connId: string | null; schema?: string; parameterTypes?: Record<string, QueryParameterType> }): Snippet {
+export function addSnippet(input: Omit<Snippet, "id" | "at">): Snippet {
   const name = input.name.trim() || defaultName(input.sql);
   const s: Snippet = { ...input, id: newId(), name, at: Date.now() };
   writeAll([s, ...readAll().filter((x) => x.id !== s.id)].slice(0, MAX));
@@ -132,6 +134,7 @@ export function updateSnippet(id: string, patch: { name?: string; sql?: string; 
   const next: Snippet = {
     ...old,
     ...patch,
+    ...(patch.connId !== undefined && patch.connId !== old.connId ? { schema: undefined, source: undefined, fingerprint: undefined } : {}),
     name: (patch.name ?? old.name).trim() || defaultName(patch.sql ?? old.sql),
     at: Date.now(),
   };
@@ -139,10 +142,11 @@ export function updateSnippet(id: string, patch: { name?: string; sql?: string; 
 }
 
 /** Match an explicitly saved query. Ignore the editor's optional trailing terminator. */
-export function querySnippet(connId: string | null, schema: string | undefined, sql: string): Snippet | undefined {
+export function querySnippet(connId: string | null, schema: string | undefined, sql: string, fingerprint?: string): Snippet | undefined {
   const canonical = (text: string) => text.trim().replace(/;\s*$/, "").trimEnd();
   const key = canonical(sql);
-  return listSnippets(connId).find(snippet => (snippet.schema === undefined || snippet.schema === schema) && canonical(snippet.sql) === key);
+  return listSnippets(connId).find(snippet => (snippet.schema === undefined || snippet.schema === schema) &&
+    (!fingerprint || !snippet.fingerprint || snippet.fingerprint === fingerprint) && canonical(snippet.sql) === key);
 }
 
 export function removeSnippet(id: string): void {

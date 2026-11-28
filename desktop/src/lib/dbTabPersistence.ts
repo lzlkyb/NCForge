@@ -3,8 +3,8 @@ import type { DbTabItem } from "./dbStore";
 export function persistentTab(tab: DbTabItem): Record<string, unknown> | null {
   if (tab.kind === "dict" || tab.kind === "compare") return null;
   if (tab.kind === "sql") {
-    const { kind, id, title, connId, sql, maxRows, timeoutSec } = tab;
-    return { kind, id, title, connId, sql, maxRows, timeoutSec };
+    const { kind, id, title, connId, sql, maxRows, timeoutSec, review } = tab;
+    return { kind, id, title, connId, sql, maxRows, timeoutSec, review };
   }
   const { query: _query, trail: _trail, ...saved } = tab;
   return saved;

@@ -1,6 +1,6 @@
 import type { Cell, ColumnMeta } from "./dbApi";
 import { isNumericType } from "./resultExport";
-import { getFontRevision, UI_FONT_FAMILY } from "./fonts";
+import { CODE_FONT_FAMILY, getFontRevision, UI_FONT_FAMILY } from "./fonts";
 
 /** 结果表的本地排序与筛选（不重新查库）。返回显示顺序：原始行号数组。 */
 
@@ -101,14 +101,15 @@ export function rowNumberWidth(total: number): number {
 //   · `.dbx-gc` / `.dbx-gh` 左右各 10px padding（db-console.css）        → 20
 //   · `.dbx-gh[data-has-menu] .dbx-header-action { width: calc(100% - 18px) }` → 18（列菜单按钮）
 //   · `.dbx-gh .nm { max-width: calc(100% - 14px) }`                      → 14（排序箭头，没排序也占位）
-// 表头合计 52px 固定开销，旧的 `字符数 × 7.4 + 28` 只留 28px ⇒ 每个列名都少 24px，
+//   · 列间细边占 1px
+// 表头合计 53px 固定开销，旧的 `字符数 × 7.4 + 28` 只留 28px ⇒ 每个列名都少 25px，
 // 连 `PK_HEAD` 这种短名都会被截成 `pk_…`。
 // ---------------------------------------------------------------------------
 
 /** 表头文本之外必须留出的宽度（padding + 列菜单按钮 + 排序箭头）。 */
-export const HEADER_CHROME = 52;
-/** 单元格文本之外必须留出的宽度（`.dbx-gc` 的 `padding: 0 10px`）。 */
-export const CELL_CHROME = 20;
+export const HEADER_CHROME = 53;
+/** 单元格文本之外必须留出的宽度（左右 padding 和列间细边）。 */
+export const CELL_CHROME = 21;
 
 const MIN_COL_W = 72;
 const MAX_COL_W = 420;
@@ -118,9 +119,6 @@ const PROBE_CHARS = 120;
 const SAMPLE_ROWS = 200;
 
 const FONT_SIZE = 13; // 与 `--dbx-fs-body` 一致（紧凑 / 舒适两档都是 13px）
-// 与 `.dbx-grid` 的 --font-sans 同序；不同字体测量会使列名截断。
-const FONT_FAMILY = UI_FONT_FAMILY;
-
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 let measureFont = "";
 const widthCache = new Map<string, number>();
@@ -149,11 +147,12 @@ function context(): CanvasRenderingContext2D | null {
  *
  * 只服务测试与降级路径；线上走 `measureText`，误差在 1px 以内。
  */
-function estimate(text: string): number {
+function estimate(text: string, mono: boolean): number {
   let w = 0;
   for (const ch of text) {
     const c = ch.codePointAt(0)!;
     if (c > 0x2e80) w += 13.5; // CJK / 全角标点
+    else if (mono) w += 7.8;
     else if (c >= 48 && c <= 57) w += 7.6; // 数字
     else if (c >= 65 && c <= 90) w += 9.4; // 大写
     else if (c === 32) w += 3.8; // 空格
@@ -163,7 +162,7 @@ function estimate(text: string): number {
 }
 
 /** 一段文本渲染出来有多宽（px）。按字符串 + 字重缓存，滚动时不会重复测量。 */
-export function textWidth(text: string, bold = false): number {
+export function textWidth(text: string, bold = false, mono = false): number {
   const revision = getFontRevision();
   if (measuredRevision !== revision) {
     measuredRevision = revision;
@@ -172,20 +171,20 @@ export function textWidth(text: string, bold = false): number {
     measureFont = "";
   }
   if (!text) return 0;
-  const key = bold ? `b${text}` : text;
+  const key = `${bold ? "b" : "r"}${mono ? "m" : "s"}${text}`;
   const hit = widthCache.get(key);
   if (hit !== undefined) return hit;
   let w: number;
   const ctx = context();
   if (ctx) {
-    const style = `${bold ? "600 " : ""}${FONT_SIZE}px ${FONT_FAMILY}`;
+    const style = `${bold ? "600 " : ""}${FONT_SIZE}px ${mono ? CODE_FONT_FAMILY : UI_FONT_FAMILY}`;
     if (measureFont !== style) {
       ctx.font = style;
       measureFont = style;
     }
     w = ctx.measureText(text).width;
   } else {
-    w = estimate(text);
+    w = estimate(text, mono);
   }
   // 上限兜底：一屏上千格，缓存不封顶会把大结果集的内存吃穿
   const bytes = key.length * 2;
@@ -206,12 +205,12 @@ export function textWidth(text: string, bold = false): number {
 const MIN_CHAR_W = 3.1;
 
 /** 这段文本放进宽度 `width` 的格子里能不能完整显示（已扣除 padding）。 */
-export function fitsCell(text: string, width: number): boolean {
+export function fitsCell(text: string, width: number, mono = false): boolean {
   const avail = width - CELL_CHROME;
   if (avail <= 0) return false;
   // 下界都已经超了就不必真测——300 字符的 JSON 走不到 canvas 也进不了缓存
   if (text.length * MIN_CHAR_W > avail) return false;
-  return textWidth(text) <= avail;
+  return textWidth(text, false, mono) <= avail;
 }
 
 /** 采样时要测的文本；NULL / 空串 / 超长值（含 8K 大文本预览）不进测量。 */
@@ -224,11 +223,11 @@ function sampleText(v: Cell): string | null {
 
 /** 列名完整显示需要的宽度。表头渲染的是小写名（`ResultGridHeader` 的 `.nm`），按小写测才准。 */
 function headerNeed(column: ColumnMeta): number {
-  return textWidth(column.name.toLowerCase(), true) + HEADER_CHROME;
+  return textWidth(column.name.toLowerCase(), true, true) + HEADER_CHROME;
 }
 
 /** 样本值里最宽的那一个 + 单元格 padding。 */
-function bodyNeed(rows: Cell[][], col: number): number {
+function bodyNeed(rows: Cell[][], col: number, mono: boolean): number {
   let best = 0;
   const n = Math.min(rows.length, SAMPLE_ROWS);
   for (let i = 0; i < n; i += 1) {
@@ -236,7 +235,7 @@ function bodyNeed(rows: Cell[][], col: number): number {
     if (!s) continue;
     // 每个字符最多 14px（中文上限）：连上界都超不过当前最大值就不必真测（大表最省的一条）
     if (s.length * 14 <= best) continue;
-    const w = textWidth(s);
+    const w = textWidth(s, false, mono);
     if (w > best) best = w;
     if (best >= MAX_COL_W - CELL_CHROME) return MAX_COL_W;
   }
@@ -250,7 +249,7 @@ function bodyNeed(rows: Cell[][], col: number): number {
  * 也不能让用户看不出这列是什么（行业软件的共同选择）。
  */
 export function fitWidth(column: ColumnMeta, rows: Cell[][], index: number): number {
-  const need = Math.max(headerNeed(column), bodyNeed(rows, index));
+  const need = Math.max(headerNeed(column), bodyNeed(rows, index, isNumericType(column.type)));
   // 向上取整：四舍五入会把 154.4 压成 154，差这 0.4px 就够让省略号冒出来。
   return Math.ceil(Math.max(MIN_COL_W, Math.min(MAX_COL_W, need)));
 }

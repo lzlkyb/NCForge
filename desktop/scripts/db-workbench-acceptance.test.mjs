@@ -57,9 +57,10 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
  try {
   await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});await page.locator('.app-side').getByRole('button',{name:/^数据库/}).click({timeout:30000});
   await page.locator('#dbx-conn-c').click();
-  await page.locator('#dbx-cell-0-1').waitFor();
-  await page.locator('#dbx-cell-0-1').click();await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.press('Control+c');
-  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'A\t甲\r\nB\t乙\r\nC\t丙');
+  const firstCode=page.getByRole('gridcell',{name:'A',exact:true});
+  await firstCode.waitFor();
+  await firstCode.click();await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.press('Control+c');
+  await page.waitForFunction(async expected => await navigator.clipboard.readText() === expected,'A\t甲\r\nB\t乙\r\nC\t丙');
   await page.getByRole('button',{name:'显示选项',exact:true}).click();
   await page.getByRole('menuitem',{name:/结果列布局/}).click();
   const layout=page.getByRole('dialog',{name:'结果列布局'});await layout.locator('label').filter({hasText:'NAME'}).locator('input').uncheck();await layout.getByRole('button',{name:'完成',exact:true}).click();
@@ -68,9 +69,17 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
   await page.getByRole('button',{name:'添加条件',exact:true}).click();await page.getByLabel('条件 1 字段').selectOption('CODE');await page.getByLabel('条件 1 值').fill("O'Brien");await page.getByRole('button',{name:'保存常用筛选',exact:true}).click();await page.getByRole('button',{name:'查询整表',exact:true}).click();
   await page.waitForFunction(()=>window.dbCalls.some(c=>c.cmd==='db_exec_bound' && c.args.params[0]==="O'Brien"));
   assert.equal(await page.evaluate(()=>window.dbCalls.filter(c=>c.cmd==='db_exec_bound').at(-1).args.sql.includes("O'Brien")),false);
-  await page.getByRole('button',{name:'结果工具',exact:true}).click();await page.getByRole('menuitem',{name:'固定为对照',exact:true}).click();await page.getByRole('button',{name:'结果工具',exact:true}).click();await page.getByRole('menuitem',{name:'结果对比',exact:true}).click();await page.getByRole('dialog',{name:'查询结果对比'}).getByLabel('ID',{exact:true}).check();await page.getByText('新增 0 行 · 删除 0 行 · 变化 0 行',{exact:true}).waitFor();await page.getByRole('dialog',{name:'查询结果对比'}).getByRole('button',{name:'关闭',exact:true}).click();
-  await page.getByRole('button',{name:'开启只读查询',exact:true}).click();await page.getByRole('button',{name:'只读查询已开启',exact:true}).waitFor();await page.locator('#dbx-cell-0-1').dblclick();assert.equal(await page.locator('.dbx-gedit').count(),0);await page.getByRole('button',{name:'只读查询已开启',exact:true}).click();await page.getByRole('button',{name:'开启只读查询',exact:true}).waitFor();
-  await page.locator('#dbx-cell-0-1').click();await page.getByRole('button',{name:'结果工具',exact:true}).click();await page.getByRole('menuitem',{name:'关联记录',exact:true}).click();await page.getByRole('button',{name:'打开关联记录',exact:true}).click();await page.getByRole('button',{name:'返回上一表',exact:true}).waitFor();
+  await page.getByRole('button',{name:'固定当前结果为对照 A',exact:true}).click();
+  await page.getByRole('button',{name:'比对当前结果与对照 A',exact:true}).click();
+  const comparison=page.getByRole('region',{name:'查询结果比对'});
+  await comparison.getByLabel('ID',{exact:true}).check();
+  await comparison.getByText('两份已加载结果没有差异',{exact:true}).waitFor();
+  await comparison.getByRole('button',{name:'返回查询',exact:true}).click();
+  const readOnly=page.getByRole('button',{name:/^连接只读：/});
+  await readOnly.click();await page.getByRole('button',{name:/^连接只读：开启/,pressed:true}).waitFor();
+  await firstCode.dblclick();assert.equal(await page.locator('.dbx-gedit').count(),0);
+  await readOnly.click();await page.getByRole('button',{name:/^连接只读：关闭/,pressed:false}).waitFor();
+  await firstCode.click();await page.getByRole('button',{name:'关联记录',exact:true}).click();await page.getByRole('button',{name:'打开关联记录',exact:true}).click();await page.getByRole('button',{name:'返回上一表',exact:true}).waitFor();
   await page.getByRole('button',{name:'关闭 test_table 标签 · NC测试库',exact:true}).click();
   await page.getByRole('button',{name:'返回上一表',exact:true}).click();
   await page.locator('.dbx-subtabs .title .dbx-mono').filter({hasText:'test_table'}).waitFor();
@@ -101,7 +110,8 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
    await page.locator('.dbx-filter-body').evaluate(el=>{el.scrollTop=0;});
    await page.getByRole('button',{name:'收起筛选',exact:true}).click();
    const collapsed=await page.locator('.dbx-filterbar').boundingBox();
-   assert.ok(collapsed.height < 60,name+' compact filter');
+   assert.ok(collapsed.height < m.filter.height,name+' collapse frees vertical space while retaining applied conditions');
+   assert.ok(await page.locator('.dbx-applied-filters').isVisible(),name+' applied conditions remain visible');
    assert.equal(await page.locator('.dbx-filter-body').isVisible(),false);
    assert.ok((await page.locator('.dbx-grid').boundingBox()).height > m.grid,name+' more result space');
    assert.ok(await header.getByRole('button',{name:'查询整表',exact:true}).isVisible());

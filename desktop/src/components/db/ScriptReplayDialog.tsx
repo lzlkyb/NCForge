@@ -1,13 +1,18 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import "../../db-console.css";
 import { Modal } from "../ui/Modal";
 import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
 import { downloadText } from "../../lib/resultExport";
-import { connOf, type SqlTab } from "../../lib/dbStore";
-import { ENV_LABEL } from "../../lib/dbApi";
+import { connOf, rtOf, type SqlTab } from "../../lib/dbStore";
+import { dbSourceOf, ENV_LABEL } from "../../lib/dbApi";
 import { isWrite } from "../../lib/sqlSplit";
 import { failuresToSql, useScriptReplay } from "../../lib/scriptReplay";
+import { canParameterizeQuery, canReviewQuery, queryParameters } from "../../lib/sqlQueryParameters";
+import { connectionKey } from "../../lib/dbResultContext";
+import { reviewFingerprint, type QueryReviewSource } from "../../lib/dbQueryReview";
+import { QueryReviewDialog } from "./QueryReviewDialog";
+import { SaveQueryTemplate } from "./SqlParameterDialog";
 
 const fmtSize = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -26,6 +31,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
   const conn = tab.connId ? connOf(tab.connId) : null;
   const { state, ignoreErrors, setIgnoreErrors, pick, run, cancel, reset } = useScriptReplay(tab);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [importAction, setImportAction] = useState<{ kind: "review" | "template"; source: QueryReviewSource } | null>(null);
 
   const running = state.phase === "running";
   const close = () => {
@@ -33,6 +39,15 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
   };
 
   const file = state.phase === "idle" ? null : state.file;
+  const singleQuery = file?.stmts.length === 1 && canReviewQuery(file.stmts[0].text) ? file.stmts[0].text : null;
+  const hasParameters = !!file?.stmts.some(s => canParameterizeQuery(s.text) && queryParameters(s.text).length > 0);
+  const prepare = (kind: "review" | "template") => {
+    if (!conn || !singleQuery) return;
+    const rt = rtOf(conn.id);
+    const schema = rt.currentSchema ?? rt.info?.schema;
+    setImportAction({ kind, source: { sql: singleQuery, connId: conn.id, source: dbSourceOf(conn), schema,
+      fingerprint: rt.status === "connected" ? reviewFingerprint(connectionKey(conn), conn.env) : undefined } });
+  };
   const writes = file ? file.stmts.filter((s) => isWrite(s.text)).length : 0;
   const prog = state.phase === "running" ? state.progress : null;
   const outcome = state.phase === "done" ? state.outcome : null;
@@ -124,6 +139,9 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
             </span>
           </div>
         )}
+        {hasParameters && <p className="dbx-sr-alert" data-tone="warn">
+          {singleQuery ? "此查询需要填写参数。打开复查草稿后执行，或保存为查询模板。" : "脚本中包含需要填写参数的查询，请将其单独打开并逐条执行。"}
+        </p>}
 
         {file && (
           <label className="dbx-sr-opt">
@@ -236,13 +254,20 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
         <button
           type="button"
           className="dbx-btn pri"
-          disabled={running || !file}
+          disabled={running || !file || hasParameters}
           onClick={() => void run()}
         >
           <Icon name="play" size={12} />
           {state.phase === "done" ? "再跑一次" : running ? "执行中…" : "开始回放"}
         </button>
+        {singleQuery && conn && !running && <>
+          <button type="button" className="dbx-btn" onClick={() => prepare("template")}>导入为查询模板</button>
+          <button type="button" className="dbx-btn" onClick={() => prepare("review")}>复查</button>
+        </>}
       </div>
+      {importAction?.kind === "review" && <QueryReviewDialog review={importAction.source} onClose={() => setImportAction(null)} />}
+      {importAction?.kind === "template" && conn && <SaveQueryTemplate {...importAction.source} connId={conn.id}
+        initialName={file?.name.replace(/\.sql$/i, "")} onClose={() => setImportAction(null)} />}
     </Modal>
   );
 }

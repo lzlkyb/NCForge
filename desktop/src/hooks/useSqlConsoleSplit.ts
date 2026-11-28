@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 const STORAGE_KEY = "ncforge-db-result-height";
 const MIN_RESULT = 90;
 const MIN_EDITOR = 140;
-const SPLITTER = 5;
 export type SqlConsoleFocus = "split" | "editor" | "results";
 interface ConsoleLayout { preferred: number; focus: SqlConsoleFocus }
 function savedHeight(): number {
@@ -16,6 +15,7 @@ function savedHeight(): number {
 /** 保存用户偏好，实际高度随可用空间限制；缩小窗口不能覆盖正常窗口的偏好。 */
 export function useSqlConsoleSplit(tabId: string) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const splitterRef = useRef<HTMLDivElement>(null);
   const dragCleanup = useRef<(() => void) | null>(null);
   const [dragging, setDragging] = useState(false);
   const [initialHeight] = useState(savedHeight);
@@ -23,22 +23,37 @@ export function useSqlConsoleSplit(tabId: string) {
   const preferred = layouts[tabId]?.preferred ?? initialHeight;
   const focus = layouts[tabId]?.focus ?? "split";
   const preferredRef = useRef(new Map<string, number>());
-  const [bodyHeight, setBodyHeight] = useState(0);
-  const max = bodyHeight > 0 ? Math.max(MIN_RESULT, bodyHeight - MIN_EDITOR - SPLITTER) : preferred;
+  const [{ bodyHeight, splitterHeight }, setGeometry] = useState({ bodyHeight: 0, splitterHeight: 0 });
+  const availableResults = (body: number, splitter: number) => Math.max(MIN_RESULT, body - MIN_EDITOR - splitter);
+  const max = bodyHeight > 0 ? availableResults(bodyHeight, splitterHeight) : preferred;
   const height = Math.min(preferred, max);
 
   // 首次绘制前限制保存的高度，避免在低窗口先用原始偏好挤压编辑器。
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
-    const measure = () => { if (body.clientHeight > 0) setBodyHeight(body.clientHeight); };
+    const splitter = splitterRef.current;
+    const measure = () => {
+      const bodyHeight = body.clientHeight;
+      const measuredHeight = splitter?.offsetHeight ?? 0;
+      if (bodyHeight <= 0) return;
+      setGeometry(previous => {
+        // Density can resize the handle independently of the console. Keep the
+        // last nonzero measurement while focus mode or an inactive tab hides it.
+        const splitterHeight = measuredHeight || previous.splitterHeight;
+        return bodyHeight === previous.bodyHeight && splitterHeight === previous.splitterHeight
+          ? previous : { bodyHeight, splitterHeight };
+      });
+    };
     const observer = new ResizeObserver(measure);
-    observer.observe(body); measure();
+    observer.observe(body);
+    if (splitter) observer.observe(splitter);
+    measure();
     return () => { observer.disconnect(); dragCleanup.current?.(); };
   }, []);
   useLayoutEffect(() => () => { dragCleanup.current?.(); }, [tabId]);
 
-  const currentMax = () => Math.max(MIN_RESULT, (bodyRef.current?.clientHeight || bodyHeight) - MIN_EDITOR - SPLITTER);
+  const currentMax = () => availableResults(bodyRef.current?.clientHeight || bodyHeight, splitterRef.current?.offsetHeight || splitterHeight);
   const change = (value: number) => {
     const next = Math.max(MIN_RESULT, Math.min(currentMax(), value));
     preferredRef.current.set(tabId, next);
@@ -88,5 +103,5 @@ export function useSqlConsoleSplit(tabId: string) {
     else return;
     event.preventDefault(); save();
   };
-  return { bodyRef, height, resultHeight: focus === "results" ? bodyHeight || height : height, focus, setFocus, min: MIN_RESULT, max, startDrag, onKeyDown, dragging };
+  return { bodyRef, splitterRef, height, resultHeight: focus === "results" ? bodyHeight || height : height, focus, setFocus, min: MIN_RESULT, max, startDrag, onKeyDown, dragging };
 }

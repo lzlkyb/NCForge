@@ -14,7 +14,7 @@ import { guessTable } from "../../lib/resultExport";
 import { statsText, statsTitle } from "../../lib/dbStats";
 import { appendResultQuery, reSortOnServer, snapshotReplayQuery } from "../../lib/dbResultActions";
 import { useColumnZh } from "../../lib/dbColumnZh";
-import { connOf, isRunning, loadMore, rtOf, useConnRt, useConnOf, useDbSelector, type ResultEntry, type SqlTab } from "../../lib/dbStore";
+import { connOf, isRunning, loadMore, patchTab, rtOf, sqlTabOf, useConnRt, useConnOf, useDbSelector, type ResultEntry, type SqlTab } from "../../lib/dbStore";
 import { resultPairOf } from "../../lib/dbResultLayout";
 import { resultTargetIssue } from "../../lib/dbResultContext";
 import { useTxEpoch } from "../../lib/dbTxEpoch";
@@ -26,6 +26,7 @@ import { ResultFollowupDialog, ResultRelationPicker } from "./ResultFollowupDial
 import { toast } from "../ui/toast";
 import type { Cell } from "../../lib/dbApi";
 import { querySnippet } from "../../lib/dbSnippets";
+import { executedQuerySource, queryGridLayoutKey, queryTemplateLayoutKey, reviewFingerprint, reviewSqlMatches } from "../../lib/dbQueryReview";
 
 /**
  * 有行数据的结果。`dbms_sql.return_result` 可能一次带回多个结果集，
@@ -33,7 +34,7 @@ import { querySnippet } from "../../lib/dbSnippets";
  *
  * 复制导出绑定本次结果来源；隐式结果集只允许导出已读取数据。
  */
-type RowsEntryProps = { tab: Pick<SqlTab, "id" | "connId" | "slot" | "run" | "maxRows" | "timeoutSec">; entry: ResultEntry; isLast: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; onReviewOriginal?:(sql:string)=>void };
+type RowsEntryProps = { tab: Pick<SqlTab, "id" | "connId" | "slot" | "run" | "maxRows" | "timeoutSec" | "review" | "tx">; entry: ResultEntry; isLast: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; onReviewOriginal?:(sql:string)=>void };
 
 export const RowsEntryView = memo(function RowsEntryView(props: RowsEntryProps) {
   const [{ pick, visited }, setSets] = useState({ pick: 0, visited: [0] });
@@ -83,7 +84,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   const editData = useResultSetEdit({
     tabId: tab.id, connId: entry.boundQuery || snapshotOnly ? null : tab.connId, slot: tab.slot, sql: entry.sql, columns, rows: baseRows,
     // 写回按执行时的 schema 限定表名：之后切默认 schema 也不会改到同名表的另一份。
-    schema: entry.context?.schema,
+    schema: entry.context?.schema, context: entry.context,
   });
   const rows = entry.disconnected ? baseRows : editData.rows;
   // 切结果标签 / 关文档会卸载这个视图，本地改动就没了：把「还有几处没写回」登记出去，
@@ -109,11 +110,15 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   /** 列名 → NC 中文名。查不到（非 NC 库 / 算出来的列）时表头照旧显示类型。 */
   const zh = useColumnZh(tab.connId, entry.sql, columns);
   const table = guessTable(entry.sql);
+  const projection = table || columns.map(c => c.name).join("|");
   const source = useMemo(() => analyzeSql(entry.sql), [entry.sql]);
   const runtime = useConnRt(tab.connId);
   const connection = useConnOf(tab.connId);
   const schema = entry.context?.schema;
-  const template = useMemo(() => querySnippet(tab.connId, schema, entry.sql), [tab.connId, schema, entry.sql]);
+  const reviewTarget = tab.review && reviewSqlMatches(tab.review.sql, entry.sql) ? tab.review.target : undefined;
+  const template = useMemo(() => querySnippet(entry.context?.connId ?? tab.connId, schema, entry.sql,
+    entry.context?.connectionKey ? reviewFingerprint(entry.context.connectionKey, entry.context.env) : undefined),
+  [tab.connId, schema, entry.sql, entry.context]);
   const targetIssue = resultTargetIssue(entry.context, connection, runtime.currentSchema ?? runtime.info?.schema);
   const canFollow = !!entry.context && !!tab.connId && !snapshotOnly && !sets.length && !isRunning(tab) && !targetIssue;
   const sameOwner = !source.table?.includes(".") || source.table.split(".")[0].toUpperCase() === schema?.toUpperCase();
@@ -144,8 +149,15 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
         columns={columns}
         rows={rows}
         table={table}
-        layoutKey={`${tab.connId}:${table || columns.map(c=>c.name).join("|")}`}
-        templateLayoutKey={template && `template:${JSON.stringify([template.id, tab.connId, schema ?? ""])}`}
+        layoutKey={entry.context ? queryGridLayoutKey(entry.context, projection) : `${tab.connId}:${projection}`}
+        legacyLayoutKey={`${tab.connId}:${projection}`}
+        templateLayoutKey={template && queryTemplateLayoutKey(template.id, tab.connId, schema)}
+        initialLayout={reviewTarget ? tab.review?.layout : undefined}
+        onLayoutChange={reviewTarget ? layout => {
+          const latest = sqlTabOf(tab.id)?.review;
+          if (latest?.target === reviewTarget) patchTab<SqlTab>(tab.id, { review: { ...latest, layout } });
+        } : undefined}
+        review={entry.context ? executedQuerySource(entry.context, entry.sql, entry.parameterTypes ?? template?.parameterTypes) : undefined}
         requery={canFollow ? match => {
           const query = resultFilterQuery(entry.sql, columns, match, !!entry.boundQuery);
           if (query) setFollowup(query);
@@ -268,6 +280,8 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
         rows={rows}
         pk={editData.pk}
         zh={zh}
+        target={entry.context && [entry.context.source, entry.context.schema, editData.diagnostics.table].filter(Boolean).join(" · ")}
+        autoCommit={(tab.slot ? tab.tx : runtime.tx)?.autoCommit}
         saving={editData.saving}
         onUndo={editData.undoChange}
         onUndoAll={editData.reset}

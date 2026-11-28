@@ -8,6 +8,7 @@ export interface ResultExecutionContext {
   readonly connId: string;
   readonly source: string;
   readonly connectionKey: string;
+  readonly env?: DbConn["env"];
   readonly schema?: string;
   readonly sql: string;
   readonly startedAt: number;
@@ -17,7 +18,7 @@ export interface ResultExecutionContext {
 /** Names and environment are labels; changing a database address/account changes the execution target. */
 export const connectionKey = (conn: DbConn | null) => conn ? JSON.stringify([conn.url, conn.user, conn.engine, conn.source, conn.propDs]) : "";
 export function captureResultContext(connId: string, conn: DbConn | null, schema: string | undefined, sql: string, target?: SqlRunTarget): ResultExecutionContext {
-  return Object.freeze({ connId, source: dbSourceOf(conn), connectionKey: connectionKey(conn), schema, sql, startedAt: Date.now(),
+  return Object.freeze({ connId, source: dbSourceOf(conn), connectionKey: connectionKey(conn), env: conn?.env, schema, sql, startedAt: Date.now(),
     target: target ? Object.freeze({ ...target }) : undefined });
 }
 export function resultTargetIssue(context: ResultExecutionContext | undefined, conn: DbConn | null, schema: string | undefined): string | null {
@@ -26,6 +27,11 @@ export function resultTargetIssue(context: ResultExecutionContext | undefined, c
   if (conn.id !== context.connId || connectionKey(conn) !== context.connectionKey) return "连接目标已变化。当前显示旧结果，请先核对连接，再重新执行 SQL。";
   if (context.schema !== undefined && schema !== context.schema) return `当前 schema 已变化；此结果来自 ${context.schema || "登录账号"}，请切回该 schema 或重新执行查询`;
   return null;
+}
+
+export function writeTargetIssue(context: ResultExecutionContext, conn: DbConn | null, schema: string | undefined): string | null {
+  if (conn && context.env !== undefined && conn.env !== context.env) return "连接环境已变化，请重新查询并复核改动。";
+  return resultTargetIssue(context, conn, schema);
 }
 
 /** The editor supplies the executed range. Other statements can change without making this result stale. */

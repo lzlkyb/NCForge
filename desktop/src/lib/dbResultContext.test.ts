@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captureResultContext, connectionKey, resultSqlState, resultTargetIssue } from "./dbResultContext";
+import { captureResultContext, connectionKey, resultSqlState, resultTargetIssue, writeTargetIssue } from "./dbResultContext";
 import { splitStatements } from "./sqlSplit";
 import type { DbConn } from "./dbApi";
 
@@ -14,6 +14,7 @@ describe("不可变结果身份", () => {
     const renamed={...conn,name:"已改名",env:"prod" as const};
     expect(context.source).toContain("NC 测试 · 测试");
     expect(resultTargetIssue(context,renamed,"SCHEMA_A")).toBeNull();
+    expect(writeTargetIssue(context,renamed,"SCHEMA_A")).toContain("连接环境已变化");
     expect(resultTargetIssue(context,renamed,"SCHEMA_B")).toContain("SCHEMA_A");
     expect(resultTargetIssue(context,{...conn,user:"OTHER"},"SCHEMA_A")).toContain("连接目标已变化");
     expect(resultTargetIssue(context,null,"SCHEMA_A")).toContain("无法找到这份结果的原连接");

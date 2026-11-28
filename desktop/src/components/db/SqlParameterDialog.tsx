@@ -2,17 +2,24 @@ import { useRef, useState } from "react";
 import { Modal } from "../ui/Modal";
 import { addSnippet, type QueryParameterType } from "../../lib/dbSnippets";
 import type { BoundCell } from "../../lib/dbApi";
-import { parameterizeLiteral, queryParameters } from "../../lib/sqlQueryParameters";
+import { canReviewQuery, parameterizeLiteral, queryParameters } from "../../lib/sqlQueryParameters";
+import { saveLayout } from "../../lib/dbResultTools";
+import { queryTemplateLayoutKey, type QueryReviewSource } from "../../lib/dbQueryReview";
 import { toast } from "../ui/toast";
 import "./sql-parameters.css";
 
-export function SaveQueryTemplate({ sql, connId, schema, onClose }: { sql: string; connId: string; schema?: string; onClose: () => void }) {
+export function SaveQueryTemplate({ sql, connId, schema, source, fingerprint, parameterTypes, layout, initialName = "", onClose }: QueryReviewSource & {
+  connId: string; initialName?: string; onClose: () => void;
+}) {
   const [draft, setDraft] = useState(sql);
   const selection = useRef<[number, number]>([0, 0]);
   const [parameter, setParameter] = useState("");
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialName);
   const [error, setError] = useState("");
-  const [types, setTypes] = useState<Record<string, QueryParameterType>>({});
+  const [types, setTypes] = useState<Record<string, QueryParameterType>>(parameterTypes ?? {});
+  const names = queryParameters(draft);
+  const canSave = !!title.trim() && names.length > 0 && canReviewQuery(draft);
+  const typeOf = (name: string) => Object.prototype.hasOwnProperty.call(types, name) ? types[name] : "text";
   const replace = () => {
     const next = parameterizeLiteral(draft, ...selection.current, parameter.trim());
     if (next === null) return setError("请选中一个完整的字符串（含引号）或数字，并输入有效的参数名。");
@@ -21,22 +28,32 @@ export function SaveQueryTemplate({ sql, connId, schema, onClose }: { sql: strin
     setError("");
   };
   return <Modal open onClose={onClose} ariaLabel="保存为查询模板" className="modal-surface dbx-parameter-dialog">
-    <form onSubmit={event => { event.preventDefault(); addSnippet({ name: title, sql: draft, connId, schema, parameterTypes: types }); toast("已保存到 SQL 片段", "success"); onClose(); }}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!canSave) return;
+      const snippet = addSnippet({ name: title, sql: draft, connId, schema, source, fingerprint,
+        parameterTypes: Object.fromEntries(names.map(name => [name, typeOf(name)])) });
+      try {
+        if (layout) saveLayout(queryTemplateLayoutKey(snippet.id, connId, schema), layout);
+        toast("已保存查询模板，可从执行历史复查", "success");
+      } catch { toast("已保存查询模板，列布局未能保存", "warning"); }
+      onClose();
+    }}>
       <h2>保存为查询模板</h2>
       <label>模板名称 <input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="如：按单号查采购订单" /></label>
-      <p className="dbx-muted">选中要换成参数的值。字符串需连引号一起选中。</p>
+      <p className="dbx-muted">{names.length ? "可直接保留已有参数，也可选择其他值替换为参数。" : "选中要换成参数的值。字符串需连引号一起选中。"}</p>
       <textarea aria-label="模板 SQL" className="dbx-mono" rows={7} readOnly value={draft}
         onSelect={event => { selection.current = [event.currentTarget.selectionStart, event.currentTarget.selectionEnd]; }} />
       <div className="dbx-parameter-field">
         <label>参数名 <input placeholder="如 bill_no" value={parameter} onChange={event => setParameter(event.target.value)} /></label>
         <button type="button" className="dbx-btn" onClick={replace}>替换为参数</button>
       </div>
-      {queryParameters(draft).map(name => <label key={name}>:{name} 类型 <ParameterTypeSelect name={name} value={types[name] ?? "text"}
+      {names.map(name => <label key={name}>:{name} 类型 <ParameterTypeSelect name={name} value={typeOf(name)}
         onChange={type => setTypes(current => ({ ...current, [name]: type }))} /></label>)}
       {error && <p className="dbx-parameter-error" role="alert">{error}</p>}
       <div className="dbx-parameter-footer">
         <button type="button" className="dbx-btn" onClick={onClose}>取消</button>
-        <button type="submit" className="dbx-btn pri" disabled={!title.trim() || draft === sql}>保存模板</button>
+        <button type="submit" className="dbx-btn pri" disabled={!canSave}>保存模板</button>
       </div>
     </form>
   </Modal>;

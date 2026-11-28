@@ -80,13 +80,13 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
     : `${filter.conditions.length ? `${filter.conditions.length} 项条件 · ${filter.join === "and" ? "全部满足" : "任一满足"}` : "无筛选条件"} · ${filter.sort || "主键"}${filter.descending ? "降序" : "升序"}`;
   return <div className="dbx-filterbar" data-expanded={expanded}>
     <div className="dbx-filter-header dbx-table-filter-header">
+      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "spinner" : "play"} size={12} />查询整表</button>
       <button type="button" className="dbx-btn ghost" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(v => !v)}><Icon name={expanded ? "chevronDown" : "sliders"} size={14} />{expanded ? "收起筛选" : "更多筛选"}</button>
-      <span className="dbx-filter-summary" title={summary}>{!advanced && applied && JSON.stringify(filter) === JSON.stringify(applied) ? "" : `待查询：${summary}`}</span>
       {dr && <button type="button" className="dbx-btn" aria-pressed={!!undeleted} disabled={!useQuick}
         onClick={() => undeleted && applied ? void apply({ ...applied, conditions: applied.conditions.filter(c => c !== undeleted) }) : queryValue(dr.name, "0")}>未删除</button>}
+      <span className="dbx-filter-summary" title={summary}>{!advanced && applied && JSON.stringify(filter) === JSON.stringify(applied) ? "" : `待查询：${summary}`}</span>
       {onImport && <button type="button" className="dbx-btn" disabled={!!importBlocked}
         title={importBlocked || "从 CSV / JSON / XLSX 文件导入数据到这张表"} onClick={onImport}><Icon name="upload" size={12} />导入</button>}
-      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "spinner" : "play"} size={12} />查询整表</button>
       {transactions}
     </div>
     {!!applied?.conditions.length && <div className="dbx-applied-filters" aria-label="已生效的整表筛选">

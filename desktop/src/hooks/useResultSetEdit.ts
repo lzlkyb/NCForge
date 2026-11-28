@@ -3,11 +3,11 @@ import { toast } from "../components/ui/toast";
 import { friendlyDbError, isLobPreview } from "../lib/db";
 import { canEditCell, blockedCellReason, writeCellWithTwins, type CellRuleContext } from "../lib/resultEditRules";
 import { dbApi, type Cell, type ColumnMeta } from "../lib/dbApi";
-import { confirmProdWrite } from "../lib/dbConfirm";
-import type { RowChange } from "../lib/dbOptimisticEdit";
 import { rowsWithDrafts } from "../lib/tableRows";
 import { patchTab, setTx, setTxNotice, type SqlTab } from "../lib/dbStore";
 import { beginOperation } from "../lib/operations";
+import type { ResultExecutionContext } from "../lib/dbResultContext";
+import { confirmWriteTarget, currentWriteTargetIssue } from "../lib/dbWriteTarget";
 import { dbTaskSpec } from "../lib/dbOperations";
 import { useResultSetDrafts } from "./useResultSetDrafts";
 import { useResultSetPlan } from "./useResultSetPlan";
@@ -28,7 +28,7 @@ import type { GridEdit } from "../components/db/gridEdit";
  * 显示行（`applied`），不回写 store——结果集是执行时的一次快照，
  * 改了就与「再执行一次会看到什么」分叉。
  */
-export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, schema }: {
+export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, schema, context }: {
   tabId: string;
   connId: string | null;
   slot?: string | null;
@@ -37,6 +37,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
   rows: Cell[][];
   /** 执行这条 SQL 时的默认 schema；写回与表结构读取都用它限定，之后切 schema 也不会串表。 */
   schema?: string;
+  context?: ResultExecutionContext;
 }) {
   const model = useResultSetEditModel({ connId, sql, schema, columns });
   const { tableRef, rowidCol, sourceName, twinsOf, keyInfo, usable, blocked } = model;
@@ -168,11 +169,6 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
   });
   const changes = planned.changes;
 
-  const plan = useCallback((): RowChange[] | null => {
-    if (planned.error) { toast(planned.error, "error"); return null; }
-    return changes.length ? changes : null;
-  }, [planned.error, changes]);
-
   const count = changes.length;
   const planError = planned.error;
   /** 有任何未写回改动（含还没填值的新增草稿行）：换页 / 关标签前要问一句。 */
@@ -180,8 +176,11 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
 
   const save = useCallback(() => {
     if (!connId || !usable) return;
-    const changes = plan();
-    if (!changes?.length) return;
+    const targetIssue = () => currentWriteTargetIssue(connId, context, { tabId, slot });
+    const issue = targetIssue();
+    if (issue) { toast(issue, "warning"); return; }
+    if (planned.error) { toast(planned.error, "error"); return; }
+    if (!changes.length) return;
     // 连按两次 Ctrl+S 会跑两遍写回循环（第一次还停在逐条 `execBound` 上），新增行就被插两次。
     // 表页一直用操作中心去重（`useTableSave` 的 `beginOperation` 返回 null 即已在跑），
     // 结果页补上同一道闸；顺带得到进度与任务中心里的一条记录。
@@ -190,10 +189,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     );
     if (!task) return;
     void (async () => {
-      if (!(await confirmProdWrite(tabId, connId, changes.map(c => c.sql).join(";\n"), { schema, rows: changes.length }))) {
-        task.finish("cancelled", "未确认写回，未执行写入");
-        return;
-      }
+      if (!(await confirmWriteTarget(task, targetIssue, tabId, connId, changes, schema))) return;
       setSaving(true);
       // 新的写入让上一条「提交失败 / 结果待核对」的横幅过时：状态条重新从这次事实说起。
       setTxNotice(connId, slot ?? null, tabId, undefined);
@@ -204,6 +200,8 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
         : ` 前 ${done} 行已写入当前会话，请核对事务状态。`;
       try {
         for (const change of changes) {
+          const changedTarget = targetIssue();
+          if (changedTarget) throw new Error(changedTarget);
           task.update({ phase: `写回第 ${done + 1} / ${changes.length} 条`, progress: { done, total: changes.length } });
           const r = await dbApi.execBound(connId, change.sql, change.params, 1, 60, slot ?? null);
           // 写回同样要记事务计数：不记的话库里已经有未提交的 DML，界面却还说「没有未提交事务」，
@@ -261,7 +259,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
         setSaving(false);
       }
     })();
-  }, [connId, usable, plan, tabId, slot, drafts, schema]);
+  }, [connId, usable, planned.error, changes, tabId, slot, drafts, schema, context]);
 
   return {
     edit,

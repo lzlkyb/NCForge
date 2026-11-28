@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { SqlToolbar } from "./SqlToolbar";
-import { SqlEditor, type SqlEditorApi, type SqlExecutionScope, type SqlRunMode, type RunStmt } from "./SqlEditor";
+import { SqlEditor, type SqlEditorApi, type SqlExecutionScope, type RunStmt } from "./SqlEditor";
 import { ResultPanel } from "./ResultPanel";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { SnippetDrawer } from "./SnippetDrawer";
@@ -12,22 +12,22 @@ import { ValueSearchDialog } from "./ValueSearchDialog";
 import { ScriptReplayDialog } from "./ScriptReplayDialog";
 import { SqlDangerDialog } from "./SqlDangerDialog";
 import { SqlOutlineBar } from "./SqlOutlineBar";
-import { explain, newConsole, runStatements } from "../../lib/dbActions";
-import { dangerousStatements } from "../../lib/sqlDanger";
+import { explain, newConsole } from "../../lib/dbActions";
 import { cancelOperation, getOperations } from "../../lib/operations";
-import { dbApi, dbSourceOf } from "../../lib/dbApi";
-import { connectionKey } from "../../lib/dbResultContext";
+import { dbApi } from "../../lib/dbApi";
 import { sqlQuickFixes } from "../../lib/sqlQuickFix";
-import { bindQuery, canParameterizeQuery, queryParameters } from "../../lib/sqlQueryParameters";
 import { SqlParameterDialog } from "./SqlParameterDialog";
+import { QueryReviewDialog } from "./QueryReviewDialog";
 import { friendlyDbError } from "../../lib/db";
 import { guessTable } from "../../lib/resultExport";
-import { changeSchema, closeSessionPanel, columnsOf, connOf, isRunning, openSessionPanel, rtOf, sqlTabOf, useDbSelector, type SqlTab } from "../../lib/dbStore";
+import { changeSchema, closeSessionPanel, columnsOf, isRunning, openSessionPanel, sqlTabOf, useDbSelector, type SqlTab } from "../../lib/dbStore";
 import { repairResultContext } from "../../lib/dbQuickFixContext";
 import { useSqlConsoleSplit, type SqlConsoleFocus } from "../../hooks/useSqlConsoleSplit";
-import { useSqlRunConfirm } from "../../hooks/useSqlRunConfirm";
+import { useSqlConsoleRun } from "../../hooks/useSqlRunConfirm";
 import { useViewActive } from "../../lib/viewActivity";
-import { querySnippet, updateSnippet } from "../../lib/dbSnippets";
+import { updateSnippet } from "../../lib/dbSnippets";
+import { reviewSqlMatches, reviewTargetLabel, reviewTargetMatches } from "../../lib/dbQueryReview";
+import { Icon } from "../ui/icon";
 import "../../db-execution.css";
 /** SQL 控制台：工具条 / 事务条 / 编辑器 / 可拖高度的结果区 / 历史与会话抽屉。 */
 
@@ -39,8 +39,6 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
   const [scope,setScope]=useState<SqlExecutionScope | null>(null);
   const [outline, setOutline] = useState<{ tabId: string; statements: RunStmt[] } | null>(null);
   const revealOutline = useCallback((line: number) => api.current?.reveal(line), []);
-  const scopeRef = useRef(scope); scopeRef.current = scope;
-  const executingScopes = useRef(new Map<string, SqlExecutionScope>());
   const activeTabId = useRef(tab.id); activeTabId.current = tab.id;
   /** 右侧抽屉：历史与片段互斥（同一列位置，同时开就挤成两栏了）。 */
   const [side, setSide] = useState<"history" | "snips" | "memory" | null>(null);
@@ -52,94 +50,25 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
   const [vsOpen, setVsOpen] = useState(false);
   /** 回放 .sql 文件（按名字取文件，不进编辑器）。 */
   const [srOpen, setSrOpen] = useState(false);
+  const [changeReviewTarget, setChangeReviewTarget] = useState(false);
+  const reviewMismatch = useDbSelector(state => {
+    if (!tab.review || !tab.connId) return !!tab.review;
+    const runtime = state.rt[tab.connId];
+    return !reviewTargetMatches(tab.review.target, state.conns.find(conn => conn.id === tab.connId) ?? null, runtime?.currentSchema ?? runtime?.info?.schema);
+  });
   const tabId = tab.id;
-  // 危险语句确认 / 参数输入两个弹框；切标签、换连接时 hook 里一起清掉。
-  const { danger, askDanger, takeDanger, cancelDanger, parameters, setParameters } = useSqlRunConfirm(tabId, tab.connId);
+  const { run, danger, confirmDanger, cancelDanger, parameters, setParameters, executingScopes } = useSqlConsoleRun(tab, api, scope, activeRef, activeTabId);
   useEffect(()=>{const insert=(e:Event)=>{const v=(e as CustomEvent<{tabId:string;text:string}>).detail;if(v.tabId===tab.id) api.current?.insert(v.text);};window.addEventListener("ncforge-db-insert-name",insert);return()=>window.removeEventListener("ncforge-db-insert-name",insert);},[tab.id]);
 
-  const execute = useCallback(
-    async (mode: SqlRunMode, stmts: RunStmt[], collectStats: boolean, bound?: { bindings?: ReturnType<typeof bindQuery>[]; targetCurrent?: () => boolean; dangerConfirmed?: boolean }) => {
-      const executionScope = { tabId, selected: mode === "auto" && scopeRef.current?.tabId === tabId && scopeRef.current.selected, statements: stmts };
-      api.current?.markRun?.(stmts);
-      executingScopes.current.set(tabId, executionScope);
-      try {
-        const outcome = await runStatements(tabId, stmts, { collectStats, ...bound });
-        if (outcome.failLine && activeRef.current && activeTabId.current === tabId && api.current?.canRevealExecutionError?.(stmts[0])) {
-          if (outcome.failColumn !== undefined) api.current.reveal(outcome.failLine, outcome.failColumn);
-          else api.current.reveal(outcome.failLine);
-        }
-      } finally {
-        if (executingScopes.current.get(tabId) === executionScope) executingScopes.current.delete(tabId);
-      }
-    },
-    [tabId],
-  );
-
-  /**
-   * 执行入口。危险语句在这里先拦一次：没有 WHERE 的 UPDATE / DELETE 弹框确认，
-   * DROP / TRUNCATE 只给一条 warning——删表的人通常是有意的，每次都拦会变成点确认训练。
-   */
-  const run = useCallback(
-    async (mode: SqlRunMode, collectStats = false) => {
-      const stmts = api.current?.target(mode) ?? [];
-      if (stmts.length === 0) {
-        toast(mode === "current" ? "光标处没有语句" : "执行范围内没有可执行的语句", "info");
-        return;
-      }
-      const names = [...new Set(stmts.flatMap(s => {
-        const names = queryParameters(s.text);
-        return names.length && canParameterizeQuery(s.text) ? names : [];
-      }))];
-      if (tab.connId && names.length) {
-        if (stmts.length !== 1) return toast("请单独执行带参数的查询。", "info");
-        const connId = tab.connId;
-        const conn = connOf(connId), identity = connectionKey(conn);
-        const currentSchema = () => rtOf(connId).currentSchema ?? rtOf(connId).info?.schema;
-        const schema = currentSchema();
-        const targetCurrent = () => activeRef.current && activeTabId.current === tabId &&
-          sqlTabOf(tabId)?.connId === connId && connectionKey(connOf(connId)) === identity &&
-          (schema === undefined || currentSchema() === schema);
-        setParameters({
-          names, target: [dbSourceOf(conn), schema ?? conn?.user].filter(Boolean).join(" · "),
-          snippet: querySnippet(connId, schema, stmts[0].text),
-          submit: values => {
-            setParameters(null);
-            if (!targetCurrent()) return toast("执行目标已变化，请重新发起查询。", "warning");
-            void execute(mode, stmts, false, { bindings: [bindQuery(stmts[0].text, values)], targetCurrent });
-          },
-        });
-        return;
-      }
-      const found = dangerousStatements(stmts.map((s) => s.text));
-      for (const item of found) if (item.finding.advisory) toast(`这条语句不可撤销：${item.finding.verb} ${item.finding.table}`, "warning");
-      const blocked = found.filter((item) => !item.finding.advisory);
-      if (blocked.length > 0 && tab.connId) {
-        // 语句在这一刻已经取出来了：等用户在框里按「仍要执行」时编辑器可能已经改过，
-        // 那就不是他确认过的那一条了。
-        askDanger({ tabId, mode, stmts, collectStats }, blocked, stmts.length);
-        return;
-      }
-      // `dangerConfirmed`：危险语句已经在这里问过（advisory 也 toast 过），
-      // 不再让 `runStatements` 里的闸门问第二遍。
-      await execute(mode, stmts, collectStats, { dangerConfirmed: true });
-    },
-    [execute, tab.connId, tabId, askDanger, setParameters],
-  );
-
-  const confirmDanger = () => {
-    const p = takeDanger();
-    // 双保险：切标签的 effect 已经清过，这里再核一次标签身份
-    if (p && p.tabId !== tabId) { toast("标签已切换，这次执行已取消", "info"); return; }
-    if (p) void execute(p.mode, p.stmts, p.collectStats, { dangerConfirmed: true });
-  };
-
   const onExplain = () => {
+    if (reviewMismatch) return toast("请先核对复查执行目标。", "warning");
     const s = api.current?.target("current")[0];
     if (s) void explain(tabId, s.text);
   };
 
   /** 导出用的是「光标处这条语句」，不是编辑区全部——和「执行」的取值口径保持一致。 */
   const onExport = () => {
+    if (reviewMismatch) return toast("请先核对复查执行目标。", "warning");
     const s = api.current?.target("current")[0];
     if (!s) return toast("光标处没有语句", "info");
     setExp({ sql: s.text, table: guessTable(s.text) });
@@ -193,13 +122,21 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
         sessionsOpen={sessOpen}
         onSessions={() => (sessOpen ? closeSessionPanel() : openSessionPanel(tab.connId))}
       />
+      {tab.review && <div className={`dbx-review-target${reviewMismatch ? " mismatch" : ""}`} role="status">
+        <Icon name="querySource" size={14} />
+        <span>{reviewMismatch ? "请核对复查目标" : "复查目标"} · {reviewTargetLabel(tab.review.target)}</span>
+        <button type="button" className="dbx-btn ghost" onClick={() => setChangeReviewTarget(true)}>更换复查目标</button>
+      </div>}
+      {changeReviewTarget && tab.review && <QueryReviewDialog review={{ ...tab.review.target, sql: tab.sql,
+        parameterTypes: reviewSqlMatches(tab.sql, tab.review.sql) ? tab.review.parameterTypes : undefined,
+        layout: reviewSqlMatches(tab.sql, tab.review.sql) ? tab.review.layout : undefined }} onClose={() => setChangeReviewTarget(false)} />}
       {/* 多语句脚本的导航：点了跳到该语句首行。条数少时组件自己返回 null。 */}
       {outline?.tabId === tab.id && <SqlOutlineBar statements={outline.statements} onPick={revealOutline} />}
       {danger && tab.connId && (
         <SqlDangerDialog items={danger.items} total={danger.total} connId={tab.connId} slot={tab.slot ?? null} onCancel={cancelDanger} onConfirm={confirmDanger} />
       )}
       {parameters && <SqlParameterDialog names={parameters.names} target={parameters.target} onClose={() => setParameters(null)} onRun={parameters.submit}
-        initialTypes={parameters.snippet?.parameterTypes} onSaveTypes={parameters.snippet ? parameterTypes => updateSnippet(parameters.snippet!.id, { parameterTypes }) : undefined} />}
+        initialTypes={parameters.initialTypes ?? parameters.snippet?.parameterTypes} onSaveTypes={parameters.snippet ? parameterTypes => updateSnippet(parameters.snippet!.id, { parameterTypes }) : undefined} />}
       {exp && tab.connId && (
         <InsertExportDialog tabId={tab.id}
           connId={tab.connId}
@@ -225,6 +162,7 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
           <SqlEditor tabId={tab.id} initial={tab.sql} onRun={(m) => void run(m)} apiRef={api} onScope={setScope} onOutline={setOutline} visible={active && split.focus !== "results"} />
           <div
             className="dbx-splitbar"
+            ref={split.splitterRef}
             hidden={split.focus !== "split"}
             role="separator"
             aria-orientation="horizontal"
@@ -275,10 +213,10 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
           <HistoryDrawer
             connId={tab.connId}
             onClose={() => setSide(null)}
-            onPick={(sql, runNow) => {
+            onPick={(sql, runNow, target) => {
               api.current?.setText(sql);
               // 显式选择「填入并执行」后整段执行（可能是脚本）
-              if (runNow && sqlTabOf(tabId)) void run("script");
+              if (runNow && sqlTabOf(tabId)) void run("script", false, target);
             }}
           />
         )}
