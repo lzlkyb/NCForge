@@ -20,7 +20,9 @@ vi.mock("../lib/dbConfirm", async (io) => {
 });
 
 import { useResultSetEdit } from "./useResultSetEdit";
-import { __resetDbForTest, connect, rtOf, setConns } from "../lib/dbStore";
+import { __resetDbForTest, connect, rtOf, setConns, txAction } from "../lib/dbStore";
+import { __resetTxEpochForTest, bumpTxEpoch } from "../lib/dbTxEpoch";
+import { getOperations } from "../lib/operations";
 import type { Cell, ColumnMeta } from "../lib/dbApi";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,6 +50,7 @@ beforeEach(async () => {
   localStorage.clear();
   mocks.invoke.mockReset();
   __resetDbForTest();
+  __resetTxEpochForTest();
   tableArg = null;
   mocks.invoke.mockImplementation((cmd: string, args: Record<string, unknown>) => {
     if (cmd === "db_connect") return Promise.resolve({ url: "jdbc:oracle:thin:@h:1521/t", user: "u", autoCommit: false });
@@ -250,6 +253,82 @@ it("同一格连改两次：第二次的原值守卫用第一次写回后的值�
   expect(calls[1].params).toContain("b");
   expect(calls[1].params).toContain("c");
   expect(calls[1].params).not.toContain("a");
+});
+
+it("写回期间只读，旧快照完成不会清掉保存开始后的新编辑", async () => {
+  let finishWrite!: (value: unknown) => void;
+  const base = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((cmd: string, ...args: unknown[]) =>
+    cmd === "db_exec_bound" ? new Promise(resolve => { finishWrite = resolve; }) : base(cmd, ...args));
+  await act(async () => root.render(<Probe sql="select * from bd_material" />));
+  await flush();
+  const editAtSave = latest.edit!;
+  editAtSave.onEdit(0, 1, "b");
+  await act(async () => {});
+  await act(async () => { latest.save(); await Promise.resolve(); await Promise.resolve(); });
+  expect(latest.saving).toBe(true);
+  expect(latest.edit!.canEdit(1, 0)).toBe(false);
+
+  // 模拟保存开始前已排队的 UI 编辑事件：快照不知道它，但完成时不能把它清掉。
+  act(() => editAtSave.onEdit(0, 1, "c"));
+  expect(latest.edit!.changed.get("0:1")).toBe("c");
+
+  // 保存开始后的新事件必须被当前编辑入口拒绝；旧闭包留下的 c 仍由版本守卫保留。
+  act(() => latest.edit!.onEdit(0, 1, "d"));
+  expect(latest.edit!.changed.get("0:1")).toBe("c");
+  await act(async () => {
+    finishWrite({ kind: "update", updateCount: 1 });
+    await Promise.resolve(); await Promise.resolve();
+  });
+  expect(latest.saving).toBe(false);
+  expect(latest.edit!.changed.get("0:1")).toBe("c");
+  expect(latest.rows[0][1]).toBe("b");
+  expect(latest.count).toBe(1);
+});
+
+it("保存占用同一会话的事务锁，回滚不能插入写回循环", async () => {
+  let finishWrite!: (value: unknown) => void;
+  const base = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((cmd: string, ...args: unknown[]) =>
+    cmd === "db_exec_bound" ? new Promise(resolve => { finishWrite = resolve; }) : base(cmd, ...args));
+  await act(async () => root.render(<Probe sql="select * from bd_material" />));
+  await flush();
+  latest.edit!.onEdit(0, 1, "b");
+  await act(async () => {});
+  act(() => latest.save());
+  await flush();
+  expect(getOperations().some(op => op.key === "db.tx:c:primary" && op.endedAt === undefined)).toBe(true);
+  await expect(txAction("c", "rollback")).rejects.toThrow("事务操作正在进行");
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "db_tx")).toBe(false);
+  await act(async () => {
+    finishWrite({ kind: "update", updateCount: 1 });
+    await Promise.resolve(); await Promise.resolve();
+  });
+  expect(latest.saving).toBe(false);
+});
+
+it("写回途中回滚后停止剩余 DML，并保留待核对状态", async () => {
+  let finishWrite!: (value: unknown) => void;
+  const base = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((cmd: string, ...args: unknown[]) =>
+    cmd === "db_exec_bound" ? new Promise(resolve => { finishWrite = resolve; }) : base(cmd, ...args));
+  await act(async () => root.render(<Probe sql="select * from bd_material" rows={[[1, "a"], [2, "b"]]} />));
+  await flush();
+  latest.edit!.onEdit(0, 1, "x");
+  latest.edit!.onEdit(1, 1, "y");
+  await act(async () => {});
+  act(() => latest.save());
+  await flush();
+  expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "db_exec_bound")).toHaveLength(1);
+  bumpTxEpoch("c", null, "rollback");
+  await act(async () => {
+    finishWrite({ kind: "update", updateCount: 1 });
+    await Promise.resolve(); await Promise.resolve();
+  });
+  expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "db_exec_bound")).toHaveLength(1);
+  expect(latest.saving).toBe(false);
+  expect(latest.count).toBe(2);
+  expect(rtOf("c").txNotice).toMatchObject({ kind: "lost", verify: true });
 });
 
 it("续取更多行保留已有改动，换 SQL 才清空", async () => {

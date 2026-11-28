@@ -8,14 +8,13 @@ import { patchTab, setTx, setTxNotice, type SqlTab } from "../lib/dbStore";
 import { beginOperation } from "../lib/operations";
 import type { ResultExecutionContext } from "../lib/dbResultContext";
 import { confirmWriteTarget, currentWriteTargetIssue } from "../lib/dbWriteTarget";
-import { dbTaskSpec } from "../lib/dbOperations";
+import { dbTaskSpec, dbTxKey } from "../lib/dbOperations";
 import { useResultSetDrafts } from "./useResultSetDrafts";
 import { useResultSetPlan } from "./useResultSetPlan";
-import { useTxEpoch } from "../lib/dbTxEpoch";
+import { txEpochOf, useTxEpoch } from "../lib/dbTxEpoch";
 import { useResultSetEditModel } from "./useResultSetEditModel";
 import { binaryRowSql } from "../lib/tableLob";
 import type { GridEdit } from "../components/db/gridEdit";
-
 /**
  * SQL 控制台结果页的「直接改数据」。
  *
@@ -44,13 +43,6 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
   const [changed, setChanged] = useState<Map<string, Cell>>(new Map());
   /** 写回成功后更新的值：`行:列` → 新值。基准是数据库快照，不是屏幕上被草稿行改过的行。 */
   const [applied, setApplied] = useState<Map<string, Cell>>(new Map());
-  /**
-   * 已经写回成功的删除（原行号）。
-   *
-   * 结果集是执行时的快照，写回后不重新查库，所以这些行仍在 `rows` 里。以前走
-   * `drafts.restoreRow` 会把删除标记一并撤掉，行又变回普通行、值还在——用户以为没删掉，
-   * 再删一次只能撞「该行已被其他人删除」。这里单独记一份「已写回删除」，视觉上与待删区分。
-   */
   const [removed, setRemoved] = useState<Set<number>>(new Set());
   // 回滚把已经写进库的值撤掉了：本地那份「写回后的值」不能再当基准，
   // 否则后续原值校验拿一个库里不存在的值去比，永远 0 行命中。
@@ -62,10 +54,15 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     if (txEpoch.action === "rollback") setApplied(new Map());
   }, [txEpoch.seq, txEpoch.action]);
   const [saving, setSaving] = useState(false);
+  /** 每格编辑代数：旧保存快照只能清理它自己见过的值，不能误删之后的新编辑。 */
+  const editVersions = useRef(new Map<string, number>());
+  const bumpVersion = (row: number, col: number) => {
+    const key = `${row}:${col}`;
+    editVersions.current.set(key, (editVersions.current.get(key) ?? 0) + 1);
+  };
   const { drafts, addRow, undoChange } = useResultSetDrafts(rows, columns.length, setChanged);
   // `reset` 是稳定引用（useCallback），可以直接进依赖；`drafts` 对象本身每次渲染新建，不行。
   const resetDrafts = drafts.reset;
-
   // 「加载更多」是纯追加：旧行下标不变，上一批改动与草稿仍然对应原来的行。
   // 只有换了一条 SQL / 重新执行 / 换了结果集（前缀不一致）才清空。
   // 这里不能只看 `rows` 引用：续取成功后 store 总会生成新数组。
@@ -81,21 +78,13 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     setRemoved(new Set());
     resetDrafts();
   }, [sql, rows, resetDrafts]);
-
-  /**
-   * 写回成功后的「数据库当前值」：初始快照 + 已落库的新值。
-   *
-   * 后续写回的原值守卫、以及「改回原值就不算改动」的判定都必须以它为准。
-   * 直接拿初始快照算的话，同一格改第二次时守卫会拿第一次之前的旧值去比，
-   * 0 行命中，用户只看到「原值已被别人改过」。
-   */
+  /** 写回后的数据库基准 = 初始快照 + 已落库值；原值守卫与改回原值判定都以此为准。 */
   const baseline = useMemo(() => {
     if (!applied.size) return rows;
     return rows.map((r, i) => r.map((cell, c) => (applied.has(`${i}:${c}`) ? applied.get(`${i}:${c}`)! : cell)));
   }, [rows, applied]);
   /** 显示行 = 上面那份 + 新增草稿行。 */
   const displayRows = useMemo(() => rowsWithDrafts(baseline, drafts.drafts, columns.length), [baseline, drafts.drafts, columns.length]);
-
   const edit = useMemo<GridEdit | undefined>(() => {
     if (!usable) return undefined;
     const update = (fn: (next: Map<string, Cell>) => void) =>
@@ -109,25 +98,31 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     const writeCell = (next: Map<string, Cell>, row: number, col: number, value: Cell) =>
       writeCellWithTwins(rules, next, row, col, value);
     return {
-      canEdit: (col, row) => canEditCell(rules, col, row),
+      canEdit: (col, row) => !saving && canEditCell(rules, col, row),
       blockedReason: (col, row) => blockedCellReason(rules, col, row),
       changed,
       onEdit: (row, col, value) => {
+        if (saving) return;
         // 虚拟行号：填的是草稿，不进 `changed`（写回时按 INSERT 生成）。
         if (row >= base) {
           for (const c of [col, ...twinsOf(col)]) drafts.setCell(row, c, value);
           return;
         }
+        for (const c of [col, ...twinsOf(col)]) bumpVersion(row, c);
         update(next => writeCell(next, row, col, value));
       },
       onResetCell: (row, col) => {
+        if (saving) return;
         if (row >= base) {
           for (const c of [col, ...twinsOf(col)]) drafts.setCell(row, c, null);
           return;
         }
-        update(next => { for (const c of [col, ...twinsOf(col)]) next.delete(`${row}:${c}`); });
+        update(next => {
+          for (const c of [col, ...twinsOf(col)]) { bumpVersion(row, c); next.delete(`${row}:${c}`); }
+        });
       },
       onEditMany: (cells) => {
+        if (saving) return;
         // 整批一次 setState：以前在循环里逐格调 `update`，而 `update` 每次 `new Map(current)`
         // 全量复制——粘 5000 格就是 5000 份 Map，界面直接卡住几秒。
         const draftCells = cells.filter(cell => cell.row >= base);
@@ -137,12 +132,16 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
         const real = cells.filter(cell => cell.row < base);
         if (!real.length) return;
         update(next => {
-          for (const { row, col, value } of real) writeCell(next, row, col, value);
+          for (const { row, col, value } of real) {
+            for (const c of [col, ...twinsOf(col)]) bumpVersion(row, c);
+            writeCell(next, row, col, value);
+          }
         });
       },
       // 复制这一行（新增）：主键列留空——同一主键插不进去，
       // 用户要的就是「照着抄一行再改」。
       onCloneRow: (row) => {
+        if (saving) return;
         const values = new Map<number, Cell>();
         const skipped: string[] = [];
         const locator = new Set([...locked, ...(rowidCol >= 0 ? [rowidCol] : [])]);
@@ -156,10 +155,10 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
       },
       rowState: (row) => drafts.status(row) ?? (removed.has(row) ? "removed" : undefined),
       isDraftRow: (row) => row >= base,
-      onDeleteRow: (row) => drafts.removeRow(row),
-      onRestoreRow: (row) => drafts.restoreRow(row),
+      onDeleteRow: (row) => { if (!saving) drafts.removeRow(row); },
+      onRestoreRow: (row) => { if (!saving) drafts.restoreRow(row); },
     };
-  }, [usable, columns, baseline, keyInfo.keyCols, keyInfo.lockedCols, rowidCol, sourceName, twinsOf, changed, drafts, removed]);
+  }, [usable, columns, baseline, keyInfo.keyCols, keyInfo.lockedCols, rowidCol, sourceName, twinsOf, changed, drafts, removed, saving]);
 
   // 计划在 render 期算，但异常不会穿到 React：出错时保留原因交给工具条显示，
   // 别像以前那样静默变成「0 条」把按钮藏掉。
@@ -168,12 +167,10 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     deleted: drafts.deleted, rows, drafts: drafts.drafts,
   });
   const changes = planned.changes;
-
   const count = changes.length;
   const planError = planned.error;
   /** 有任何未写回改动（含还没填值的新增草稿行）：换页 / 关标签前要问一句。 */
   const dirty = changed.size > 0 || drafts.pending > 0;
-
   const save = useCallback(() => {
     if (!connId || !usable) return;
     const targetIssue = () => currentWriteTargetIssue(connId, context, { tabId, slot });
@@ -181,31 +178,35 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     if (issue) { toast(issue, "warning"); return; }
     if (planned.error) { toast(planned.error, "error"); return; }
     if (!changes.length) return;
-    // 连按两次 Ctrl+S 会跑两遍写回循环（第一次还停在逐条 `execBound` 上），新增行就被插两次。
-    // 表页一直用操作中心去重（`useTableSave` 的 `beginOperation` 返回 null 即已在跑），
-    // 结果页补上同一道闸；顺带得到进度与任务中心里的一条记录。
+    const saveVersions = new Map(editVersions.current);
     const task = beginOperation(
-      dbTaskSpec(`result.save:${tabId}`, "写回结果集", connId, slot ?? "主会话", undefined, tabId),
+      dbTaskSpec(dbTxKey(connId, slot), "写回结果集", connId, slot ?? "主会话", undefined, tabId),
     );
     if (!task) return;
     void (async () => {
       if (!(await confirmWriteTarget(task, targetIssue, tabId, connId, changes, schema))) return;
       setSaving(true);
-      // 新的写入让上一条「提交失败 / 结果待核对」的横幅过时：状态条重新从这次事实说起。
       setTxNotice(connId, slot ?? null, tabId, undefined);
       let done = 0;
       let auto = false;
+      const epoch = txEpochOf(connId, slot);
+      const interruptForTxChange = () => {
+        const text = "写回期间会话事务已提交或回滚，已停止后续写入；本次结果请重新读取核对。";
+        setTxNotice(connId, slot ?? null, tabId, { kind: "lost", text, verify: true });
+        task.finish("failed", "写回中断：事务状态变化，结果待核对");
+        toast(text, "error");
+      };
       const writeProgress = () => done === 0 ? "" : auto
         ? ` 前 ${done} 行已自动提交。`
         : ` 前 ${done} 行已写入当前会话，请核对事务状态。`;
       try {
         for (const change of changes) {
+          if (txEpochOf(connId, slot).seq !== epoch.seq) { interruptForTxChange(); return; }
           const changedTarget = targetIssue();
           if (changedTarget) throw new Error(changedTarget);
           task.update({ phase: `写回第 ${done + 1} / ${changes.length} 条`, progress: { done, total: changes.length } });
           const r = await dbApi.execBound(connId, change.sql, change.params, 1, 60, slot ?? null);
-          // 写回同样要记事务计数：不记的话库里已经有未提交的 DML，界面却还说「没有未提交事务」，
-          // 提交按钮是灰的，用户只能靠再执行一条语句把它「撞」出来（表页 useTableSave 一直这么做）。
+          if (txEpochOf(connId, slot).seq !== epoch.seq) { interruptForTxChange(); return; }
           if (r.tx) {
             auto = r.tx.autoCommit;
             if (slot) patchTab<SqlTab>(tabId, { tx: r.tx });
@@ -231,7 +232,10 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
             });
             setChanged(current => {
               const next = new Map(current);
-              change.cells.forEach(x => next.delete(`${change.row}:${x.column}`));
+              for (const x of change.cells) {
+                const key = `${change.row}:${x.column}`;
+                if (saveVersions.get(key) === editVersions.current.get(key)) next.delete(key);
+              }
               return next;
             });
           } else if (change.kind === "insert") {
@@ -249,7 +253,6 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
           task.finish("success", `已写回 ${done} 行${auto ? "（自动提交）" : "，尚未提交"}`);
           if (auto) toast(`已提交 ${done} 行`, "success");
         } else {
-          // 中途 break（某条没命中）：不能再报成功，任务中心要留真实的进度。
           task.finish("failed", `写回中断：成功 ${done} / 共 ${changes.length} 条`);
         }
       } catch (e) {
@@ -279,7 +282,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     changes,
     /** 定位列名：预览 diff 表按它显示「哪一行」。ROWID 定位时是 ["ROWID"]。 */
     pk: keyInfo.keys,
-    addRow,
+    addRow: () => { if (!saving) addRow(); },
     undoChange,
     dirty,
     saving,

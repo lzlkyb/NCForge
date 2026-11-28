@@ -4,7 +4,7 @@ import { gridCodec } from "../../lib/cellCodec";
 import type { Cell, ColumnMeta } from "../../lib/dbApi";
 import { isNumericType } from "../../lib/resultExport";
 import { initialWidths, rowNumberWidth, type SortState } from "../../lib/resultView";
-import { copyText, isImeComposing } from "../../lib/utils";
+import { copyText, isEditableTarget, isImeComposing } from "../../lib/utils";
 import { toast } from "../ui/toast";
 import { ResultGridHeader } from "./ResultGridHeader";
 import { GridTextEditor } from "./GridTextEditor";
@@ -188,7 +188,7 @@ export function ResultGrid({ columns, rows, order, sort, onSort, onHeaderMenu, s
    * F4 而不是 Enter/F2：那两个是「进入编辑」，两者不该混在一起。
    */
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!editing && sel && edit?.onResetCell && e.key === "Escape") { e.preventDefault(); edit.onResetCell(sel.r, sel.c); return; }
+    if (!editing && e.target === e.currentTarget && sel && edit?.onResetCell && e.key === "Escape") { e.preventDefault(); edit.onResetCell(sel.r, sel.c); return; }
     if (e.key === "F4" && onDetail) { e.preventDefault(); onDetail(); return; }
     // 可打印字符（长度 1、不带修饰键）直接进入编辑：有选区先批量赋值。
     // 放在 navigation 之前：方向键、Home/End 这些 length>1，天然不会撞上。
@@ -196,7 +196,7 @@ export function ResultGrid({ columns, rows, order, sort, onSort, onHeaderMenu, s
     // Shift+Enter 还要打开大文本编辑框，被这里捕获就再也到不了那一分支。
     // IME 必须用 `isImeComposing`：组词中的第一个字母在 Safari 上 `isComposing` 仍是
     // false、只有 `keyCode === 229`，光判前者会把中文输入法的首字母吃掉并直接进编辑。
-    if (!editing && sel && edit && e.key.length === 1 && e.key !== "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey
+    if (!editing && e.target === e.currentTarget && sel && edit && e.key.length === 1 && e.key !== "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey
       && !isImeComposing(e.nativeEvent) && edit.canEdit(sel.c, sel.r)) { e.preventDefault(); typeInto(e.key); return; }
     if (!editing && sel && edit && e.key === "Enter" && (e.shiftKey || e.altKey) && edit.canEdit(sel.c, sel.r)) {
       e.preventDefault(); openText(); return;
@@ -205,6 +205,7 @@ export function ResultGrid({ columns, rows, order, sort, onSort, onHeaderMenu, s
   };
   /** Ctrl+V：把剪贴板里那一块从活动格铺开（口径见 `useGridTyping.paste`）。 */
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (isEditableTarget(e.target)) return;
     const text = e.clipboardData.getData("text/plain");
     if (!text || !paste(text)) return;
     e.preventDefault();

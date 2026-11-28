@@ -35,7 +35,7 @@ export function DbDocTabs() {
   const viewActive = useViewActive();
   // 有未写回改动时标签上加圆点；登记表变了要重画这一条
   const editRevision = useEditRevision();
-  const refs = useRef(new Map<string, HTMLDivElement>());
+  const refs = useRef(new Map<string, HTMLButtonElement>());
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const signature = db.tabs.map(tab => tab.id).join("|");
   useTabReflow(scrollRef, `${signature}:${!!dock?.hosts.doctabs}`);
@@ -82,7 +82,7 @@ export function DbDocTabs() {
       if (!getDb().tabs.some((t) => t.id === id)) refs.current.get(getDb().active ?? "")?.focus();
     });
   };
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>, i: number, id: string) => {
+  const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number, id: string) => {
     // 关闭按钮有自己的 Enter/Space，不能冒泡成激活标签。
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(id); return; }
@@ -97,7 +97,7 @@ export function DbDocTabs() {
   };
 
   const endDrag = () => { dragFrom.current = null; setDropTarget(null); };
-  const startDrag = (e: ReactDragEvent<HTMLDivElement>, id: string) => {
+  const startDrag = (e: ReactDragEvent<HTMLElement>, id: string) => {
     dragFrom.current = id;
     const dt = e.dataTransfer;
     if (dt) {
@@ -106,13 +106,13 @@ export function DbDocTabs() {
       dt.setData("text/plain", id);
     }
   };
-  const overTab = (e: ReactDragEvent<HTMLDivElement>, id: string) => {
+  const overTab = (e: ReactDragEvent<HTMLElement>, id: string) => {
     if (!dragFrom.current || dragFrom.current === id) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     if (dropTarget !== id) setDropTarget(id);
   };
-  const dropOnTab = (e: ReactDragEvent<HTMLDivElement>, id: string) => {
+  const dropOnTab = (e: ReactDragEvent<HTMLElement>, id: string) => {
     if (!dragFrom.current) return;
     e.preventDefault();
     e.stopPropagation(); // 根节点把空白落点当「末尾」，不能重复排一次
@@ -149,26 +149,31 @@ export function DbDocTabs() {
             return (
               <div
                 key={t.id}
-                id={dbTabId(t.id)}
-                ref={(node) => { if (node) refs.current.set(t.id, node); else refs.current.delete(t.id); }}
-                role="tab"
-                tabIndex={i === rovingIndex ? 0 : -1}
-                aria-selected={on}
-                aria-controls={on ? dbPanelId(t.id) : undefined}
+                role="none"
                 className={`wb-tab dbx-doctab${c ? ` e-${c.env}` : ""}`}
                 data-path={t.id}
                 data-active={on || undefined}
                 data-drop-target={dropTarget === t.id || undefined}
                 draggable
                 title={t.kind === "compare" ? `${label} · A ${t.before.source} → B ${t.after.source}` : c ? `${label} · ${c.name} · ${ENV_LABEL[c.env]}（${c.user}）` : label}
-                onClick={() => show(t.id)}
                 onAuxClick={(e) => e.button === 1 && void close(t.id)}
-                onKeyDown={(e) => onKey(e, i, t.id)}
-                onDragStart={(e) => startDrag(e, t.id)}
-                onDragOver={(e) => overTab(e, t.id)}
-                onDrop={(e) => dropOnTab(e, t.id)}
-                onDragEnd={endDrag}
               >
+                <button
+                  type="button"
+                  id={dbTabId(t.id)}
+                  ref={(node) => { if (node) refs.current.set(t.id, node); else refs.current.delete(t.id); }}
+                  role="tab"
+                  tabIndex={i === rovingIndex ? 0 : -1}
+                  aria-selected={on}
+                  aria-controls={on ? dbPanelId(t.id) : undefined}
+                  className="wb-tab-main"
+                  onClick={() => show(t.id)}
+                  onKeyDown={(e) => onKey(e, i, t.id)}
+                  onDragStart={(e) => startDrag(e, t.id)}
+                  onDragOver={(e) => overTab(e, t.id)}
+                  onDrop={(e) => dropOnTab(e, t.id)}
+                  onDragEnd={endDrag}
+                >
                 {c && <span className={`dbx-tab-env e-${c.env}`} aria-hidden="true" />}
                 <Icon name={icon} size={13} />
                 {dirty > 0 && <span className="dbx-dirty-dot" role="img" aria-label={`有 ${dirty} 处未写回的改动`} title={`有 ${dirty} 处未写回的改动`} />}
@@ -179,6 +184,7 @@ export function DbDocTabs() {
                     <span className="dbx-muted"> · {shortConn ?? "未选连接"}</span>
                   )}
                 </span>
+                </button>
                 <button
                   type="button"
                   className="wb-tab-x"

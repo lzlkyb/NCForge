@@ -1,10 +1,11 @@
 import { CodePreview } from "./CodePreview";
-import { forwardRef, useId, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { BoundCell, ColumnInfo } from "../../lib/dbApi";
 import { compileFilter, emptyFilter, loadFilter, saveFilter, type TableFilter } from "../../lib/dbConditions";
 import { loadFilterView, saveFilterView, type TableView } from "../../lib/dbTableView";
 import { toast } from "../ui/toast";
 import { Icon } from "../ui/icon";
+import { isImeComposing } from "../../lib/utils";
 
 export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: string | null) => void }, {
   connId: string; table: string; cols: ColumnInfo[]; disabled: boolean;
@@ -29,6 +30,11 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
   const [error, setError] = useState("");
   const [applying, setApplying] = useState(false);
   const lock = useRef(false);
+  const onEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter" || isImeComposing(e.nativeEvent)) return;
+    e.preventDefault();
+    void apply();
+  };
   const apply = async (next = filter) => {
     if (disabled || lock.current) return;
     lock.current = true;
@@ -118,7 +124,7 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
         </div>
       </details>}
     </div>}
-    {advanced ? <div className="dbx-condition"><label>WHERE<input className="dbx-inp mono" value={raw.where} onChange={e => setRaw({...raw,where:e.target.value})} onKeyDown={e => e.key === "Enter" && apply()} /></label><label>ORDER BY<input className="dbx-inp mono" value={raw.order} onChange={e => setRaw({...raw,order:e.target.value})} onKeyDown={e => e.key === "Enter" && apply()} /></label></div> : <>
+    {advanced ? <div className="dbx-condition"><label>WHERE<input className="dbx-inp mono" value={raw.where} onChange={e => setRaw({...raw,where:e.target.value})} onKeyDown={onEnter} /></label><label>ORDER BY<input className="dbx-inp mono" value={raw.order} onChange={e => setRaw({...raw,order:e.target.value})} onKeyDown={onEnter} /></label></div> : <>
       {filter.conditions.map((c,i) => {
         const update = (patch: Partial<typeof c>) => setFilter({...filter,conditions:filter.conditions.map((v,k) => k===i ? {...v,...patch} : v)});
         const type = cols.find(v => v.name === c.column)?.type ?? "";
@@ -126,8 +132,8 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
         return <div className="dbx-condition" key={i}>
           <select aria-label={`条件 ${i+1} 字段`} value={c.column} onChange={e => update({column:e.target.value})}>{options}</select>
           <select aria-label={`条件 ${i+1} 运算符`} value={c.op} onChange={e => update({op:e.target.value as typeof c.op})}><option value="eq">等于</option><option value="ne">不等于</option><option value="gt">大于</option><option value="gte">大于等于</option><option value="lt">小于</option><option value="lte">小于等于</option><option value="in">属于 IN</option><option value="contains" disabled={input !== "text"}>包含（文本）</option><option value="between">区间</option><option value="null">为空 NULL</option><option value="notnull">非空 NOT NULL</option><option value="today" disabled={input !== "datetime-local"}>今天（本机日期）</option><option value="last7days" disabled={input !== "datetime-local"}>近7天（含今天）</option></select>
-          {!["null","notnull","today","last7days"].includes(c.op) && <input aria-label={`条件 ${i+1} 值`} className="dbx-inp" type={c.op === "in" ? "text" : input} placeholder={c.op === "in" ? "多个值用逗号分隔" : undefined} value={c.value} onChange={e => update({value:e.target.value})} onKeyDown={e => e.key === "Enter" && apply()} />}
-          {c.op === "between" && <input aria-label={`条件 ${i+1} 区间终点`} className="dbx-inp" type={input} value={c.end} onChange={e => update({end:e.target.value})} />}
+          {!["null","notnull","today","last7days"].includes(c.op) && <input aria-label={`条件 ${i+1} 值`} className="dbx-inp" type={c.op === "in" ? "text" : input} placeholder={c.op === "in" ? "多个值用逗号分隔" : undefined} value={c.value} onChange={e => update({value:e.target.value})} onKeyDown={onEnter} />}
+          {c.op === "between" && <input aria-label={`条件 ${i+1} 区间终点`} className="dbx-inp" type={input} value={c.end} onChange={e => update({end:e.target.value})} onKeyDown={onEnter} />}
           <button type="button" className="dbx-ibtn" title={`删除条件 ${i+1}`} aria-label={`删除条件 ${i+1}`} onClick={() => setFilter({...filter,conditions:filter.conditions.filter((_,k) => k!==i)})}><Icon name="trash" size={14} /></button>
         </div>;
       })}

@@ -26,6 +26,10 @@ export interface TransferRun {
   err: string | null;
 }
 
+function transferScope(connId: string, table: string, leftOwner: string, form: TransferForm): string {
+  return JSON.stringify([connId, table, leftOwner, form.rightConn, form.owner.trim(), form.other.trim()]);
+}
+
 /**
  * 表 → 表 直连搬运的全部状态机。
  *
@@ -45,6 +49,9 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
   });
   const [run, setRun] = useState<TransferRun>({ busy: null, out: null, err: null });
   const transferRef = useRef(0);
+  const planRequestRef = useRef(0);
+  const formRef = useRef(form);
+  formRef.current = form;
   /** 操作中心的句柄：停止按钮走它，不能靠拼字符串找回来。 */
   const taskRef = useRef<OperationHandle | null>(null);
 
@@ -60,7 +67,7 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
     && form.owner.trim().toUpperCase() === leftOwner.trim().toUpperCase()
     && form.other.trim().toUpperCase() === table.trim().toUpperCase();
   const ready = !!leftOwner && !!form.owner.trim() && !!form.other.trim()
-    && !blocker && !run.busy && !run.out && !sameTarget;
+    && !blocker && !run.busy && !sameTarget;
 
   // 进度事件按实例号过滤：同一次会话里可能有别的搬运在跑
   useEffect(() => {
@@ -81,6 +88,7 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
 
   /** 换目标连接：schema 跟着新连接走，旧映射与旧结果一律作废。 */
   const pick = (id: string) => {
+    planRequestRef.current++;
     const rt = rtOf(id);
     patch({
       rightConn: id,
@@ -91,6 +99,10 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
   };
 
   const loadPlan = async () => {
+    const request = ++planRequestRef.current;
+    const scope = transferScope(connId, table, leftOwner, form);
+    const isLatest = () => request === planRequestRef.current
+      && scope === transferScope(connId, table, leftOwner, formRef.current);
     patchRun({ err: null, out: null });
     patch({ plan: null });
     try {
@@ -98,9 +110,10 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
         { id: connId, owner: leftOwner, table },
         { id: form.rightConn, owner: form.owner.trim(), table: form.other.trim() },
       );
+      if (!isLatest()) return;
       patch({ plan });
     } catch (e) {
-      patchRun({ err: friendlyDbError(e) });
+      if (isLatest()) patchRun({ err: friendlyDbError(e) });
     }
   };
 
@@ -123,6 +136,7 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
       ? `-- 清空 ${target} 并写入 ${table} 的数据`
       : `-- 向 ${target} 追加 ${table} 的数据`;
     if (!(await confirmProdWrite(tabId ?? connId, form.rightConn, head))) return;
+    patchRun({ out: null, err: null });
     const id = (SEQ += 1);
     transferRef.current = id;
     const task = beginOperation({
@@ -130,7 +144,13 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
         `${table} → ${target}`, undefined, tabId),
       cancel: async () => {
         setRun((v) => (v.busy ? { ...v, busy: { ...v.busy, canceling: true } } : v));
-        await dbApi.cancelTransferRows(id);
+        try {
+          await dbApi.cancelTransferRows(id);
+        } catch (e) {
+          patchRun({ err: `停止失败：${friendlyDbError(e)}。搬运仍在继续，可重试停止。` });
+          setRun((v) => (v.busy ? { ...v, busy: { ...v.busy, canceling: false } } : v));
+          throw e;
+        }
       },
     });
     if (!task) return;
@@ -144,7 +164,7 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
         mode: form.mode,
         transferId: id,
       });
-      patchRun({ out: res });
+      patchRun({ out: res, err: null });
       task.finish(res.canceled ? "cancelled" : "success", `已搬 ${res.copied} 行，${res.batches} 批`);
     } catch (e) {
       // 已经提交的批留在目标库里：错误文案里不能让人以为「什么都没写进去」

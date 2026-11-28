@@ -78,3 +78,13 @@ it("只读状态待验证时禁用切换，模式和影响范围仍可读", () =
   expect(toggle().textContent).toBe("连接只读：待验证此连接全部会话");
   expect(host.querySelector(".dbx-context-session")?.textContent).toBe("独立会话 · 手动提交");
 });
+
+it.each(["idle", "connecting", "error"] as const)("连接状态为 %s 时不显示共享会话或关闭态只读，也不接受自定义会话控件误导", status => {
+  mocks.status = status;
+  act(() => root.render(<DbContextBar connId="c1" sessionControl={<span>共享会话 · 手动提交</span>} transactionMode="手动提交" />));
+  expect(host.querySelector(".dbx-context-session")?.textContent).toBe("连接不可用 · 会话状态未知");
+  expect(toggle().disabled).toBe(true);
+  expect(toggle().getAttribute("aria-pressed")).toBe("false");
+  expect(toggle().textContent).toContain("连接只读：不可用");
+  expect(toggle().getAttribute("title")).toContain("连接不可用");
+});

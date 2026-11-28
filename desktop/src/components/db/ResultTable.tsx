@@ -31,7 +31,7 @@ import { GridColumns } from "./GridColumns";
 import { ResultCompare } from "./ResultCompare";
 import { ResultSource } from "./ResultSource";
 import { saveLayout, gridColumns, buildResultFrame, type Selection, type GridLayout, type ResultSnapshot } from "../../lib/dbResultTools";
-import { thousands } from "../../lib/db";
+import { thousands } from "../../lib/db"; import { isImeComposing } from "../../lib/utils";
 import { cellMenuItems } from "../../lib/resultCellMenu";
 import { useResultTableUi } from "../../hooks/useResultTableUi";
 import { useResultGridLayout } from "../../hooks/useResultGridLayout";
@@ -191,7 +191,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
         {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
         {(filterOpen || filter) && <input ref={filterInput} className="dbx-inp sm dbx-result-filter" value={filter}
           placeholder="输入关键字" aria-label="在结果中筛选" onChange={e=>{setFilter(e.target.value);setValueFilter(null);}} autoFocus={filterOpen}
-          onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();setFilter("");setFilterOpen(false);gridApi.current?.focusActive();}}} />}
+          onKeyDown={e=>{if(e.key==="Escape"&&!isImeComposing(e.nativeEvent)){e.preventDefault();setFilter("");setFilterOpen(false);gridApi.current?.focusActive();}}} />}
         <button type="button" className="dbx-btn ghost" aria-label="显示选项" aria-haspopup="menu" onClick={event => {
           const box = event.currentTarget.getBoundingClientRect();
           setMenu({ x: box.left, y: box.bottom + 4, items: [

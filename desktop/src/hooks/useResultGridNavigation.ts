@@ -100,14 +100,14 @@ export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,o
     const index=visible.indexOf(c);
     const next=e.key==="Home" ? 0 : e.key==="End" ? visible.length-1
       : e.key==="ArrowLeft" ? Math.max(0,index-1) : e.key==="ArrowRight" ? Math.min(visible.length-1,index+1) : -1;
-    if(next>=0) {e.preventDefault();focusHeader(visible[next]);}
-    else if(e.key==="Escape") {e.preventDefault();focusActive();}
+    if(next>=0) {e.preventDefault();e.stopPropagation();focusHeader(visible[next]);}
+    else if(e.key==="Escape") {e.preventDefault();e.stopPropagation();focusActive();}
     else if(e.key==="ArrowDown") {
-      e.preventDefault();
+      e.preventDefault();e.stopPropagation();
       if(order.length) {const pos={r:sel && order.includes(sel.r) ? sel.r : order[0],c};onSel(pos);focusCell(pos);}
       else boxRef.current?.focus({preventScroll:true});
-    } else if((e.key==="ContextMenu" || e.key==="F10" && e.shiftKey) && onHeaderMenu) {e.preventDefault();focusHeader(c,true);}
-    else if((e.key==="Enter" || e.key===" ") && e.target===headerRefs.current.get(c)) {e.preventDefault();onSort(c);}
+    } else if((e.key==="ContextMenu" || e.key==="F10" && e.shiftKey) && onHeaderMenu) {e.preventDefault();e.stopPropagation();focusHeader(c,true);}
+    else if((e.key==="Enter" || e.key===" ") && e.target===headerRefs.current.get(c)) {e.preventDefault();e.stopPropagation();onSort(c);}
   };
   return {headerRefs,headerCol,setHeaderCol,focusHeader,onHeaderKey,onKey,selectAll};
 }

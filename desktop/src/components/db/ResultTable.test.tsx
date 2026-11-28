@@ -166,6 +166,11 @@ it("网格 Ctrl+F 就地筛选，Esc 清除并返回活动格", async () => {
   act(()=>{grid.focus();grid.dispatchEvent(new KeyboardEvent("keydown",{key:"f",ctrlKey:true,bubbles:true,cancelable:true}));});
   const input=host.querySelector<HTMLInputElement>('[aria-label="在结果中筛选"]')!;
   expect(input).toBeTruthy();
+  act(()=>input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",isComposing:true,bubbles:true,cancelable:true})));
+  const legacy=new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true});
+  Object.defineProperty(legacy,"keyCode",{value:229});
+  act(()=>input.dispatchEvent(legacy));
+  expect(host.querySelector('[aria-label="在结果中筛选"]')).toBe(input);
   act(()=>input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true})));
   expect(host.querySelector('[aria-label="在结果中筛选"]')).toBeNull();
   expect(document.activeElement?.closest('[role="grid"]')).toBe(grid);

@@ -178,6 +178,40 @@ it("表头提供单一 Tab 入口，键盘排序和菜单关闭后回到原表�
   expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
 });
 
+it("表头按键不冒泡到网格：Enter/Space 排序，Escape 不撤回单元格，输入控件不触发打字编辑",()=>{
+  const sorted=vi.fn(), reset=vi.fn(), edited=vi.fn();
+  function HeaderGrid() {
+    const [selection,setSelection]=useState<Selection>({anchor:{r:0,c:1},end:{r:0,c:1}});
+    return <ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={sorted}
+      sel={selection.end} onSel={p=>setSelection({anchor:p,end:p})} selection={selection}
+      visible={[0,1]} frozen={[]} widthOverrides={{}} onWidths={()=>{}}
+      edit={{canEdit:()=>true,changed:new Map([["0:1","draft"]]),onEdit:edited,onResetCell:reset}} />;
+  }
+  act(()=>root.render(<HeaderGrid />));
+  const grid=host.querySelector<HTMLElement>('[role="grid"]')!;
+  const header=host.querySelector<HTMLButtonElement>('.dbx-header-action')!;
+  for (const value of ["Enter"," "]) {
+    const event=new KeyboardEvent("keydown",{key:value,bubbles:true,cancelable:true});
+    act(()=>header.dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(sorted).toHaveBeenCalledTimes(2);
+  const escape=new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true});
+  act(()=>header.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(reset).not.toHaveBeenCalled();
+  expect(edited).not.toHaveBeenCalled();
+  expect(host.querySelector('.dbx-gedit')).toBeNull();
+
+  const input=document.createElement("input");
+  grid.appendChild(input);
+  const typing=new KeyboardEvent("keydown",{key:"x",bubbles:true,cancelable:true});
+  act(()=>input.dispatchEvent(typing));
+  expect(typing.defaultPrevented).toBe(false);
+  expect(edited).not.toHaveBeenCalled();
+  expect(host.querySelector('.dbx-gedit')).toBeNull();
+});
+
 it("键盘跨虚拟列会显露目标，Esc 保持原绝对选区，focusActive 恢复被滚出视口的格子",()=>{
   const cols=Array.from({length:60},(_,i)=>({name:`C${i}`,type:"VARCHAR2",precision:20,scale:0}));
   const data=Array.from({length:600},(_,r)=>cols.map((_,c)=>`${r}:${c}`));
@@ -382,6 +416,16 @@ it("Ctrl+V：从活动格铺开，接住后阻止浏览器默认粘贴",()=>{
   act(()=>{grid.dispatchEvent(ev);});
   expect(ev.defaultPrevented).toBe(true);
   expect(many).toHaveBeenCalledWith([{row:5,col:0,value:"x"},{row:5,col:1,value:"y"}]);
+
+  // 单元格输入框里的粘贴属于原生编辑：网格不能拦截，也不能再批量填一遍选区。
+  many.mockClear();
+  key(grid, "F2");
+  const input = host.querySelector<HTMLInputElement>(".dbx-gedit")!;
+  const nativePaste = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(nativePaste, "clipboardData", { value: { getData: () => "cell only" } });
+  act(() => { input.dispatchEvent(nativePaste); });
+  expect(nativePaste.defaultPrevented).toBe(false);
+  expect(many).not.toHaveBeenCalled();
 });
 
 /**

@@ -52,7 +52,10 @@ describe("数据库文档标签键盘规则", () => {
     activateTab(first); render();
     const tab = document.getElementById(dbTabId(second))!;
     expect(tab.textContent).toContain("生产库"); expect(tab.textContent).toContain("生产");
-    const close = tab.querySelector<HTMLButtonElement>("button")!;
+    expect(tab.tagName).toBe("BUTTON");
+    expect(tab.querySelector("button")).toBeNull();
+    const close = tab.parentElement!.querySelector<HTMLButtonElement>(".wb-tab-x")!;
+    expect(close.closest('[role="tab"]')).toBeNull();
     expect(close.getAttribute("aria-label")).toContain("bd_material");
     act(() => close.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })));
     expect(getDb().active).toBe(first);

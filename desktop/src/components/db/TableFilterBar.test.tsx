@@ -79,3 +79,45 @@ it("导入入口：不传 onImport 不渲染，传入后可点，importBlocked �
     expect(onImport).toHaveBeenCalledOnce();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+it("WHERE、ORDER BY 与条件值：IME Enter 不查询，组词结束后 Enter 才查询", async () => {
+  localStorage.clear();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const apply = vi.fn().mockResolvedValue(true);
+  const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === name)!;
+  const enter = async (input: HTMLInputElement, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+    await act(async () => { input.dispatchEvent(event); });
+    return event;
+  };
+  try {
+    await act(async () => root.render(<TableFilterBar connId="test" table="TEST"
+      cols={[{ name: "CODE", type: "VARCHAR2" }] as never} disabled={false} onApply={apply} />));
+    await act(async () => button("更多筛选").click());
+    await act(async () => button("手写 WHERE").click());
+    const advancedInputs = [...host.querySelectorAll<HTMLInputElement>(".dbx-condition input")];
+    expect(advancedInputs).toHaveLength(2);
+    for (const input of advancedInputs) {
+      const before = apply.mock.calls.length;
+      await enter(input, { isComposing: true });
+      expect(apply).toHaveBeenCalledTimes(before);
+      await enter(input);
+    }
+    expect(apply).toHaveBeenCalledTimes(2);
+
+    await act(async () => button("切换可视化条件").click());
+    await act(async () => button("添加条件").click());
+    const value = host.querySelector<HTMLInputElement>('input[aria-label="条件 1 值"]')!;
+    const legacy = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    Object.defineProperty(legacy, "keyCode", { value: 229 });
+    await act(async () => { value.dispatchEvent(legacy); });
+    expect(apply).toHaveBeenCalledTimes(2);
+    await enter(value);
+    expect(apply).toHaveBeenCalledTimes(3);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

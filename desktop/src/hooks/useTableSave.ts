@@ -7,6 +7,7 @@ import { beginOperation, operationActive } from "../lib/operations";
 import { dbTaskSpec, dbTxKey } from "../lib/dbOperations";
 import type { ResultExecutionContext } from "../lib/dbResultContext";
 import { confirmWriteTarget, currentWriteTargetIssue } from "../lib/dbWriteTarget";
+import { txEpochOf } from "../lib/dbTxEpoch";
 import { lookupRow, type RowChange } from "../lib/dbOptimisticEdit";
 import { missingRequired } from "../lib/tableRows";
 import type { ConflictValue } from "../components/db/TableDataStatus";
@@ -53,7 +54,7 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
     const targetIssue = () => currentWriteTargetIssue(tab.connId, page.context);
     const issue = targetIssue();
     if (issue) { toast(issue, "warning"); return; }
-    const task = beginOperation(dbTaskSpec(`table.save:${tab.id}`, "写回表数据", tab.connId, tab.table, connOf(tab.connId)?.name, tab.id));
+    const task = beginOperation(dbTaskSpec(dbTxKey(tab.connId), "写回表数据", tab.connId, tab.table, connOf(tab.connId)?.name, tab.id));
     if (!task) return;
     // 先锁页面再问生产库确认：确认框可能挂着几十秒，这期间若还能改格子，
     // 新改动不在这次 `changes` 快照里，写回成功后的 `load()` 会把它们静默清掉。
@@ -64,14 +65,24 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
     }
     setTxNotice(tab.connId, null, undefined);
     const auto = rtOf(tab.connId).tx?.autoCommit ?? connOf(tab.connId)?.autoCommit ?? false;
+    const epoch = txEpochOf(tab.connId);
+    const interruptForTxChange = () => {
+      const text = "写回期间会话事务已提交或回滚，已停止后续写入；本次结果请重新读取核对。";
+      setConflict(text);
+      setTxNotice(tab.connId, null, undefined, { kind: "lost", text, verify: true });
+      task.finish("failed", "写回中断：事务状态变化，结果待核对");
+      toast(text, "error");
+    };
     let done = 0;
     try {
       for (const change of changes) {
+        if (txEpochOf(tab.connId).seq !== epoch.seq) { interruptForTxChange(); return; }
         const changedTarget = targetIssue();
         if (changedTarget) throw new Error(changedTarget);
         task.update({ phase: `写回第 ${done + 1} / ${changes.length} 条`, progress: { done, total: changes.length } });
         claimCursor(tab.connId, null, tab.id);
         const r = await dbApi.execBound(tab.connId, change.sql, change.params, 1, 60);
+        if (txEpochOf(tab.connId).seq !== epoch.seq) { interruptForTxChange(); return; }
         setTx(tab.connId, r.tx);
         if (r.kind !== "update" || r.updateCount !== 1) {
           const message = change.kind === "insert"
@@ -110,7 +121,14 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
       // 看到一条永远停在「尚未提交」的记录，分不清是历史还是当前状态。
       task.finish("success", `已写回 ${done} 行${auto ? "（自动提交）" : ""}`);
       setPreview(false);
-      if (!targetIssue()) await load();
+      if (!targetIssue()) {
+        try { await load(); }
+        catch (e) {
+          const text = `写回成功，但刷新失败：${friendlyDbError(e)}。请手动重新读取核对。`;
+          setConflict(text);
+          toast(text, "warning");
+        }
+      }
     } catch (e) {
       const error = parseDbError(e);
       if (error.code === "session-lost" || error.code === "probe-failed") {
@@ -125,13 +143,9 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
         : `写回失败：${friendlyDbError(e)}`;
       task.finish("failed", `写回失败；前 ${done} 行${auto ? "已自动提交" : "仍在未提交事务中"}，返回表页核对`);
       toast(prefix, "error");
-      // 部分已自动提交：库里的状态已经不可回滚，屏幕上的行不再代表库里的状态。
-      // 强制回读当前页，宁可丢掉还没执行的那几条，也不要把假象留给用户。
-      // 未自动提交时不能回读：前几条还在未提交事务里，回读看到的是旧值，
-      // 而且会清掉失败那条的待写回改动，用户就没法改完再重试了。
-      if (done > 0 && auto && !targetIssue()) {
-        try { await load(); } catch { /* load 自己会把连接错误显示到状态条 */ }
-      }
+      // 部分写回后绝不自动回读：成功项可能已自动提交，失败项与未执行项仍是草稿，
+      // load() 会清空它们。交给状态条提供「重新读取并处理冲突」，由用户确认后再刷新。
+      if (done > 0) setConflict(`${prefix}。已写回项已从待写回列表移除，失败及未执行项仍保留为草稿；可继续重试，或确认后重新读取。`);
     } finally {
       setSaving(false);
     }

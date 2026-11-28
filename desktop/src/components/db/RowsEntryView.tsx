@@ -211,7 +211,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
                 手动指定 {editData.diagnostics.table ?? ""} · 取消
               </button>
             )}
-            <button type="button" className="dbx-btn ghost" onClick={editData.addRow} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）">+ 新增行</button>
+            <button type="button" className="dbx-btn ghost" disabled={editData.saving} onClick={editData.addRow} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）">+ 新增行</button>
             {diveButton}
 
           </>
