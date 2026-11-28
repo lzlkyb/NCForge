@@ -17,7 +17,7 @@ import { APP_SLUG } from "./about";
 export const WINDOW_SIZE_KEY = `${APP_SLUG}.window.size.v1`;
 
 /** 与 tauri.conf.json 的 minWidth/minHeight 保持一致，改那边必须同步这里 */
-export const MIN_WIDTH = 560;
+export const MIN_WIDTH = 500;
 export const MIN_HEIGHT = 600;
 
 /** localStorage 被污染时的兜底上限 */
@@ -58,9 +58,8 @@ export function saveSize(width: number, height: number): void {
 /**
  * 把保存的尺寸夹进当前显示器工作区（逻辑像素）。
  *
- * 为什么需要：只校验 `[560, 20000]` 是不够的——用户换到更小/更低分的屏幕（或改了
- * 系统缩放）后，上次的 2400×1400 会恢复成比屏幕还大的窗口，标题栏跑到屏幕外、
- * 右下角永远拖不到（审查 P2）。这里按可用尺寸留 80px 余量（任务栏/窗口边框）。
+ * 用户更换显示器或系统缩放后，保存的窗口可能大于当前工作区。
+ * 留出边缘余量，使恢复后的窗口仍可拖动和缩放。
  *
  * 纯函数：便于单测；`avail*` 传入 `Number.POSITIVE_INFINITY` 表示拿不到显示器信息
  * （纯浏览器 dev / 权限缺失），此时只做最小尺寸兜底、不缩小。
@@ -70,7 +69,7 @@ export function clampToWorkArea(
   availWidth: number,
   availHeight: number,
 ): SavedSize {
-  const MARGIN = 80;
+  const MARGIN = 32;
   const maxW = Number.isFinite(availWidth)
     ? Math.max(MIN_WIDTH, Math.floor(availWidth) - MARGIN)
     : Number.POSITIVE_INFINITY;

@@ -79,6 +79,13 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 );
 
 // 冷启动基线：首帧画完后上报一次，Rust 侧补上「进程启动」这段起点（见 `boot_timing`）。
-// 用 requestAnimationFrame 而不是 setTimeout(0)：rAF 回调意味着这一帧已经画出来了。
+// rAF 在绘制前运行。等 React 壳提交后跨过一次绘制机会，再让后台预热与打点继续。
 // 失败不弹提示：旧后端没有这个命令时，用户不该因为一条统计而看到一个错误。
-requestAnimationFrame(() => reportFirstFrame());
+function reportAfterShellPaint() {
+  if (!document.getElementById("root")?.firstElementChild) {
+    requestAnimationFrame(reportAfterShellPaint);
+    return;
+  }
+  requestAnimationFrame(reportFirstFrame);
+}
+requestAnimationFrame(reportAfterShellPaint);

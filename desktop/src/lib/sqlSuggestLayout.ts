@@ -21,10 +21,11 @@ type Renderer = { renderElement(item: SuggestionEvent["item"], index: number, da
 // or wrapping rows. Keep its virtual list, focus, placement and resize handles.
 interface SuggestWidget {
   element: { domNode: HTMLElement; size: Size };
+  _ncforgeSuggestAbove?: boolean;
   onDidShow(listener: () => void): monaco.IDisposable;
   onDidHide(listener: () => void): monaco.IDisposable;
   onDidFocus(listener: (event: { item: { completion: SqlCompletionItem } }) => void): monaco.IDisposable;
-  getLayoutInfo(): { defaultSize: Size; itemHeight: number; statusBarHeight: number; borderHeight: number };
+  getLayoutInfo(): { defaultSize: Size; itemHeight: number; statusBarHeight: number; borderHeight: number; verticalPadding: number };
   _layout(size?: Size): void;
   _completionModel?: SuggestionModel;
   showSuggestions(model: SuggestionModel, index: number, frozen: boolean, auto: boolean, noFocus: boolean): void;
@@ -141,6 +142,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     data.root.setAttribute("aria-label", `${text}，${[keys.primary && "主键", keys.foreign && "外键"].filter(Boolean).join("，")}`);
   };
   const showDetails = widget.showDetails, toggleDetails = widget.toggleDetails;
+  let splitRoom = Number.POSITIVE_INFINITY;
   // Reserve enough room even while a picker is waiting for results. A change in
   // row count must not make Monaco choose the other side of the same caret.
   const splitBodyHeight = () => Math.floor(doc.documentElement.clientHeight * .36);
@@ -150,7 +152,8 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     // Reserve the shared header and footer inside Monaco's placement budget.
     const chrome = (top.offsetHeight + footer.offsetHeight) || native.itemHeight * 3;
     const body = Math.max(native.itemHeight, splitBodyHeight());
-    return { ...native, statusBarHeight: chrome + Math.max(0, body - widget._list.contentHeight) };
+    const chromeBudget = Math.max(0, splitRoom - native.itemHeight);
+    return { ...native, statusBarHeight: Math.min(chromeBudget, chrome + Math.max(0, body - widget._list.contentHeight)) };
   };
   widget.showDetails = loading => { if (!isSplit()) showDetails.call(widget, loading); };
   widget.toggleDetails = () => { if (!isSplit()) toggleDetails.call(widget); };
@@ -200,6 +203,17 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     const fallback = size ?? widget.getLayoutInfo().defaultSize;
     const available = Math.max(1, node.ownerDocument.body.clientWidth - 32);
     if (isSplit()) {
+      // Monaco also calls getLayoutInfo from its render pass. Reading a
+      // scrolled editor position there would recursively enter that pass.
+      const position = editor.getPosition();
+      const caret = position && editor.getScrolledVisiblePosition(position);
+      const bounds = editor.getDomNode()?.getBoundingClientRect();
+      const { verticalPadding } = info.call(widget);
+      if (caret && bounds) {
+        const above = bounds.top + caret.top - verticalPadding;
+        const below = doc.documentElement.clientHeight - bounds.top - caret.top - caret.height - verticalPadding;
+        splitRoom = widget._ncforgeSuggestAbove === undefined ? Math.max(above, below) : widget._ncforgeSuggestAbove ? above : below;
+      }
       const { statusBarHeight, itemHeight, borderHeight } = widget.getLayoutInfo();
       const content = Math.min(widget._list.contentHeight, Math.max(itemHeight, splitBodyHeight()));
       layout.call(widget, { width: Math.min(660, available), height: statusBarHeight + Math.max(itemHeight, content) + borderHeight });
@@ -241,6 +255,7 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     editorNode?.removeAttribute("data-sql-suggest-open");
     dismissSqlAssistPicker(editor.getModel());
     split = false;
+    splitRoom = Number.POSITIVE_INFINITY;
     node.removeAttribute("data-sql-suggest-preview");
     setPreview();
   });

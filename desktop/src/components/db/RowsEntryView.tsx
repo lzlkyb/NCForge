@@ -27,6 +27,7 @@ import { toast } from "../ui/toast";
 import type { Cell } from "../../lib/dbApi";
 import { querySnippet } from "../../lib/dbSnippets";
 import { executedQuerySource, queryGridLayoutKey, queryTemplateLayoutKey, reviewFingerprint, reviewSqlMatches } from "../../lib/dbQueryReview";
+import { useViewActive } from "../../lib/viewActivity";
 
 /**
  * 有行数据的结果。`dbms_sql.return_result` 可能一次带回多个结果集，
@@ -56,6 +57,7 @@ export const RowsEntryView = memo(function RowsEntryView(props: RowsEntryProps) 
 });
 
 function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOriginal, at, active }: RowsEntryProps & { at: number; active: boolean }) {
+  const viewActive = useViewActive();
   const [editDialog, setEditDialog] = useState<"diagnostics" | "target" | "preview" | null>(null);
   const [followup, setFollowup] = useState<ResultFollowup | null>(null);
   const [relationRow, setRelationRow] = useState<Cell[] | null>(null);
@@ -63,7 +65,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   // Ordinary tab switches only change the parent section's visibility. Re-render the
   // result for focus changes only when a portal needs to follow that visibility.
   const dialogVisible = useDbSelector(state => {
-    if (!active || !dialogOpen) return false;
+    if (!active || !viewActive || !dialogOpen) return false;
     const live = state.tabs.find(candidate => candidate.id === tab.id);
     if (live?.kind !== "sql") return true;
     if (state.active !== tab.id || live.view === "output" || live.view === "plan") return false;

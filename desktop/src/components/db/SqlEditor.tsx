@@ -17,7 +17,6 @@ import { useSqlEditorDialect } from "../../hooks/useSqlEditorDialect";
 import { useSqlDisplayPrefs } from "../../hooks/useSqlDisplayPrefs";
 import { codeDisplayOptionsOf, getEditorPrefs } from "../../lib/editorPrefs";
 
-// 取执行范围 / 格式化的逻辑在 lib/sqlEditorTarget；类型从这里转出，调用方不用改引用。
 export type { RunStmt, SqlExecutionScope, SqlFormatScope, SqlRunMode };
 /** SqlConsole 拿到的编辑器句柄。 */
 export interface SqlEditorApi {
@@ -72,6 +71,11 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
   const onOutlineRef = useRef(onOutline); onOutlineRef.current = onOutline;
   const onRunRef = useRef(onRun);
   onRunRef.current = onRun;
+
+  const focusOnOpen = (editor: Editor) => {
+    // Keep keyboard navigation in the document tab strip and any active dialog.
+    if (!document.activeElement?.closest('[role="tablist"], [role="dialog"]')) editor.focus();
+  };
 
   useLayoutEffect(() => {
     if (!hostRef.current) return;
@@ -261,7 +265,7 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
     editor.setModel(sqlModel(tabId, initial));
     const view = views.current.get(tabId);
     if (view) editor.restoreViewState(view);
-    if (visibleRef.current) { editor.layout(); editor.focus(); }
+    if (visibleRef.current) { editor.layout(); focusOnOpen(editor); }
     refreshScope.current?.();
     // initial 只在第一次建 model 时有用，之后以 model 为准
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,13 +278,14 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
     if (overflowRef.current) overflowRef.current.hidden = !visible;
     if (!editor || !id) return;
     if (!visible) {
+      editor.trigger("sql-editor", "hideSuggestWidget", {});
       const view = editor.saveViewState();
       if (view) views.current.set(id, view);
     } else {
       editor.layout();
       const view = views.current.get(id);
       if (view) editor.restoreViewState(view);
-      editor.focus();
+      focusOnOpen(editor);
     }
     refreshScope.current?.();
   }, [visible]);

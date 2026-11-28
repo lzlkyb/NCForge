@@ -1,5 +1,5 @@
 // The app uses real Monaco and the shared workbench IPC fixture. No external database is required.
-/* global window, getComputedStyle */
+/* global window, getComputedStyle, document, localStorage */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
@@ -84,6 +84,108 @@ async function openEditor(page, source = bootstrap, tableCount = Object.keys(sch
   await page.waitForFunction(n=>window.billDb.rtOf("c").tables?.length===n,tableCount);
   await page.getByRole("button",{name:"选择连接：NC测试库",exact:true}).waitFor();
 }
+
+test("completion stays on its initial side as candidates shrink", async () => {
+  const browser = await chromium.launch({ headless: true, channel: "msedge" });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
+  try {
+    await openEditor(page);
+    await page.evaluate(() => {
+      const { billMonaco: monaco } = window;
+      const box = document.createElement("div");
+      Object.assign(box.style, { position: "fixed", left: "24px", top: "490px", width: "500px", height: "200px", zIndex: "100" });
+      box.setAttribute("id", "placement-editor");
+      document.body.append(box);
+      const language = "placement-test";
+      monaco.languages.register({ id: language });
+      monaco.languages.registerCompletionItemProvider(language, {
+        provideCompletionItems: (_model, position) => ({
+          suggestions: ["az", ...Array.from({ length: 36 }, (_, i) => "alpha" + i)].map(label => ({
+            label, insertText: label, kind: monaco.languages.CompletionItemKind.Text, range: new monaco.Range(1, 1, 1, position.column),
+          })),
+        }),
+      });
+      const editor = monaco.editor.create(box, { value: "a", language, quickSuggestions: false });
+      editor.setPosition({ lineNumber: 1, column: 2 });
+      editor.focus();
+    });
+    const popup = page.locator("#placement-editor .suggest-widget.visible");
+    const caret = await page.locator("#placement-editor .view-line").first().boundingBox();
+    await page.keyboard.press("Control+Space");
+    await popup.waitFor();
+    await popup.locator(".monaco-list-row").filter({ hasText: "alpha" }).first().waitFor();
+    const before = await popup.boundingBox();
+    assert.ok(before.y < caret.y, "long list initially opens above the caret");
+    await page.keyboard.type("z");
+    await popup.locator(".monaco-list-row").filter({ hasText: "az" }).waitFor();
+    await page.waitForFunction(previousHeight => {
+      const widget = document.querySelector("#placement-editor .suggest-widget.visible");
+      return widget && !widget.textContent.includes("alpha") && widget.getBoundingClientRect().height < previousHeight;
+    }, before.height);
+    const filtered = await popup.boundingBox();
+    assert.ok(filtered.height < before.height, "filtered list gets shorter");
+    assert.ok(Math.abs((filtered.y + filtered.height) - (before.y + before.height)) <= 2, "edge next to the caret must stay anchored");
+    await page.keyboard.press("Escape");
+    await popup.waitFor({ state: "hidden" });
+    await page.keyboard.press("Control+Space");
+    await popup.waitFor();
+    assert.ok((await popup.boundingBox()).y >= caret.y, "a new short popup may pick the space below");
+  } finally { await browser.close(); }
+});
+
+test("switching SQL documents preserves result scroll and keyboard focus", async () => {
+  const browser = await chromium.launch({ headless: true, channel: "msedge" });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+  try {
+    await openEditor(page, bootstrap.replace("rows:[[1,'A','甲']]", "rows:Array.from({length:180},(_,i)=>[i,'NC-'+i,'仅用于验收'])"));
+    await page.evaluate(() => {
+      const editor = window.billMonaco.editor.getEditors().find(e => e.getContainerDomNode().closest(".dbx-editor"));
+      editor.setValue("SELECT * FROM so_saleorder");
+      editor.focus();
+    });
+    await page.keyboard.press("Control+Enter");
+    const grid = page.getByRole("grid");
+    await grid.waitFor();
+    await page.evaluate(() => {
+      const editor = window.billMonaco.editor.getEditors().find(e => e.getContainerDomNode().closest(".dbx-editor"));
+      editor.setSelection(new window.billMonaco.Range(1, 15, 1, 26));
+    });
+    await grid.evaluate(el => { el.scrollTop = 690; window.ncRetainedGrid = el; });
+    await page.waitForFunction(() => window.ncRetainedGrid.scrollTop > 500);
+    const scroll = await grid.evaluate(el => el.scrollTop);
+    const secondId = await page.evaluate(() => window.billDb.openSqlTab("c"));
+    const newTab = page.locator(".dbx-doctabs [role=tab][aria-selected=true]");
+    await newTab.filter({ hasNotText: "SQL 1" }).waitFor();
+    await newTab.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => document.activeElement?.matches(".dbx-doctabs [role=tab][aria-selected=true]") && document.activeElement.textContent.includes("SQL 1"));
+    assert.equal(await grid.evaluate(el => el === window.ncRetainedGrid), true);
+    assert.equal(await grid.evaluate(el => el.scrollTop), scroll);
+    assert.deepEqual(await page.evaluate(() => {
+      const editor = window.billMonaco.editor.getEditors().find(e => e.getContainerDomNode().closest(".dbx-editor"));
+      const { startColumn, endColumn } = editor.getSelection();
+      return { startColumn, endColumn };
+    }), { startColumn: 15, endColumn: 26 });
+    const splitter = page.getByRole("separator", { name: "调整结果区高度" });
+    const position = await splitter.boundingBox();
+    const initialHeight = Number(await splitter.getAttribute("aria-valuenow"));
+    await page.mouse.move(position.x + position.width / 2, position.y + position.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(position.x + position.width / 2, position.y - 56, { steps: 8 });
+    await page.mouse.up();
+    const height = Number(await splitter.getAttribute("aria-valuenow"));
+    assert.ok(height > initialHeight, "dragging up expands the results pane");
+    assert.equal(await page.evaluate(() => Number(localStorage.getItem("ncforge-db-result-height"))), height);
+
+    await page.evaluate(id => window.billDb.activateTab(id), secondId);
+    await page.locator(".dbx-doctabs [role=tab][aria-selected=true]").filter({ hasNotText: "SQL 1" }).waitFor();
+    await page.evaluate(() => window.billDb.openTableTab("c", "SO_SALEORDER", "struct"));
+    await page.locator(".dbx-doctabs [role=tab][aria-selected=true]").filter({ hasText: /so_saleorder/i }).waitFor();
+    await page.evaluate(id => window.billDb.closeTab(id), secondId);
+    await page.getByRole("tab", { name: /SQL 1/ }).click();
+    assert.equal(await grid.evaluate(el => el === window.ncRetainedGrid), true, "closing an inactive SQL tab preserves other result views");
+  } finally { await browser.close(); }
+});
 
 test("SQL editing stays keyboard-driven and uses explicit previews", async () => {
   await mkdir(artifacts,{recursive:true});

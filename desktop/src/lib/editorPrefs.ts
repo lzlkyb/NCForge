@@ -128,7 +128,8 @@ export function useEditorPrefs(): EditorPrefs {
  *
  * | 选项 | heavy | 理由 |
  * |---|---|---|
- * | `quickSuggestions` | 关 | 输入即弹，实测 p50 1165ms（6003 行）。`.` 触发与 Ctrl+Space 保留 |
+ * | `quickSuggestions` | 关 | 逐字触发会重复请求语言服务。`.` 触发与 Ctrl+Space 保留 |
+ * | `wordBasedSuggestions` | 关 | 本地词频扫描会遍历整份文件，保留语言服务的语义候选 |
  * | `folding` | 关 | 折叠要算全文区域，超大文件每次改动都重算 |
  * | `minimap` | 关 | 缩略图要按全文行渲染，纯浪费 |
  * | `bracketPairColorization` | 关 | 括号配对要扫全文 |
@@ -165,6 +166,7 @@ export function monacoOptionsOf(p: EditorPrefs, heavy = false, java = false): Re
     // 只关「输入即弹」，`.` 触发与 Ctrl+Space 保留：NC 的巨型类文件还要改字段，全关等于没补全
     // （Eclipse 的 scalable editor 是大文件直接全关，这里不跟）。补全贵在每次按键都请求。
     quickSuggestions: !heavy,
+    wordBasedSuggestions: heavy ? "off" : "currentDocument",
   };
 }
 

@@ -81,10 +81,11 @@ describe("editorPrefs", () => {
     expect(monacoOptionsOf(DEFAULT_PREFS, true)).toMatchObject({ guides: { bracketPairs: false } });
   });
 
-  it("大文件降级矩阵：七项全关，但「只画可见行」的缩进参考线不动", () => {
+  it("大文件按显示和扫描成本降级，保留可见行的缩进参考线与显式补全", () => {
     const heavy = monacoOptionsOf({ ...DEFAULT_PREFS, minimap: true, inlayHints: true, stickyScroll: true }, true, true);
     expect(heavy).toMatchObject({
       quickSuggestions: false,
+      wordBasedSuggestions: "off",
       folding: false,
       minimap: { enabled: false },
       bracketPairColorization: { enabled: false },
@@ -98,6 +99,7 @@ describe("editorPrefs", () => {
     const normal = monacoOptionsOf({ ...DEFAULT_PREFS, minimap: true, inlayHints: true, stickyScroll: true }, false, true);
     expect(normal).toMatchObject({
       quickSuggestions: true,
+      wordBasedSuggestions: "currentDocument",
       folding: true,
       minimap: { enabled: true },
       bracketPairColorization: { enabled: true },

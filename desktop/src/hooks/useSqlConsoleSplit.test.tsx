@@ -6,6 +6,8 @@ import { useSqlConsoleSplit } from "./useSqlConsoleSplit";
 
 let resize: () => void, bodyHeight = 600, splitterHeight = 16;
 let root: Root, host: HTMLDivElement;
+let nextFrame: number;
+const frames = new Map<number, FrameRequestCallback>();
 const disconnect = vi.fn();
 function Harness({ tabId = "a" }: { tabId?: string }) {
   const split = useSqlConsoleSplit(tabId);
@@ -18,7 +20,13 @@ function Harness({ tabId = "a" }: { tabId?: string }) {
 }
 beforeEach(() => {
   bodyHeight = 600; splitterHeight = 16; localStorage.clear(); disconnect.mockClear();
+  frames.clear(); nextFrame = 0;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (frame: number) => frames.delete(frame));
   vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { resize = callback; } observe() {} disconnect = disconnect; });
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => bodyHeight);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => splitterHeight);
@@ -52,7 +60,17 @@ it("拖动不能吞掉输入区，取消指针后保存并移除拖动监听", (
   const separator = host.querySelector('[role="separator"]')!;
   act(() => separator.dispatchEvent(new MouseEvent("pointerdown", { clientY: 300, buttons: 1, bubbles: true })));
   expect(separator.getAttribute("data-dragging")).toBe("true");
-  act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientY: 0, buttons: 1 })));
+  act(() => {
+    window.dispatchEvent(new MouseEvent("pointermove", { clientY: 250, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientY: 0, buttons: 1 }));
+  });
+  expect(height()).toBe(300);
+  expect(frames.size).toBe(1);
+  act(() => {
+    const [frame] = frames.values();
+    frames.clear();
+    frame(0);
+  });
   expect(height()).toBe(444);
   act(() => window.dispatchEvent(new Event("pointercancel")));
   expect(separator.hasAttribute("data-dragging")).toBe(false);

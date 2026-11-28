@@ -1,5 +1,5 @@
 // Packaged WebView frontend under its CSP, memory-only IPC. No workspace/database writes.
-/* global document, window, performance, requestAnimationFrame, PerformanceObserver */
+/* global document, window, performance, requestAnimationFrame, PerformanceObserver, MouseEvent */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -73,14 +73,16 @@ try {
   await page.locator('.wb-tab').first().waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.wb-editor-group-slot .wb-tab').length === 20);
   const tab = name => page.locator('.wb-editor-group-slot .wb-tab').filter({ has: page.locator('.wb-tab-name', { hasText: name }) }).first();
+  const tabButton = name => tab(name).and(page.getByRole('tab')).or(tab(name).getByRole('tab'));
   for (let i = 19; i < 29; i++) {
     const name = 'File' + String(i).padStart(2, '0') + '.java';
-    await page.locator('[data-file][aria-label="' + name + '"]').click();
-    await tab(name).waitFor(); await tab(name).dblclick();
+    // Opening and pinning are fixture setup; the benchmark below times the tab's interactive element.
+    await page.locator('[data-file][aria-label="' + name + '"]').evaluate(row => row.click());
+    await tabButton(name).evaluate(button => button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   }
   // Deferred startup tabs are hydrated once before measuring cached file switching.
   for (const name of ['File00.java', 'File01.java', 'Demo.java']) {
-    await tab(name).click();
+    await tabButton(name).evaluate(button => button.click());
     await page.waitForFunction(() => document.querySelector('.monaco-editor .view-lines')?.textContent?.includes('class'));
     await page.waitForTimeout(180);
   }
@@ -108,7 +110,7 @@ try {
   const events = [];
   if (trace) { trace.on('Tracing.dataCollected', ({ value }) => events.push(...value)); await trace.send('Tracing.start', { categories: 'devtools.timeline,v8.execute', transferMode: 'ReportEvents' }); }
   const warmReads = await page.evaluate(() => window.smoothIPC.fs_read_file);
-  for (let i = 0; i < 30; i++) for (const name of ['File00.java', 'File01.java', 'Demo.java']) await measure('file', tab(name), name);
+  for (let i = 0; i < 30; i++) for (const name of ['File00.java', 'File01.java', 'Demo.java']) await measure('file', tabButton(name), name);
   assert.equal(await page.evaluate(() => window.smoothIPC.fs_read_file), warmReads, 'cached switching must not read files again');
   const pages = [['db', '数据库'], ['svn', '版本控制'], ['meta', '元数据'], ['logs', '日志排查'], ['settings', '设置'], ['files', '代码']];
   const rail = label => page.locator('.app-side').getByRole('button', { name: new RegExp('^' + label) });

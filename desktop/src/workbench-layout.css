@@ -218,6 +218,7 @@ html .app-shell { display:flex; flex-direction:column; }
 .app-brand { display:flex; align-items:center; gap:7px; align-self:stretch; flex-shrink:0; user-select:none; }
 .app-brand-logo { width:20px; height:20px; border-radius:6px; }
 .app-brand-name { font-size:13px; font-weight:600; }
+.app-topbar[data-native-caption] { padding-inline-end:var(--gap-control); }
 .app-topbar .wb-global-search { height:28px; min-height:28px; padding-block:3px; }
 html .app-side[data-collapsed] { width:60px; }
 .app-side[data-collapsed] .app-side-nav { padding:7px 5px 0; gap:5px; }
@@ -243,8 +244,9 @@ html .app-side[data-collapsed] .app-side-label { display:block; max-width:100%; 
 .wb-menu-caption { padding:8px 10px 3px; font-size:11px; color:hsl(var(--muted-foreground)); }
 .wb-menu-separator { margin:4px 6px; border-top:1px solid hsl(var(--border)); }
 .wb-window-controls { display:flex; align-items:center; gap:0; margin-left:4px; align-self:stretch; }
-.wb-window-button { display:flex; align-items:center; justify-content:center; width:44px; height:40px; border:0; border-radius:0; color:hsl(var(--foreground)); transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease); }
+.wb-window-button { display:flex; align-items:center; justify-content:center; width:var(--h-topbar); height:var(--h-topbar); border:0; border-radius:0; color:hsl(var(--foreground)); transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease); }
 .wb-window-button:hover { background:hsl(var(--secondary)); }
+.wb-window-button:active { background:hsl(var(--muted)); }
 .wb-window-close:hover { background:var(--window-close); color:var(--window-close-ink); }
 .app-shell .wb-window-button:focus-visible { outline-offset:-2px; }
 .app-shell :is(.wb-nav-btn,.wb-icon-btn) { width:28px; height:28px; border-radius:var(--r-control); }

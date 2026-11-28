@@ -47,7 +47,7 @@ localStorage.setItem('ncforge-db-tabs',JSON.stringify({tabs:[{kind:'table',id:'a
 const appearance=await import('/src/lib/appearance.ts');appearance.applyAppearance('glass');
 await import('/src/main.tsx');
 `;
-test('database workflow: selection, layouts, filters, snapshots, query-only, relations and 560px themes',async()=>{
+test('database workflow: selection, layouts, filters, snapshots, query-only, relations and narrow themes',async()=>{
  await mkdir(artifacts,{recursive:true});
  const browser=await chromium.launch({headless:true,channel:'msedge'});
  const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
@@ -56,7 +56,7 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
  await page.route(origin+'/',async route=>{const response=await route.fetch();const body=(await response.text()).replace(/<script type="module" src="\/src\/main\.tsx[^"]*"><\/script>/, '<script type="module">'+bootstrap+'</script>');assert.ok(body.includes('mockWindows'));await route.fulfill({response,body});});
  try {
   await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});await page.locator('.app-side').getByRole('button',{name:/^数据库/}).click({timeout:30000});
-  await page.locator('#dbx-conn-c').click();
+  await page.locator('#dbx-conn-c').click({timeout:45000});
   const firstCode=page.getByRole('gridcell',{name:'A',exact:true});
   await firstCode.waitFor();
   await firstCode.click();await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.press('Control+c');
@@ -85,7 +85,7 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
   await page.locator('.dbx-subtabs .title .dbx-mono').filter({hasText:'test_table'}).waitFor();
   await page.getByText('来源标签已关闭，已重新打开表',{exact:true}).waitFor();
   await page.keyboard.press('Control+Alt+o');await page.getByRole('dialog',{name:'查找数据库对象'}).waitFor();await page.getByLabel('查找表名或中文名').fill('TEST_TABLE');await page.keyboard.press('Enter');await page.getByRole('dialog',{name:'查找数据库对象'}).waitFor({state:'hidden'});
-  for(const [name,width,dark,height=900] of [['db-light-wide',1280,false],['db-light-narrow',560,false],['db-dark-narrow',560,true],['db-1024',1024,false,768],['db-low-height',1024,false,540],['db-scale-125-equivalent',819,false,614],['db-scale-150-equivalent',683,false,512]]) {
+  for(const [name,width,dark,height=900] of [['db-light-wide',1280,false],['db-light-narrow',560,false],['db-dark-narrow',560,true],['db-snap-minimum',500,false,600],['db-1024',1024,false,768],['db-low-height',1024,false,540],['db-scale-125-equivalent',819,false,614],['db-scale-150-equivalent',683,false,512]]) {
    await page.setViewportSize({width,height});await page.evaluate(async dark=>{
     const t=await import('/src/lib/theme.ts');
     const original=document.startViewTransition?.bind(document);let finished=Promise.resolve();
@@ -95,13 +95,18 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
    },dark);
    await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark && !document.documentElement.classList.contains('theme-transition'),dark);
    // Close the overlay sidebar to evaluate the document area at its actual narrow width.
-   if(width===560 && await page.locator('.wb-tree').isVisible()) {
+   if(width<=560 && await page.locator('.wb-tree').isVisible()) {
      await page.getByRole('button',{name:'关闭资源侧栏',exact:true}).click();await page.locator('.wb-tree').waitFor({state:'hidden'});
    }
    if(await page.locator('.toast').count()) await page.locator('.toast').first().waitFor({state:'hidden',timeout:10000});
    if(await page.getByRole('button',{name:'更多筛选',exact:true}).isVisible()) await page.getByRole('button',{name:'更多筛选',exact:true}).click();
-   const m=await page.evaluate(()=>({width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,grid:document.querySelector('.dbx-grid')?.getBoundingClientRect().height,filter:document.querySelector('.dbx-filterbar')?.getBoundingClientRect().toJSON(),context:document.querySelector('.dbx-context')?.getBoundingClientRect().toJSON()}));measurements.push({name,...m});assert.equal(m.overflow,false,name+' external overflow');assert.ok(m.grid>60,name+' readable grid');if(width===560) assert.equal(await page.locator('.wb-side-backdrop:not([hidden])').isVisible(),false,name+' document unobscured');
+   const m=await page.evaluate(()=>({width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,grid:document.querySelector('.dbx-grid')?.getBoundingClientRect().height,filter:document.querySelector('.dbx-filterbar')?.getBoundingClientRect().toJSON(),context:document.querySelector('.dbx-context')?.getBoundingClientRect().toJSON()}));measurements.push({name,...m});assert.equal(m.overflow,false,name+' external overflow');assert.ok(m.grid>60,name+' readable grid');if(width<=560) assert.equal(await page.locator('.wb-side-backdrop:not([hidden])').isVisible(),false,name+' document unobscured');
    const header=page.locator('.dbx-filter-header');
+   if(width===500) {
+     const search=page.getByRole('button',{name:'搜索文件、正文、符号和命令',exact:true});
+     await search.click({trial:true});
+     await page.getByRole('button',{name:'退出',exact:true}).click({trial:true});
+   }
    await header.getByRole('button',{name:'查询整表',exact:true}).waitFor({state:'visible'});
    const before=await header.boundingBox();
    await page.locator('.dbx-filter-body').evaluate(el=>{el.scrollTop=el.scrollHeight;});

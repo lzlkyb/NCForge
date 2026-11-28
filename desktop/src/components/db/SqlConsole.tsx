@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../ui/toast";
 import { SqlToolbar } from "./SqlToolbar";
 import { SqlEditor, type SqlEditorApi, type SqlExecutionScope, type RunStmt } from "./SqlEditor";
-import { ResultPanel } from "./ResultPanel";
+import { ResultPanel, type ResultFixActions } from "./ResultPanel";
 import { HistoryDrawer } from "./HistoryDrawer";
 import { SnippetDrawer } from "./SnippetDrawer";
 import { SqlCompletionMemoryDrawer } from "./SqlCompletionMemoryDrawer";
@@ -57,8 +57,21 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
     return !reviewTargetMatches(tab.review.target, state.conns.find(conn => conn.id === tab.connId) ?? null, runtime?.currentSchema ?? runtime?.info?.schema);
   });
   const tabId = tab.id;
+  const visitedResults = useRef(new Set<string>());
+  const retainedResults = useDbSelector(state =>
+    state.tabs.filter((candidate): candidate is SqlTab => candidate.kind === "sql" && (candidate.id === tabId || visitedResults.current.has(candidate.id))),
+  (a, b) => a.length === b.length && a.every((candidate, i) => candidate.id === b[i].id));
   const { run, danger, confirmDanger, cancelDanger, parameters, setParameters, executingScopes } = useSqlConsoleRun(tab, api, scope, activeRef, activeTabId);
-  useEffect(()=>{const insert=(e:Event)=>{const v=(e as CustomEvent<{tabId:string;text:string}>).detail;if(v.tabId===tab.id) api.current?.insert(v.text);};window.addEventListener("ncforge-db-insert-name",insert);return()=>window.removeEventListener("ncforge-db-insert-name",insert);},[tab.id]);
+  useEffect(() => {
+    if (!active) return;
+    visitedResults.current.add(tabId);
+    const insert = (event: Event) => {
+      const detail = (event as CustomEvent<{ tabId: string; text: string }>).detail;
+      if (detail.tabId === tabId) api.current?.insert(detail.text);
+    };
+    window.addEventListener("ncforge-db-insert-name", insert);
+    return () => window.removeEventListener("ncforge-db-insert-name", insert);
+  }, [active, tabId]);
 
   const onExplain = () => {
     if (reviewMismatch) return toast("请先核对复查执行目标。", "warning");
@@ -94,13 +107,47 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
     split.setFocus(mode);
     requestAnimationFrame(() => {
       if (!activeRef.current || activeTabId.current !== tab.id) return;
-      if (mode === "results") split.bodyRef.current?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true });
+      if (mode === "results") {
+        const grids = split.bodyRef.current?.querySelectorAll<HTMLElement>('[role="grid"]');
+        Array.from(grids ?? []).find(grid => !grid.closest("[hidden]"))?.focus({ preventScroll: true });
+      }
       else api.current?.focus();
     });
   };
+  const setSplitFocus = split.setFocus;
+  const locateResult = useCallback((line: number) => {
+    if (split.focus === "results") setSplitFocus("split");
+    api.current?.reveal(line);
+  }, [setSplitFocus, split.focus]);
+  const fillResultSql = useCallback((sql: string) => {
+    if (split.focus === "results") setSplitFocus("split");
+    api.current?.setText(sql);
+    toast("联查 SQL 已填入编辑器 · 确认后执行", "success");
+  }, [setSplitFocus, split.focus]);
+  const openReviewOriginal = useCallback((sql: string) => void newConsole(tab.connId, sql), [tab.connId]);
+  const resultFixes = useMemo<ResultFixActions>(() => ({
+    find: async entry => {
+      const current = repairResultContext(entry, tabId);
+      return current ? sqlQuickFixes(entry.error ?? "", entry.sql, current.tables,
+        async table => (await columnsOf(current.connId, table)).map(column => column.name),
+        async name => dbApi.locate(current.connId, name)) : [];
+    },
+    apply: (entry, fix) => {
+      const current = repairResultContext(entry, tabId);
+      const stale = () => toast("SQL 或连接已变化，请重新执行后再修复。", "warning");
+      if (!current) { stale(); return; }
+      if (fix.schema !== undefined) {
+        void changeSchema(current.connId, fix.schema).then(s => toast(`默认 schema 已切到 ${s || "登录账号"} · 请重新执行`, "success"), e => toast(friendlyDbError(e), "error"));
+        return;
+      }
+      if (split.focus === "results") setSplitFocus("split");
+      if (!api.current?.fix?.({ editorSql: current.editorSql, start: current.offset + fix.start, end: current.offset + fix.end, text: fix.text })) stale();
+    },
+  }), [setSplitFocus, split.focus, tabId]);
   return (
     <div className="dbx-console">
       <SqlToolbar
+        key={tabId}
         tab={tab}
         scope={isRunning(tab) ? executingScopes.current.get(tab.id) ?? null : scope}
         scriptCount={outline?.tabId === tab.id ? outline.statements.length : undefined}
@@ -181,33 +228,14 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
               split.startDrag(e.clientY, e.pointerId);
             }}
           />
-          <ResultPanel tab={tab} height={split.resultHeight} onReviewOriginal={sql => void newConsole(tab.connId, sql)} fixes={{
-            find: async entry => {
-              const current = repairResultContext(entry, tabId);
-              return current ? sqlQuickFixes(entry.error ?? "", entry.sql, current.tables,
-                async table => (await columnsOf(current.connId, table)).map(column => column.name),
-                async name => dbApi.locate(current.connId, name)) : [];
-            },
-            apply: (entry, fix) => {
-              const current = repairResultContext(entry, tabId);
-              const stale = () => toast("SQL 或连接已变化，请重新执行后再修复。", "warning");
-              if (!current) { stale(); return; }
-              if (fix.schema !== undefined) {
-                void changeSchema(current.connId, fix.schema).then(s => toast(`默认 schema 已切到 ${s || "登录账号"} · 请重新执行`, "success"), e => toast(friendlyDbError(e), "error"));
-                return;
-              }
-              if (split.focus === "results") split.setFocus("split");
-              if (!api.current?.fix?.({ editorSql: current.editorSql, start: current.offset + fix.start, end: current.offset + fix.end, text: fix.text })) stale();
-            },
-          }} onLocate={line => {
-            if (split.focus === "results") split.setFocus("split");
-            api.current?.reveal(line);
-          }} onFillSql={sql => {
-            // 「带出子表明细」：联查 SQL 填入编辑器，执不执行由用户定（与历史/片段抽屉同一口径）。
-            if (split.focus === "results") split.setFocus("split");
-            api.current?.setText(sql);
-            toast("联查 SQL 已填入编辑器 · 确认后执行", "success");
-          }} />
+          {/* Results own local filters, selections and scroll. Preserve their DOM
+              across SQL tabs while reusing one Monaco editor. */}
+          {(retainedResults.length ? retainedResults : [tab]).map(resultTab => {
+            const current = resultTab.id === tabId;
+            return <ResultPanel key={resultTab.id} tab={current ? tab : resultTab} height={current ? split.resultHeight : 0}
+              active={active && current && split.focus !== "editor"} onReviewOriginal={current ? openReviewOriginal : undefined}
+              fixes={current ? resultFixes : undefined} onLocate={current ? locateResult : undefined} onFillSql={current ? fillResultSql : undefined} />;
+          })}
         </div>
         {side === "history" && tab.connId && (
           <HistoryDrawer

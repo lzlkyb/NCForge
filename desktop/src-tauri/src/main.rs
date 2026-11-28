@@ -1,4 +1,4 @@
-//! 桌面壳入口：单实例 / 无边框窗口 / 关窗退出 / 更新命令注册。
+//! 桌面壳入口：单实例 / 窗口 / 关窗退出 / 更新命令注册。
 //!
 //! 这是壳子的 Rust 侧全部家当。业务模块（HTTP 服务、数据库、各域命令）在
 //! `lib.rs` 里挂，本文件只管「一个普通桌面应用」本身。
@@ -19,49 +19,6 @@ use nc_forge::*;
 
 // 桌面通知入口在 lib 里（`nc_forge::notify_toast`，按 feature 门控 no-op）：
 // 业务侧也要能调，而 main.rs 的函数对外不可见。
-
-/// 在 Windows 上设置主窗口的原生圆角和外边框。
-///
-/// **为何抽成函数**：无边框窗口的圆角要在 `show()` 之前打上，否则能看到一帧直角；
-/// 抽出来也让以后新增的窗口（如果有）能共用同一份设置。
-fn apply_window_decorations(window: &tauri::WebviewWindow) {
-    #[cfg(target_os = "windows")]
-    {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
-            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-        };
-        if let Ok(hwnd) = window.hwnd() {
-            let hwnd = HWND(hwnd.0 as isize);
-            let preference = DWMWCP_ROUND.0;
-            unsafe {
-                if let Err(e) = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_WINDOW_CORNER_PREFERENCE,
-                    &preference as *const i32 as *const _,
-                    std::mem::size_of::<i32>() as u32,
-                ) {
-                    log::warn!("DWM 圆角设置失败: {:?}", e);
-                }
-                // DWM can draw the system accent even when Tauri decorations are disabled.
-                // Suppress only the outline so native resizing and shadows still work.
-                let border_color = DWMWA_COLOR_NONE;
-                if let Err(e) = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_BORDER_COLOR,
-                    &border_color as *const u32 as *const _,
-                    std::mem::size_of::<u32>() as u32,
-                ) {
-                    log::debug!("DWM 隐藏窗口边框失败: {e:?}");
-                }
-            }
-        }
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    let _ = window;
-}
 
 /// 复核主窗口「是否对用户不可见」，仅在状态翻转时通知前端暂停 / 恢复轮询与动画。
 ///
@@ -187,14 +144,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 commands::spawn_prewarm(app_state.clone());
                 // 类型索引也一起建：第一次 Ctrl+T 找类不该让用户等扫盘
                 commands::spawn_prewarm_types(app_state.clone());
-                // jar 内符号索引（代码与中文字符串）：第一次搜 jar 内代码不该等一分钟
-                commands::spawn_prewarm_jar_symbols(app_state.clone());
-                // jar 内源码注释索引（_src.jar 的 .java）：class 里没有注释，只能走源码包
-                commands::spawn_prewarm_src_notes(app_state.clone());
-                // 搜索内容包：有包就加载，没有就后台建（首次两分钟，期间搜索仍可用）
-                commands::spawn_prewarm_search_pack(app_state.clone());
-                // 版本控制页：冷缓存全量要 8.5 秒，后台先扫一遍，用户点进去时是 0 秒
-                commands::spawn_prewarm_svn(app.handle().clone(), app_state.clone());
+                // 大范围扫描留到界面可见后，避免与 WebView2 首屏和工作区目录树争 CPU、磁盘。
+                // 按需命令仍可提前使用这些功能，前端报到失败时也有超时兜底。
+                let state = app_state.clone();
+                let app_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    boot_timing::wait_for_first_frame().await;
+                    commands::spawn_prewarm_jar_symbols(state.clone());
+                    commands::spawn_prewarm_src_notes(state.clone());
+                    commands::spawn_prewarm_search_pack(state.clone());
+                    commands::spawn_prewarm_svn(app_handle, state);
+                });
             }
 
             // 资源只在用户选择组件或功能提示中请求下载；启动读取本地状态，不联网置备。
@@ -224,10 +184,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(e) => log::warn!("初始化 Updater 插件失败，已跳过：{e}"),
             }
 
-            // Show main window (config: visible=false, decorations=false)
+            // 本机标题栏由 Windows 处理系统菜单、Snap 布局、边缘缩放与跨屏 DPI。
             if let Some(window) = app.get_webview_window("main") {
-                // 圆角要在 show 之前打上，否则能看到一帧直角
-                apply_window_decorations(&window);
+                #[cfg(target_os = "windows")]
+                if let Err(error) = window.set_decorations(true) {
+                    log::warn!("启用 Windows 系统标题栏失败: {error}");
+                }
                 let _ = window.show();
                 let _ = window.set_focus();
             }

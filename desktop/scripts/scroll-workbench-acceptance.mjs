@@ -86,15 +86,16 @@ try {
       const maxTop = Math.max(0, el.scrollHeight - el.clientHeight), maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
       for (let i = 0; i < steps; i++) {
         const now = await new Promise(requestAnimationFrame); frames.push(now - previous); previous = now;
-        const half = steps / 2, p = (i % half) / (half - 1), sweep = i < half ? p : 1 - p;
-        if (axis !== "x") el.scrollTop = Math.min(maxTop, 20000) * sweep;
-        if (axis !== "y") el.scrollLeft = Math.min(maxLeft, 10000) * sweep;
-        // Check on the following paint; browser scroll is continuous even when React only updates window boundaries.
+        // Sample the preceding frame's scroll. A write immediately followed by
+        // hit-testing would observe an offset whose scroll event has yet to run.
         if (el.classList.contains("dbx-grid") && i > 0 && i % 15 === 0) {
           const box = el.getBoundingClientRect(), y = Math.min(box.bottom - 30, box.top + 90);
           const hit = document.elementFromPoint(box.left + 80, y);
           if (!hit?.closest(".dbx-gc,.dbx-gh")) blanks++;
         }
+        const half = steps / 2, p = (i % half) / (half - 1), sweep = i < half ? p : 1 - p;
+        if (axis !== "x") el.scrollTop = Math.min(maxTop, 20000) * sweep;
+        if (axis !== "y") el.scrollLeft = Math.min(maxLeft, 10000) * sweep;
       }
       for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
       observer.disconnect(); tasks.disconnect();

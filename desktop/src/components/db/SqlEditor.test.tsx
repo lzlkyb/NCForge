@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   scrollTop: 0,
   listeners: {} as Record<string, () => void>,
   decoSets: [] as unknown[][][],
-  create: vi.fn(), dispose: vi.fn(), focus: vi.fn(), layout: vi.fn(), draft: vi.fn(),
+  create: vi.fn(), dispose: vi.fn(), focus: vi.fn(), layout: vi.fn(), draft: vi.fn(), trigger: vi.fn(),
   undoStop: vi.fn(), format: vi.fn(), language: vi.fn((_url: string) => "plsql"), toast: vi.fn(),
 }));
 
@@ -76,7 +76,7 @@ vi.mock("../../lib/monacoSetup", () => {
       mocks.selection = { startLineNumber: position.lineNumber, startColumn: position.column, endLineNumber: position.lineNumber, endColumn: position.column };
       mocks.listeners.position?.();
     },
-    layout: mocks.layout, focus: mocks.focus, dispose: mocks.dispose,
+    layout: mocks.layout, focus: mocks.focus, dispose: mocks.dispose, trigger: mocks.trigger,
   };
   mocks.create.mockImplementation(() => editor);
   return {
@@ -170,6 +170,7 @@ describe("SQL 编辑器动作与真实执行目标", () => {
     expect(overflow.hidden).toBe(false);
     render("t1", false);
     expect(overflow.hidden).toBe(true);
+    expect(mocks.trigger).toHaveBeenCalledWith("sql-editor", "hideSuggestWidget", {});
     render();
     expect(overflow.hidden).toBe(false);
     act(() => root.render(null));

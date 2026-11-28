@@ -44,12 +44,20 @@ export function DbTab() {
   // 整页只跟着「当前标签」和几个计数走：别的标签跑查询、连接状态变化不重画整页
   const tab = useActiveDbTab(sameDocument);
   const active = useViewActive();
-  const retainedId = useRef<string | null>(null);
-  if (tab?.kind === "sql" || tab?.kind === "table") retainedId.current = tab.id;
-  // Comparison is a temporary document beside the query. Keep its source mounted so returning
-  // preserves the editor, local grid filter, selection and exact scroll position without a requery.
-  const retained = useDbSelector(s => s.tabs.find(t => t.id === retainedId.current) ?? null, sameDocument);
-  const trail = retained?.kind === "table" ? retained.trail : undefined;
+  const lastSqlId = useRef<string | null>(null), lastTableId = useRef<string | null>(null);
+  if (tab?.kind === "sql") lastSqlId.current = tab.id;
+  if (tab?.kind === "table") lastTableId.current = tab.id;
+  // Keep the single SQL editor and the table navigation path across document types.
+  const retainedSql = useDbSelector(s => {
+    if (!lastSqlId.current) return null;
+    // Closing the last-shown SQL tab from a table or dictionary must leave the other SQL views mounted.
+    return s.tabs.find(t => t.kind === "sql" && t.id === lastSqlId.current) ?? s.tabs.find(t => t.kind === "sql") ?? null;
+  }, sameDocument);
+  const retainedTable = useDbSelector(s => {
+    const document = s.tabs.find(t => t.id === lastTableId.current);
+    return document?.kind === "table" ? document : null;
+  });
+  const trail = retainedTable?.trail;
   const tableParents = useDbSelector(s => (trail ?? []).flatMap(step => {
     const parent = s.tabs.find(t => t.id === step.tabId);
     return parent?.kind === "table" ? [parent] : [];
@@ -80,23 +88,19 @@ export function DbTab() {
 
   return (
     <>
-      {tab?.kind === "dict" ? (
-        // 字典标签的选表器在侧栏、文档在右侧，两块都由它自己停靠——
-        // 这一页的侧栏此时让位给「选哪几张表」，而不是再叠一棵连接树。
-        <DictWorkspace tabId={tab.id} />
-      ) : (
-        <>
-          <DockRegion region="sidebar">
-            <ConnTree />
-          </DockRegion>
+      {tab?.kind === "dict" && <DictWorkspace tabId={tab.id} />}
+      <ViewActivityContext.Provider value={active && tab?.kind !== "dict"}>
+          <DockRegion region="sidebar"><ConnTree /></DockRegion>
           <DockRegion region="document">
-            <div className="dbx-page" role="tabpanel" id={tab ? dbPanelId(tab.id) : "dbx-panel-empty"} aria-labelledby={tab ? dbTabId(tab.id) : "dbx-tab-empty"}>
+            <div className="dbx-page" role="tabpanel" hidden={tab?.kind === "dict"} id={tab && tab.kind !== "dict" ? dbPanelId(tab.id) : "dbx-panel-empty"} aria-labelledby={tab && tab.kind !== "dict" ? dbTabId(tab.id) : "dbx-tab-empty"}>
               <DbMessages />
-              <div className="dbx-document-host" hidden={tab?.kind === "compare" || !tab}>
-                <ViewActivityContext.Provider value={active && tab?.kind !== "compare"}>
-                  {retained?.kind === "sql" && <SqlConsole tab={retained} />}
+              <div className="dbx-document-host" hidden={tab?.kind !== "sql"}>
+                <ViewActivityContext.Provider value={active && tab?.kind === "sql"}>
+                  {retainedSql?.kind === "sql" && <SqlConsole tab={retainedSql} />}
                 </ViewActivityContext.Provider>
-                {retained?.kind === "table" && [...tableParents, retained].map(table => <div key={table.id} className="dbx-document-host" hidden={table.id !== retained.id}>
+              </div>
+              <div className="dbx-document-host" hidden={tab?.kind !== "table"}>
+                {retainedTable && [...tableParents, retainedTable].map(table => <div key={table.id} className="dbx-document-host" hidden={table.id !== retainedTable.id}>
                   <ViewActivityContext.Provider value={active && tab?.kind === "table" && table.id === tab.id}>
                     <TablePage tab={table} />
                   </ViewActivityContext.Provider>
@@ -150,8 +154,7 @@ export function DbTab() {
               )}
             </div>
           </DockRegion>
-        </>
-      )}
+      </ViewActivityContext.Provider>
       <DbDocTabs />
       <ConnDialog />
       {db.objectFinder && <DbObjectFinder connId={defaultConnId()} onClose={()=>showObjectFinder(false)} />}

@@ -365,7 +365,7 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
   --dbx-split-grip:var(--color-primary);
 }
 .dbx-splitbar:focus-visible { outline:1px solid var(--color-ring); outline-offset:-1px; }
-.dbx-splitbar:not([hidden]) + .dbx-res { border-top:0; }
+.dbx-splitbar:not([hidden]) ~ .dbx-res { border-top:0; }
 .dbx-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-body); padding: 24px; text-align: center; }
 
 /* ── SQL 工具条 ── */

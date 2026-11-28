@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../ui/icon";
 import { SqlExecutionFeedback } from "./SqlExecutionFeedback";
 import { DbErrorBox } from "./DbErrorBox";
@@ -18,10 +18,11 @@ import { pendingResults, resultPairOf } from "../../lib/dbResultLayout";
 import { guessTable } from "../../lib/resultExport";
 import { statementTitle } from "../../lib/sqlStatementTitle";
 import type { SqlQuickFix } from "../../lib/sqlQuickFix";
-type FixActions = { find: (entry: ResultEntry) => Promise<SqlQuickFix[]>; apply: (entry: ResultEntry, fix: SqlQuickFix) => void };
+import { ViewActivityContext } from "../../lib/viewActivity";
+export type ResultFixActions = { find: (entry: ResultEntry) => Promise<SqlQuickFix[]>; apply: (entry: ResultEntry, fix: SqlQuickFix) => void };
 
 /** SQL 控制台下半：每条语句一个结果标签 + 执行计划 + 输出。 */
-export function ResultPanel({ tab: seed, height, onLocate, onFillSql, fixes, onReviewOriginal }: { tab: SqlTab; height: number; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; fixes?: FixActions; onReviewOriginal?:(sql:string)=>void }) {
+export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active = true, onLocate, onFillSql, fixes, onReviewOriginal }: { tab: SqlTab; height: number; active?: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; fixes?: ResultFixActions; onReviewOriginal?:(sql:string)=>void }) {
   const tab = useDbSelector(state => {
     const live = state.tabs.find(candidate => candidate.id === seed.id);
     return live?.kind === "sql" ? live : seed;
@@ -104,7 +105,7 @@ export function ResultPanel({ tab: seed, height, onLocate, onFillSql, fixes, onR
     <ResultPaneHeading result={result} options={options.filter(o => o.id === result.id || !pair.includes(o.id))} onPick={id => pickPane(pair.indexOf(result.id), id)} onLocate={onLocate} />;
 
   return (
-    <section className="dbx-res" aria-labelledby={`${prefix}-region`} style={{ height }}>
+    <section className="dbx-res" hidden={!active} aria-labelledby={`${prefix}-region`} style={{ height }}>
       <div className="dbx-result-head">
         <span id={`${prefix}-region`} className="dbx-region-label">结果区</span>
         <ResultTabList prefix={prefix} label="查询结果" items={items} value={view} onSelect={setView} />
@@ -127,6 +128,7 @@ export function ResultPanel({ tab: seed, height, onLocate, onFillSql, fixes, onR
         {tab.results.length > 0 && <button type="button" className="dbx-ibtn" disabled={isRunning(tab)} aria-label="释放查询结果" title="释放已读取结果，保留 SQL 和事务" onClick={() => void release()}><Icon name="close" size={14}/></button>}
       </div>
       <div className="dbx-result-view" id={`${prefix}-panel`} role="tabpanel" tabIndex={0} aria-labelledby={resultTabId(prefix, view)}>
+      <ViewActivityContext.Provider value={active}>
       <div className="dbx-result-panes" data-layout={layout}>
       {rowViews.map(r => <section key={r.id} className="dbx-result-keep" hidden={!visible.includes(r.id)} style={{ order: visible.indexOf(r.id) }} aria-label={`查询 ${r.index} 结果`}>
         {paneHeading(r)}
@@ -141,18 +143,19 @@ export function ResultPanel({ tab: seed, height, onLocate, onFillSql, fixes, onR
         <EntryView tab={tab} entry={r} tables={tables} onLocate={onLocate} fixes={fixes} />
       </section>)}
       {view === "plan" && tab.plan && <PlanView plan={tab.plan} connId={tab.connId} />}
-      {(showOutput || outputVisited) && <OutputView key={tab.id} tab={tab} active={showOutput} />}
+      {(showOutput || outputVisited) && <OutputView key={tab.id} tab={tab} active={active && showOutput} />}
       </div>
+      </ViewActivityContext.Provider>
       </div>
     </section>
   );
-}
+});
 
 /**
  * 非表格结果（写语句 / 空结果）。提交状态交给 `txStateText`：按会话的提交纪元说
  * 「这条语句现在到底提交了没有」，提交之后不再继续挂着「尚未提交」。
  */
-function EntryView({ tab, entry, tables, onLocate, fixes }: { tab: SqlTab; entry: ResultEntry; tables: string[]; onLocate?:(line:number)=>void; fixes?: FixActions }) {
+function EntryView({ tab, entry, tables, onLocate, fixes }: { tab: SqlTab; entry: ResultEntry; tables: string[]; onLocate?:(line:number)=>void; fixes?: ResultFixActions }) {
   const epoch = useTxEpoch(tab.connId, tab.slot);
   // 取消执行也要把错误码、相似表建议和「重新连接」入口留在页面上；
   // 只在摘要上标注「已停止」，不能整个吞掉 DbErrorBox（P1-3）。

@@ -23,6 +23,7 @@ export function useWindowSizePersistence(): void {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let resizeRevision = 0;
 
     // 1) 启动恢复。上次关闭时若是最大化则跳过——恢复出来的也是最后一次的正常尺寸。
     void (async () => {
@@ -40,14 +41,16 @@ export function useWindowSizePersistence(): void {
           const monitor = await currentMonitor();
           const scale = monitor?.scaleFactor && monitor.scaleFactor > 0 ? monitor.scaleFactor : 1;
           if (monitor) {
-            availW = monitor.size.width / scale;
-            availH = monitor.size.height / scale;
+            availW = (monitor.workArea?.size.width ?? monitor.size.width) / scale;
+            availH = (monitor.workArea?.size.height ?? monitor.size.height) / scale;
           }
         } catch {
           // 权限缺失/纯浏览器：不夹取，保持原尺寸
         }
         const size = clampToWorkArea(saved, availW, availH);
+        if (cancelled || resizeRevision > 0) return;
         await win.setSize(new LogicalSize(size.width, size.height));
+        if (!cancelled) await win.center();
       } catch {
         // Tauri API 不可用时静默跳过
       }
@@ -57,23 +60,26 @@ export function useWindowSizePersistence(): void {
     //    onResized 载荷在 Windows 下是物理像素，按 devicePixelRatio 折算成
     //    逻辑像素再存（用 devicePixelRatio 而非 win.scaleFactor()，省一个
     //    core:window:allow-scale-factor 权限；两者语义等价）。
-    //    最小化不再单独判：最小化尺寸 160x27 低于最小值，saveSize 钳制天然拒收。
+    //    窗口状态只在拖动停止后查询，跨屏或最大化时的新尺寸使旧查询作废。
     void win
-      .onResized(async ({ payload }) => {
-        try {
-          if (await win.isMaximized()) return;
-          const logical = payload.toLogical(window.devicePixelRatio || 1);
-          clearTimeout(timer);
-          timer = setTimeout(() => saveSize(logical.width, logical.height), SAVE_DEBOUNCE_MS);
-        } catch {
-          // 同上：API 不可用时静默
-        }
+      .onResized(({ payload }) => {
+        const revision = ++resizeRevision;
+        const logical = payload.toLogical(window.devicePixelRatio || 1);
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          try {
+            const [maximized, minimized] = await Promise.all([win.isMaximized(), win.isMinimized()]);
+            if (!cancelled && revision === resizeRevision && !maximized && !minimized) saveSize(logical.width, logical.height);
+          } catch {
+            // 同上：API 不可用时静默
+          }
+        }, SAVE_DEBOUNCE_MS);
       })
       .then((fn) => {
         // 竞态防护：监听建立前组件已卸载，则立即解绑
         if (cancelled) fn();
         else unlisten = fn;
-      });
+      }).catch(() => {});
 
     return () => {
       cancelled = true;

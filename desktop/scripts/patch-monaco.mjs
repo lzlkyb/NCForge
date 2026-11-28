@@ -67,6 +67,39 @@ export function patchStickyScroll(source) {
   return source.replace(before, after);
 }
 
+export function patchSuggestPlacement(source) {
+  const edits = [
+    [
+      "            case 0 /* State.Hidden */:\n                dom.hide(this._messageElement",
+      "            case 0 /* State.Hidden */:\n                this._ncforgeSuggestAbove = undefined;\n                dom.hide(this._messageElement",
+    ],
+    [
+      "            this._contentWidget.setPreference(2 /* ContentWidgetPositionPreference.BELOW */);\n        }\n        else {\n            // showing items",
+      "            this._contentWidget.setPreference(this._ncforgeSuggestAbove ? 1 : 2);\n        }\n        else {\n            // showing items",
+    ],
+    [
+      "            if (height > maxHeightBelow || (this._forceRenderingAbove && availableSpaceAbove > forceRenderingAboveRequiredSpace)) {",
+      `            // Once visible, reserve the same side through filtering, async results and preview changes.
+            // Reconsider only if movement or a resize leaves less than one row on that side.
+            const forceAbove = this._forceRenderingAbove && availableSpaceAbove > forceRenderingAboveRequiredSpace;
+            let above = forceAbove || (this._ncforgeSuggestAbove ?? height > maxHeightBelow);
+            const room = above ? maxHeightAbove : maxHeightBelow;
+            const otherRoom = above ? maxHeightBelow : maxHeightAbove;
+            if (!forceAbove && room < Math.min(info.itemHeight * 2, fullHeight) && otherRoom > room) {
+                above = !above;
+            }
+            this._ncforgeSuggestAbove = above;
+            if (above) {`,
+    ],
+  ];
+  for (const [before, after] of edits) {
+    if (source.split(after).length === 2) continue;
+    if (source.split(before).length !== 2) throw new Error("Monaco SuggestWidget changed; review popup placement before upgrading");
+    source = source.replace(before, after);
+  }
+  return source;
+}
+
 export async function patchMonaco() {
   const root = new URL("../node_modules/monaco-editor/", import.meta.url);
   const pkg = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
@@ -76,6 +109,7 @@ export async function patchMonaco() {
     ["esm/vs/nls.js", patchEditorNls],
     ["esm/vs/editor/contrib/wordHighlighter/browser/wordHighlighter.js", patchWordHighlighter],
     ["esm/vs/editor/contrib/stickyScroll/browser/stickyScrollController.js", patchStickyScroll],
+    ["esm/vs/editor/contrib/suggest/browser/suggestWidget.js", patchSuggestPlacement],
   ]) {
     const path = new URL(relativePath, root);
     const before = await readFile(path, "utf8"), after = patch(before);

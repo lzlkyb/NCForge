@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 const STORAGE_KEY = "ncforge-db-result-height";
 const MIN_RESULT = 90;
@@ -57,24 +57,28 @@ export function useSqlConsoleSplit(tabId: string) {
   const change = (value: number) => {
     const next = Math.max(MIN_RESULT, Math.min(currentMax(), value));
     preferredRef.current.set(tabId, next);
-    setLayouts(current => ({ ...current, [tabId]: { preferred: next, focus: current[tabId]?.focus ?? "split" } }));
+    setLayouts(current => current[tabId]?.preferred === next
+      ? current : { ...current, [tabId]: { preferred: next, focus: current[tabId]?.focus ?? "split" } });
   };
   const save = () => { try { localStorage.setItem(STORAGE_KEY, String(preferredRef.current.get(tabId) ?? preferred)); } catch { /* 当前高度仍有效。 */ } };
-  const setFocus = (next: SqlConsoleFocus) => {
+  const setFocus = useCallback((next: SqlConsoleFocus) => {
     dragCleanup.current?.();
     // 专注模式属于当前文档，不能把隐藏后的全高写回用户的分隔比例。
     setLayouts(current => ({ ...current, [tabId]: { preferred: current[tabId]?.preferred ?? initialHeight, focus: next } }));
-  };
+  }, [initialHeight, tabId]);
   const startDrag = (startY: number, pointerId?: number) => {
     if (focus !== "split") return;
     dragCleanup.current?.();
     const start = height;
+    let frame: number | null = null, pendingHeight = start;
+    const apply = () => { frame = null; change(pendingHeight); };
     const finish = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", pointerEnd);
       window.removeEventListener("pointercancel", pointerEnd);
       window.removeEventListener("lostpointercapture", pointerEnd);
       window.removeEventListener("blur", finish);
+      if (frame !== null) { cancelAnimationFrame(frame); apply(); }
       dragCleanup.current = null;
       setDragging(false);
       save();
@@ -82,7 +86,9 @@ export function useSqlConsoleSplit(tabId: string) {
     const move = (event: PointerEvent) => {
       if (pointerId !== undefined && event.pointerId !== pointerId) return;
       if (!(event.buttons & 1)) return finish();
-      change(start + startY - event.clientY);
+      // Keep the latest pointer coordinate and relayout Monaco and the grid once per frame.
+      pendingHeight = start + startY - event.clientY;
+      if (frame === null) frame = requestAnimationFrame(apply);
     };
     const pointerEnd = (event: PointerEvent) => { if (pointerId === undefined || event.pointerId === pointerId) finish(); };
     dragCleanup.current = finish;

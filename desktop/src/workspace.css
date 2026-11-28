@@ -318,11 +318,14 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   position: fixed;
   z-index: 60;
   width: 208px;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 4px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 10px;
-  background: hsl(var(--card));
-  box-shadow: 0 8px 30px hsl(220 40% 10% / 0.16), 0 2px 8px hsl(220 40% 10% / 0.08);
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-control);
+  background: var(--color-popover);
+  box-shadow: var(--shadow-pop);
 }
 .wb-ctx-item {
   display: flex;

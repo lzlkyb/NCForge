@@ -6,18 +6,25 @@
 //!
 //! 只记日志、不加任何等待：这条打点在首帧之后执行，不在启动路径上。
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 static PROCESS_START: OnceLock<Instant> = OnceLock::new();
+static FIRST_FRAME_READY: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// 仅用于启动时的一批后台预热。前端异常时仍让它们继续。
+pub async fn wait_for_first_frame() {
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        FIRST_FRAME_READY.notified(),
+    )
+    .await;
+}
 
 /// 首帧总耗时。诊断包要带走这个数，不能只让它躺在日志里。
 ///
-/// 🔴 **不能用 0 当「还没到首帧」的哨兵**：机器够快时首帧就是 0 ms，
-/// 那样合法的 0 会被读成「没记录」，诊断包里凭空少一项。用独立布尔位表达「有没有」。
-static FIRST_FRAME_MS: AtomicU64 = AtomicU64::new(0);
-static FIRST_FRAME_SET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 0 ms 也是有效值。并发上报时必须等首次耗时写入后才能读取。
+static FIRST_FRAME_MS: OnceLock<u64> = OnceLock::new();
 /// 各段耗时。只存白名单内的段名，重复调用同一段时**保留第一次**——
 /// 同一个段被触发两次说明调用方有问题，取首次才能反映真实启动路径。
 static STAGES_MS: Mutex<Vec<(&'static str, u64)>> = Mutex::new(Vec::new());
@@ -59,29 +66,20 @@ fn decide_first_frame(start: Option<Instant>, recorded: Option<u64>) -> FirstFra
 /// `elapsed()`，于是「刷新间隔」被当成启动耗时写进日志与历史——`boot-history.jsonl`
 /// 里那些 1041312 ms / 525948 ms 就是这么来的，直接把中位数算歪。
 pub fn first_frame(frontend_ms: f64) -> Option<u64> {
-    let recorded = if FIRST_FRAME_SET.load(Ordering::SeqCst) {
-        Some(FIRST_FRAME_MS.load(Ordering::SeqCst))
-    } else {
-        None
-    };
-    match decide_first_frame(PROCESS_START.get().copied(), recorded) {
+    let start = PROCESS_START.get().copied();
+    match decide_first_frame(start, FIRST_FRAME_MS.get().copied()) {
         FirstFrameOutcome::NoStart => None,
         FirstFrameOutcome::Reuse(ms) => Some(ms),
         FirstFrameOutcome::Measure => {
-            let start = PROCESS_START.get()?;
-            // 并发兜底：两个前端同时报到时只让一个算 elapsed，另一个读缓存。
-            if FIRST_FRAME_SET
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_err()
-            {
-                return Some(FIRST_FRAME_MS.load(Ordering::SeqCst));
-            }
-            let total = start.elapsed().as_millis() as u64;
-            FIRST_FRAME_MS.store(total, Ordering::SeqCst);
-            log::info!(
-                "冷启动：进程启动 → 前端首帧 {total} ms（其中前端自报 {frontend_ms:.0} ms）"
-            );
-            Some(total)
+            let start = start?;
+            Some(*FIRST_FRAME_MS.get_or_init(|| {
+                let total = start.elapsed().as_millis() as u64;
+                log::info!(
+                    "冷启动：进程启动 → 前端首帧 {total} ms（其中前端自报 {frontend_ms:.0} ms）"
+                );
+                FIRST_FRAME_READY.notify_one();
+                total
+            }))
         }
     }
 }
@@ -126,11 +124,7 @@ pub struct Snapshot {
 
 pub fn snapshot() -> Snapshot {
     Snapshot {
-        first_frame_ms: if FIRST_FRAME_SET.load(Ordering::SeqCst) {
-            Some(FIRST_FRAME_MS.load(Ordering::SeqCst))
-        } else {
-            None
-        },
+        first_frame_ms: FIRST_FRAME_MS.get().copied(),
         stages: STAGES_MS.lock().map(|v| v.clone()).unwrap_or_default(),
     }
 }
@@ -284,10 +278,9 @@ mod tests {
 
     /// 快照给诊断包用：报过首帧后必须有值。
     ///
-    /// 🔴 不能断言「一开始是 None」：`FIRST_FRAME_SET` 是进程级静态，
+    /// 🔴 不能断言「一开始是 None」：`FIRST_FRAME_MS` 是进程级静态，
     /// 同进程里别的用例可能已经报过首帧，那条断言会随执行顺序 flaky。
-    /// 也**不能断言值 > 0**：机器够快时首帧就是 0 ms，那是合法值（这正是把
-    /// 「有没有」与「是多少」拆成两个原子的原因）。
+    /// 也**不能断言值 > 0**：机器够快时首帧就是 0 ms，由 OnceLock 区分未记录和合法的 0。
     #[test]
     fn 快照能取到首帧耗时() {
         mark_process_start();

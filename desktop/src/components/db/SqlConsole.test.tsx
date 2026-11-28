@@ -16,7 +16,7 @@ vi.mock("../../lib/dbApi", () => ({ dbApi: { cancel: mocks.cancel }, dbSourceOf:
 vi.mock("../../lib/db", () => ({ friendlyDbError: (error: unknown) => String(error) }));
 vi.mock("../../lib/operations", () => ({ cancelOperation: mocks.cancelOperation, getOperations: () => [] }));
 vi.mock("../../lib/resultExport", () => ({ guessTable: () => "DUAL" }));
-vi.mock("../../lib/dbStore", () => ({ isRunning: (t: { run?: unknown } | null | undefined) => !!t?.run, useDbSelector: (selector: (state: { sessionPanel: null }) => unknown) => selector({ sessionPanel: null }), closeSessionPanel: () => {}, openSessionPanel: () => {}, sqlTabOf: () => ({ connId: "c1" }), connOf: () => ({ url: "jdbc:oracle:thin:@test", user: "APP" }), rtOf: () => ({ currentSchema: mocks.schema }) }));
+vi.mock("../../lib/dbStore", () => ({ isRunning: (t: { run?: unknown } | null | undefined) => !!t?.run, useDbSelector: (selector: (state: { sessionPanel: null; tabs: SqlTab[] }) => unknown) => selector({ sessionPanel: null, tabs: [] }), closeSessionPanel: () => {}, openSessionPanel: () => {}, sqlTabOf: () => ({ connId: "c1" }), connOf: () => ({ url: "jdbc:oracle:thin:@test", user: "APP" }), rtOf: () => ({ currentSchema: mocks.schema }) }));
 vi.mock("../ui/toast", () => ({ toast: mocks.toast }));
 vi.mock("./HistoryDrawer", () => ({ HistoryDrawer: () => null }));
 vi.mock("./SnippetDrawer", () => ({ SnippetDrawer: () => null }));

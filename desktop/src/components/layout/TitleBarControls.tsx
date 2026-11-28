@@ -23,22 +23,23 @@ export function TitleBarControls() {
     let cancelled = false;
     const win = tryWin();
     if (!win) return;
-
-    // 初始化：查询当前最大化状态
-    win.isMaximized().then((m) => {
-      if (!cancelled) setMaximized(m);
+    let timer: ReturnType<typeof setTimeout>;
+    let revision = 0;
+    const read = (current: number) => void win.isMaximized().then(value => {
+      if (!cancelled && current === revision) setMaximized(value);
     }).catch(() => {});
-
-    // 监听窗口大小变化，同步最大化状态
+    read(revision);
     const unlisten = win.onResized(() => {
-      win.isMaximized().then((m) => {
-        if (!cancelled) setMaximized(m);
-      }).catch(() => {});
+      // Free resize arrives per pixel. Only the final state can update the caption.
+      const current = ++revision;
+      clearTimeout(timer);
+      timer = setTimeout(() => read(current), 80);
     });
 
     return () => {
       cancelled = true;
-      unlisten.then((fn) => fn());
+      clearTimeout(timer);
+      void unlisten.then((fn) => fn()).catch(() => {});
     };
   }, []);
 

@@ -48,3 +48,10 @@ html[data-ui-density="compact"] .app-shell .wb-settings-nav button { padding-blo
   /* 编码等次要信息让位于任务与服务；警告和待提交事务仍然可见。 */
   .app-shell .wb-status :is(.wb-status-meta,[data-priority="secondary"]) { display:none; }
 }
+@media(max-width:560px) {
+  .app-shell .wb-header-search-slot { min-width:var(--h-icon); }
+  .app-shell .app-topbar .wb-global-search {
+    flex:0 0 var(--h-icon); width:var(--h-icon); min-width:var(--h-icon); padding-inline:0; justify-content:center;
+  }
+  .app-shell .wb-service-entry small { display:none; }
+}

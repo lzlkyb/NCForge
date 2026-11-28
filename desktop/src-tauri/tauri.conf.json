@@ -17,7 +17,7 @@
         "title": "NCForge",
         "width": 1280,
         "height": 840,
-        "minWidth": 560,
+        "minWidth": 500,
         "minHeight": 600,
         "decorations": false,
         "visible": false,

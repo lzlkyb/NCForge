@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { useViewActive } from "../../lib/viewActivity";
 import { Icon, type IconName } from "../ui/icon";
 
 export interface ContextMenuItem {
@@ -33,33 +34,43 @@ export interface ContextMenuItem {
 export function ContextMenu({
   x,
   y,
+  anchorTop = y,
   items,
   onClose,
 }: {
   x: number;
   y: number;
+  /** 菜单来自按钮时，上方要给按钮本身留出位置。 */
+  anchorTop?: number;
   items: ContextMenuItem[];
   onClose: () => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const viewActive = useViewActive();
   const returnFocus = useRef<HTMLElement | null>(null);
   const closeAndRestoreFocus = useCallback(() => {
     if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
     onClose();
   }, [onClose]);
   // 先按鼠标点渲染（不可见），量到真实尺寸后再纠正到不出界的位置，避免第一帧闪一下。
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<CSSProperties | null>(null);
 
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const left = x + w + 8 > window.innerWidth ? Math.max(8, x - w) : x;
-    const top = y + h + 8 > window.innerHeight ? Math.max(8, y - h) : y;
-    setPos({ left, top });
-  }, [x, y, items.length]);
+    const edge = 8, { offsetWidth: width, offsetHeight: height } = el;
+    const above = anchorTop - edge, below = window.innerHeight - y - edge;
+    const up = Math.max(height, el.scrollHeight) > below && above > below;
+    const left = Math.max(edge, Math.min(x + width + edge > window.innerWidth ? x - width : x, window.innerWidth - width - edge));
+    setPos({
+      left,
+      ...(up ? { bottom: window.innerHeight - anchorTop } : { top: y }),
+      maxHeight: Math.max(0, up ? above : below),
+    });
+  }, [x, y, anchorTop, viewActive]);
 
   useEffect(() => {
+    if (!viewActive) return;
     if (!returnFocus.current && document.activeElement instanceof HTMLElement) {
       returnFocus.current = document.activeElement;
     }
@@ -69,9 +80,10 @@ export function ContextMenu({
       '[role="menuitem"]:not(:disabled)',
     );
     first?.focus({ preventScroll: true });
-  }, []);
+  }, [viewActive]);
 
   useEffect(() => {
+    if (!viewActive) { onClose(); return; }
     const onDown = (e: MouseEvent) => {      // 外部按下会由浏览器把焦点交给目标；关闭菜单不能再抢回触发器。
       if (!boxRef.current?.contains(e.target as Node)) onClose();
     };
@@ -102,8 +114,11 @@ export function ContextMenu({
                 ? btns.length - 1
                 : (i <= 0 ? btns.length : i) - 1;
       btns[next].focus({ preventScroll: true });
+      btns[next].scrollIntoView?.({ block: "nearest" });
     };
-    const onLeave = () => closeAndRestoreFocus();
+    const onLeave = (event: Event) => {
+      if (!(event.target instanceof Node) || !boxRef.current?.contains(event.target)) closeAndRestoreFocus();
+    };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     // 捕获阶段：文件树自己的滚动会让菜单飘在错误的位置，直接关掉
@@ -115,7 +130,9 @@ export function ContextMenu({
       window.removeEventListener("scroll", onLeave, true);
       window.removeEventListener("resize", onLeave);
     };
-  }, [onClose, closeAndRestoreFocus]);
+  }, [onClose, closeAndRestoreFocus, viewActive]);
+
+  if (!viewActive) return null;
 
   // 菜单里有单选组时，未选中的项要占住图标位（否则组内文字左右错开）。
   const hasCheckable = items.some(item => item.checked !== undefined);
@@ -126,8 +143,7 @@ export function ContextMenu({
       role="menu"
       className="wb-ctx"
       style={{
-        left: pos?.left ?? x,
-        top: pos?.top ?? y,
+        ...pos,
         visibility: pos ? undefined : "hidden",
       }}
       onContextMenu={(e) => e.preventDefault()}

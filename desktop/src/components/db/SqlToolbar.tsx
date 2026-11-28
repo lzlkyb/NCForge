@@ -65,7 +65,7 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
   const transaction = useDbTransaction({connId:tab.connId, tabId:tab.id, slot:tab.slot, tx:tab.tx, notice:tab.txNotice,
     blocked:running, readOnly:readonly});
   const locked = !!transaction.active || transaction.lost;
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; anchorTop: number; items: ContextMenuItem[] } | null>(null);
   const scopeId = useId();
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
   const currentScope = scope?.tabId === tab.id ? scope : null;
@@ -85,7 +85,7 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
 
   const popup = (el: HTMLElement, items: ContextMenuItem[]) => {
     const r = el.getBoundingClientRect();
-    setMenu({ x: r.left, y: r.bottom + 4, items });
+    setMenu({ x: r.left, y: r.bottom + 4, anchorTop: r.top - 4, items });
   };
 
   const executionBlocked = !conn || locked || running;
@@ -153,7 +153,7 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
         connectionControl={<ConnPicker connId={tab.connId} compact disabled={!!transaction.active || running} onPick={id => void switchConn(tab.id, id)} />} />
 
     </div>
-    {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    {menu && <ContextMenu x={menu.x} y={menu.y} anchorTop={menu.anchorTop} items={menu.items} onClose={() => setMenu(null)} />}
     <TxBar transaction={transaction} actions />
   </>;
 }

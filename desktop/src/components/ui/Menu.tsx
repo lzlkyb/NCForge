@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useViewActive } from "../../lib/viewActivity";
 import { usePresence } from "../../hooks/usePresence";
@@ -34,20 +34,35 @@ export function Menu({
   const boxRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const keyboardFocus = useRef<"first" | "last" | null>(null);
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const [position, setPosition] = useState<CSSProperties | null>(null);
   const viewActive = useViewActive();
-  useEffect(() => { if (portal && !viewActive) setOpen(false); }, [portal, viewActive]);
+  useEffect(() => { if (!viewActive) setOpen(false); }, [viewActive]);
   useLayoutEffect(() => {
-    if (!portal || !mounted || !open || !boxRef.current || !menuRef.current) return;
+    if (!mounted || !open) {
+      if (!mounted) setPosition(null);
+      return;
+    }
+    if (!boxRef.current || !menuRef.current) return;
     const anchor = boxRef.current.getBoundingClientRect();
     const menu = menuRef.current;
-    const left = Math.max(4, Math.min(align === "right" ? anchor.right - menu.offsetWidth : anchor.left, window.innerWidth - menu.offsetWidth - 4));
-    const top = anchor.bottom + menu.offsetHeight + 4 > window.innerHeight ? Math.max(4, anchor.top - menu.offsetHeight - 4) : anchor.bottom + 4;
-    setPosition({ left, top });
+    const gap = 4, edge = 4;
+    const above = anchor.top - gap - edge;
+    const below = window.innerHeight - anchor.bottom - gap - edge;
+    // Read the preferred height once. Changes to the menu's entries scroll
+    // within this side of the trigger and keep the trigger-facing edge fixed.
+    const preferredHeight = Math.min(window.innerHeight * .7, Math.max(menu.offsetHeight, menu.scrollHeight));
+    const up = preferredHeight > below && above > below;
+    const left = Math.max(edge, Math.min(align === "right" ? anchor.right - menu.offsetWidth : anchor.left, window.innerWidth - menu.offsetWidth - edge));
+    setPosition({
+      left: portal ? left : left - anchor.left,
+      ...(up ? { bottom: (portal ? window.innerHeight - anchor.top : anchor.height) + gap } : { top: (portal ? anchor.bottom : anchor.height) + gap }),
+      maxHeight: `min(70vh, ${Math.max(0, up ? above : below)}px)`,
+      transformOrigin: `${align} ${up ? "bottom" : "top"}`,
+    });
   }, [portal, mounted, open, align]);
 
   useLayoutEffect(() => {
-    if (!open || !mounted || (portal && !position) || !keyboardFocus.current) return;
+    if (!open || !mounted || !position || !keyboardFocus.current) return;
     const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)');
     const direction = keyboardFocus.current;
     keyboardFocus.current = null;
@@ -55,10 +70,10 @@ export function Menu({
     const target = items[direction === "last" ? items.length - 1 : 0];
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: "nearest" });
-  }, [open, mounted, portal, position]);
+  }, [open, mounted, position]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !viewActive) return;
     const onDown = (e: MouseEvent) => {
       // 鼠标重新打开菜单时不继承上一次的键盘意图：否则焦点被抢进菜单，
       // 而用户根本没想用键盘（键盘意图只在「按键打开」那一次有效）。
@@ -96,15 +111,17 @@ export function Menu({
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     const onMove = (e: Event) => { if (portal && (!(e.target instanceof Node) || !menuRef.current?.contains(e.target))) setOpen(false); };
-    if (portal) { window.addEventListener("resize", onMove); window.addEventListener("scroll", onMove, true); }
+    const onResize = () => setOpen(false);
+    window.addEventListener("resize", onResize);
+    if (portal) window.addEventListener("scroll", onMove, true);
     return () => {
       window.removeEventListener("focusin", onFocus);
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onMove);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onMove, true);
     };
-  }, [open, portal]);
+  }, [open, portal, viewActive]);
 
   const close = () => {
     // 选完项后菜单会变成 inert；键盘焦点要先回到触发器，后续弹窗仍可接管焦点。
@@ -112,8 +129,8 @@ export function Menu({
     setOpen(false);
   };
   const menu = mounted && <div role="menu" aria-hidden={!open || undefined} ref={node => { menuRef.current = node; if (node) node.inert = !open; }} data-state={entered ? "open" : "closed"} data-exiting={!open || undefined}
-    style={portal ? { ...position, visibility: position ? "visible" : "hidden" } : undefined}
-    className={`ui-surface ${portal ? "fixed z-50" : `absolute top-full z-20 mt-1 ${align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"}`} ${width} max-h-[70vh] overflow-auto rounded-lg border border-border bg-card p-1 shadow-lg`}>
+    style={{ ...position, visibility: position ? "visible" : "hidden", maxWidth: "calc(100vw - 8px)" }}
+    className={`ui-surface ${portal ? "fixed z-50" : `absolute z-20 ${align === "right" ? "origin-top-right" : "origin-top-left"}`} ${width} max-h-[70vh] overflow-auto rounded-lg border border-border bg-card p-1 shadow-lg`}>
     {children(close)}
   </div>;
 

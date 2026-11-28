@@ -78,6 +78,28 @@ it("从键盘打开门户菜单后焦点进入菜单，Esc 返回触发器", asy
   expect(document.activeElement).toBe(trigger);
 });
 
+it.each([true, false])("菜单向上打开后，内容变化只改变内部滚动范围（portal=%s）", async portal => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 40, y: window.innerHeight - 50, width: 100, height: 28, left: 40, right: 140,
+    top: window.innerHeight - 50, bottom: window.innerHeight - 22, toJSON() {},
+  });
+  const update = async (count: number) => act(async () => root.render(
+    <Menu portal={portal} trigger={(_open, toggle) => <button onClick={toggle}>打开</button>}>
+      {close => Array.from({ length: count }, (_, index) => <MenuItem key={index} label={`项目 ${index}`} onClick={close} />)}
+    </Menu>,
+  ));
+  await update(6); await click(container.querySelector("button")!);
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.style.bottom).toBe(portal ? "54px" : "32px");
+  expect(menu.style.top).toBe("");
+  const heightLimit = menu.style.maxHeight;
+  await update(1);
+  expect(menu.style.bottom).toBe(portal ? "54px" : "32px");
+  expect(menu.style.maxHeight).toBe(heightLimit);
+  vi.restoreAllMocks();
+});
+
 describe("键盘意图只在「按键打开」那一次有效", () => {
   it("鼠标点开菜单不会把焦点抢进菜单项", async () => {
     // 键盘意图（keyboardFocus）是「按键打开」那一次专属的。鼠标点开时它必须是空的，

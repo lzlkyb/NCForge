@@ -67,6 +67,20 @@ describe("右键菜单焦点", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(outside); expect(focus).not.toHaveBeenCalled();
   });
+
+  it("贴底菜单向上固定，菜单自身滚动或删减项目时保持打开", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(150);
+    const render = (count: number) => act(async () => root.render(<ContextMenu x={18} y={window.innerHeight - 12}
+      anchorTop={window.innerHeight - 40} onClose={onClose}
+      items={Array.from({ length: count }, (_, i) => ({ label: String(i), onSelect }))} />));
+    await render(5);
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.style.bottom).toBe("40px");
+    await render(1);
+    await act(async () => menu.dispatchEvent(new Event("scroll")));
+    expect(menu.style.bottom).toBe("40px");
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("单选态菜单项", () => {
