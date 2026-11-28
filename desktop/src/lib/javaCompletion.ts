@@ -3,6 +3,7 @@ import { langReady, inLangModule, langRequest, flushDoc, langCapabilityEpoch } f
 import { context } from "./langProviderContext";
 import { completionKindName, contentsToMarkdown, toMonacoRange, type LspRange } from "./langConvert";
 import { workspaceEpoch } from "./workspaceEpoch";
+import { begin, record, settlePaint } from "./completionPerf";
 import { toast } from "../components/ui/toast";
 import { trackOperation } from "./operations";
 
@@ -89,19 +90,25 @@ export function registerJavaCompletion(): void {
       if (token.isCancellationRequested || model.isDisposed()) return null;
       const version = model.getVersionId(), epoch = workspaceEpoch(), capabilityEpoch = langCapabilityEpoch();
       try {
+        const tSync = begin();
         const ctx = await context(model, position);
+        record("sync", tSync);
         if (!ctx || token.isCancellationRequested || model.getVersionId() !== version) return null;
         const word = model.getWordUntilPosition(position);
         const linePrefix = model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1).trimEnd();
         // 全库目录只参与类名位置；对象点号之后仍只显示 JDT 的真实成员。
         const discover = /^[A-Z][\p{L}\p{N}_$]+$/u.test(word.word) && !linePrefix.endsWith(".");
+        const tCatalog = begin();
         const extra = discover ? langRequest<LspItem[]>("ncforge/typeCompletion", ctx.path, { prefix: word.word }, TIMEOUT_MS).catch(() => []) : Promise.resolve([]);
+        const tLsp = begin();
         const res = await langRequest<{ items?: LspItem[]; isIncomplete?: boolean } | LspItem[]>(
           "textDocument/completion", ctx.path, { position: ctx.position, context: {
             triggerKind: trigger.triggerKind + 1,
             ...(trigger.triggerCharacter ? { triggerCharacter: trigger.triggerCharacter } : {}),
           } }, TIMEOUT_MS);
+        record("lsp", tLsp);
         const external = await extra;
+        record("catalog", tCatalog);
         if ((!res && !external.length) || token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version || workspaceEpoch() !== epoch || langCapabilityEpoch() !== capabilityEpoch || !langReady() || !inLangModule(ctx.path)) return null;
         const list = Array.isArray(res) ? res : (res?.items ?? []);
         const known = new Set(list.map(it => it.detail));
@@ -109,9 +116,14 @@ export function registerJavaCompletion(): void {
         const snapshot: Snapshot = { model, owner: monaco.editor.getEditors().find(editor => editor.getModel() === model && editor.hasTextFocus()), version, epoch, capabilityEpoch, path: ctx.path,
           text: model.getValue(), start: model.getOffsetAt({ lineNumber: position.lineNumber, column: word.startColumn }), end: model.getOffsetAt(position),
           fallback: { startLineNumber: position.lineNumber, startColumn: word.startColumn, endLineNumber: position.lineNumber, endColumn: word.endColumn } };
+        const tConvert = begin();
+        const suggestions = list.map(original => { const item = convert(original, snapshot); metadata.set(item, { original, snapshot }); return item; });
+        record("convert", tConvert);
+        const tRender = begin();
+        settlePaint("render", tRender);
         return {
           incomplete: discover || (!Array.isArray(res) && !!res?.isIncomplete) || list.length >= MAX_RESULTS,
-          suggestions: list.map(original => { const item = convert(original, snapshot); metadata.set(item, { original, snapshot }); return item; }),
+          suggestions,
         };
       } catch (error) {
         if (!token.isCancellationRequested && !model.isDisposed() && model.getVersionId() === version && workspaceEpoch() === epoch) reportFailure(error);

@@ -13,6 +13,7 @@ import { getStoredTheme } from "./lib/theme";
 import { reportFirstFrame } from "./lib/bootTrace";
 import { installGlobalErrorLogging } from "./lib/frontendLog";
 import { installInteractionBudget } from "./lib/interactionBudget";
+import { installCompletionPerf } from "./lib/completionPerf";
 import { initializeAppearance } from "./lib/appearance";
 import { initializeUiDensity } from "./lib/uiDensity";
 import { initializeMotionPreference } from "./lib/motionPreference";
@@ -45,7 +46,7 @@ initializeFonts();
 // 装在 render 之前：启动阶段本身崩了也要留下现场。
 installGlobalErrorLogging();
 // 交互延迟采样只在 dev 构建启用：DESIGN.md §3 的预算要能被测，生产构建零成本。
-if (import.meta.env.DEV) installInteractionBudget();
+if (import.meta.env.DEV) { installInteractionBudget(); installCompletionPerf(); }
 
 const queryClient = new QueryClient({
   defaultOptions: {

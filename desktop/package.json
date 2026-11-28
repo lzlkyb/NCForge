@@ -20,6 +20,7 @@
     "test:java-editing": "node scripts/java-editing-qa.mjs",
     "test:java-lambda-hints": "node scripts/java-lambda-hints-qa.mjs",
     "test:editor-gaps": "node scripts/code-editor-gaps-live.mjs",
+    "test:completion": "node scripts/completion-budget.mjs",
     "test:lang-index": "node scripts/lang-index-bench.mjs",
     "test:perf": "node scripts/perf-baseline.mjs",
     "test:java-runtime": "node scripts/java-runtime-acceptance.mjs",
