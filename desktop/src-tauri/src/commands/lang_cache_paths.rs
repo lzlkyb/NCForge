@@ -34,18 +34,12 @@ pub(super) const DATA_KEEP: usize = 8;
 /// 缓存目录里记「最近一次使用时间」的文件（内容是毫秒时间戳）。
 pub(super) const DATA_STAMP: &str = ".ncforge-used";
 
-/// FNV-1a：稳定、不随 Rust 版本变化（`DefaultHasher` 不保证这一点）。
-/// 路径先转小写：Windows 上 `C:\Work` 与 `c:\work` 是同一个目录。
-pub(super) fn stable_hash(parts: &[&str]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for p in parts {
-        for b in p.to_lowercase().bytes().chain(std::iter::once(0)) {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    h
-}
+/// FNV-1a 已上移到 `build_layout`（`shadow::project_name_for` 也要用），这里只再导出，
+/// 免得 `lang_cmds` 那条 `use super::lang_cache_paths::{… stable_hash …}` 跟着改。
+///
+/// 🔴 实现必须与原处逐字节一致：缓存目录指纹已落在用户磁盘上，算法一变就等于
+/// 让所有人重导一遍索引。
+pub(super) use crate::build_layout::stable_hash;
 
 /// 目录名里给人看的那一段：根目录末段，非字母数字换下划线，最多 40 字符。
 /// 纯装饰——真正区分目录的是后面的指纹。

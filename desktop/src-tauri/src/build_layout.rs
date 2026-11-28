@@ -278,6 +278,25 @@ pub fn eq_path(a: &Path, b: &Path) -> bool {
     slash(a).eq_ignore_ascii_case(&slash(b))
 }
 
+/// 稳定的 64 位哈希（FNV-1a，小写归一）：同一组入参永远得到同一个值。
+///
+/// 用途是**给目录名/工程名做后缀**，不是安全哈希。两条硬要求：
+/// - 必须跨进程、跨启动稳定（不能用 `DefaultHasher`，它的种子随版本变）；
+/// - 大小写不敏感（Windows 路径口径，与 `eq_path` 一致）。
+///
+/// 原先只在 `commands/lang_cache_paths.rs` 里（缓存目录指纹），v3 影子工程名也要用它
+/// ——工程名是 Equinox 工作区主键，清洗后可能撞名（见 `shadow::project_name_for`）。
+pub fn stable_hash(parts: &[&str]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for p in parts {
+        for b in p.to_lowercase().bytes().chain(std::iter::once(0)) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
+}
+
 pub fn path_starts_with(path: &Path, base: &Path) -> bool {
     let p = slash(path);
     let b = slash(base);

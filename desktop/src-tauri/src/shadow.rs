@@ -47,30 +47,53 @@ pub const PROJECT_NAME: &str = "nc-forge-shadow";
 /// 而工程名是工作区级主键。共用同一个名字时 jdt.ls 会拒绝导入后一个——
 /// 现象是「并入的工程完全没有补全/诊断」，且没有任何报错。
 ///
-/// 规则与 `lang_cache_paths::dir_label` 一致：取根目录末段、非字母数字换下划线、
-/// 最多 40 字符。根名唯一（同一个工作区里的工程目录不会重名），所以拼出来也唯一。
+/// 规则分两种，**都能保证唯一，但只有一种会改名字**：
+/// - 根目录名「无损」（全是 `[A-Za-z0-9_-]` 且不超过 40 字符）⇒ `nc-forge-shadow-<名字>`。
+///   目录名本身唯一（同一个工作区里两个工程不能同名），所以这里不需要哈希——
+///   也正因为如此，正常 ASCII 工程**不会因为这次改动而改名**（改名会让 jdt.ls
+///   当成新工程重导，旧名还会在 `.metadata` 里留下同名副本 ⇒ 重复类型冲突）。
+/// - 根目录名「有损」（出现非 ASCII、或超过 40 字符被截断）⇒ 追加整条路径的短哈希。
+///   否则两个中文目录名会拼成同一个下划线串（`供应链` 与 `财务部` 都是 `___`），
+///   超长名截断后同前缀也会撞——那正是本函数要消灭的静默失效。
 pub fn project_name_for(root: &Path) -> String {
     let name = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let mut lossy = name.chars().count() > 40;
     let clean: String = name
         .chars()
+        .take(40)
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
                 c
             } else {
+                lossy = true;
                 '_'
             }
         })
-        .take(40)
         .collect();
     if clean.is_empty() {
-        PROJECT_NAME.to_string()
+        // 连末段名都没有（盘根、`.`、`..`）：仍然要能区分，直接上路径哈希
+        return format!(
+            "{PROJECT_NAME}-{:08x}",
+            crate::build_layout::stable_hash(&[&root.to_string_lossy()]) as u32
+        );
+    }
+    if lossy {
+        // 有损名本来就已经脱离原名了，顺手统一小写：Windows 上同一个根可能以不同大小写
+        // 传进来（配置改写、未经 canonicalize 的兜底路径），名字一变 jdt.ls 就当新工程。
+        // 无损名**不**做这一步——那样会给 `EyePortal` 这类存量工程改名。
+        format!(
+            "{PROJECT_NAME}-{}-{:08x}",
+            clean.to_ascii_lowercase(),
+            crate::build_layout::stable_hash(&[&root.to_string_lossy()]) as u32
+        )
     } else {
         format!("{PROJECT_NAME}-{clean}")
     }
 }
+
 /// jdt.ls 的编译产物目录（相对影子根）。显式指定在影子目录内，否则会默认落到别处；
 /// 再配合 `java.autobuild.enabled=false`，双保险不把 class 写进用户的工作副本。
 ///
@@ -633,6 +656,55 @@ mod tests {
         assert_ne!(
             project_name_for(Path::new("C:/ws/newar")),
             project_name_for(Path::new("C:/ws/pm"))
+        );
+    }
+
+    /// 🔴 无损名**不许**带哈希：带哈希等于给所有存量工程改名，jdt.ls 会当新工程重导，
+    /// 旧名还会在 `.metadata` 里留下同名副本（重复类型冲突）。
+    #[test]
+    fn project_name_keeps_plain_form_for_ascii_roots() {
+        assert_eq!(
+            project_name_for(Path::new("C:/ws/newar")),
+            "nc-forge-shadow-newar"
+        );
+        assert_eq!(
+            project_name_for(Path::new(r"D:\aier\pm")),
+            "nc-forge-shadow-pm"
+        );
+        // 大小写/尾斜杠不影响（路径哈希只用于有损名，这里顺带钉住无损名的稳定性）
+        assert_eq!(
+            project_name_for(Path::new("C:/ws/NewAr")),
+            "nc-forge-shadow-NewAr"
+        );
+    }
+
+    /// 有损名必须带哈希，否则会撞名 —— 而撞名是**静默**失效（jdt.ls 不报错、
+    /// 后一个工程就是不索引），
+    /// 两个中文目录名清洗后都是纯下划线，正是最容易踩的形态。
+    #[test]
+    fn project_name_disambiguates_lossy_names() {
+        let a = project_name_for(Path::new("C:/ws/供应链管理"));
+        let b = project_name_for(Path::new(r"C:\ws\财务管理"));
+        assert_ne!(a, b, "中文目录名不能只靠下划线区分");
+
+        // `a.b` 与 `a_b` 同形；超长名截断后同前缀
+        assert_ne!(
+            project_name_for(Path::new("C:/ws/a.b")),
+            project_name_for(Path::new("C:/ws/a_b"))
+        );
+        let long_a = format!("C:/ws/{}x", "p".repeat(60));
+        let long_b = format!("C:/ws/{}y", "p".repeat(60));
+        assert_ne!(
+            project_name_for(Path::new(&long_a)),
+            project_name_for(Path::new(&long_b))
+        );
+
+        // 同一个根多次调用必须同名（工程名落进 `.project`，每次生成换了名字就白导）
+        assert_eq!(a, project_name_for(Path::new("C:/ws/供应链管理")));
+        // 大小写不同的同一个根也要同名（Windows 口径）
+        assert_eq!(
+            project_name_for(Path::new("C:/ws/a.b")),
+            project_name_for(Path::new("C:/WS/A.B"))
         );
     }
 

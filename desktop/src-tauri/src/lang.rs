@@ -881,6 +881,34 @@ mod tests {
         assert_eq!(run.instances.len(), 1);
     }
 
+    /// 焦点实例必须"认"已并入的兄弟根 —— `set_instance_status` 判「要不要推
+    /// `lang-status` 事件」靠的就是 `focus().covers(root)`。
+    ///
+    /// 🔴 这里曾经写成 `focus().root == root`（身份根）。并入的工程永远不等于身份根，
+    /// 于是并入之后的每一次状态更新都被判成「不是焦点」⇒ 不推事件，状态栏停在旧工程上。
+    #[test]
+    fn 兄弟根并入后状态事件仍然算焦点() {
+        let mut run = LangRun::default();
+        let mut i = inst("C:/ws/newar", "ready", "gl");
+        i.roots.push(PathBuf::from("C:/ws/aierhh"));
+        run.instances.push(i);
+        run.sync_focus();
+
+        // 并入的根：`root` 不等，但 `covers` 必须为真
+        let grown = Path::new("C:/ws/aierhh");
+        assert!(run.focus().is_some_and(|f| f.covers(grown)));
+        assert_ne!(
+            run.focus().map(|f| f.root.clone()),
+            Some(grown.to_path_buf())
+        );
+        // 身份根本身也要覆盖
+        assert!(run
+            .focus()
+            .is_some_and(|f| f.covers(Path::new("C:/ws/newar"))));
+        // 没并入的根不算
+        assert!(!run.focus().is_some_and(|f| f.covers(Path::new("C:/ws/pm"))));
+    }
+
     /// 覆盖根**最长匹配**：嵌套的工程根归更具体的那个（与编译同一口径）。
     #[test]
     fn 覆盖根最长匹配_嵌套工程归更具体的根() {

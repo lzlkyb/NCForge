@@ -45,7 +45,10 @@ fn set_instance_status(app: &tauri::AppHandle, state: &AppState, root: &Path, st
         inst.status = status;
         // 只刷新焦点镜像（`run.status`），不动 LRU 顺序
         run.sync_focus();
-        run.focus().is_some_and(|i| i.root == root)
+        // 🔴 用 `covers` 而不是 `root ==`：并入的兄弟工程不是实例的**身份根**，
+        // 按身份根比会让「并入后」的每一次状态更新都判成「不是焦点」⇒ 不推事件，
+        // 状态栏停在旧工程上（实测：并入 `aierhh` 后文案一直不变）。
+        run.focus().is_some_and(|i| i.covers(root))
     };
     if focused {
         let _ = app.emit("lang-status", lock_lang(state).status.clone());
@@ -420,10 +423,14 @@ fn plan_new_instance(run: &mut crate::lang::LangRun, root: &Path, module: &str) 
     let mut old: Vec<Arc<LangSession>> = Vec::new();
     if let Some(inst) = run.instance_mut(root) {
         inst.cancel_epoch += 1; // 作废可能存在的在途 launch
+                                // 🔴 删表要按**身份根**，不能按 `root`：`instance_mut` 是「覆盖 root」，
+                                // 若 root 只是被并入的兄弟工程，身份根是另一个名字——按 root 删不掉，
+                                // 结果留下一个 session 已摘、状态还是 ready 的幽灵实例（挡住新实例的位置）。
+        let ident = inst.root.clone();
         if let Some(s) = inst.session.take() {
             old.push(s);
         }
-        run.instances.retain(|i| i.root != root);
+        run.instances.retain(|i| i.root != ident);
     }
     evict_for(run, root, &mut old);
     run.instances.push(LangInstance::placeholder(
@@ -477,6 +484,12 @@ fn start_blocking(
                             message: "正在准备…".into(),
                             ..LangStatus::stopped()
                         };
+                        // 🔴 映射表随旧会话一起作废，`roots` 必须跟着缩回本根：
+                        // 留着已并入的兄弟工程会让路由把它们判成「已覆盖」，
+                        // 把请求送进一个没有这些映射的新会话（影子 URI 漏到前端，
+                        // 补全/跳转静默失效）。`pending` 保留——launch 登记完会话会重新并入。
+                        inst.roots.clear();
+                        inst.roots.push(root.clone());
                         let old = inst.session.take().into_iter().collect();
                         StartStep::Start {
                             old,
@@ -501,11 +514,16 @@ fn start_blocking(
                     } else {
                         // 还在拉起：这时没有会话可以发 `didChangeWorkspaceFolders`，
                         // 先排队，`launch` 登记完会话后按序并入。
-                        let inst = &mut run.instances[idx];
-                        if !inst.pending.iter().any(|(r, _)| r == &root) {
-                            inst.pending.push((root.clone(), module.clone()));
+                        {
+                            let inst = &mut run.instances[idx];
+                            if !inst.pending.iter().any(|(r, _)| r == &root) {
+                                inst.pending.push((root.clone(), module.clone()));
+                            }
+                            inst.status.module = Some(module.clone());
+                            // 焦点跟着「刚打开的工程」走，否则返回给前端的 status 还指着旧工程
+                            inst.status.root = Some(root.to_string_lossy().into_owned());
                         }
-                        inst.status.module = Some(module.clone());
+                        run.sync_focus();
                         StartStep::Reuse(run.status.clone())
                     }
                 } else {
@@ -632,24 +650,35 @@ fn grow_blocking(
         .collect();
     session.grow(pairs);
     // 路由按 `roots` 最长匹配：先登记，后发通知（顺序不影响结果，但状态要能对上）
-    if let Some(inst) = lock_lang(state).instances.iter_mut().find(|i| i.alive()) {
-        if !inst.covers(root) {
-            inst.roots.push(root.to_path_buf());
+    let added = match lock_lang(state).instances.iter_mut().find(|i| i.alive()) {
+        Some(inst) => {
+            let added = !inst.covers(root);
+            if added {
+                inst.roots.push(root.to_path_buf());
+            }
+            inst.module = module.to_string();
+            added
         }
-        inst.module = module.to_string();
-    }
+        None => false,
+    };
     let name = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let folder_uri = crate::lsp::path_to_uri(&shadow_dir.to_string_lossy());
-    session
-        .client
-        .notify(
-            "workspace/didChangeWorkspaceFolders",
-            json!({ "event": { "added": [{ "uri": folder_uri, "name": name }], "removed": [] } }),
-        )
-        .map_err(|e| format!("通知 jdt.ls 并入工程失败: {e}"))?;
+    if let Err(e) = session.client.notify(
+        "workspace/didChangeWorkspaceFolders",
+        json!({ "event": { "added": [{ "uri": folder_uri, "name": name }], "removed": [] } }),
+    ) {
+        // 🔴 通知没发出去就要把刚登记的根撤掉：留着的话后续 `lang_start` 会判
+        // 「已覆盖」直接复用，用户就再也等不到这个工程的补全了（只能整体重启）。
+        if added {
+            if let Some(inst) = lock_lang(state).instances.iter_mut().find(|i| i.alive()) {
+                inst.roots.retain(|r| r != root);
+            }
+        }
+        return Err(format!("通知 jdt.ls 并入工程失败: {e}"));
+    }
     // 不把 state 改成 indexing：jdt.ls 已经在 running，它不会再发 ServiceReady，
     // 置成 indexing 会让状态栏永远停在「正在建立索引」。保持原状态，只改文案——
     // 期间它仍会照常推 `language/status` 进度，导入完成后这些提示自然消失。

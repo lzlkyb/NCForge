@@ -102,7 +102,7 @@ pub async fn debug_start(
         DebugTarget::Remote => debug::remote_endpoint(host.as_deref(), port)?,
         _ => ("127.0.0.1".to_string(), jdwp_port_for(&st, target)?),
     };
-    let (lang, project_name) = {
+    let (lang, project_name, shadow_dir) = {
         // 🔴 要**会话根**那份实例，不是焦点实例：调试的目标 JVM（中间件/客户端）
         // 是会话级进程，源码根与类解析都按会话根算。v2 起用户可以把标签切到另一个
         // 导入工程的 .java 上（焦点实例变成那个工程），拿它去解析会指到别的工程的
@@ -115,19 +115,26 @@ pub async fn debug_start(
         let run = st.lang.lock().map_err(|_| "代码智能状态异常".to_string())?;
         let inst = session_root
             .as_deref()
-            .and_then(|r| {
-                let r = std::path::Path::new(r);
-                run.instances
-                    .iter()
-                    .find(|i| crate::build_layout::eq_path(&i.root, r))
-            })
+            .map(std::path::Path::new)
+            .and_then(|r| run.instances.iter().find(|i| i.covers(r)))
             .or_else(|| run.focus())
             .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?;
         let session = inst
             .session
             .clone()
             .ok_or_else(|| "代码智能未运行：调试需要它解析类与源码的对应关系".to_string())?;
-        (session, shadow::project_name_for(&inst.root))
+        // 🔴 工程名与 `sourcePaths` 都要跟着**目标源码所在工程**（会话根）走，不能用
+        // `inst.root`：v3 一个实例服务整个工作区，它只是「最先拉起实例的工程」的身份。
+        // 会话根的工程往往是**后并入**的，名字用错 ⇒ java-debug 找不到工程、断点静默失效；
+        // 影子目录也按根分，用错那份 ⇒ 源码对不上（灰点/栈帧显示错文件）。
+        let name_root = session_root
+            .as_deref()
+            .map(std::path::Path::new)
+            .filter(|r| inst.covers(r))
+            .unwrap_or(&inst.root);
+        let shadow_dir =
+            super::lang_cache_paths::shadow_dir_for(&st.config_dir.join("lang"), name_root);
+        (session, shadow::project_name_for(name_root), shadow_dir)
     };
 
     tauri::async_runtime::spawn_blocking(move || -> Result<DebugStatus, String> {
@@ -171,7 +178,7 @@ pub async fn debug_start(
         };
         // 异常断点过滤器是适配器能力（java-debug 当前是 caught / uncaught），随状态下发给 UI
         let exception_filters = debug::parse_exception_filters(&init_body);
-        let source_paths = vec![lang.shadow_root().to_string_lossy().into_owned()];
+        let source_paths = vec![shadow_dir.to_string_lossy().into_owned()];
         if let Err(e) = client.request(
             "attach",
             debug::attach_args(&jdwp_host, jdwp_port, &project_name, &source_paths),
