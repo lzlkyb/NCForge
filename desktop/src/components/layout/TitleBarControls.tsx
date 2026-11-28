@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Icon } from "../ui/icon";
+import { toast } from "../ui/toast";
 
 /**
  * 自定义窗口控件：最小化、最大化/还原、关闭（**关闭 = 退出应用**）。
@@ -43,13 +44,24 @@ export function TitleBarControls() {
     };
   }, []);
 
-  const minimize = useCallback(() => {
-    tryWin()?.minimize().catch(() => {});
+  // 只有用户点击后的失败需要打扰用户；初始化/监听的探测失败继续保持安静。
+  const runWindowAction = useCallback((label: string, action: (win: NonNullable<ReturnType<typeof tryWin>>) => Promise<void>) => {
+    const win = tryWin();
+    if (!win) return; // 纯浏览器 dev 没有窗口能力，不报假错误。
+    try {
+      void action(win).catch(() => toast.error(`${label}失败，请重试`));
+    } catch {
+      toast.error(`${label}失败，请重试`);
+    }
   }, []);
 
+  const minimize = useCallback(() => {
+    runWindowAction("最小化", win => win.minimize());
+  }, [runWindowAction]);
+
   const toggleMaximize = useCallback(() => {
-    tryWin()?.toggleMaximize().catch(() => {});
-  }, []);
+    runWindowAction("切换最大化状态", win => win.toggleMaximize());
+  }, [runWindowAction]);
 
   const close = useCallback(() => {
     // 必须是 close() 而不是 hide()：
@@ -60,8 +72,8 @@ export function TitleBarControls() {
     //
     // 注意：这靠 `capabilities/default.json` 里的 `core:window:allow-close`，
     // 没那条权限的话 IPC 会被 ACL 拦掉、按钮变成完全没反应。
-    tryWin()?.close().catch(() => {});
-  }, []);
+    runWindowAction("退出", win => win.close());
+  }, [runWindowAction]);
 
   const btnCls = "wb-window-button";
 

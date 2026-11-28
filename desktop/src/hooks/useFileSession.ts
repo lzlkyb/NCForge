@@ -169,10 +169,10 @@ export function useFileSession() {
   const lifecycle = useFileTabLifecycle();
   const { closeMany, handleRenamed, handleDeleted } = lifecycle;
   const closeTab = (path: string, confirmed = false) => {
-    if (isHistoryRestoring(path)) return;
+    if (isHistoryRestoring(path)) return false;
     const groups = getSession().editorGroups, other = groups?.focused === "right" ? "left" : "right";
-    if (!confirmed && groups?.[groups.focused].includes(path) && groups[other].includes(path)) { setSession({ editorGroups: removeGroupView(groups, groups.focused, path) }); return; }
-    lifecycle.closeTab(path, confirmed);
+    if (!confirmed && groups?.[groups.focused].includes(path) && groups[other].includes(path)) { setSession({ editorGroups: removeGroupView(groups, groups.focused, path) }); return true; }
+    return lifecycle.closeTab(path, confirmed);
   };
 
   const reopenLast = () => reopenClosed(path => path.startsWith("nc-library://") ? openJdt(path, 1) : openFile(path));

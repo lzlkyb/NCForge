@@ -34,10 +34,10 @@ export function EditorGroupsPane({ root, tabs, session, reveal, tools, nav }: {
     if (getSession().editorGroups?.focused !== group) setSession({ editorGroups: old => ({ ...(old ?? emptyEditorGroups()), focused: group }) });
   };
   const closeView = (group: EditorGroupId, path: string) => {
-    if (isHistoryRestoring(path)) return;
+    if (isHistoryRestoring(path)) return false;
     const current = getSession().editorGroups ?? emptyEditorGroups(), other = group === "left" ? "right" : "left";
-    if (current[other].includes(path)) setSession({ editorGroups: removeGroupView(current, group, path) });
-    else session.closeTab(path);
+    if (current[other].includes(path)) { setSession({ editorGroups: removeGroupView(current, group, path) }); return true; }
+    return session.closeTab(path);
   };
   /**
    * 开始拖分隔条。

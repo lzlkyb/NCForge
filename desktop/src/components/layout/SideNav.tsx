@@ -133,10 +133,8 @@ function SideNavImpl({
             <span className="app-side-label">{collapsed && item.key === "svn" ? "版本" : collapsed && item.key === "logs" ? "日志" : item.label}</span>
           </button>
         ))}
-      </nav>
-      {/* 「更多」分组放在主导航 nav 之外：nav 内保持恰好 4 个常用项（既有测试断言），
-          隐藏页在这里露出并带 Ctrl+N，避免一个看不见的页面占用 Ctrl+4（P1-16）。
-          aria-label 带上快捷键描述，读屏能念出「日志排查 · Ctrl+4」。 */}
+      {/* 「更多」与常用项同属主导航 landmark；隐藏页在这里露出并带 Ctrl+N，
+          避免一个看不见的页面占用 Ctrl+4（P1-16）。 */}
       {moreItems.length > 0 && (
         <div className="mt-1 flex flex-col gap-1 border-t border-border/60 px-2 pt-1">
           {!collapsed && <div className="px-2 py-0.5 text-[11px] font-medium text-muted-foreground">更多</div>}
@@ -157,6 +155,7 @@ function SideNavImpl({
           ))}
         </div>
       )}
+      </nav>
 
       <div className="app-side-foot">
         {/* 折叠态更新入口：独立一行 rail 项（图标在上、文字在下），与设置同构。

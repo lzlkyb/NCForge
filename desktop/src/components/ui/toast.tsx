@@ -37,10 +37,6 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => {} });
  *  - warning：需提醒但非阻断（保留）
  *  - info：   中性提示（保留）
  * 约定：文案简洁、动宾结构；成功态不重复写"成功"二字（图标已表达）。
- *
- * 统一通知方案升级（design/统一通知系统设计稿.html）：
- *  - 容器从 top-16 移到右下角（远离主操作区，不遮 Header / 横幅区）；
- *  - 图标带语义底色块，底部倒计时与实际驻留同步；悬停/聚焦时暂停，关闭统一退场。
  */
 export function useToast() {
   return useContext(ToastContext);
@@ -80,14 +76,18 @@ export const toast: ToastFn = Object.assign(emitToast, {
 
 let toastId = 0;
 const TOAST_LIFETIME = 3500;
-/**
- * 同屏最多几条。批量操作时每个失败都弹一条，堆到七八条会把编辑区右下角糊死；
- * 最新的几条才是用户此刻要看的。
- */
+/** 同屏最多几条；批量失败时优先显示最新错误，其余折叠。 */
 const MAX_TOASTS = 4;
+/** 保留总量上限：错误优先，但同样不能无限占用内存。与设计稿的最近 50 条一致。 */
+const MAX_STORED_TOASTS = 50;
+function retainRecent(toasts: ToastItem[]): ToastItem[] {
+  if (toasts.length <= MAX_STORED_TOASTS) return toasts;
+  const recentErrors = toasts.filter((t) => t.variant === "error").slice(-MAX_STORED_TOASTS);
+  const room = MAX_STORED_TOASTS - recentErrors.length;
+  const ordinary = room > 0 ? toasts.filter((t) => t.variant !== "error").slice(-room) : [];
+  return toasts.filter((t) => recentErrors.includes(t) || ordinary.includes(t));
+}
 
-// 文字用 -ink 变体：基础语义色在 12–14px 淡底上只有 2.3–3.8:1（浅色），不达 AA 4.5:1。
-// info 走 primary（浅色 5.33:1）本就达标，故保持基础色。
 const variantStyles: Record<ToastVariant, string> = {
   success: "border-success/30 bg-success/10 text-success-ink",
   error: "border-destructive/30 bg-destructive/10 text-destructive-ink",
@@ -117,36 +117,35 @@ const variantProgress: Record<ToastVariant, string> = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [{ toasts, overflow }, setStack] = useState<{ toasts: ToastItem[]; overflow: number }>({ toasts: [], overflow: 0 });
   const [showErrors, setShowErrors] = useState(false);
   const stackRef = useAutoAnimateRM<HTMLDivElement>();
 
   const addToast = useCallback((message: string, variant: ToastVariant = "info", options?: ToastOptions) => {
     const id = ++toastId;
-    setToasts((prev) => {
-      // 同一条消息只留最新一份（连点「重试」会刷出一屏一模一样的通知）；
-      // 换新 id 让倒计时与进场动画重新开始，而不是静默续期
-      const rest = prev.filter((t) => t.message !== message || t.variant !== variant);
+    // 只有调用方给出稳定事件 key 才合并；无 key 的相同文案可能是不同事件。
+    const sameEvent = (t: ToastItem) => !!options?.key && t.key === options.key && t.message === message && t.variant === variant;
+    setStack(prev => {
+      const rest = prev.toasts.filter((t) => !sameEvent(t));
       const next = [...rest, { id, message, variant, raw: options?.raw, action: options?.action, key: options?.key }];
-      // 显示上限不能删除未处理错误；普通通知仅保留最近几条。
-      const ordinary = next.filter(t => t.variant !== "error").slice(-MAX_TOASTS);
-      return next.filter(t => t.variant === "error" || ordinary.includes(t));
+      const retained = retainRecent(next);
+      return { toasts: retained, overflow: prev.overflow + next.length - retained.length };
     });
   }, []);
 
   const removeToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setStack(prev => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== id) }));
   }, []);
 
   const dismissByKey = useCallback((key: string) => {
-    setToasts((prev) => (prev.some((t) => t.key === key) ? prev.filter((t) => t.key !== key) : prev));
+    setStack(prev => prev.toasts.some((t) => t.key === key)
+      ? { ...prev, toasts: prev.toasts.filter((t) => t.key !== key) } : prev);
   }, []);
 
   // 批量失败时用户最想要的是「把这一串贴给同事/日志」，逐条复制不现实。
   const errors = toasts.filter((t) => t.variant === "error");
-  // 默认视图最多 MAX_TOASTS 张卡，但**错误优先占位**：先放最近几条错误，剩余名额才给
-  // 普通通知。反过来（普通通知先占满、错误被 slice 挤掉）会让「出错」这件事消失在屏幕外，
-  // 只剩一个计数按钮——而错误恰恰是最需要被看见的。全部错误仍可在「查看错误」里翻。
+  // 默认视图最多 MAX_TOASTS 张卡，错误优先占位；全部保留错误可在「查看错误」里翻。
+  // 超出保留总量的通知和折叠错误都在此处明示，不能静默丢失。
   const ordinary = toasts.filter((t) => t.variant !== "error").slice(-MAX_TOASTS);
   const recentErrors = errors.slice(-MAX_TOASTS);
   // 注意 `slice(-0)` 等于 `slice(0)`（整段），名额为 0 时必须显式给空数组
@@ -182,8 +181,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed bottom-4 right-4 z-[2000] flex max-h-[calc(100dvh-2rem)] flex-col gap-2 overflow-y-auto toast-stack"
         role="region"
         aria-label="通知"
-        aria-live="polite"
       >
+        {(overflow > 0 || errors.length > recentErrors.length) && (
+          <p className="pointer-events-auto self-end rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-muted-foreground" role="status">
+            {overflow > 0 && `另有 ${overflow} 条通知超出保留上限`}
+            {overflow > 0 && errors.length > recentErrors.length && " · "}
+            {errors.length > recentErrors.length && `${errors.length - recentErrors.length} 条错误已折叠，可查看错误`}
+          </p>
+        )}
         {errors.length > 0 && (
           <div className="pointer-events-auto flex justify-end">
             <button type="button" onClick={() => setShowErrors(v => !v)} aria-expanded={showErrors}
@@ -214,9 +219,7 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
   const { mounted, entered } = usePresence(open);
   const hidden = useAppHidden();
   const paused = interaction.hover || interaction.focus || hidden;
-  // 错误不自动消失：一条 Rust 报错往往三四十词、折行三四行，3.5 秒读不完；
-  // 而它旁边就是唯一的「复制全部错误」入口。留到用户自己关，比抢时间更合理。
-  // 其它类型按时长随字数放宽（长文案仍然需要多一点时间）。
+  // 错误留到用户关闭；其它类型按时长随字数放宽。
   const isError = item.variant === "error";
   const lifetime = isError ? 0 : item.action ? 8000 : Math.max(TOAST_LIFETIME, item.message.length * 90);
   const remaining = useRef(lifetime);

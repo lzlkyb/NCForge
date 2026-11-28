@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TreeSvnContext } from "./TreeSvnContext";
@@ -22,6 +22,7 @@ vi.mock("../../lib/workspaceSession", () => ({
   useWorkspaceSelector: (select: (s: typeof session.state) => unknown) => select(session.state),
 }));
 
+const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve(null)));
 const tab = (path: string, dirty = false): TabMeta => ({
   path,
   name: path.split("\\").pop() ?? path,
@@ -95,7 +96,7 @@ describe("TabStrip 未保存标签", () => {
     const changed = tab("C:/w/A.java", true);
     changed.name = "A.java";
     render([changed], changed.path, new Map([["c:/w/a.java", "?"]]));
-    const row = container.querySelector<HTMLElement>("[role=tab]")!;
+    const row = container.querySelector<HTMLElement>(".wb-tab")!;
     expect(row.textContent).toContain("未跟踪");
     expect(row.querySelector(".wb-dirty-dot")).not.toBeNull();
     act(() => row.querySelector<HTMLButtonElement>(".wb-svn-badge-action")!.click());
@@ -119,6 +120,22 @@ describe("TabStrip 未保存标签", () => {
     const x = container.querySelector<HTMLButtonElement>(".wb-tab-x");
     expect(x?.querySelector(".wb-dirty-dot")).toBeNull();
     expect(x?.querySelector(".wb-tab-close")).toBeNull();
+  });
+});
+
+describe("标签语义", () => {
+  it("tab 不包裹关闭或徽标按钮，关闭按钮独立触发关闭", () => {
+    session.state = { root: "C:\\w", compileResult: { problems: [{ severity: "error", file: "C:\\w\\A.java", line: 1, message: "x" }] } };
+    render([tab("C:\\w\\A.java")], "C:\\w\\A.java", new Map([["c:/w/a.java", "?"]]));
+    const tabButton = container.querySelector('[role="tab"]')!;
+    expect(tabButton.tagName).toBe("BUTTON");
+    expect(tabButton.querySelector("button, a, input, select, textarea")).toBeNull();
+    const close = container.querySelector<HTMLButtonElement>(".wb-tab-x")!;
+    expect(close.closest('[role="tab"]')).toBeNull();
+    expect(tabButton.parentElement?.contains(close)).toBe(true);
+    act(() => close.click());
+    expect(onClose).toHaveBeenCalledWith("C:\\w\\A.java");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });
 
@@ -184,23 +201,49 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     expect(onSelect).toHaveBeenCalledWith("C:\\w\\B.java");
   });
 
-  it("Delete 关掉标签后焦点落到相邻标签，不掉到 body",async()=>{
+  it("Delete 关闭被确认框取消时，焦点留在原标签且不跳邻居",async()=>{
     const list=[tab("C:\\w\\A.java"),tab("C:\\w\\B.java"),tab("C:\\w\\C.java")];
-    // 关闭由调用方真正把标签摘掉：不这么做的话 DOM 节点还在，焦点「没掉」是假象
+    const cancelled=vi.fn(() => false);
     const draw=(tabs:TabMeta[])=>act(()=>root.render(
       <TreeSvnContext.Provider value={{ files:new Map(), directories:new Map(), summary:null }}>
       <TabStrip root="C:\\w" tabs={tabs} activePath="C:\\w\\B.java" splitPath={null} compiling={false} canCompile
-        onSelect={onSelect} onClose={(p)=>draw(tabs.filter(t=>t.path!==p))} onCloseMany={()=>0}
+        onSelect={onSelect} onClose={cancelled} onCloseMany={()=>0}
         onPin={vi.fn()} onOpenSplit={vi.fn()} onCloseSplit={vi.fn()} onCompile={vi.fn()} />
       </TreeSvnContext.Provider>,
     ));
     session.state.tabs=list;draw(list);
     const b=[...container.querySelectorAll<HTMLElement>('[role="tab"]')][1];
     b.focus();
+    await act(async()=>{
+      b.dispatchEvent(new KeyboardEvent("keydown",{key:"Delete",bubbles:true,cancelable:true}));
+      await frame();
+      await frame();
+    });
+    expect(cancelled).toHaveBeenCalledWith("C:\\w\\B.java");
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(3);
+    expect(document.activeElement).toBe(b);
+  });
+
+  it("Delete 关掉标签后焦点落到相邻标签，不掉到 body",async()=>{
+    function LiveTabs() {
+      const [list, setList] = useState([tab("C:\\w\\A.java"), tab("C:\\w\\B.java"), tab("C:\\w\\C.java")]);
+      session.state.tabs = list;
+      return (
+        <TreeSvnContext.Provider value={{ files:new Map(), directories:new Map(), summary:null }}>
+        <TabStrip root="C:\\w" tabs={list} activePath="C:\\w\\B.java" splitPath={null} compiling={false} canCompile
+          onSelect={onSelect} onClose={(p)=>{ setList(v=>v.filter(t=>t.path!==p)); return true; }} onCloseMany={()=>0}
+          onPin={vi.fn()} onOpenSplit={vi.fn()} onCloseSplit={vi.fn()} onCompile={vi.fn()} />
+        </TreeSvnContext.Provider>
+      );
+    }
+    await act(async()=>root.render(<LiveTabs />));
+    const b=[...container.querySelectorAll<HTMLElement>('[role="tab"]')][1];
+    b.focus();
     expect(document.activeElement).toBe(b);
     await act(async()=>{
       b.dispatchEvent(new KeyboardEvent("keydown",{key:"Delete",bubbles:true,cancelable:true}));
-      await new Promise(resolve=>requestAnimationFrame(()=>resolve(null)));
+      await frame();
+      await frame();
     });
     expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2);
     // B 被关掉后焦点该接在它后面的 C 上。必须断言 role=tab：焦点掉到 body 时

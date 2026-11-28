@@ -25,7 +25,7 @@
 .app-shell :is(.wb-icon-btn,.wb-nav-btn,.wb-outline-btn,.wb-tab-x,.sv-icon-btn):focus-visible { outline:2px solid hsl(var(--ring));outline-offset:-2px; }
 .app-shell .wb-tab { transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease); }
 .wb-read-feedback { display:flex;align-items:center;gap:4px;min-width:0;max-width:210px;color:hsl(var(--muted-foreground));font-size:11px; }
-.wb-read-feedback .ui-button { height:18px;min-height:18px;min-width:18px;padding-inline:4px;flex:none; }
+.wb-read-feedback .ui-button { height:var(--h-icon);min-height:var(--h-icon);min-width:var(--h-icon);padding-inline:4px;flex:none; }
 .wb-read-feedback .wb-read-label { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 @media(prefers-reduced-motion:reduce) { .op-status .animate-spin,.wb-read-feedback .animate-spin { animation:none; }.app-shell :is(.wb-icon-btn,.wb-nav-btn,.wb-outline-btn,.wb-tab-x,.sv-icon-btn,.lg-btn,.vc-btn,.dbx-btn,.wb-tab) { transition:none; } }
 

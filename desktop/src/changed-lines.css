@@ -15,7 +15,7 @@
 /* 阅读工具行里的摘要：不换行、不抢面包屑宽度，窄屏时先收起「相对 SVN 基线」。 */
 .ncf-chg-bar {
   display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
-  height: 22px; padding: 0 4px 0 8px; margin-left: 8px;
+  height: var(--h-icon); padding: 0 4px 0 8px; margin-left: 8px;
   border: 1px solid hsl(var(--border)); border-radius: var(--r-control, 5px);
   background: hsl(var(--secondary) / .55); color: hsl(var(--muted-foreground));
   font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums;
@@ -24,7 +24,7 @@
 .ncf-chg-plus { color: hsl(var(--success-ink)); font-weight: 700; }
 .ncf-chg-minus { color: hsl(var(--destructive-ink)); font-weight: 700; }
 .ncf-chg-nav {
-  width: 18px; height: 18px; display: grid; place-items: center; padding: 0;
+  width: var(--h-icon); height: var(--h-icon); display: grid; place-items: center; padding: 0;
   border: 0; border-radius: 3px; background: transparent; cursor: pointer;
   color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1;
 }

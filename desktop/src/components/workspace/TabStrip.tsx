@@ -26,13 +26,7 @@ import type { TabMeta } from "../../lib/workspaceSession";
 import { emptyEditorGroups, type EditorGroupId } from "../../lib/editorGroups";
 import { initReviewMarks, isReviewed, reviewMarksVersion, subscribeReviewMarks } from "../../lib/reviewMarks";
 
-/**
- * 编辑器上方的标签条 + 编译按钮。
- *
- * 中键关闭（`onAuxClick`）：Eclipse / VS Code / 浏览器都是这个习惯，
- * 关一个看完的标签不该必须把鼠标移到右边的小叉上。
- * 预览标签（斜体）双击固定；右键有「关闭其他 / 右侧 / 已保存」和复制路径。
- */
+/** 编辑器标签条：中键关闭、预览双击固定、右键提供批量关闭与复制路径。 */
 export function TabStrip({
   root,
   tabs,
@@ -60,7 +54,8 @@ export function TabStrip({
   compiling: boolean;
   canCompile: boolean;
   onSelect: (path: string) => void;
-  onClose: (path: string) => void;
+  /** 返回 false = 关闭被确认框/共享视图等拦下，标签仍在；未返回视为已关闭。 */
+  onClose: (path: string) => boolean | void;
   /** 批量关闭：未保存的保留，返回保留个数。 */
   onCloseMany: (want: (t: TabMeta, index: number) => boolean) => number;
   onPin: (path: string) => void;
@@ -81,7 +76,7 @@ export function TabStrip({
   const pathLabels = tabPathLabels(root, tabs);
   const { paths: marks } = useProblemMarks();
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
-  const tabRefs = useRef(new Map<string, HTMLDivElement>());
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const stripRef = useRef<HTMLDivElement>(null);
   const tabSignature = tabs.map(tab => tab.path).join("|");
   useTabReflow(stripRef, tabSignature);
@@ -94,7 +89,7 @@ export function TabStrip({
   // 开得太多时当前标签可能滚到看不见：切换后把它带回可视区，只动标签条自己的 scrollLeft。
   useEffect(() => {
     const el = activePath ? tabRefs.current.get(activePath) : null;
-    const strip = el?.parentElement;
+    const strip = el?.closest(".wb-tabs-scroll");
     if (!el || !strip) return;
     const reveal = () => {
       const width = strip.clientWidth;
@@ -115,7 +110,7 @@ export function TabStrip({
     return () => observer.disconnect();
   }, [activePath, tabs.length]);
 
-  const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>, i: number, path: string) => {
+  const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number, path: string) => {
     if(e.target!==e.currentTarget || e.nativeEvent.isComposing) return;
     const last = tabs.length - 1;
     if (e.key === "Enter" || e.key === " ") {
@@ -129,8 +124,9 @@ export function TabStrip({
       // 这一格马上会被卸载，焦点直接掉到 body，整条标签条就再也用不了方向键。
       // 先记下邻居，关完在下一帧把它接住（tabs 要等这一轮渲染后才更新）。
       const sibling = tabs[i + 1]?.path ?? tabs[i - 1]?.path;
-      onClose(path);
-      if (sibling) requestAnimationFrame(() => tabRefs.current.get(sibling)?.focus());
+      const closed = onClose(path);
+      // 关闭被确认框/共享视图拦下时标签还在，焦点必须先留在原处。
+      if (sibling && closed !== false) requestAnimationFrame(() => tabRefs.current.get(sibling)?.focus());
       return;
     }
     let next = -1;
@@ -196,23 +192,34 @@ export function TabStrip({
         return (
         <div
           key={t.path}
-          ref={(node) => {
-            if (node) tabRefs.current.set(t.path, node);
-            else tabRefs.current.delete(t.path);
-          }}
-          role="tab"
-          aria-selected={!dock?.documentOpen && t.path === activePath}
-          aria-controls={groupId ? `wb-editor-${groupId}-surface` : "wb-code-surface"}
-          aria-label={[t.name, pathLabels.get(t.path), svn && svnStatusLabel[svn]].filter(Boolean).join(" · ")}
-          aria-description={[t.readOnly && "只读", problemDescription(problem)].filter(Boolean).join(" · ") || undefined}
+          role="none"
           className="wb-tab"
           data-path={t.path}
           data-active={(!dock?.documentOpen && t.path === activePath) || undefined}
           data-preview={t.preview || undefined}
           data-pinned={t.pinned || undefined}
           title={t.preview ? `${t.path}\n（预览标签，双击或开始编辑后固定）` : t.path}
-          tabIndex={i === rovingIndex ? 0 : -1}
-          draggable
+          onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+          onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t.path); } }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenu({ x: e.clientX, y: e.clientY, path: t.path });
+          }}
+        >
+          <button
+            type="button"
+            ref={(node) => {
+              if (node) tabRefs.current.set(t.path, node);
+              else tabRefs.current.delete(t.path);
+            }}
+            role="tab"
+            aria-selected={!dock?.documentOpen && t.path === activePath}
+            aria-controls={groupId ? `wb-editor-${groupId}-surface` : "wb-code-surface"}
+            aria-label={[t.name, pathLabels.get(t.path), svn && svnStatusLabel[svn]].filter(Boolean).join(" · ")}
+            aria-description={[t.readOnly && "只读", problemDescription(problem)].filter(Boolean).join(" · ") || undefined}
+            className="wb-tab-main"
+            tabIndex={i === rovingIndex ? 0 : -1}
+            draggable
           onDragStart={(e) => {
             dragFrom.current = t.path;
             e.dataTransfer.effectAllowed = "move";
@@ -234,23 +241,16 @@ export function TabStrip({
           onKeyDown={e => onTabKey(e, i, t.path)}
           onClick={() => { onSelect(t.path); dock?.showCode(); }}
           onDoubleClick={() => onPin(t.path)}
-          // 中键两处都要拦：`auxclick` 拦的是关闭，`mousedown` 拦的是 WebView2 的
-          // 中键自动滚动——不拦住的话关标签的同时还会把页面切成滚动状态。
-          onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
-          onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t.path); } }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            setMenu({ x: e.clientX, y: e.clientY, path: t.path });
-          }}
         >
           <EditorTabTypeIcon path={t.path} name={t.name} mtimeMs={t.mtimeMs} />
           {t.pinned && <span className="wb-tab-pinned" title="已钉住"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 3H8l1 6-4 4v3h14v-3l-4-4 1-6Z M12 16v6" /></svg></span>}
           <WorkspaceFileName name={t.name} className="wb-tab-name" />
           {pathLabels.has(t.path) && <span className="wb-tab-scope">· {pathLabels.get(t.path)}</span>}
+          {t.readOnly && <span className="wb-status-warn">只读</span>}
+          </button>
           <ProblemBadge mark={problem} path={t.path} name={t.name} tabStop={i === rovingIndex} />
           {svn && <CodeSvnBadge status={svn} tabIndex={i === rovingIndex ? 0 : -1} onOpen={() => openSvnChange(t.path, svn === "C" ? "conflict" : "review")} />}
           {isReviewed(t.path) && <span className="ncf-reviewed" title="已审 · 文件再被改动会自动失效">已审</span>}
-          {t.readOnly && <span className="wb-status-warn">只读</span>}
           <button
             type="button"
             className="wb-tab-x"

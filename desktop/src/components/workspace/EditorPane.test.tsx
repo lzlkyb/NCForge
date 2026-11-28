@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
     restoreViewState: vi.fn(),
     getPosition: vi.fn(() => ({ lineNumber: 1, column: 1 })),
     focus: vi.fn(),
+    revealLineInCenter: vi.fn(),
+    setPosition: vi.fn(),
     dispose: vi.fn(),
   },
 }));
@@ -126,6 +128,9 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   mocks.editor.updateOptions.mockClear();
+  mocks.editor.revealLineInCenter.mockClear();
+  mocks.editor.setPosition.mockClear();
+  mocks.editor.focus.mockClear();
   mocks.createArgs.length = 0;
 });
 
@@ -160,6 +165,28 @@ it("后台恢复的标签等到 model 到位后补算编辑器配置", async () 
   await act(async () => mocks.lifecycle!("C:\\w\\A.java"));
   expect(mocks.editor.updateOptions).toHaveBeenCalled();
   expect(lastOptions()).toMatchObject({ stickyScroll: { enabled: false } });
+});
+
+it("reveal 等待 model 到位后消费一次，同一 nonce 不重复定位", async () => {
+  const props = { readOnly: false, heavy: false, onCursor: () => {}, onSave: () => {} };
+  const reveal = { line: 12, column: 3, nonce: 42 };
+  await act(async () => root.render(<EditorPane {...props} activePath={"C:\\w\\A.java"} reveal={reveal} />));
+  expect(mocks.editor.revealLineInCenter).not.toHaveBeenCalled();
+  mocks.editor.updateOptions.mockClear();
+  mocks.editor.setModel.mockClear();
+
+  mocks.model = { getLanguageId: () => "java", getLineCount: () => 20, getLineMaxColumn: () => 80 };
+  mocks.editor.getModel.mockReturnValue(mocks.model as never);
+  await act(async () => mocks.lifecycle!("C:\\w\\A.java"));
+  expect(mocks.editor.getModel()).not.toBeNull();
+  expect(mocks.editor.setModel).toHaveBeenCalled();
+  expect(mocks.editor.updateOptions).toHaveBeenCalled();
+  expect(mocks.editor.revealLineInCenter).toHaveBeenCalledWith(12);
+  expect(mocks.editor.setPosition).toHaveBeenCalledWith({ lineNumber: 12, column: 3 });
+
+  await act(async () => root.render(<EditorPane {...props} activePath={"C:\\w\\A.java"} reveal={{ ...reveal }} />));
+  await act(async () => mocks.lifecycle!("C:\\w\\A.java"));
+  expect(mocks.editor.revealLineInCenter).toHaveBeenCalledOnce();
 });
 
 it("同类文件之间切换时复用配置，偏好真正改变时才更新", async () => {

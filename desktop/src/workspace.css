@@ -509,6 +509,9 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   color: hsl(var(--muted-foreground));
   cursor: pointer;
 }
+/* 标签与关闭按钮是兄弟节点：tab 角色不包裹其它可聚焦控件。 */
+.wb-tab-main { display:inline-flex;align-items:center;gap:inherit;min-width:0;height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer; }
+.wb-tab-main:focus-visible { outline:2px solid hsl(var(--ring));outline-offset:-2px; }
 .wb-tab:hover { color: hsl(var(--foreground)); }
 .wb-tab[data-active] {
   background: hsl(var(--card));
@@ -789,7 +792,7 @@ button.wb-status-chip:hover { background: hsl(var(--secondary)); color: hsl(var(
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 18px;
+  height: var(--h-control);
   padding: 0 6px;
   border-radius: 4px;
   color: inherit;
@@ -818,11 +821,11 @@ button.wb-status-chip:hover { background: hsl(var(--secondary)); color: hsl(var(
 /* 面包屑条：左侧路径 + 右侧「结构」按钮，结构弹层相对这一条定位 */
 .wb-crumb-row { position: relative; display: flex; align-items: center; flex-shrink: 0; background: hsl(var(--card)); }
 .wb-crumb-row .wb-crumb { flex: 1 1 auto; min-width: 0; }
-.wb-nav-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px; margin-left: 2px; border-radius: 4px; color: hsl(var(--muted-foreground)); }
+.wb-nav-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--h-icon); height: var(--h-icon); margin-left: 2px; border-radius: 4px; color: hsl(var(--muted-foreground)); }
 .wb-nav-btn:first-child { margin-left: 8px; }
 .wb-nav-btn:hover:not(:disabled) { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
 .wb-nav-btn:disabled { opacity: 0.35; cursor: default; }
-.wb-outline-btn { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: 20px; margin-right: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; color: hsl(var(--muted-foreground)); }
+.wb-outline-btn { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; height: var(--h-icon); margin-right: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; color: hsl(var(--muted-foreground)); }
 .wb-outline-btn:hover { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
 /* 阅读区同时容纳编辑器和固定结构，浮动结构锚定在代码区右上。 */
 .wb-reading-layout { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; container-type:inline-size; }

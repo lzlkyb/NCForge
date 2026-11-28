@@ -14,13 +14,14 @@ import { isHistoryRestoring } from "../lib/historyRestoreGuard";
  */
 export function useFileTabLifecycle() {
   const closeTab = (path: string, confirmed = false) => {
-    if (isHistoryRestoring(path)) return;
+    if (isHistoryRestoring(path)) return false;
     const { tabs, conflictPath, encodingIssue } = getSession(), tab = tabs.find(t => t.path === path);
-    if (!tab) return;
-    if ((tab.dirty || tab.eolChanged) && !confirmed) { setSession({ closingPath: path }); return; }
+    if (!tab) return false;
+    if ((tab.dirty || tab.eolChanged) && !confirmed) { setSession({ closingPath: path }); return false; }
     closeModel(path); rememberClosed(path);
     setSession({ tabs: tabs.filter(t => t.path !== path), conflictPath: conflictPath === path ? null : conflictPath,
       encodingIssue: encodingIssue?.path === path ? null : encodingIssue });
+    return true;
   };
   const closeMany = (want: Parameters<typeof pickClosable>[1]): number => {
     const { tabs, conflictPath, encodingIssue } = getSession(), picked = pickClosable(tabs, want);

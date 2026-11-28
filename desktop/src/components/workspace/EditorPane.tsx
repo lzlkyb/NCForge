@@ -70,6 +70,8 @@ export function EditorPane({ activePath, readOnly, reveal, heavy, onCursor, onSa
   // 视图现场的上报器要跨 effect 用（切文件那个 effect 里也要落一次）
   const reporterRef = useRef<ReturnType<typeof createViewReporter> | null>(null);
   const appliedOptions = useRef("");
+  /** 每个 reveal nonce 只消费一次；model 晚到时留给下一次 effect 重试。 */
+  const appliedRevealRef = useRef<number | null>(null);
 
   // 创建一次
   useEffect(() => {
@@ -256,7 +258,7 @@ export function EditorPane({ activePath, readOnly, reveal, heavy, onCursor, onSa
   useEffect(() => {
     const editor = editorRef.current;
     const model = editor?.getModel();
-    if (!editor || !model || !reveal) return;
+    if (!editor || !model || !reveal || appliedRevealRef.current === reveal.nonce) return;
     // 行号来自编译产物/搜索结果，理论上不会越界；仍然夹一下，避免插件里的畸形值抛错。
     const line = Math.min(Math.max(1, reveal.line), model.getLineCount());
     // 列号只有搜索命中会给（那才知道是行里的哪个位置）；编译问题只到行，
@@ -266,7 +268,8 @@ export function EditorPane({ activePath, readOnly, reveal, heavy, onCursor, onSa
     editor.revealLineInCenter(line);
     editor.setPosition({ lineNumber: line, column });
     editor.focus();
-  }, [reveal]);
+    appliedRevealRef.current = reveal.nonce;
+  }, [reveal, modelGeneration]);
 
   return <div ref={hostRef} className="wb-editor-host" />;
 }
