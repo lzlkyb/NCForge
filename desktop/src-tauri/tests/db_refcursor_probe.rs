@@ -429,7 +429,7 @@ fn R5_对照_JVM桥能跑() {
     // 与 R4 逐字相同的语句
     let sql = "begin open :1 for select table_name from all_tables where rownum <= 3; end;";
     let v = h
-        .call("exec", &[sql, "10", "30"], t)
+        .call_blocking("exec", &[sql, "10", "30"], t)
         .expect("桥执行 OUT 绑定形态失败");
     assert_eq!(v["kind"], "rows", "应当是结果集：{v}");
     let rows = v["rows"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -440,7 +440,7 @@ fn R5_对照_JVM桥能跑() {
     let two = "begin open :1 for select 1 as a from dual; \
                open :2 for select 'x' as b from dual; end;";
     let v2 = h
-        .call("exec", &[two, "10", "30"], t)
+        .call_blocking("exec", &[two, "10", "30"], t)
         .expect("两个游标执行失败");
     // 注意：JVM 桥把所有值都编码成字符串（`"1"`），Rust 引擎给的是类型化 JSON（`1`）——
     // 这是两条引擎既有的差异，前端按字符串渲染，这里按桥的约定断言。
@@ -451,10 +451,12 @@ fn R5_对照_JVM桥能跑() {
 
     // 取满就停下，`more` 还能接着取（说明桥里游标没被关掉）
     let page = "begin open :1 for select table_name from all_tables where rownum <= 8; end;";
-    let v3 = h.call("exec", &[page, "3", "30"], t).expect("分页执行失败");
+    let v3 = h
+        .call_blocking("exec", &[page, "3", "30"], t)
+        .expect("分页执行失败");
     assert_eq!(v3["rowCount"].as_u64(), Some(3));
     assert_eq!(v3["hasMore"], true, "8 行只取 3 行，应当还有：{v3}");
-    let v4 = h.call("more", &["3"], t).expect("加载更多失败");
+    let v4 = h.call_blocking("more", &["3"], t).expect("加载更多失败");
     assert_eq!(
         v4["rowCount"].as_u64(),
         Some(3),
@@ -477,7 +479,7 @@ fn jvm_session() -> Option<nc_forge::db_engine::EngineHandle> {
     let url = std::env::var("NC_RUST_URL")
         .unwrap_or_else(|_| "jdbc:oracle:thin:@10.200.22.144:1521/aier260824".into());
     let (u, p) = (user(), pass());
-    if let Err(e) = h.call(
+    if let Err(e) = h.call_blocking(
         "connect",
         &[url.as_str(), u.as_str(), p.as_str(), "false"],
         std::time::Duration::from_secs(30),

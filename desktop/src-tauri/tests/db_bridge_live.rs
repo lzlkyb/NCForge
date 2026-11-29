@@ -58,7 +58,7 @@ fn 两条会话共用一个桥进程并且各自可用() {
     let b = EngineHandle::java(bridge.clone(), "live-b");
 
     let out = a
-        .call(
+        .call_blocking(
             "connectProp",
             &[&home_s, &ds, "false"],
             Duration::from_secs(60),
@@ -69,7 +69,7 @@ fn 两条会话共用一个桥进程并且各自可用() {
         out.get("version").and_then(|v| v.as_str()).unwrap_or("?")
     );
 
-    b.call(
+    b.call_blocking(
         "connectProp",
         &[&home_s, &ds, "false"],
         Duration::from_secs(60),
@@ -78,14 +78,14 @@ fn 两条会话共用一个桥进程并且各自可用() {
 
     // 两条会话各查一次：结果里的别名不同，能确认响应没有串台
     let ra = a
-        .call(
+        .call_blocking(
             "exec",
             &["select 11 as a from dual", "5", "30"],
             Duration::from_secs(60),
         )
         .expect("A 查询");
     let rb = b
-        .call(
+        .call_blocking(
             "exec",
             &["select 22 as b from dual", "5", "30"],
             Duration::from_secs(60),
@@ -95,7 +95,7 @@ fn 两条会话共用一个桥进程并且各自可用() {
     assert_eq!(rb["rows"][0][0], "22", "B 拿到了别人的结果：{rb}");
 
     // 整个 bridge 只有一个进程：hello 回的 sessions 计数能佐证（顺带验证无会话命令）
-    let hello = a.call("hello", &[], Duration::from_secs(10));
+    let hello = a.call_blocking("hello", &[], Duration::from_secs(10));
     match hello {
         Ok(v) => println!("hello: {v}"),
         Err(e) => panic!("hello 失败：{e}"),
@@ -124,7 +124,7 @@ fn 列中文名走jvm桥能取到且不抢游标() {
     let bridge = Arc::new(db_bridge::Bridge::new(env_for(&nc_home)));
     let home_s = nc_home.display().to_string();
     let h = EngineHandle::java(bridge.clone(), "live-zh");
-    h.call(
+    h.call_blocking(
         "connectProp",
         &[&home_s, &ds, "false"],
         Duration::from_secs(60),
@@ -157,7 +157,7 @@ fn 列中文名走jvm桥能取到且不抢游标() {
 
     // 游标不能被顶掉：先开一条留下游标的查询，再取中文名，然后还能接着取行
     let first = h
-        .call(
+        .call_blocking(
             "exec",
             &["select code from bd_material", "5", "30"],
             Duration::from_secs(60),
@@ -167,7 +167,7 @@ fn 列中文名走jvm桥能取到且不抢游标() {
     h.columns_zh("bd_material", Duration::from_secs(60))
         .expect("取中文名");
     let more = h
-        .call("more", &["5"], Duration::from_secs(60))
+        .call_blocking("more", &["5"], Duration::from_secs(60))
         .expect("取完中文名之后「加载更多」还得能用（游标被顶掉了）");
     assert_eq!(more["rowCount"], 5, "续取应该拿到 5 行：{more}");
     println!("续取 {} 行，游标没被抢", more["rowCount"]);
@@ -185,7 +185,7 @@ fn 取消能中断正在执行的语句() {
     let bridge = Arc::new(db_bridge::Bridge::new(env_for(&nc_home)));
     let home_s = nc_home.display().to_string();
     let h = EngineHandle::java(bridge.clone(), "live-c");
-    h.call(
+    h.call_blocking(
         "connectProp",
         &[&home_s, &ds, "false"],
         Duration::from_secs(60),
@@ -201,7 +201,7 @@ fn 取消能中断正在执行的语句() {
             h.cancel()
         })
     };
-    let r = h.call(
+    let r = h.call_blocking(
         "exec",
         &["begin dbms_lock.sleep(20); end;", "0", "60"],
         Duration::from_secs(60),

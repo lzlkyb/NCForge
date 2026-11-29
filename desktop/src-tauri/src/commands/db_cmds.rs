@@ -604,20 +604,21 @@ pub(crate) async fn open_temp_session_tx(
     }
 }
 
-/// 在阻塞线程里调一次引擎，错误转成 `code|message`。
+/// 调一次引擎，错误转成 `code|message`。
+///
+/// 阻塞调用本身在 [`EngineHandle::call_async`] 里做 `spawn_blocking` —— 这一层
+/// 只是把 `BridgeError` 翻译成前端的错误码。别再在这里自己包一层
+/// `spawn_blocking`：两个入口各写一遍，就又会回到「新入口漏写一次」的老问题。
 pub(crate) async fn call(
     engine: Arc<EngineHandle>,
     cmd: &'static str,
     args: Vec<String>,
     timeout: Duration,
 ) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        engine.call(cmd, &refs, timeout)
-    })
-    .await
-    .map_err(|e| format!("调用数据库桥失败：{e}"))?
-    .map_err(engine_error)
+    engine
+        .call_async(cmd, args, timeout)
+        .await
+        .map_err(engine_error)
 }
 
 fn engine_error(e: db_bridge::BridgeError) -> String {
@@ -668,6 +669,52 @@ pub(super) async fn call_with_reconnect(
     .await
     .map_err(|e| format!("调用数据库桥失败：{e}"))?
     .map_err(engine_error)
+}
+
+/// 生产库硬拦：无 WHERE 的 `UPDATE` / `DELETE` 一律拒绝。
+///
+/// 🔴 所有执行路径都必须过这里（`db_exec` / `db_exec_result` 走 `exec_result`，
+/// `db_exec_bound` 走自己的命令构造）。**别只在一个入口加**：结果网格的写回恰恰
+/// 走的是 `db_exec_bound`，漏它就是漏掉最常用的那条路。
+///
+/// 口径见 [`crate::db_guard::guard_statement`]；这里只负责「这是不是生产库」和
+/// 「要不要拒」。`DROP` / `TRUNCATE` 不拒（advisory），否则会变成点确认训练。
+pub(crate) async fn guard_prod_write(
+    state: &Arc<AppState>,
+    id: &str,
+    sql: &str,
+) -> Result<(), String> {
+    let Some(hit) = crate::db_guard::guard_statement(sql) else {
+        return Ok(());
+    };
+    if !crate::db_guard::must_block_on_prod(&hit) {
+        return Ok(());
+    }
+    let env = state
+        .config
+        .read()
+        .await
+        .db_conns
+        .iter()
+        .find(|c| c.id == id)
+        .map(|c| c.env.clone())
+        .unwrap_or_default();
+    if env == "prod" {
+        return Err(code_label(
+            "danger",
+            &format!(
+                "生产库拦截：这条 {} 没有 WHERE，会对整张表 {} 生效。确需清空请先在测试库验证、再由 DBA 执行；或改成带条件的语句",
+                hit.verb, hit.table
+            ),
+        ));
+    }
+    log::warn!(
+        target: "db_guard",
+        "非生产库执行整表 {}：{}（连接 {id}）",
+        hit.verb,
+        hit.table
+    );
+    Ok(())
 }
 
 pub(crate) fn code_label(code: &str, message: &str) -> String {
@@ -1339,6 +1386,7 @@ async fn exec_result(
     if sql.trim().is_empty() {
         return Err(code_label("sql", "SQL 是空的"));
     }
+    guard_prod_write(state, id, sql).await?;
     let b = slot_bridge(state, id, slot)?;
     let rows = max_rows.unwrap_or(500).clamp(1, 10_000);
     let timeout = timeout_sec.unwrap_or(30).clamp(1, 3600);
@@ -2042,7 +2090,7 @@ pub async fn db_schema_sync(
             }
             let sql = schema_batch_sql(&after.0, &after.1);
             let out = bridge
-                .call("schemaBatch", &[&sql, "1000"], remaining)
+                .call_blocking("schemaBatch", &[&sql, "1000"], remaining)
                 .map_err(|e| code_label(&e.code, &e.message))?;
             let rows = out
                 .get("rows")

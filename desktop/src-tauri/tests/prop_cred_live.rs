@@ -56,7 +56,7 @@ fn prop_口令解一次就能被纯rust引擎使用() {
 
     // ── 1. JVM 桥按 prop.xml 解一次 ─────────────────────────────
     let cred = java
-        .call("propCred", &[&home_s, &ds], Duration::from_secs(60))
+        .call_blocking("propCred", &[&home_s, &ds], Duration::from_secs(60))
         .expect("propCred 应当能读到数据源");
     let url = cred.get("url").and_then(|v| v.as_str()).unwrap_or("");
     let user = cred.get("user").and_then(|v| v.as_str()).unwrap_or("");
@@ -72,7 +72,7 @@ fn prop_口令解一次就能被纯rust引擎使用() {
     // ── 2. 纯 Rust 引擎用这组参数直连（不再需要 JVM）─────────────
     let e = RustEngine::new();
     let info = e
-        .call(
+        .call_blocking(
             "connect",
             &[url, user, pass, "true"],
             Duration::from_secs(60),
@@ -82,7 +82,7 @@ fn prop_口令解一次就能被纯rust引擎使用() {
     assert_eq!(info["product"], "Oracle");
 
     let r = e
-        .call(
+        .call_blocking(
             "exec",
             &["select user from dual", "5", "30"],
             Duration::from_secs(60),
@@ -90,5 +90,5 @@ fn prop_口令解一次就能被纯rust引擎使用() {
         .expect("连上后应当能查询");
     println!("[rust 当前用户] {r}");
 
-    let _ = e.call("disconnect", &[], Duration::from_secs(10));
+    let _ = e.call_blocking("disconnect", &[], Duration::from_secs(10));
 }

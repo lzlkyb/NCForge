@@ -40,7 +40,7 @@ fn jvm_handle() -> Option<(EngineHandle, String)> {
     let h = EngineHandle::java(Arc::new(db_bridge::Bridge::new(env)), "equiv");
     let home_s = home.display().to_string();
     let ds = env_or("NC_DB_DS", "design");
-    h.call(
+    h.call_blocking(
         "connectProp",
         &[&home_s, &ds, "false"],
         Duration::from_secs(90),
@@ -63,7 +63,7 @@ fn 两个引擎的取值规则一致() {
     };
     let rust = RustEngine::new();
     let info = rust
-        .call(
+        .call_blocking(
             "connect",
             &[
                 &env_or(
@@ -101,7 +101,7 @@ fn 两个引擎的取值规则一致() {
     // 真实 CLOB 列：动态找一张有 CLOB 的表，两个引擎各取一行比。计算列 `to_clob(..)`
     // 服务器描述出来可能是 LONG，真表列才能代表界面上会遇到的绝大多数情况。
     let found = jvm
-        .call(
+        .call_blocking(
             "exec",
             &[
                 "select table_name, column_name from user_tab_columns \
@@ -124,10 +124,10 @@ fn 两个引擎的取值规则一致() {
     }
     for sql in cases.iter().map(|s| s.as_str()) {
         let a = jvm
-            .call("exec", &[sql, "20", "60"], Duration::from_secs(60))
+            .call_blocking("exec", &[sql, "20", "60"], Duration::from_secs(60))
             .unwrap_or_else(|e| panic!("JVM 执行失败：{sql}\n{}", e.message));
         let b = rust
-            .call("exec", &[sql, "20", "60"], Duration::from_secs(60))
+            .call_blocking("exec", &[sql, "20", "60"], Duration::from_secs(60))
             .unwrap_or_else(|e| panic!("Rust 执行失败：{sql}\n{}", e.message));
         let (ca, ra) = cells(&a);
         let (cb, rb) = cells(&b);
@@ -153,14 +153,14 @@ fn 两个引擎的取值规则一致() {
     // 取回全部 2 万字符。两个引擎都要过，否则「加载完整值」在某个引擎上会空手而归。
     let big = "select rpad(to_clob('x'), 20000, 'y') as big_clob from dual";
     let aj = jvm
-        .call(
+        .call_blocking(
             "lobValue",
             &[big, "0", "BIG_CLOB", "1048576"],
             Duration::from_secs(60),
         )
         .expect("JVM 桥 lobValue 失败");
     let ar = rust
-        .call(
+        .call_blocking(
             "lobValue",
             &[big, "0", "BIG_CLOB", "1048576"],
             Duration::from_secs(60),
@@ -174,10 +174,10 @@ fn 两个引擎的取值规则一致() {
     // 且「还有没有更多」的判定与 JVM 桥一致（这是最容易差一行的地方）。
     let sql = "select table_name from user_tables order by table_name";
     let mut page_jvm = jvm
-        .call("exec", &[sql, "7", "60"], Duration::from_secs(60))
+        .call_blocking("exec", &[sql, "7", "60"], Duration::from_secs(60))
         .unwrap();
     let mut page_rust = rust
-        .call("exec", &[sql, "7", "60"], Duration::from_secs(60))
+        .call_blocking("exec", &[sql, "7", "60"], Duration::from_secs(60))
         .unwrap();
     for p in 1..=3 {
         let (ca, ra) = cells(&page_jvm);
@@ -193,8 +193,12 @@ fn 两个引擎的取值规则一致() {
             ra.as_array().unwrap().len(),
             page_rust["hasMore"]
         );
-        page_jvm = jvm.call("more", &["7"], Duration::from_secs(60)).unwrap();
-        page_rust = rust.call("more", &["7"], Duration::from_secs(60)).unwrap();
+        page_jvm = jvm
+            .call_blocking("more", &["7"], Duration::from_secs(60))
+            .unwrap();
+        page_rust = rust
+            .call_blocking("more", &["7"], Duration::from_secs(60))
+            .unwrap();
     }
 }
 
@@ -206,7 +210,7 @@ fn 两个引擎的元数据一致() {
         return;
     };
     let rust = RustEngine::new();
-    rust.call(
+    rust.call_blocking(
         "connect",
         &[
             &env_or(
@@ -224,8 +228,12 @@ fn 两个引擎的元数据一致() {
     let t = "bd_defdoc";
 
     // 表清单：两边都是「用户自己的表 + 视图」，数量应当一致
-    let a = jvm.call("tables", &[], Duration::from_secs(120)).unwrap();
-    let b = rust.call("tables", &[], Duration::from_secs(120)).unwrap();
+    let a = jvm
+        .call_blocking("tables", &[], Duration::from_secs(120))
+        .unwrap();
+    let b = rust
+        .call_blocking("tables", &[], Duration::from_secs(120))
+        .unwrap();
     println!("tables: JVM {} / Rust {}", a["count"], b["count"]);
     assert_eq!(
         a["count"], b["count"],
@@ -234,8 +242,12 @@ fn 两个引擎的元数据一致() {
     );
 
     // 列清单：名字、类型、可空、主键、中文名，逐字段比
-    let a = jvm.call("columns", &[t], Duration::from_secs(60)).unwrap();
-    let b = rust.call("columns", &[t], Duration::from_secs(60)).unwrap();
+    let a = jvm
+        .call_blocking("columns", &[t], Duration::from_secs(60))
+        .unwrap();
+    let b = rust
+        .call_blocking("columns", &[t], Duration::from_secs(60))
+        .unwrap();
     let ca = a["columns"].as_array().unwrap();
     let cb = b["columns"].as_array().unwrap();
     println!("columns: JVM {} / Rust {}", ca.len(), cb.len());
@@ -249,14 +261,22 @@ fn 两个引擎的元数据一致() {
     assert_eq!(ca.len(), cb.len(), "列数不同");
 
     // 索引
-    let a = jvm.call("indexes", &[t], Duration::from_secs(60)).unwrap();
-    let b = rust.call("indexes", &[t], Duration::from_secs(60)).unwrap();
+    let a = jvm
+        .call_blocking("indexes", &[t], Duration::from_secs(60))
+        .unwrap();
+    let b = rust
+        .call_blocking("indexes", &[t], Duration::from_secs(60))
+        .unwrap();
     println!("indexes: JVM {} / Rust {}", a["indexes"], b["indexes"]);
     assert_eq!(a["indexes"], b["indexes"], "索引清单不同");
 
     // 中文表名
-    let a = jvm.call("ncNames", &[], Duration::from_secs(120)).unwrap();
-    let b = rust.call("ncNames", &[], Duration::from_secs(120)).unwrap();
+    let a = jvm
+        .call_blocking("ncNames", &[], Duration::from_secs(120))
+        .unwrap();
+    let b = rust
+        .call_blocking("ncNames", &[], Duration::from_secs(120))
+        .unwrap();
     println!("ncNames: JVM {} / Rust {}", a["count"], b["count"]);
     assert_eq!(a["count"], b["count"], "中文表名数量不同");
 

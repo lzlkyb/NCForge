@@ -38,7 +38,7 @@ fn pass() -> String {
 }
 
 fn call(e: &RustEngine, cmd: &str, args: &[&str]) -> Value {
-    match e.call(cmd, args, Duration::from_secs(60)) {
+    match e.call_blocking(cmd, args, Duration::from_secs(60)) {
         Ok(v) => v,
         Err(err) => panic!("命令 {cmd} 失败：[{}] {}", err.code, err.message),
     }
@@ -153,7 +153,7 @@ fn 别人在跑长查询时能看到它() {
     // 让 worker 跑一条 ~9 秒的 CPU 查询（30M 约 4.4 秒，翻倍留余量）
     let worker = std::thread::spawn(move || {
         let e = connect();
-        let _ = e.call(
+        let _ = e.call_blocking(
             "exec",
             &[
                 "select count(*) from dual connect by level <= 60000000",

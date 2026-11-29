@@ -359,7 +359,7 @@ impl EngineHandle {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         for stmt in crate::db_conns::split_init_sql(&sql) {
-            if let Err(e) = self.raw_call("exec", &[&stmt], Duration::from_secs(20)) {
+            if let Err(e) = self.raw_call_blocking("exec", &[&stmt], Duration::from_secs(20)) {
                 log::warn!("启动脚本执行失败：{stmt} → {}", e.message);
                 return Some(format!("{}（语句：{}）", e.message, first_line(&stmt)));
             }
@@ -372,7 +372,9 @@ impl EngineHandle {
         self
     }
 
-    pub fn raw_call(
+    /// 底层调用。**阻塞**：只在已经是阻塞上下文（`spawn_blocking` 内部、
+    /// 或 `call_async` 里）时使用；async 命令一律走 [`EngineHandle::call_async`]。
+    pub fn raw_call_blocking(
         &self,
         cmd: &str,
         args: &[&str],
@@ -380,7 +382,7 @@ impl EngineHandle {
     ) -> Result<Value, BridgeError> {
         match &self.inner {
             Engine::Java { bridge, sid } => bridge.call_in_session(sid, cmd, args, timeout),
-            Engine::Rust(eng) => eng.call(cmd, args, timeout),
+            Engine::Rust(eng) => eng.call_blocking(cmd, args, timeout),
         }
     }
 
@@ -400,14 +402,40 @@ impl EngineHandle {
 
     /// 跑一条命令，返回桥给的 `data` 对象。
     ///
-    /// 阻塞调用，调用方要放在 `spawn_blocking` 里。
+    /// 带只读/重连策略的调用。**阻塞**，语义同 [`EngineHandle::raw_call_blocking`]。
     ///
     /// 超时在两条路上的处置不同：
     /// - JVM 桥：发取消、不杀进程（一个 JVM 里通常还有别的连接，为一个慢查询杀掉进程会把
     ///   它们一起带走）。取消要带上会话名，所以由这里补发。
     /// - 纯 Rust：同样发中断（`db_rust` 里走 `BreakHandle`），到点仍不返回就按超时返回。
-    pub fn call(&self, cmd: &str, args: &[&str], timeout: Duration) -> Result<Value, BridgeError> {
+    pub fn call_blocking(
+        &self,
+        cmd: &str,
+        args: &[&str],
+        timeout: Duration,
+    ) -> Result<Value, BridgeError> {
         self.call_guarded(cmd, args, timeout, |_| Ok(None))
+    }
+
+    /// 在阻塞线程池里跑一次引擎调用 —— **async 上下文的唯一入口**。
+    ///
+    /// 为什么要有这个包装（2026-11-28）：`call_blocking` 会睡住调用线程，在
+    /// Tauri 命令里直调就是拿运行时线程去等数据库。以前每个调用点各自写一遍
+    /// `spawn_blocking`，新入口漏写一次就是「一个慢查询卡住整个窗口」，而且
+    /// 编译器不会提醒。现在命令层只认这条路，漏写会**找不到方法**。
+    pub async fn call_async(
+        self: &Arc<Self>,
+        cmd: &'static str,
+        args: Vec<String>,
+        timeout: Duration,
+    ) -> Result<Value, BridgeError> {
+        let me = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            me.call_blocking(cmd, &refs, timeout)
+        })
+        .await
+        .unwrap_or_else(|e| Err(BridgeError::new("spawn", format!("调用数据库桥失败：{e}"))))
     }
 
     pub(crate) fn call_guarded(
@@ -435,14 +463,14 @@ impl EngineHandle {
         }
         if cmd == "closeResult" {
             // 释放结果不执行 SQL，也不能开启只读事务或自动重连；丢失的会话仍可丢弃本地游标。
-            return self.raw_call(cmd, args, timeout);
+            return self.raw_call_blocking(cmd, args, timeout);
         }
         if cmd == "idlePing" {
             // SQL 可能改变包状态或会话设置，即使事务计数为零也不能静默回收。
             if state.session_used || state.lost {
                 return Err(BridgeError::new("busy", "该会话需要保留"));
             }
-            return match self.raw_call("probe", &[], PROBE_TIMEOUT) {
+            return match self.raw_call_blocking("probe", &[], PROBE_TIMEOUT) {
                 Err(e) if e.code == "session-lost" || connection_lost(&e.message) => {
                     Ok(serde_json::json!({"alive": false}))
                 }
@@ -473,12 +501,12 @@ impl EngineHandle {
                 // 先问数据库真源（`v$transaction`）。查不到（低权限 / 连接已坏）时
                 // confirmed=None，自动退回原来那套保守的本地判定。
                 let confirmed = self
-                    .raw_call("txActive", &[], PROBE_TIMEOUT)
+                    .raw_call_blocking("txActive", &[], PROBE_TIMEOUT)
                     .ok()
                     .and_then(|v| v.get("active").and_then(Value::as_bool));
                 // ping 的失败仍要按「连接丢失」记账，不能因为真源可用就吞掉。
                 let status = self
-                    .raw_call("ping", &[], PROBE_TIMEOUT)
+                    .raw_call_blocking("ping", &[], PROBE_TIMEOUT)
                     .map_err(|e| Self::record_loss(&mut state, e, false))?;
                 let local_statements = status
                     .pointer("/tx/statements")
@@ -497,7 +525,7 @@ impl EngineHandle {
             }
             self.reopen(&mut state, timeout, reconnect)?;
             if readonly {
-                self.raw_call("readOnly", &["true"], timeout)
+                self.raw_call_blocking("readOnly", &["true"], timeout)
                     .map_err(|e| Self::record_loss(&mut state, e, false))?;
             }
             // 重连出来的是**新会话**，启动脚本必须再跑一遍
@@ -554,7 +582,7 @@ impl EngineHandle {
                 .last_success
                 .is_some_and(|t| t.elapsed() >= PROBE_AFTER)
         {
-            match self.raw_call("probe", &[], PROBE_TIMEOUT) {
+            match self.raw_call_blocking("probe", &[], PROBE_TIMEOUT) {
                 Ok(v) if v.get("alive").and_then(Value::as_bool) == Some(true) => {}
                 Ok(v) if v.get("alive").and_then(Value::as_bool).is_none() => {
                     return Err(BridgeError::new(
@@ -611,7 +639,7 @@ impl EngineHandle {
                     | "ping"
             )
         {
-            if let Err(e) = self.raw_call("readOnly", &["true"], timeout) {
+            if let Err(e) = self.raw_call_blocking("readOnly", &["true"], timeout) {
                 return Err(Self::record_loss(&mut state, e, false));
             }
         }
@@ -634,7 +662,7 @@ impl EngineHandle {
                 }
                 other => other,
             },
-            Engine::Rust(eng) => match eng.call(cmd, args, timeout) {
+            Engine::Rust(eng) => match eng.call_blocking(cmd, args, timeout) {
                 Err(e)
                     if cmd == "exec"
                         && !stateful_execution
@@ -644,7 +672,7 @@ impl EngineHandle {
                 {
                     // The driver discarded the failed cursor. Only a stateless
                     // query may be repeated on this same session.
-                    eng.call(cmd, args, timeout)
+                    eng.call_blocking(cmd, args, timeout)
                 }
                 other => other,
             },
@@ -660,7 +688,7 @@ impl EngineHandle {
                 if e.code != "session-desync" && e.message.contains("unknown TTC message type") =>
             {
                 if self
-                    .raw_call("resync", &[], Duration::from_secs(15))
+                    .raw_call_blocking("resync", &[], Duration::from_secs(15))
                     .is_err()
                 {
                     Err(BridgeError::new(
@@ -695,7 +723,7 @@ impl EngineHandle {
         // 不该把会话锁成「有未提交事务」（否则重新连接会被永久误拒，P1-1）。
         settle_transaction_flag(&mut state, cmd, sql, stateful_execution, readonly);
         if readonly && connecting {
-            self.raw_call("readOnly", &["true"], timeout)?;
+            self.raw_call_blocking("readOnly", &["true"], timeout)?;
         }
         if cmd != "ping" {
             state.last_success = Some(Instant::now());
@@ -737,7 +765,7 @@ impl EngineHandle {
             ));
         };
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let result = self.raw_call(cmd, &args, timeout)?;
+        let result = self.raw_call_blocking(cmd, &args, timeout)?;
         *state = Recovery {
             auto_commit: result
                 .get("autoCommit")
@@ -775,7 +803,7 @@ impl EngineHandle {
     ///   会把用户结果集的「加载更多」游标顶掉，表现为「跑完这句之后加载更多没了」。
     pub fn columns_zh(&self, tables: &str, timeout: Duration) -> Result<Value, BridgeError> {
         match &self.inner {
-            Engine::Rust(_) => self.call("columnsZh", &[tables], timeout),
+            Engine::Rust(_) => self.call_blocking("columnsZh", &[tables], timeout),
             Engine::Java { .. } => {
                 let names = crate::db_zh::sanitize(tables);
                 if names.is_empty() {
@@ -783,7 +811,7 @@ impl EngineHandle {
                 }
                 let sql = crate::db_zh::select_sql(&names);
                 let max = crate::db_zh::max_rows();
-                let out = self.call("query", &[&sql, &max], timeout)?;
+                let out = self.call_blocking("query", &[&sql, &max], timeout)?;
                 crate::db_zh::names_from_rows(&out)
             }
         }
@@ -829,7 +857,7 @@ impl EngineHandle {
         if last.elapsed() < idle {
             return KeepAlive::Skipped;
         }
-        match self.raw_call("probe", &[], PROBE_TIMEOUT) {
+        match self.raw_call_blocking("probe", &[], PROBE_TIMEOUT) {
             Ok(v) if v.get("alive").and_then(Value::as_bool) != Some(false) => {
                 // 探通了就等于这条会话刚刚活动过：顺手刷新，免得下一次用户操作
                 // 又去付一次 3 秒的探测。
@@ -1781,7 +1809,7 @@ mod readonly_tests {
                 "query",
             ] {
                 assert_eq!(
-                    h.call(cmd, &["delete from t"], Duration::from_secs(1))
+                    h.call_blocking(cmd, &["delete from t"], Duration::from_secs(1))
                         .unwrap_err()
                         .code,
                     "readonly"

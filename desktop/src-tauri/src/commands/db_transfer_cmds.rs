@@ -748,7 +748,7 @@ fn bridge_call(
 ) -> Result<Value, String> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
     handle
-        .call(cmd, &refs, Duration::from_secs(u64::from(timeout) + 30))
+        .call_blocking(cmd, &refs, Duration::from_secs(u64::from(timeout) + 30))
         .map_err(|e| super::db_cmds::map_sql_error(&e.message))
 }
 /// 重查导出用的取数命令。

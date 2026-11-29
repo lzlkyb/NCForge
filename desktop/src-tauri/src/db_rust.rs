@@ -395,8 +395,18 @@ impl RustEngine {
         }
     }
 
-    /// 跑一条命令。阻塞调用，调用方要放在 `spawn_blocking` 里。
-    pub fn call(&self, cmd: &str, args: &[&str], timeout: Duration) -> Result<Value, BridgeError> {
+    /// 跑一条命令。**阻塞调用**：会睡在当前线程上直到语句返回。
+    ///
+    /// 🔴 名字里的 `_blocking` 是刻意的（2026-11-28）：以前这里只写了一句
+    /// 「调用方要放在 `spawn_blocking` 里」的注释，靠人读。改名之后，新代码
+    /// 想调用就必须先看见这个词；命令层统一走
+    /// `db_engine::EngineHandle::call_async`（内部 `spawn_blocking`）。
+    pub fn call_blocking(
+        &self,
+        cmd: &str,
+        args: &[&str],
+        timeout: Duration,
+    ) -> Result<Value, BridgeError> {
         // 上一条语句留下的「用户停止」标志不能算到这一条头上。
         self.interrupted.store(false, Ordering::SeqCst);
         let mut s = self.lock();
@@ -3169,18 +3179,18 @@ mod tests {
     fn named_more_is_cursor_closed_and_close_is_idempotent_without_connection() {
         let e = RustEngine::new();
         assert_eq!(
-            e.call("more", &["2", "gone"], Duration::from_secs(5))
+            e.call_blocking("more", &["2", "gone"], Duration::from_secs(5))
                 .unwrap_err()
                 .code,
             "cursor-closed"
         );
         assert_eq!(
-            e.call("closeResult", &["gone"], Duration::from_secs(5))
+            e.call_blocking("closeResult", &["gone"], Duration::from_secs(5))
                 .unwrap()["closed"],
             false
         );
         assert!(e
-            .call("closeResult", &[""], Duration::from_secs(5))
+            .call_blocking("closeResult", &[""], Duration::from_secs(5))
             .is_err());
     }
 
@@ -3506,7 +3516,7 @@ mod tests {
     fn 没有连接时命令报未连接() {
         let e = RustEngine::new();
         let err = e
-            .call("exec", &["select 1 from dual"], Duration::from_secs(5))
+            .call_blocking("exec", &["select 1 from dual"], Duration::from_secs(5))
             .unwrap_err();
         assert_eq!(err.code, "sql");
         assert!(err.message.contains("还没连"), "{}", err.message);
@@ -3525,7 +3535,7 @@ mod tests {
         // 会话永久停在「还没连数据库」。至少不能 panic、不能报一条看不懂的驱动错。
         let e = RustEngine::new();
         let err = e
-            .call(
+            .call_blocking(
                 "lobValue",
                 &["select c from t", "0", "C", "1024", "5"],
                 Duration::from_secs(5),

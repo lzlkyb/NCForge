@@ -59,6 +59,9 @@ pub mod db_bridge;
 pub mod db_conns;
 pub mod db_engine;
 pub mod db_file_export;
+/// 危险语句守卫（无 WHERE 的 UPDATE/DELETE）。口径与 `src/lib/sqlDanger.ts` 一致，
+/// 前端负责弹框、这里负责不可绕过。
+pub mod db_guard;
 pub mod db_import;
 pub mod db_rust;
 pub mod db_schema;

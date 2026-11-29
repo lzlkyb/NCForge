@@ -18,6 +18,9 @@ pub async fn db_exec_bound(
     result_id: Option<String>,
 ) -> Result<Value, String> {
     let engine = slot_bridge(&state, &id, slot.as_deref())?;
+    // 结果网格的写回走的是这条命令（`execBound`），不是 `db_exec` —— 生产库硬拦
+    // 必须在这里也过一遍，否则「最常用的那条路」恰好是唯一没守卫的路。
+    super::db_cmds::guard_prod_write(&state, &id, &sql).await?;
     let mut args = vec![
         sql,
         max_rows.unwrap_or(500).clamp(1, 10000).to_string(),
@@ -75,7 +78,7 @@ pub async fn db_read_only(
                 let timeout = Duration::from_secs(120);
                 let mut live = Vec::new();
                 for h in handles {
-                    match h.raw_call("ping", &[], timeout) {
+                    match h.raw_call_blocking("ping", &[], timeout) {
                         Ok(v) => {
                             let writes = v["tx"]["statements"]
                                 .as_i64()
@@ -93,17 +96,19 @@ pub async fn db_read_only(
                 }
                 let mut switched: Vec<Arc<crate::db_engine::EngineHandle>> = Vec::new();
                 for h in live {
-                    if let Err(e) =
-                        h.raw_call("readOnly", &[if on { "true" } else { "false" }], timeout)
-                    {
+                    if let Err(e) = h.raw_call_blocking(
+                        "readOnly",
+                        &[if on { "true" } else { "false" }],
+                        timeout,
+                    ) {
                         // Do not publish a partially verified policy. Restore every touched session.
-                        let _ = h.raw_call(
+                        let _ = h.raw_call_blocking(
                             "readOnly",
                             &[if *mode { "true" } else { "false" }],
                             timeout,
                         );
                         for previous in switched {
-                            let _ = previous.raw_call(
+                            let _ = previous.raw_call_blocking(
                                 "readOnly",
                                 &[if *mode { "true" } else { "false" }],
                                 timeout,
@@ -117,7 +122,7 @@ pub async fn db_read_only(
             }
         }
         let tx = engine
-            .raw_call("ping", &[], Duration::from_secs(30))
+            .raw_call_blocking("ping", &[], Duration::from_secs(30))
             .map_err(|e| e.to_string())?["tx"]
             .clone();
         Ok(json!({"readOnly":*mode,"tx":tx}))

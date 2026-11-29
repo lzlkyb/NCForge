@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dangerOf, dangerousStatements } from "./sqlDanger";
 
@@ -93,5 +95,33 @@ describe("危险语句识别", () => {
     const found = dangerousStatements(["select 1 from dual", "delete from t", "update t set a = 1 where id = 2"]);
     expect(found.map(f => f.index)).toEqual([1]);
     expect(found[0].sql).toBe("delete from t");
+  });
+});
+
+/**
+ * 前后端共用同一份用例（`desktop/fixtures/sql-danger.json`）。
+ *
+ * `src-tauri/src/db_guard.rs` 是这里判定逻辑的移植 —— 后端要在生产库上硬拦，
+ * 所以必须有第二份实现。两份实现只要有一边漂了，用户看到的行为就会随执行入口
+ * 而变（前端弹了框、后端却放行，或反过来）。
+ */
+describe("与 Rust 侧共用用例（fixtures/sql-danger.json）", () => {
+  it("每条 fixture 的判定都一致", () => {
+    const raw = readFileSync(resolve(__dirname, "../../fixtures/sql-danger.json"), "utf8");
+    const doc = JSON.parse(raw) as {
+      cases: { sql: string; kind?: string | null; table?: string; advisory?: boolean }[];
+    };
+    expect(doc.cases.length).toBeGreaterThan(0);
+    for (const c of doc.cases) {
+      const got = dangerOf(c.sql);
+      if (!c.kind) {
+        expect(got, `${JSON.stringify(c.sql)} 不该命中`).toBeNull();
+        continue;
+      }
+      expect(got, `${JSON.stringify(c.sql)} 应命中 ${c.kind}`).not.toBeNull();
+      expect(got!.kind, `${JSON.stringify(c.sql)} 的 kind`).toBe(c.kind);
+      if (c.table !== undefined) expect(got!.table, `${JSON.stringify(c.sql)} 的 table`).toBe(c.table);
+      if (c.advisory !== undefined) expect(got!.advisory, `${JSON.stringify(c.sql)} 的 advisory`).toBe(c.advisory);
+    }
   });
 });

@@ -37,7 +37,7 @@ fn pass() -> String {
 }
 
 fn call(e: &RustEngine, cmd: &str, args: &[&str]) -> Value {
-    match e.call(cmd, args, Duration::from_secs(60)) {
+    match e.call_blocking(cmd, args, Duration::from_secs(60)) {
         Ok(v) => v,
         Err(err) => panic!("命令 {cmd} 失败：[{}] {}", err.code, err.message),
     }
@@ -84,7 +84,7 @@ fn named_results_fetch_independently_and_close_only_the_selected_result() {
     assert_eq!(call(&e, "more", &["2"])["rows"][0][0].as_str(), Some("3"));
     assert_eq!(call(&e, "closeResult", &["a"])["closed"], true);
     assert_eq!(
-        e.call("more", &["2", "a"], Duration::from_secs(30))
+        e.call_blocking("more", &["2", "a"], Duration::from_secs(30))
             .unwrap_err()
             .code,
         "cursor-closed"
@@ -95,7 +95,7 @@ fn named_results_fetch_independently_and_close_only_the_selected_result() {
     );
     call(&e, "disconnect", &[]);
     assert_eq!(
-        e.call("more", &["2", "b"], Duration::from_secs(30))
+        e.call_blocking("more", &["2", "b"], Duration::from_secs(30))
             .unwrap_err()
             .code,
         "cursor-closed"
@@ -247,13 +247,13 @@ fn 纯rust引擎全命令真库核对() {
 
     // ── 事务：建表/写入/回滚，不留痕 ──────────────────────────
     // 上一轮中途失败可能留下这张表，先清掉（没有就算了）
-    let _ = e.call(
+    let _ = e.call_blocking(
         "exec",
         &["drop table ncforge_probe_tmp purge", "500", "30"],
         Duration::from_secs(30),
     );
     // 生产账号常常没有 CREATE TABLE 权限，没权限就跳过这一段（下面的元数据改用现有表）
-    let created = match e.call(
+    let created = match e.call_blocking(
         "exec",
         &[
             "create table ncforge_probe_tmp (id number, name varchar2(20))",
@@ -396,7 +396,7 @@ fn 纯rust引擎全命令真库核对() {
 
     // 断开后再执行要给出「还没连数据库」而不是崩
     let err = e
-        .call(
+        .call_blocking(
             "exec",
             &["select 1 from dual", "10", "5"],
             Duration::from_secs(5),
@@ -543,7 +543,7 @@ fn 纯rust引擎能在语句执行中途取消() {
     let worker = {
         let e = e.clone();
         std::thread::spawn(move || {
-            e.call(
+            e.call_blocking(
                 "execBound",
                 &[sql, "10", "30", "number", "1000000000"],
                 Duration::from_secs(60),

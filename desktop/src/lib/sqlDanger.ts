@@ -52,9 +52,36 @@ function topLevel(list: ReturnType<typeof significant>, word: string, from = 0):
   return -1;
 }
 
-/** 表引用：标识符，可能是 `schema.table`，也可能是 `t` 或 `t 别名`。 */
-function tableOf(sql: string, list: ReturnType<typeof significant>, from: number, end: number): string {
-  return sql.slice(list[from].token.start, end).trim();
+/**
+ * 表引用：从 `from` 起按 token 重建（`scott.t`、`t 别名`）。
+ *
+ * 🔴 **不能直接切原文**：`delete from t -- where id=1` 会把注释整段带进表名，
+ * 拼出的 COUNT 就成了 `select count(*) from t -- where id=1`（后半句被注释掉，
+ * 数出来的行数看着对、其实语义已经变了）。别名要保留 —— 拼
+ * `select count(*) from t m` 是合法的。
+ *
+ * 判据与 Rust 侧 `db_guard::table_ref` 完全一致，两边读同一份
+ * `fixtures/sql-danger.json`。
+ */
+function tableOf(list: ReturnType<typeof significant>, from: number, until: number): string {
+  let out = "";
+  let prevDot = false;
+  for (let i = from; i < Math.min(until, list.length); i++) {
+    const t = list[i].token;
+    if (t.text === ".") {
+      out += ".";
+      prevDot = true;
+      continue;
+    }
+    if (t.kind === "identifier" || t.kind === "quoted" || t.kind === "string") {
+      if (out && !prevDot) out += " ";
+      out += t.text;
+      prevDot = false;
+      continue;
+    }
+    break;
+  }
+  return out.trim();
 }
 
 /** WHERE 之后到语句结尾（或 `RETURNING` / `INTO`）的文本，去掉末尾分号。用于拼 COUNT。 */
@@ -159,7 +186,7 @@ export function dangerOf(sql: string): DangerFinding | null {
     if (setIdx < 0) return null;
     const whereIdx = topLevel(list, "WHERE", setIdx + 1);
     if (!allRows(list, whereIdx)) return null;
-    const ref = tableOf(sql, list, 1, list[setIdx].token.start);
+    const ref = tableOf(list, 1, setIdx);
     if (!ref) return null;
     return { kind: "update-all", verb: "UPDATE", table: ref, advisory: false, countSql: `select count(*) from ${ref}${countWhere(sql, list, whereIdx, endPos)}` };
   }
@@ -169,7 +196,7 @@ export function dangerOf(sql: string): DangerFinding | null {
     if (fromIdx < 0 || fromIdx + 1 >= list.length) return null;
     const whereIdx = topLevel(list, "WHERE", fromIdx + 1);
     if (!allRows(list, whereIdx)) return null;
-    const ref = tableOf(sql, list, fromIdx + 1, whereIdx >= 0 ? list[whereIdx].token.start : endPos);
+    const ref = tableOf(list, fromIdx + 1, whereIdx >= 0 ? whereIdx : list.length);
     if (!ref) return null;
     const table = ref.replace(/;\s*$/, "");
     return { kind: "delete-all", verb: "DELETE", table, advisory: false, countSql: `select count(*) from ${table}${countWhere(sql, list, whereIdx, endPos)}` };
@@ -181,7 +208,7 @@ export function dangerOf(sql: string): DangerFinding | null {
     const OBJECT_WORDS = new Set(["TABLE", "VIEW", "INDEX", "SEQUENCE", "TRIGGER", "PROCEDURE", "FUNCTION", "PACKAGE", "TYPE"]);
     let at = 1;
     while (at < list.length && OBJECT_WORDS.has(upper(list[at].token.text))) at++;
-    const ref = list[at] && list[at].depth === 0 ? tableOf(sql, list, at, endPos) : "";
+    const ref = list[at] && list[at].depth === 0 ? tableOf(list, at, list.length) : "";
     if (!ref) return null;
     return { kind: first === "DROP" ? "drop" : "truncate", verb: first, table: ref.replace(/;\s*$/, ""), advisory: true };
   }

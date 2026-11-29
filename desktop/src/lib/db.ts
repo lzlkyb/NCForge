@@ -83,6 +83,7 @@ export const dbCheckSources = (files: string[]) =>
 
 const KNOWN_CODES = new Set([
   "auth",
+  "danger",
   "unreachable",
   "sql",
   "need-password",
@@ -144,6 +145,8 @@ export interface DbError {
     | "cancelled"
     | "cursor-closed"
     | "cursor-limit"
+    /** 后端拒绝执行（生产库上无 WHERE 的 UPDATE/DELETE，见 `db_guard`）。 */
+    | "danger"
     | "other";
   message: string;
 }
