@@ -152,7 +152,7 @@ pub async fn db_export_insert(
         drop_bridge(&st, key);
     }
     let fetched = res?;
-    let target = sql_export::qualified(req.schema.as_deref(), &req.table);
+    let target = sql_export::qualified_input(req.schema.as_deref(), &req.table);
     let plan = sql_export::build_plan(
         target.clone(),
         &fetched.columns,

@@ -67,22 +67,7 @@ pub fn restart_watcher(
         };
 }
 
-/// 除主根以外的已导入工程根（给文件监听的额外监听目标用）。
-///
-/// 比较口径与 `svn_cmds::target_root` 的 `norm_root` 一致（大小写 / 分隔符不敏感）：
-/// `roots_of` 返回 canonicalize 过的路径，与调用方的 `shown` 可能差盘符大小写。
-/// 取不到清单（配置目录不存在等）时返回空——主根本身的监听不受影响。
-pub fn linked_roots_except(cfg: &crate::config::AppConfig, primary: &str) -> Vec<PathBuf> {
-    let norm = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_lowercase();
-    let want = norm(primary);
-    match super::svn_cmds::roots_of(cfg) {
-        Ok(roots) => roots
-            .into_iter()
-            .filter(|r| norm(&display_path(r)) != want)
-            .collect(),
-        Err(_) => Vec::new(),
-    }
-}
+pub use super::workspace_allowlist::linked_roots_except;
 
 /// 当前工作区根；未选择时返回 Err，让前端引导用户先选目录。
 async fn workspace_root(state: &AppState) -> Result<String, String> {
@@ -104,7 +89,13 @@ async fn workspace_root(state: &AppState) -> Result<String, String> {
 /// 工程并排显示，同级工程从「只读浏览」变成可新建 / 改名 / 删除（设计稿 v4 卡 5），
 /// 读写关卡必须同步放宽，否则树上能点、后端必拒。当前工程内走快路（同
 /// `resolve_tree_read_path`），跨工程才取全量清单。
-async fn resolve_in_workspace(state: &AppState, requested: &str) -> Result<PathBuf, String> {
+///
+/// `pub(super)`：只读预览那两条命令拆在 `workspace_preview_cmds`，必须共用同一把白名单
+/// 关卡——两份实现早晚漂移，而这类漂移就是越界读。
+pub(super) async fn resolve_in_workspace(
+    state: &AppState,
+    requested: &str,
+) -> Result<PathBuf, String> {
     let root = workspace_root(state).await?;
     let target = if requested.is_empty() {
         root.as_str()
@@ -386,13 +377,18 @@ pub async fn fs_write_file(
     if path.is_empty() {
         return Err("缺少文件路径".to_string());
     }
-    let file = resolve_in_workspace(&state, &path).await?;
+    let roots = allowed_project_roots(&state).await;
     tauri::async_runtime::spawn_blocking(move || {
+        // 校验、钉住父目录、写入放在同一线程：不再留下“校验后换 junction”的窗口。
+        let file = crate::security::path::resolve_safe_path(&path, &roots, &[], true)?;
+        let _guard = crate::security::write_path_guard::WritePathGuard::pin_parent(&file)?;
         workspace::write_text_file(&file, &text, encoding, has_bom, eol, expected_mtime_ms)
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))?
 }
+
+// 只读预览的两条命令在 `workspace_preview_cmds.rs`（本文件顶到 600 行线）。
 
 /// 在 `parent` 下新建空文件或文件夹，返回新条目的完整路径（前端拿它去打开/展开）。
 #[tauri::command]

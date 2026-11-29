@@ -633,7 +633,8 @@ fn engine_error(e: db_bridge::BridgeError) -> String {
         | "unreachable" | "cursor-closed" | "cursor-limit" | "cancelled" => {
             code_label(&e.code, &e.message)
         }
-        _ => map_sql_error(&e.message),
+        "sql" => map_sql_error(&e.message),
+        code => code_label(code, &e.message),
     }
 }
 
@@ -2540,6 +2541,16 @@ mod tests {
                 "结果不可继续读取",
             ));
             assert_eq!(out, format!("{code}|结果不可继续读取"));
+        }
+    }
+    #[test]
+    fn non_sql_bridge_codes_are_not_relabelled_as_sql() {
+        for code in ["other", "busy", "readonly", "budget", "stats"] {
+            let out = super::engine_error(crate::java_bridge::BridgeError::new(
+                code,
+                "写入后的桥响应异常",
+            ));
+            assert_eq!(out, format!("{code}|写入后的桥响应异常"));
         }
     }
     #[test]

@@ -14,18 +14,26 @@
 //!
 //! 值一律按目标列类型拼字面量（复用 [`crate::sql_export::literal`]，与导入/导出同一条规则）。
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
 use crate::commands::db_cmds::{call, drop_bridge, find_conn, open_temp_session_tx};
+use crate::commands::db_write_safety::{
+    contextual_error, is_uncertain_commit, public_uncertain_commit, uncertain_commit,
+    uncertain_rollback, uncertain_write, write_outcome, WriteOutcome,
+};
 use crate::db_conns::valid_schema;
 use crate::db_engine::{EngineHandle, EngineKind};
 use crate::sql_export::literal;
 use crate::state::AppState;
+
+mod db_transfer_rows_sql;
+use db_transfer_rows_sql::{check_filter, ident, insert_sql, insert_sql_all, plan_pairs, text_of};
 
 /// 一批多少行提交一次。太大则中途失败丢得多，太小则提交次数太多拖慢。
 const BATCH: usize = 200;
@@ -152,30 +160,42 @@ pub async fn db_transfer_rows(
         .unwrap_or("append")
         .eq_ignore_ascii_case("replace");
 
-    let src_cols = read_columns(&app, &st, &cfg, &req.from).await?;
-    let dst_cols = read_columns(&app, &st, &cfg, &req.to).await?;
-    let plan = plan_pairs(&src_cols, &dst_cols);
-    if plan.pairs.is_empty() {
-        return Err("两侧没有同名同序列，无法搬运（先对比结构，或用手工映射）".to_string());
-    }
-    if !plan.lobs.is_empty() {
-        return Err(format!(
-            concat!(
-                "源表这些列是大对象（{}）：全量取数通道对 CLOB 仍有 1M 上限，超过后会带截断标记，",
-                "搬运会把「标记 + 前半段正文」一起写进目标库。请改用「导出 INSERT 脚本」在目标库执行，",
-                "或先把这些列排除掉"
-            ),
-            plan.lobs.join("、")
-        ));
-    }
+    let cancel = register_cancel(&st.transfer_cancels, req.transfer_id);
 
-    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    st.transfer_cancels
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(req.transfer_id, cancel.clone());
+    let prepared = async {
+        let src_cols = read_columns(&app, &st, &cfg, &req.from).await?;
+        if cancel.load(Ordering::SeqCst) {
+            return Ok::<Option<TransferPlan>, String>(None);
+        }
+        let dst_cols = read_columns(&app, &st, &cfg, &req.to).await?;
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let plan = plan_pairs(&src_cols, &dst_cols);
+        if plan.pairs.is_empty() {
+            return Err("两侧没有同名同序列，无法搬运（先对比结构，或用手工映射）".to_string());
+        }
+        if !plan.lobs.is_empty() {
+            return Err(format!(
+                concat!(
+                    "源表这些列是大对象（{}）：全量取数通道对 CLOB 仍有 1M 上限，超过后会带截断标记，",
+                    "搬运会把「标记 + 前半段正文」一起写进目标库。请改用「导出 INSERT 脚本」在目标库执行，",
+                    "或先把这些列排除掉"
+                ),
+                plan.lobs.join("、")
+            ));
+        }
+        Ok(Some(plan))
+    }
+    .await;
 
-    let out = run_transfer(&app, &st, &cfg, &req, &plan, &filter, replace, &cancel).await;
+    let out = match prepared {
+        Ok(Some(plan)) => {
+            run_transfer(&app, &st, &cfg, &req, &plan, &filter, replace, &cancel).await
+        }
+        Ok(None) => Ok((0, 0, false, true)),
+        Err(e) => Err(e),
+    };
     st.transfer_cancels
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -189,17 +209,30 @@ pub async fn db_transfer_rows(
     })
 }
 
-/// 取消一次搬运：只置标志，当前批写完就停（在飞的 insert 必须知道结果）。
-#[tauri::command]
-pub fn db_transfer_rows_cancel(state: tauri::State<'_, Arc<AppState>>, id: u64) {
-    if let Some(flag) = state
-        .transfer_cancels
+fn register_cancel(cancels: &Mutex<HashMap<u64, Arc<AtomicBool>>>, id: u64) -> Arc<AtomicBool> {
+    let flag = Arc::new(AtomicBool::new(false));
+    cancels
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, flag.clone());
+    flag
+}
+
+fn request_cancel(cancels: &Mutex<HashMap<u64, Arc<AtomicBool>>>, id: u64) -> bool {
+    cancels
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&id)
-    {
-        flag.store(true, Ordering::SeqCst);
-    }
+        .is_some_and(|flag| {
+            flag.store(true, Ordering::SeqCst);
+            true
+        })
+}
+
+/// 取消一次搬运：只置标志，当前批写完就停（在飞的 insert 必须知道结果）。
+#[tauri::command]
+pub fn db_transfer_rows_cancel(state: tauri::State<'_, Arc<AppState>>, id: u64) -> bool {
+    request_cancel(&state.transfer_cancels, id)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -224,10 +257,24 @@ async fn run_transfer(
         }
     };
     let result = transfer_inner(app, &src, &dst, req, plan, filter, replace, cancel).await;
-    if result.is_err() {
-        // 断开时驱动本来就会回滚，但显式做一次：replace 的 delete 可能还在事务里，
-        // 不能指望「close 一定回滚」在各引擎各版本上口径一致。
-        let _ = call(dst.1.clone(), "rollback", vec![], T_EXEC).await;
+    if let Err(error) = &result {
+        if is_uncertain_commit(error) {
+            drop_bridge(st, &src.0);
+            drop_bridge(st, &dst.0);
+            return Err(public_uncertain_commit(error));
+        }
+        match call(dst.1.clone(), "rollback", vec![], T_EXEC).await {
+            Ok(_) => {
+                drop_bridge(st, &src.0);
+                drop_bridge(st, &dst.0);
+                return Err(contextual_error("本批已回滚", error));
+            }
+            Err(rollback_error) => {
+                drop_bridge(st, &src.0);
+                drop_bridge(st, &dst.0);
+                return Err(uncertain_rollback(error, &rollback_error));
+            }
+        }
     }
     drop_bridge(st, &src.0);
     drop_bridge(st, &dst.0);
@@ -325,14 +372,27 @@ async fn transfer_inner(
             .await
             .map_err(|e| format!("继续读源表失败：{e}"))?;
     }
+    if cancel.load(Ordering::SeqCst) {
+        canceled = true;
+    }
+    if canceled {
+        match call(dst.1.clone(), "rollback", vec![], T_EXEC).await {
+            Ok(_) => {
+                return Ok((copied, batches, cleared && copied > 0, true));
+            }
+            Err(rollback_error) => {
+                return Err(uncertain_rollback("取消搬运", &rollback_error));
+            }
+        }
+    }
     if !pending.is_empty() {
         copied += flush(app, dst, &target, plan, &mut pending, req.transfer_id).await?;
         batches += 1;
     }
-    // 空表 + 清空模式：delete 也要落地，否则用户以为表被清了
+    // 空表 + 清空模式：delete 也要落地，否则用户以为表被清了。
     call(dst.1.clone(), "commit", vec![], T_EXEC)
         .await
-        .map_err(|e| format!("提交失败：{e}"))?;
+        .map_err(|e| uncertain_commit(&e))?;
     Ok((copied, batches, cleared, canceled))
 }
 
@@ -352,26 +412,30 @@ async fn flush(
         match call(dst.1.clone(), "exec", vec![sql], T_EXEC).await {
             Ok(_) => done += chunk.len(),
             Err(batch_err) => {
-                // 🔴 `INSERT ALL` 是单条语句 ⇒ 它失败时这一块一行都没进库，回退逐行不会重复插。
-                // 回退只为拿到「第几行、为什么错」——搬运失败时用户只有这个线索。
+                if write_outcome(&batch_err) == WriteOutcome::Unknown {
+                    return Err(uncertain_write("批量写入", &batch_err));
+                }
+                // 只有数据库明确拒绝整条语句时，才逐行重放用于定位坏行。
                 let mut hit: Option<(usize, String)> = None;
                 for row in chunk {
                     let one = insert_sql(target, plan, row);
                     match call(dst.1.clone(), "exec", vec![one], T_EXEC).await {
                         Ok(_) => done += 1,
                         Err(e) => {
+                            if write_outcome(&e) == WriteOutcome::Unknown {
+                                return Err(uncertain_write("逐行写入", &e));
+                            }
                             hit = Some((done + 1, e));
                             break;
                         }
                     }
                 }
                 if let Some((line_no, e)) = hit {
-                    let _ = call(dst.1.clone(), "rollback", vec![], T_EXEC).await;
                     let _ = app.emit(
                         "db:transfer-progress",
                         serde_json::json!({ "rows": done, "failed": true, "transferId": transfer_id }),
                     );
-                    return Err(format!("第 {line_no} 行写入失败，本批已回滚：{e}"));
+                    return Err(contextual_error(&format!("第 {line_no} 行写入失败"), &e));
                 }
                 // 逐行全成、批量失败 ⇒ 这条 `INSERT ALL` 本身不被支持（版本限制/语句过长），
                 // 数据已经按行写进去了。降级继续，不能让功能因此不可用。
@@ -381,131 +445,12 @@ async fn flush(
     }
     call(dst.1.clone(), "commit", vec![], T_EXEC)
         .await
-        .map_err(|e| format!("提交本批失败（{done} 行未落库）：{e}"))?;
+        .map_err(|e| uncertain_commit(&e))?;
     let _ = app.emit(
         "db:transfer-progress",
         serde_json::json!({ "rows": done, "transferId": transfer_id }),
     );
     Ok(done)
-}
-
-/// 一行的 `values (...)`。单行与批量共用，保证两处字面量规则一致。
-fn insert_values(plan: &TransferPlan, row: &[Option<String>]) -> String {
-    plan.pairs
-        .iter()
-        .enumerate()
-        .map(|(i, p)| match row.get(i).and_then(|v| v.as_deref()) {
-            // 空串在 Oracle 里就是 NULL，显式写 null 更诚实
-            Some(s) if !s.is_empty() => literal(Some(s), &p.ty),
-            _ => "null".to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// 一条 insert。值按目标列类型走 `literal`，与导入/导出同一套日期与数字写法。
-pub fn insert_sql(target: &str, plan: &TransferPlan, row: &[Option<String>]) -> String {
-    let cols: Vec<String> = plan.pairs.iter().map(|p| ident(&p.to)).collect();
-    format!(
-        "insert into {target} ({}) values ({})",
-        cols.join(", "),
-        insert_values(plan, row)
-    )
-}
-
-/// 多行合成一条 `INSERT ALL`；空切片返回 `None`。
-///
-/// 用 `INSERT ALL ... SELECT 1 FROM DUAL` 而不是多值 `VALUES`：Oracle 23c 才支持后者，
-/// 现场多为 11g/12g/19c。
-pub fn insert_sql_all(
-    target: &str,
-    plan: &TransferPlan,
-    rows: &[Vec<Option<String>>],
-) -> Option<String> {
-    if rows.is_empty() {
-        return None;
-    }
-    let cols: Vec<String> = plan.pairs.iter().map(|p| ident(&p.to)).collect();
-    let cols = cols.join(", ");
-    let mut sql = String::from("insert all");
-    for row in rows {
-        sql.push_str(&format!(
-            " into {target} ({cols}) values ({})",
-            insert_values(plan, row)
-        ));
-    }
-    sql.push_str(" select 1 from dual");
-    Some(sql)
-}
-
-/// 过滤条件只拼在 `where` 后面，所以分号必须挡掉（多语句），DML 开头也挡掉
-/// ——这不是安全边界（源会话只读、账号权限才是），而是别让人把 `delete` 手滑贴进来。
-pub fn check_filter(filter: &str) -> Result<(), String> {
-    if filter.contains(';') {
-        return Err("过滤条件里不能有分号（只支持单个 where 表达式）".to_string());
-    }
-    let head = filter.trim_start().to_ascii_lowercase();
-    for kw in [
-        "delete ",
-        "update ",
-        "insert ",
-        "drop ",
-        "truncate ",
-        "alter ",
-        "commit",
-        "rollback",
-    ] {
-        if head.starts_with(kw) {
-            return Err("过滤条件只能是 where 表达式，不能是另一条语句".to_string());
-        }
-    }
-    Ok(())
-}
-
-/// 两侧列清单求交：按列名（大小写不敏感）配对，顺序跟源表。
-pub fn plan_pairs(src: &[(String, String)], dst: &[(String, String)]) -> TransferPlan {
-    let mut pairs = Vec::new();
-    let mut skipped = Vec::new();
-    let mut lobs = Vec::new();
-    for (name, ty) in src {
-        match dst.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
-            Some((to, dst_ty)) => {
-                if is_lob(ty) {
-                    lobs.push(name.clone());
-                }
-                pairs.push(ColumnPair {
-                    from: name.clone(),
-                    to: to.clone(),
-                    ty: dst_ty.clone(),
-                });
-            }
-            None => skipped.push(name.clone()),
-        }
-    }
-    let extra = dst
-        .iter()
-        .filter(|(n, _)| !src.iter().any(|(s, _)| s.eq_ignore_ascii_case(n)))
-        .map(|(n, _)| n.clone())
-        .collect();
-    TransferPlan {
-        pairs,
-        skipped,
-        extra,
-        lobs,
-    }
-}
-
-fn is_lob(ty: &str) -> bool {
-    let t = ty.trim().to_ascii_uppercase();
-    matches!(
-        t.as_str(),
-        "CLOB" | "NCLOB" | "BLOB" | "LONG" | "LONG RAW" | "XMLTYPE"
-    )
-}
-
-/// 标识符加双引号（表里存的都是大写，加引号正好对上；内部引号翻倍防拼断）。
-fn ident(raw: &str) -> String {
-    format!("\"{}\"", raw.trim().replace('"', "\"\""))
 }
 
 async fn open(
@@ -569,19 +514,20 @@ async fn read_columns(
         .collect())
 }
 
-fn text_of(v: &serde_json::Value) -> Option<String> {
-    match v {
-        serde_json::Value::Null => None,
-        serde_json::Value::String(s) => Some(s.clone()),
-        serde_json::Value::Number(n) => Some(n.to_string()),
-        serde_json::Value::Bool(b) => Some(b.to_string()),
-        other => Some(other.to_string()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancel_is_registered_before_work_and_missing_id_is_rejected() {
+        let cancels = Mutex::new(HashMap::new());
+        assert!(!request_cancel(&cancels, 41));
+        let flag = register_cancel(&cancels, 41);
+        assert!(!flag.load(Ordering::SeqCst));
+        assert!(request_cancel(&cancels, 41));
+        assert!(flag.load(Ordering::SeqCst));
+        assert!(!request_cancel(&cancels, 42));
+    }
 
     fn cols(v: &[(&str, &str)]) -> Vec<(String, String)> {
         v.iter()

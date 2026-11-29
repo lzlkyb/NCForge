@@ -188,7 +188,7 @@ pub fn detect_multilang(cols: &[ColMeta]) -> Vec<MlFamily> {
 
 // ───────────────────────── 列计划 ─────────────────────────
 
-/// 拼 `schema.table`。非普通标识符加双引号，避免带空格/保留字拼出非法语句。
+/// 拼 `schema.table`。元数据标识符一律加双引号，保留 Oracle 的大小写语义。
 pub fn qualified(schema: Option<&str>, table: &str) -> String {
     match schema.map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => format!("{}.{}", quote_ident(s), quote_ident(table)),
@@ -196,18 +196,32 @@ pub fn qualified(schema: Option<&str>, table: &str) -> String {
     }
 }
 
-/// 非普通标识符加双引号。`db_file_export` 的 INSERT 列清单也走这里——
-/// 两处各写一份，迟早会有一处忘记转义列名里的双引号。
-pub(crate) fn quote_ident(s: &str) -> String {
-    let plain = !s.is_empty()
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '#')
-        && !s.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if plain {
-        s.to_string()
-    } else {
-        format!("\"{}\"", s.replace('"', "\"\""))
+/// 用户输入的目标标识符：普通名称按 Oracle 规则折叠为大写，显式引号名称保持原样。
+pub fn qualified_input(schema: Option<&str>, table: &str) -> String {
+    match schema.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => format!("{}.{}", input_ident(s), input_ident(table)),
+        None => input_ident(table),
     }
+}
+
+fn input_ident(s: &str) -> String {
+    let s = s.trim();
+    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+        return quote_ident(&s[1..s.len() - 1].replace("\"\"", "\""));
+    }
+    let ordinary = s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '#'));
+    if ordinary {
+        quote_ident(&s.to_ascii_uppercase())
+    } else {
+        quote_ident(s)
+    }
+}
+
+/// 元数据标识符一律加双引号并转义内部引号，避免小写名称被 Oracle 折叠成大写。
+pub(crate) fn quote_ident(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "\"\""))
 }
 
 /// 建列计划：结果集的列决定「导哪些」，表元数据决定「类型、主键、多语」。
@@ -469,8 +483,8 @@ fn is_timestamp(s: &str) -> bool {
 pub fn render(plan: &Plan, rows: &[Vec<String>], commit_every: usize) -> (String, Stats) {
     let mut out = String::with_capacity(rows.len() * plan.cols.len() * 16 + 256);
     let mut st = Stats::default();
-    // 列名一律原样（大小写按元数据来）：加引号拼过的标识符一旦被改写就会变另一个人。
-    let cols: Vec<&str> = plan.cols.iter().map(|c| c.name.as_str()).collect();
+    // 列名按元数据原样加引号：小写/混合大小写名称不能被 Oracle 折叠成大写。
+    let cols: Vec<String> = plan.cols.iter().map(|c| quote_ident(&c.name)).collect();
     let head = format!("insert into {} ({}) values (", plan.target, cols.join(", "));
 
     for (n, row) in rows.iter().enumerate() {
@@ -548,7 +562,7 @@ mod tests {
         let (sql, st) = render(&plan, &[vec!["01".into(), "1001".into(), "螺栓".into()]], 0);
         // 主键值必须跟着自己的列走（src 下标没串位）
         assert!(
-            sql.contains("(PK_MATERIAL, CODE, NAME) values ('1001', '01', '螺栓')"),
+            sql.contains("(\"PK_MATERIAL\", \"CODE\", \"NAME\") values ('1001', '01', '螺栓')"),
             "{sql}"
         );
         assert_eq!(st.rows, 1);
@@ -600,7 +614,10 @@ mod tests {
             .chain((2..=6).map(|i| format!("bolt{i}")))
             .collect();
         let (sql, st) = render(&plan, &[row], 0);
-        assert!(sql.contains("(PK_MAT, NAME) values ('1', '~')"), "{sql}");
+        assert!(
+            sql.contains("(\"PK_MAT\", \"NAME\") values ('1', '~')"),
+            "{sql}"
+        );
         assert_eq!(st.ml_tildes, 1);
         // 五个语种列一个都不许出现
         for s in ML_SUFFIXES {
@@ -722,11 +739,53 @@ mod tests {
     }
 
     #[test]
-    fn identifiers_are_guarded() {
-        assert_eq!(qualified(None, "bd_material"), "bd_material");
-        assert_eq!(qualified(Some("ncdb"), "bd_material"), "ncdb.bd_material");
+    fn identifiers_preserve_oracle_case_and_escape_quotes() {
+        assert_eq!(qualified(None, "bd_material"), "\"bd_material\"");
+        assert_eq!(
+            qualified(Some("ncdb"), "bd_material"),
+            "\"ncdb\".\"bd_material\""
+        );
+        assert_eq!(qualified(None, "MixedCase"), "\"MixedCase\"");
         assert_eq!(qualified(None, "my table"), "\"my table\"");
-        assert_eq!(qualified(None, "select"), "select");
+        assert_eq!(qualified(None, "select"), "\"select\"");
+        assert_eq!(qualified(Some("a\"b"), "c\"d"), "\"a\"\"b\".\"c\"\"d\"");
+    }
+
+    #[test]
+    fn user_input_identifiers_follow_oracle_case_rules() {
+        assert_eq!(qualified_input(None, "bd_material"), "\"BD_MATERIAL\"");
+        assert_eq!(
+            qualified_input(Some("ncdb"), "bd_material"),
+            "\"NCDB\".\"BD_MATERIAL\""
+        );
+        assert_eq!(qualified_input(None, "\"bd_material\""), "\"bd_material\"");
+        assert_eq!(
+            qualified_input(Some("\"ncdb\""), "\"bd_material\""),
+            "\"ncdb\".\"bd_material\""
+        );
+        assert_eq!(qualified_input(None, "my table"), "\"my table\"");
+        assert_eq!(qualified_input(None, "\"a\"\"b\""), "\"a\"\"b\"");
+        assert_eq!(qualified(None, "bd_material"), "\"bd_material\"");
+    }
+
+    #[test]
+    fn render_quotes_lowercase_and_mixed_case_columns() {
+        let table = vec![
+            meta("id", "NUMBER", false),
+            meta("DisplayName", "VARCHAR2(10)", false),
+        ];
+        let result = vec![rc("id", "NUMBER"), rc("DisplayName", "VARCHAR2")];
+        let plan = build_plan(
+            qualified(Some("ncdb"), "bd_material"),
+            &result,
+            Some(&table),
+            false,
+        );
+        let (sql, _) = render(&plan, &[vec!["1".into(), "x".into()]], 0);
+        assert_eq!(
+            sql,
+            "insert into \"ncdb\".\"bd_material\" (\"id\", \"DisplayName\") values (1, 'x');\n"
+        );
     }
 
     /// 被桥截断过的 RAW（尾部带 `…`）必须报「拿不到完整值」，不能静默写成 NULL。

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 /** Offline JDBC contract test: no driver, credentials or real database are involved. */
 public class NcDbBridgeContractTest {
     static boolean auto=true, failReadOnly=false;
+    static boolean mockKeyCatalog=false;
     static int readonlyStatements=0;
     static int probes=0;
     static int statQueries=0;
@@ -36,6 +37,7 @@ public class NcDbBridgeContractTest {
                 if (n.equals("prepareStatement")) {executed=(String)a[0];prepared.add(executed);return proxy(PreparedStatement.class);}
                 if (n.equals("prepareCall")) return proxy(CallableStatement.class);
                 if (n.equals("executeQuery")) {
+                    if (mockKeyCatalog && type == PreparedStatement.class && executed.contains("all_cons_columns")) return keyRows();
                     if (a != null && a.length > 0 && String.valueOf(a[0]).contains("v$mystat")) statQueries++;
                     boolean probe = a != null && a.length == 1 && "select 1 from dual".equals(a[0]);
                     if (probe) probes++;
@@ -66,7 +68,40 @@ public class NcDbBridgeContractTest {
             }
         });
     }
+    static ResultSet keyRows() {
+        final Object[][] data = {
+            {"ID", "P", "PK_DETAIL", 2, 2, null, null, null},
+            {"ID", "R", "FK_DETAIL", 1, 1, "FIN", "PURCHASE", "ID"},
+            {"CODE", "U", "UK_DETAIL", 1, 1, null, null, null}
+        };
+        return (ResultSet) Proxy.newProxyInstance(ResultSet.class.getClassLoader(), new Class<?>[]{ResultSet.class}, new InvocationHandler() {
+            int row = -1;
+            public Object invoke(Object proxy, Method method, Object[] args) {
+                String name = method.getName();
+                if (name.equals("next")) return ++row < data.length;
+                if (name.equals("getString") || name.equals("getInt")) return data[row][((Integer) args[0]) - 1];
+                return null;
+            }
+        });
+    }
     static void check(boolean ok,String label) {if(!ok) throw new AssertionError(label);}
+
+    static void keyCatalogContract(Object session) throws Exception {
+        Set<String> primary = new HashSet<String>();
+        mockKeyCatalog = true;
+        Map<?, ?> keys;
+        try {
+            keys = (Map<?, ?>) call(session, "columnKeys", new Class<?>[]{String.class, String.class, Set.class}, "DETAIL", "FIN", primary);
+        } finally {
+            mockKeyCatalog = false;
+        }
+        check("FIN".equals(bound.get(1)) && "DETAIL".equals(bound.get(2)), "constraint lookup binds owner and table");
+        check(primary.equals(Collections.singleton("ID")), "legacy pk membership excludes foreign and unique keys");
+        String id = keys.get("ID").toString();
+        check(id.contains("\"position\":2,\"count\":2") && id.contains("\"targetTable\":\"PURCHASE\",\"targetColumn\":\"ID\""),
+                "compound position and foreign target are transferred");
+        check(keys.get("CODE").toString().contains("\"kind\":\"U\""), "unique constraint has its own role");
+    }
 
     static Object call(Object session, String name, Class<?>[] types, Object... args) throws Exception {
         Method method=session.getClass().getDeclaredMethod(name,types);method.setAccessible(true);
@@ -329,6 +364,7 @@ public class NcDbBridgeContractTest {
                 markers.invoke(null,"select q'[it's :99]', \"ID:98\", :1 from dual -- :97")), "only real bind tokens are rewritten");
         qQuoteContracts(c,markers);
         Field conn=c.getDeclaredField("conn");conn.setAccessible(true);conn.set(s,proxy(Connection.class));
+        keyCatalogContract(s);
         java.io.ByteArrayOutputStream reply = new java.io.ByteArrayOutputStream();
         Field out = Class.forName("NcDbBridge").getDeclaredField("out");
         out.setAccessible(true);

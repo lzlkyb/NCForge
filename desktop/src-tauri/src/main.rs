@@ -184,12 +184,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(e) => log::warn!("初始化 Updater 插件失败，已跳过：{e}"),
             }
 
-            // 本机标题栏由 Windows 处理系统菜单、Snap 布局、边缘缩放与跨屏 DPI。
+            // 保持配置中的无系统标题栏，让 WebView 绘制完整的一体化顶栏。
             if let Some(window) = app.get_webview_window("main") {
-                #[cfg(target_os = "windows")]
-                if let Err(error) = window.set_decorations(true) {
-                    log::warn!("启用 Windows 系统标题栏失败: {error}");
-                }
                 let _ = window.show();
                 let _ = window.set_focus();
             }

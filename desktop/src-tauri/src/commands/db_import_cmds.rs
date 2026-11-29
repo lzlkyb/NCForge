@@ -23,6 +23,10 @@ use crate::commands::db_cmds::{
     bridge_for, call, connect_args, drop_bridge, find_conn, prop_password_ready, PROBE_CONF,
     T_CONNECT,
 };
+use crate::commands::db_write_safety::{
+    public_uncertain_commit, uncertain_commit, uncertain_rollback, uncertain_write, write_outcome,
+    WriteOutcome,
+};
 use crate::sql_export::literal_fmt;
 use crate::state::AppState;
 
@@ -267,8 +271,11 @@ pub async fn db_import_rows(
                 at = end;
             }
             Err(batch_err) => {
-                // 🔴 `INSERT ALL` 是单条语句 ⇒ 它失败时这一块**一行都没进库**，
-                // 回退逐行不会造成重复插入。回退的唯一目的是定位到具体行。
+                if write_outcome(&batch_err) == WriteOutcome::Unknown {
+                    drop_bridge(&st, &key);
+                    return Err(uncertain_write("批量写入", &batch_err));
+                }
+                // 只有数据库明确拒绝整条语句时，才逐行重放用于定位坏行。
                 let failed_before = failed.len();
                 let mut ok_in_chunk = 0usize;
                 for (k, row) in chunk.iter().enumerate() {
@@ -279,6 +286,10 @@ pub async fn db_import_rows(
                             ok_in_chunk += 1;
                         }
                         Err(e) => {
+                            if write_outcome(&e) == WriteOutcome::Unknown {
+                                drop_bridge(&st, &key);
+                                return Err(uncertain_write("逐行写入", &e));
+                            }
                             note_fail(&mut failed, &mut truncated, start + at + k, e);
                             if !skip_errors {
                                 aborted = true;
@@ -304,19 +315,26 @@ pub async fn db_import_rows(
 
     // 出事就整批回滚：导入最怕「一半进去了、一半没进去」，用户还以为导成功了
     let committed = if aborted || (!skip_errors && !failed.is_empty()) {
-        let _ = call(bridge.clone(), "rollback", vec![], Duration::from_secs(60)).await;
-        // 回滚之后这一批一条都没进库：`inserted` 必须归零。
-        // 前端是按批把这个数累加后显示「已写入 N 行」的，不归零就会出现
-        // 「界面说写进去了、库里一条没有」这种最难排查的假成功。
-        inserted = 0;
-        false
+        let original = failed
+            .first()
+            .map(|f| f.error.as_str())
+            .unwrap_or("导入写入失败");
+        match call(bridge.clone(), "rollback", vec![], Duration::from_secs(60)).await {
+            Ok(_) => {
+                inserted = 0;
+                false
+            }
+            Err(rollback_err) => {
+                drop_bridge(&st, &key);
+                return Err(uncertain_rollback(original, &rollback_err));
+            }
+        }
     } else {
         match call(bridge.clone(), "commit", vec![], Duration::from_secs(120)).await {
             Ok(_) => true,
             Err(e) => {
-                let _ = call(bridge.clone(), "rollback", vec![], Duration::from_secs(60)).await;
                 drop_bridge(&st, &key);
-                return Err(format!("提交失败，已回滚这一批：{e}"));
+                return Err(public_uncertain_commit(&uncertain_commit(&e)));
             }
         }
     };

@@ -5,7 +5,21 @@
 
 use std::path::PathBuf;
 
+use crate::security::path::display_path;
 use crate::state::AppState;
+
+/// 除主根以外的已导入工程根（给文件监听的额外监听目标用）。
+pub fn linked_roots_except(cfg: &crate::config::AppConfig, primary: &str) -> Vec<PathBuf> {
+    let norm = |s: &str| s.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let want = norm(primary);
+    match crate::commands::svn_cmds::roots_of(cfg) {
+        Ok(roots) => roots
+            .into_iter()
+            .filter(|r| norm(&display_path(r)) != want)
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
 
 /// 工作区工程的读 / 写白名单：当前工作区 + **工作区工程清单**里各工程的根。
 ///

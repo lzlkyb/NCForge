@@ -50,9 +50,12 @@ impl PortOwner {
     }
 }
 
-/// 进程名是不是 java。`javaw.exe` 也算（Eclipse 起 NC 用的就是它）。
+/// 进程名是不是受支持的 java launcher。`javaw.exe` 也算（Eclipse 起 NC 用的就是它）。
+/// 必须按完整文件名精确匹配：前缀匹配会误认 `java-update.exe` 等更新器，危及端口占用者。
 pub fn is_java_name(name: &str) -> bool {
-    name.to_ascii_lowercase().starts_with("java")
+    ["java", "java.exe", "javaw", "javaw.exe"]
+        .iter()
+        .any(|supported| name.eq_ignore_ascii_case(supported))
 }
 
 /// 读不到进程名时 `PortOwner.name` 的占位值。
@@ -306,8 +309,8 @@ pub fn process_name(pid: u32) -> Option<String> {
 }
 
 /// macOS / Linux：`ps -o comm=` 给的是**完整路径**（`/usr/libexec/java_home` 起出来的
-/// JVM 就是 `/Library/Java/.../bin/java`），必须截成文件名——`is_java_name` 按
-/// `java` 前缀判断，带路径会全部认不出来，进而把真实的中间件判成「不是 java」。
+/// JVM 就是 `/Library/Java/.../bin/java`），必须截成文件名——`is_java_name` 按完整
+/// 文件名精确匹配，带路径会全部认不出来，进而把真实的中间件判成「不是 java」。
 #[cfg(unix)]
 pub fn process_name(pid: u32) -> Option<String> {
     query_ps_comm(pid)
@@ -807,6 +810,31 @@ mod tests {
         assert_eq!(parse_lsof_pid("  4321  \n9876\n"), Some(4321));
         assert_eq!(parse_lsof_pid(""), None);
         assert_eq!(parse_lsof_pid("lsof: no pwd entry\n"), None);
+    }
+
+    #[test]
+    fn java_process_names_require_exact_supported_launchers() {
+        for name in [
+            "java",
+            "JAVA",
+            "java.exe",
+            "Java.exe",
+            "javaw",
+            "javaw.exe",
+            "JAVAW.EXE",
+        ] {
+            assert!(is_java_name(name), "受支持的 launcher 必须识别：{name}");
+        }
+        for name in [
+            "java-update.exe",
+            "javaws.exe",
+            "javascript.exe",
+            "java.exe.bak",
+            "node.exe",
+            "",
+        ] {
+            assert!(!is_java_name(name), "相似进程名不得误杀：{name}");
+        }
     }
 
     /// `ps -o comm=` 在 macOS 给的是完整路径。截不干净的话 `is_java_name` 会判成

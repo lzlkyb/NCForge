@@ -145,7 +145,13 @@ export function useTransferRows({ connId, table, tabId, leftOwner }: {
       cancel: async () => {
         setRun((v) => (v.busy ? { ...v, busy: { ...v.busy, canceling: true } } : v));
         try {
-          await dbApi.cancelTransferRows(id);
+          const accepted = await dbApi.cancelTransferRows(id);
+          if (!accepted) {
+            const error = new Error("这次搬运尚未登记或已经结束，无法发送停止请求；请核对搬运结果。");
+            patchRun({ err: error.message });
+            setRun((v) => (v.busy ? { ...v, busy: { ...v.busy, canceling: false } } : v));
+            throw error;
+          }
         } catch (e) {
           patchRun({ err: `停止失败：${friendlyDbError(e)}。搬运仍在继续，可重试停止。` });
           setRun((v) => (v.busy ? { ...v, busy: { ...v.busy, canceling: false } } : v));

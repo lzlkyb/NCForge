@@ -6,6 +6,7 @@
 //! 并在下面声明——与 cc-bridge 的 security/ 组织方式一致。
 
 pub mod path;
+pub(crate) mod write_path_guard;
 
 /// 配置级安全口径的回归断言。
 ///

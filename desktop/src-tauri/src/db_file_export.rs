@@ -164,7 +164,7 @@ impl<W: Write> RowWriter<W> {
                 .collect::<Vec<_>>()
                 .join(", "),
             // 表名同样要加引号：带空格/保留字/中文时裸拼出来的 insert 跑不通
-            table: sql_export::qualified(None, table),
+            table: sql_export::qualified_input(None, table),
             cols,
             rows: 0,
             buf: String::new(),
@@ -293,7 +293,11 @@ mod tests {
     }
 
     fn render(fmt: Format, rows: &[Vec<Option<String>>]) -> String {
-        let mut w = RowWriter::new(Vec::new(), fmt, cols(), "T").unwrap();
+        render_table(fmt, "T", rows)
+    }
+
+    fn render_table(fmt: Format, table: &str, rows: &[Vec<Option<String>>]) -> String {
+        let mut w = RowWriter::new(Vec::new(), fmt, cols(), table).unwrap();
         for r in rows {
             w.push(r).unwrap();
         }
@@ -363,9 +367,9 @@ mod tests {
                 vec![None, None],
             ],
         );
-        assert!(out.contains("insert into T (ID, NAME) values (1, 'O''Brien');"));
+        assert!(out.contains("insert into \"T\" (\"ID\", \"NAME\") values (1, 'O''Brien');"));
         assert!(
-            out.contains("insert into T (ID, NAME) values (null, null);"),
+            out.contains("insert into \"T\" (\"ID\", \"NAME\") values (null, null);"),
             "{out}"
         );
         assert!(out.trim_end().ends_with("commit;"), "{out}");
@@ -376,6 +380,20 @@ mod tests {
         // 驱动偶尔会给出一行列数不足的行（对象类型取失败）：不能吞掉整次导出
         let out = render(Format::Csv, &[vec![Some("1".into())]]);
         assert!(out.ends_with("1,\r\n"), "{out:?}");
+    }
+
+    #[test]
+    fn insert_普通小写目标表按_oracle_规则折叠() {
+        let out = render_table(Format::Insert, "bd_material", &[vec![Some("1".into())]]);
+        assert!(
+            out.contains("insert into \"BD_MATERIAL\" (\"ID\", \"NAME\") values (1, null);"),
+            "{out}"
+        );
+        let quoted = render_table(Format::Insert, "\"bd_material\"", &[vec![Some("1".into())]]);
+        assert!(
+            quoted.contains("insert into \"bd_material\" (\"ID\", \"NAME\") values (1, null);"),
+            "{quoted}"
+        );
     }
 
     #[test]

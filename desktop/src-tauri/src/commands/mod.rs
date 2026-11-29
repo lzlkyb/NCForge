@@ -29,6 +29,7 @@ mod db_transfer_cmds;
 mod db_transfer_rows_cmds;
 mod db_user_cmds;
 mod db_workbench_cmds;
+mod db_write_safety;
 mod debug_advanced_cmds;
 mod debug_cmds;
 mod debug_events;
@@ -76,6 +77,7 @@ mod vo_map_cmds;
 mod workspace_allowlist;
 pub(crate) mod workspace_cmds;
 mod workspace_edit_cmds;
+mod workspace_preview_cmds;
 mod workspace_projects_cmds;
 
 pub use bmf_cmds::*;
@@ -142,6 +144,7 @@ pub use upm_cmds::*;
 pub use vo_map_cmds::*;
 pub use workspace_cmds::*;
 pub use workspace_edit_cmds::*;
+pub use workspace_preview_cmds::*;
 pub use workspace_projects_cmds::*;
 
 /// 前端可调用的全部 Tauri 命令登记表。**唯一真源**。
@@ -208,6 +211,8 @@ macro_rules! nc_forge_commands {
         $crate::commands::nc_upm_lookup,
         $crate::commands::nc_upm_file,
         $crate::commands::fs_read_file,
+        $crate::commands::fs_read_file_preview,
+        $crate::commands::fs_open_file_preview,
         $crate::commands::fs_write_file,
         $crate::commands::fs_create,
         $crate::commands::fs_create_java,

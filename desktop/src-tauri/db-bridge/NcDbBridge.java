@@ -1689,7 +1689,8 @@ public class NcDbBridge {
             String owner = qn[0];
             String t = qn[1];
             Map<String, String> zh = ncColumnNames(t);
-            List<String> pk = pkColumns(t, owner);
+            Set<String> pk = new HashSet<String>();
+            Map<String, List<String>> keys = columnKeys(t, owner, pk);
             String q = "select c.column_name, c.data_type, c.char_length, c.data_precision, c.data_scale,"
                     + " c.nullable, c.data_default, cc.comments"
                     + " from all_tab_columns c left join all_col_comments cc"
@@ -1730,6 +1731,7 @@ public class NcDbBridge {
                             .append(",\"full\":\"").append(esc(fullType(type, len, prec, precNull, scale)))
                             .append("\",\"nullable\":").append(nullable)
                             .append(",\"pk\":").append(pk.contains(name))
+                            .append(",\"keys\":").append(keys.containsKey(name) ? keys.get(name).toString() : "[]")
                             .append(",\"default\":").append(def == null ? "null" : "\"" + esc(def.trim()) + "\"")
                             .append(",\"comment\":").append(comment == null ? "null" : "\"" + esc(comment) + "\"")
                             .append(",\"zh\":").append(zh.containsKey(name.toLowerCase()) ? "\"" + esc(zh.get(name.toLowerCase())) + "\"" : "null")
@@ -1852,15 +1854,22 @@ public class NcDbBridge {
             return m;
         }
 
-        private List<String> pkColumns(String table, String owner) throws SQLException {
-            List<String> out = new ArrayList<String>();
-            PreparedStatement ps = conn.prepareStatement("select cc.column_name from all_constraints c"
+        private Map<String, List<String>> columnKeys(String table, String owner, Set<String> pk) throws SQLException {
+            Map<String, List<String>> out = new LinkedHashMap<String, List<String>>();
+            PreparedStatement ps = conn.prepareStatement("select cc.column_name, c.constraint_type, c.constraint_name,"
+                    + " cc.position, count(*) over (partition by c.owner, c.constraint_name), r.owner, r.table_name, rc.column_name"
+                    + " from all_constraints c"
                     + " join all_cons_columns cc on cc.owner = c.owner"
                     + " and cc.constraint_name = c.constraint_name"
+                    + " left join all_constraints r on c.constraint_type = 'R'"
+                    + " and r.owner = c.r_owner and r.constraint_name = c.r_constraint_name"
+                    + " left join all_cons_columns rc on rc.owner = r.owner"
+                    + " and rc.constraint_name = r.constraint_name and rc.position = cc.position"
                     + (owner == null
                             ? " where c.owner = sys_context('userenv','current_schema')"
                             : " where c.owner = ?")
-                    + " and c.table_name = ? and c.constraint_type = 'P' order by cc.position");
+                    + " and c.table_name = ? and c.constraint_type in ('P','R','U')"
+                    + " order by c.constraint_type, c.constraint_name, cc.position");
             try {
                 if (owner == null) {
                     ps.setString(1, table);
@@ -1870,13 +1879,31 @@ public class NcDbBridge {
                 }
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {
-                    out.add(rs.getString(1));
+                    String column = rs.getString(1);
+                    String kind = rs.getString(2);
+                    if ("P".equals(kind)) pk.add(column);
+                    List<String> fields = out.get(column);
+                    if (fields == null) {
+                        fields = new ArrayList<String>();
+                        out.put(column, fields);
+                    }
+                    fields.add("{\"kind\":\"" + esc(kind)
+                            + "\",\"name\":\"" + esc(rs.getString(3))
+                            + "\",\"position\":" + rs.getInt(4)
+                            + ",\"count\":" + rs.getInt(5)
+                            + ",\"targetOwner\":" + keyNameJson(rs.getString(6))
+                            + ",\"targetTable\":" + keyNameJson(rs.getString(7))
+                            + ",\"targetColumn\":" + keyNameJson(rs.getString(8)) + "}");
                 }
                 rs.close();
             } finally {
                 ps.close();
             }
             return out;
+        }
+
+        private String keyNameJson(String value) {
+            return value == null ? "null" : "\"" + esc(value) + "\"";
         }
 
         private String indexes(String table) throws SQLException {

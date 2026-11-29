@@ -116,6 +116,8 @@ windows = { version = "0.56", features = [
   "Win32_Networking_WinSock",
   # SVN 凭据：复用用户已缓存的密码需要 DPAPI 解密（CryptProtectData / CryptUnprotectData）
   "Win32_Security_Cryptography",
+  # 工作区保存：钉住已校验目录，阻止校验后替换成 junction。
+  "Win32_Storage_FileSystem",
 ] }
 
 # 把手动改过的驱动源码挂上去：版本号与 crates.io 上的 beta.5 相同，所以这条 patch

@@ -682,12 +682,16 @@ fn apply_eol(text: &str, eol: Eol) -> Result<String, String> {
 /// stat 一次，不等就是读到了半新半旧，有限重试后仍不稳定就明说（见 `read_stable`）。
 pub fn read_text_file(path: &Path) -> Result<FileContent, String> {
     let (bytes, mtime) = read_stable(path)?;
-    let utf16 = utf16_encoding(&bytes).is_some();
+    text_file_content(&bytes, mtime)
+}
+
+fn text_file_content(bytes: &[u8], mtime: u64) -> Result<FileContent, String> {
+    let utf16 = utf16_encoding(bytes).is_some();
     if !utf16 && bytes.contains(&0) {
         return Err(BINARY_FILE_ERROR.to_string());
     }
-    let (raw_text, encoding, has_bom, decode_err) = decode(&bytes);
-    let eol = detect_eol(if utf16 { raw_text.as_bytes() } else { &bytes });
+    let (raw_text, encoding, has_bom, decode_err) = decode(bytes);
+    let eol = detect_eol(if utf16 { raw_text.as_bytes() } else { bytes });
 
     // 无损校验：用将来保存时同样的路径重建字节，必须与磁盘逐字节一致。
     let rebuilt = match eol {
@@ -711,6 +715,106 @@ pub fn read_text_file(path: &Path) -> Result<FileContent, String> {
         size: bytes.len() as u64,
         mtime_ms: mtime,
     })
+}
+
+#[derive(serde::Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum FilePreview {
+    Text {
+        content: FileContent,
+    },
+    Image {
+        mime: &'static str,
+        data: String,
+        size: u64,
+    },
+    Binary {
+        size: u64,
+        open_externally: bool,
+    },
+    TooLarge {
+        size: u64,
+        limit: u64,
+        open_externally: bool,
+    },
+}
+
+// Shell associations may execute some formats (such as JAR). For unknown formats,
+// show the file in Explorer so the user can choose what to do with it.
+pub fn can_open_preview_externally(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "zip" | "png" | "jpg" | "jpeg" | "gif" | "webp"
+    )
+}
+
+pub fn read_file_preview(path: &Path) -> Result<FilePreview, String> {
+    use base64::Engine as _;
+    use std::io::Read as _;
+
+    let metadata = std::fs::metadata(path).map_err(|e| format!("读取文件信息失败: {e}"))?;
+    if !metadata.is_file() {
+        return Err("不是文件".into());
+    }
+    let open_externally = can_open_preview_externally(path);
+    if metadata.len() > MAX_FILE_BYTES {
+        return Ok(FilePreview::TooLarge {
+            size: metadata.len(),
+            limit: MAX_FILE_BYTES,
+            open_externally,
+        });
+    }
+    // 文件可能在 stat 后变大，预览读取也要在实际读字节时限制大小。
+    let (bytes, mtime) = read_stable_with(
+        path,
+        |p| {
+            let mut bytes = Vec::new();
+            std::fs::File::open(p)?
+                .take(MAX_FILE_BYTES + 1)
+                .read_to_end(&mut bytes)?;
+            Ok(bytes)
+        },
+        mtime_ms,
+    )?;
+    let size = bytes.len() as u64;
+
+    // 只以内建栅格格式预览图片，SVG/HTML 等文档按源码显示。
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    };
+    if let Some(mime) = mime {
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        return Ok(FilePreview::Image { mime, data, size });
+    }
+
+    if bytes.starts_with(b"%PDF-")
+        || (utf16_encoding(&bytes).is_none()
+            && bytes
+                .iter()
+                .any(|&byte| matches!(byte, 0..=7 | 14..=26 | 28..=31)))
+    {
+        return Ok(FilePreview::Binary {
+            size,
+            open_externally,
+        });
+    }
+    text_file_content(&bytes, mtime).map(|content| FilePreview::Text { content })
 }
 
 /// 稳定读取：读前读后各取一次 mtime 并核对长度，最多重试 3 次。
@@ -803,6 +907,64 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn file_preview_detects_image_headers_and_preserves_text_encoding() {
+        let dir = tmpdir("preview-content");
+        let path = dir.join("sample.java");
+        for (bytes, expected) in [
+            (&b"\x89PNG\r\n\x1a\n"[..], "image/png"),
+            (&b"\xff\xd8\xff"[..], "image/jpeg"),
+            (&b"GIF89a"[..], "image/gif"),
+            (&b"RIFF\x04\x00\x00\x00WEBP"[..], "image/webp"),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(matches!(read_file_preview(&path).unwrap(),
+                FilePreview::Image { mime, size, .. } if mime == expected && size == bytes.len() as u64));
+        }
+        let path = dir.join("sample.png");
+        let (bytes, _, _) = GBK.encode("// 接口：凭证\r\n");
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(
+            matches!(read_file_preview(&path).unwrap(), FilePreview::Text { content }
+            if content.text == "// 接口：凭证\n" && content.encoding == TextEncoding::Gbk)
+        );
+        std::fs::write(&path, [0xff, 0xfe, b'A', 0]).unwrap();
+        assert!(
+            matches!(read_file_preview(&path).unwrap(), FilePreview::Text { content }
+            if content.text == "A" && content.encoding == TextEncoding::Utf16Le)
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn file_preview_distinguishes_binary_large_and_missing_files() {
+        let dir = tmpdir("preview-fallback");
+        let pdf = dir.join("test.PDF");
+        std::fs::write(&pdf, b"%PDF-1.7").unwrap();
+        assert!(matches!(
+            read_file_preview(&pdf).unwrap(),
+            FilePreview::Binary {
+                size: 8,
+                open_externally: true
+            }
+        ));
+        let jar = dir.join("test.jar");
+        std::fs::write(&jar, b"PK\x03\x04\x00").unwrap();
+        assert!(matches!(
+            read_file_preview(&jar).unwrap(),
+            FilePreview::Binary {
+                size: 5,
+                open_externally: false
+            }
+        ));
+        let size = MAX_FILE_BYTES + 1;
+        std::fs::File::create(&pdf).unwrap().set_len(size).unwrap();
+        assert!(matches!(read_file_preview(&pdf).unwrap(),
+            FilePreview::TooLarge { size: actual, limit: MAX_FILE_BYTES, open_externally: true } if actual == size));
+        assert!(read_file_preview(&dir.join("missing.txt")).is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

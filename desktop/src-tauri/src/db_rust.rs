@@ -1392,7 +1392,7 @@ impl Session {
         let conn = self.conn_ref()?;
         let (owner, t) = split_qualified(table);
         let zh = self.nc_column_names(conn, &t);
-        let pk = self.pk_columns(conn, &t, owner.as_deref())?;
+        let mut keys = self.column_keys(conn, &t, owner.as_deref())?;
         // `aier633.bd_material` 与 `bd_material` 要分开处理：前者按 owner 精确查，
         // 后者沿用连接的 current_schema。整串丢给 `table_name = :1` 永远查不到，
         // 结果是「表有主键却被判成没有主键」——SQL 控制台双击不能改就是这么来的。
@@ -1438,13 +1438,15 @@ impl Session {
             let def: Option<String> = row.get(6).ok().flatten();
             let comment: Option<String> = row.get(7).ok().flatten();
             let size = if len > 0 { len } else { prec.unwrap_or(0) };
+            let column_keys = keys.remove(&name).unwrap_or_default();
             out.push(json!({
                 "name": name,
                 "type": ty,
                 "size": size,
                 "full": full_type(&ty, len, prec, scale),
                 "nullable": nullable,
-                "pk": pk.iter().any(|p| p == &name),
+                "pk": column_keys.iter().any(|key| key["kind"] == "P"),
+                "keys": column_keys,
                 "default": def.map(|d| d.trim().to_string()),
                 "comment": comment,
                 "zh": zh.get(&name.to_lowercase()).cloned(),
@@ -1563,34 +1565,48 @@ impl Session {
         m
     }
 
-    fn pk_columns(
+    fn column_keys(
         &self,
         conn: &Connection,
         table: &str,
         owner: Option<&str>,
-    ) -> Result<Vec<String>, BridgeError> {
-        const BASE: &str = "select cc.column_name from all_constraints c \
-                   join all_cons_columns cc on cc.owner = c.owner and cc.constraint_name = c.constraint_name \
-                   where c.table_name = :1 and c.constraint_type = 'P'";
+    ) -> Result<HashMap<String, Vec<Value>>, BridgeError> {
+        // A referenced key can be outside the current user's dictionary visibility.
+        // The local foreign key is still valid evidence, so keep it with an unknown target.
+        const BASE: &str = "select cc.column_name, c.constraint_type, c.constraint_name, cc.position, \
+                   count(*) over (partition by c.owner, c.constraint_name), r.owner, r.table_name, rc.column_name \
+                   from all_constraints c join all_cons_columns cc \
+                   on cc.owner = c.owner and cc.constraint_name = c.constraint_name \
+                   left join all_constraints r on c.constraint_type = 'R' \
+                   and r.owner = c.r_owner and r.constraint_name = c.r_constraint_name \
+                   left join all_cons_columns rc on rc.owner = r.owner \
+                   and rc.constraint_name = r.constraint_name and rc.position = cc.position \
+                   where c.table_name = :1 and c.constraint_type in ('P','R','U')";
+        const ORDER: &str = "order by c.constraint_type, c.constraint_name, cc.position";
         let cur = match owner {
             Some(o) => conn.query(
-                &format!("{BASE} and c.owner = :2 order by cc.position"),
+                &format!("{BASE} and c.owner = :2 {ORDER}"),
                 &[&table as &dyn ToDbValue, &o as &dyn ToDbValue],
             ),
             None => conn.query(
-                &format!(
-                    "{BASE} and c.owner = sys_context('userenv','current_schema') order by cc.position"
-                ),
+                &format!("{BASE} and c.owner = sys_context('userenv','current_schema') {ORDER}"),
                 &[&table as &dyn ToDbValue],
             ),
         }
         .map_err(drv_err)?;
-        let mut out = Vec::new();
+        let mut out = HashMap::<String, Vec<Value>>::new();
         for row in cur {
             let row = row.map_err(drv_err)?;
-            if let Ok(Some(v)) = row.get::<Option<String>>(0) {
-                out.push(v);
-            }
+            let name: String = row.get(0).map_err(drv_err)?;
+            out.entry(name).or_default().push(json!({
+                "kind": row.get::<String>(1).map_err(drv_err)?,
+                "name": row.get::<String>(2).map_err(drv_err)?,
+                "position": row.get::<i64>(3).map_err(drv_err)?,
+                "count": row.get::<i64>(4).map_err(drv_err)?,
+                "targetOwner": row.get::<Option<String>>(5).map_err(drv_err)?,
+                "targetTable": row.get::<Option<String>>(6).map_err(drv_err)?,
+                "targetColumn": row.get::<Option<String>>(7).map_err(drv_err)?,
+            }));
         }
         Ok(out)
     }
@@ -1670,7 +1686,7 @@ impl Session {
             &[],
         );
         // 🔴 `aier633.gl_docfree2` 必须拆 owner：整串丢给 get_ddl 的对象名参数永远查不到
-        // （ORA-31603）。`columns`/`pk_columns` 早就走 `split_qualified` 了，这里漏了。
+        // （ORA-31603）。列和键约束元数据已经走 `split_qualified`。
         let (owner, t) = split_qualified(table);
         if let Some(ty) = object_type_of(otype) {
             // 对象 DDL 没有「依赖索引」那一段；拿到什么给什么，失败就把驱动错误原样抛上去
@@ -3697,7 +3713,7 @@ mod index_ddl_tests {
     }
 
     /// 🔴 `aier633.gl_docfree2` 必须拆 owner：整串当对象名传给 get_ddl 永远 ORA-31603。
-    /// `columns`/`pk_columns` 早就走 split_qualified，ddl 入口漏了。
+    /// 列和键约束元数据已经走 split_qualified，DDL 入口也要对齐。
     #[test]
     fn qualified_table_is_split_before_get_ddl() {
         let (owner, t) = split_qualified("aier633.gl_docfree2");

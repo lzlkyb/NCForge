@@ -791,8 +791,8 @@ pub fn server_reveal_log(
 /// 结束占用中间件端口的 java 进程（残留的 NC 中间件）。
 ///
 /// 端口取自 NC 自己的配置（`ierp/bin/prop.xml`），不是写死的 80。
-/// **只杀 `java*` 进程**：80 端口是很敏感的位置，可能是 IIS、可能是别的服务；
-/// 本应用没有资格替用户决定杀掉它们。前端会在调用前二次确认。
+/// **只杀完整名为 `java` / `javaw`（Windows 上含 `.exe`）的进程**：80 端口是很敏感的
+/// 位置，可能是 IIS、可能是别的服务；本应用没有资格替用户决定杀掉它们。前端会在调用前二次确认。
 #[tauri::command]
 pub async fn server_kill_port_owner(state: tauri::State<'_, Arc<AppState>>) -> Result<u32, String> {
     let cfg = state.config.read().await.clone();

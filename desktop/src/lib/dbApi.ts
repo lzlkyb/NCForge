@@ -462,6 +462,16 @@ export interface SourceLine {
   text: string;
 }
 
+export interface ColumnKey {
+  kind: "P" | "R" | "U";
+  name: string;
+  position: number;
+  count: number;
+  targetOwner?: string | null;
+  targetTable?: string | null;
+  targetColumn?: string | null;
+}
+
 export interface ColumnInfo {
   name: string;
   type: string;
@@ -470,6 +480,7 @@ export interface ColumnInfo {
   full: string;
   nullable: boolean;
   pk: boolean;
+  keys?: ColumnKey[];
   default: string | null;
   comment: string | null;
   /** NC 元数据里的中文名（md_column.displayname），不是 NC 表就为 null。 */
@@ -776,8 +787,8 @@ export const dbApi = {
     mode?: "append" | "replace";
     transferId: number;
   }) => invoke<TransferRowsOut>("db_transfer_rows", { req }),
-  /** 停止一次搬运：只置标志，当前批写完才停（在飞的 insert 必须知道结果）。 */
-  cancelTransferRows: (id: number) => invoke<void>("db_transfer_rows_cancel", { id }),
+  /** 停止一次搬运：返回 false 表示这次搬运尚未登记或已经结束。 */
+  cancelTransferRows: (id: number) => invoke<boolean>("db_transfer_rows_cancel", { id }),
   /** 取消这个连接上正在执行的语句（不等执行返回，立即生效）。能不能用先看 `caps.cancel`。 */
   cancel: (id: string, slot?: string | null) => invoke<void>("db_cancel", { id, slot: slot || null }),
   /** 这个连接用哪个引擎、那个引擎能做什么。 */

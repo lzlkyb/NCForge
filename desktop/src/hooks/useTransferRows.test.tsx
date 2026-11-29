@@ -103,6 +103,26 @@ it("停止请求失败后恢复停止按钮，并说明搬运仍在继续", asyn
   expect(api.run.err).toBeNull();
 });
 
+it("后端拒绝停止登记时，取消操作必须失败而不是伪装成功", async () => {
+  mocks.transferPlan.mockResolvedValue(plan("ok"));
+  const pending = deferred<TransferRowsOut>();
+  mocks.transferRows.mockReturnValueOnce(pending.promise);
+  mocks.cancelTransferRows.mockResolvedValueOnce(false);
+  await act(async () => root.render(<Probe />));
+  await act(async () => api.patch({ owner: "DST", other: "TARGET" }));
+  await act(async () => api.loadPlan());
+  let running!: Promise<void>;
+  await act(async () => { running = api.start(); await Promise.resolve(); });
+
+  await act(async () => {
+    await expect(mocks.spec?.cancel?.()).rejects.toThrow("尚未登记或已经结束");
+  });
+  expect(api.run.busy?.canceling).toBe(false);
+  expect(api.run.err).toContain("核对搬运结果");
+
+  await act(async () => { pending.resolve(out(1)); await running; });
+});
+
 it("成功后仍可再搬一次，下一次开始会清掉旧结果", async () => {
   mocks.transferPlan.mockResolvedValue(plan("ok"));
   mocks.transferRows.mockResolvedValueOnce(out(1));
