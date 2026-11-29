@@ -99,7 +99,7 @@ test("SQL workbench preserves exact selection, independent result views and keyb
     await page.getByRole("button", { name: "显示选项" }).click();
     await page.getByRole("menuitem", { name: /^结果列布局/ }).click();
     const columnsDialog = page.getByRole("dialog", { name: "结果列布局" });
-    await columnsDialog.getByLabel("固定", { exact: true }).first().check();
+    await columnsDialog.getByLabel(/^固定 /).first().check();
     await columnsDialog.getByRole("button", { name: "完成" }).click();
     const gridBox = await grid.boundingBox();
     const cellBox = await cells.first().boundingBox();

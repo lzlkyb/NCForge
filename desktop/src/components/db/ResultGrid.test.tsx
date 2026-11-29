@@ -505,3 +505,17 @@ it("输入法组字中的按键不能抢进编辑（Safari 只有 keyCode 229）
   act(() => { grid.dispatchEvent(composing); });
   expect(host.querySelector(".dbx-gedit")).toBeNull();
 });
+
+it("列头约束标记用两字母文字，不再用 12px 图形 —— 钥匙在那个尺寸被读成「C」", () => {
+  const keys = [
+    { source: "T.ID", keys: [{ kind: "P" as const, name: "", position: 0, count: 1 }] },
+    { source: "T.NAME", keys: [{ kind: "R" as const, name: "FK_X", position: 1, count: 1 }, { kind: "U" as const, name: "", position: 1, count: 1 }] },
+  ];
+  act(() => root.render(<ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={() => {}}
+    sel={null} onSel={() => {}} selection={null} visible={[0, 1]} frozen={[]} widthOverrides={{}} onWidths={() => {}} columnKeys={keys} />));
+  expect([...host.querySelectorAll(".dbx-key-badge")].map(node => node.textContent)).toEqual(["PK", "FK", "UQ"]);
+  // 标记是装饰：真正的语义在 aria-label 里，读屏不靠这两个字母
+  expect(host.querySelectorAll(".dbx-column-keys svg")).toHaveLength(0);
+  expect(host.querySelector(".dbx-column-keys")?.getAttribute("aria-hidden")).toBe("true");
+  expect(host.querySelector(".dbx-header-action")?.getAttribute("aria-label")).toContain("主键");
+});

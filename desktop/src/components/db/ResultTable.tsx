@@ -16,7 +16,10 @@ import { quickCopyTransfer } from "../../lib/resultTransferQuick";
 import { nextSort, type SortState, type ValueFilter } from "../../lib/resultView";
 import { headMenuItems } from "../../lib/resultHeadMenu";
 import { ResultViewState } from "./ResultViewState";
+import { ResultFooter } from "./ResultFooter";
+import { ResultJumpDialog } from "./ResultJumpDialog";
 import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
+import { resultKeyLabel, type ResultColumnKeys } from "../../lib/resultColumnKeys";
 
 /**
  * 结果表 + 工具条（筛选 / 复制为… / 导出 / 详情）+ 底栏。SQL 控制台与表页共用。
@@ -37,27 +40,11 @@ import { useResultTableUi } from "../../hooks/useResultTableUi";
 import { useResultGridLayout } from "../../hooks/useResultGridLayout";
 import type { ResultFilterMatch } from "../../lib/dbResultFollowup";
 import type { QueryReviewSource } from "../../lib/dbQueryReview";
-/**
- * 取大文本完整值需要的上下文。结果集只带 8K 预览，用户点「加载完整值」时
- * 后端按 `sql` 重查第 `row_index` 行、取 `column` 那一列。
- *
- * `slot` 必须与执行这条 SQL 时是同一条会话，否则默认 schema / 事务上下文对不上。
- */
-export interface LobSource {
-  connId: string;
-  slot?: string | null;
-  sql: string;
-  timeoutSec?: number;
-  /**
-   * 这一行自己的定位 SQL（表页按主键定位，返回 `select * from 表 where 主键 = ...`）。
-   * 返回 `null` = 这一行没有可用的定位条件（新增草稿行 / 没主键且语句带绑定），
-   * 详情面板就不显示「加载完整值」，而不是拿错行。
-   */
-  sqlForRow?: (row: number) => string | null;
-  binarySqlForRow?: (row: number, column: number) => string | null;
-}
-export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh, tools, foot, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange, snapshot, review, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery }: {
+import type { LobSource } from "../../lib/resultLobSource";
+export type { LobSource };
+export function ResultTable({ columns, columnKeys, rows, meta, table, edit, blockedHint, zh, tools, foot, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange, snapshot, review, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery }: {
   columns: ColumnMeta[];
+  columnKeys?: readonly (ResultColumnKeys | undefined)[];
   layoutKey?:string; snapshot?:ResultSnapshot; connId?:string|null; onRelated?:(row:Cell[])=>void; editOwner?:string;
   templateLayoutKey?: string;
   legacyLayoutKey?: string;
@@ -99,6 +86,8 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
   const gridApi = useRef<ResultGridApi | null>(null);
   const filterInput = useRef<HTMLInputElement>(null);
   const [jump, setJump] = useState<{ row: string; column: string } | null>(null);
+  const [keyDetail, setKeyDetail] = useState<number | null>(null);
+  const selectedKeys = keyDetail === null ? undefined : columnKeys?.[keyDetail];
 
   const [sort, setSort] = useState<SortState | null>(null);
   /** 「以此值筛选」：只在一列里做整值相等，和关键字筛选可以叠加。 */
@@ -139,9 +128,6 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
     if (!order.length || !visible.length) return;
     setJump({ row: String(sel ? Math.max(0, order.indexOf(sel.r)) + 1 : 1), column: String(sel ? Math.max(0, visible.indexOf(sel.c)) + 1 : 1) });
   };
-  const jumpRow = Number(jump?.row), jumpColumn = Number(jump?.column);
-  const validJump = Number.isInteger(jumpRow) && jumpRow >= 1 && jumpRow <= order.length
-    && Number.isInteger(jumpColumn) && jumpColumn >= 1 && jumpColumn <= visible.length;
   const valueAt=(r:number,c:number)=>edit?.changed.has(`${r}:${c}`) ? edit.changed.get(`${r}:${c}`)! : rows[r][c];
   // 复制 / 导出 / 右键菜单共用的取数帧：数据、显示顺序、列名标签、来源说明。
   const frame = buildResultFrame({ columns, rows, order, visible, selection, zh, transferSource, layoutKey, snapshot, table });
@@ -149,7 +135,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
     r, c, frame, bounds, order, visible, rows, columns, edit, valueAt, requery,
     select, setDetail, setValueFilter,
     // 点在选区外时先把选区落到这一格：菜单动作作用于「即将选中」的格。
-    onFocusCell: () => { select({ r, c }); setDetail(false); },
+    onFocusCell: () => select({ r, c }),
   })});
 
   const selValue = sel ? valueAt(sel.r,sel.c) : undefined;
@@ -177,8 +163,9 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
   const headDecodable = useMemo(() => head ? rows.slice(0,50).some(r=>decodeCell(r[head.col],{auto:true})) : false, [head, rows]);
   return (
     <div className="dbx-result-table" data-result-edit-owner={editOwner} onKeyDown={event=>{
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || !(event.target instanceof HTMLElement)
-        || !event.target.closest('[role="grid"]') || event.target.closest('input,textarea,[contenteditable="true"]')) return;
+      if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')
+        || event.target.closest('input,textarea,[contenteditable="true"]')) return;
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey) return;
       const key = event.key.toLowerCase();
       if (key === "f") { event.preventDefault(); setFilterOpen(true); requestAnimationFrame(()=>filterInput.current?.focus()); }
       else if (key === "g" && order.length) { event.preventDefault(); openJump(); }
@@ -187,7 +174,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
       <div className="dbx-rbar dbx-result-tools">
         <button type="button" className="dbx-btn ghost dbx-filter-trigger" data-on={filterOpen || !!filter || !!valueFilter || undefined}
           title="筛选已加载行 · 网格中 Ctrl+F" aria-label="筛选已加载行" aria-expanded={filterOpen || !!filter}
-          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选已加载行</span></button>
+          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选</span></button>
         {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
         {(filterOpen || filter) && <input ref={filterInput} className="dbx-inp sm dbx-result-filter" value={filter}
           placeholder="输入关键字" aria-label="在结果中筛选" onChange={e=>{setFilter(e.target.value);setValueFilter(null);}} autoFocus={filterOpen}
@@ -203,39 +190,47 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
             { label: "长文本自动换行", icon: "wrapText", checked: layout.wrap, onSelect: () => setLayoutOnly({...layout,wrap:!layout.wrap}) },
             { label: "自适应列宽", icon: "fitColumns", onSelect: fitAll },
           ] });
-        }}><Icon name="visibleColumns" size={16} /><span className="dbx-action-label">显示</span><Icon name="chevronDown" size={16} /></button>
-        {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"relation",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
-        {onRelated && (requery || !snapshot) && <button type="button" className="dbx-btn ghost" disabled={!sel || !!edit?.isDraftRow?.(sel.r)}
-          onClick={() => sel && onRelated(rows[sel.r])}><Icon name="relation" size={16} aria-hidden="true" />关联记录</button>}
+        }}><Icon name="visibleColumns" size={16} /><span className="dbx-action-label">列</span><Icon name="chevronDown" size={16} /></button>
         <span className="dbx-sp" />
-        {!snapshot && <span className="meta">{meta}</span>}
         {tools}
-        {selectionAdjusted && <span className="dbx-muted" role="status">选区已调整</span>}
-        {(running || pending) && <span className="dbx-busy" role="status"><Icon name="spinner" size={16} />{running ? "执行中…" : "正在整理结果…"}</span>}
+        {onRelated && (requery || !snapshot) && sel && !edit?.isDraftRow?.(sel.r) &&
+          <button type="button" className="dbx-btn ghost" aria-label="关联记录" title="追查选中行的关联记录"
+            onClick={() => onRelated(rows[sel.r])}><Icon name="relation" size={16} /><span className="dbx-action-label">关联记录</span></button>}
         <ResultTransfer frame={frame} edits={edit?.changed} />
-        <button type="button" className="dbx-ibtn" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={16} /></button>
-        <button type="button" className="dbx-ibtn" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /></button>
-        {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
-        {settings}
+        <button type="button" className="dbx-btn ghost" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /><span className="dbx-action-label">详情</span></button>
+        <details className="dbx-result-secondary" onKeyDown={event => {
+          if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.open) return;
+          event.preventDefault();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }}>
+          <summary className="dbx-ibtn" aria-label="更多结果操作" title="更多结果操作"><Icon name="more" size={16} /></summary>
+          <div className="dbx-result-secondary-actions">
+            {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"relation",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
+            <button type="button" className="dbx-btn ghost" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={16} />跳转</button>
+            {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
+            {settings}
+          </div>
+        </details>
       </div>
       <ResultViewState filter={filter} sort={sort} valueFilter={valueFilter} columns={columns}
         visibleCount={order.length} loadedCount={rows.length} pending={pending}
         serverSort={!!onServerSort} onClear={clearView} />
-      {orderError && <div role="alert">{orderError}<button type="button" onClick={retry}>重试计算</button><button type="button" onClick={clearView}>清除筛选与排序</button></div>}
+      {orderError && <div className="dbx-result-context-note" role="alert">{orderError}<button className="dbx-lk" type="button" onClick={retry}>重试计算</button><button className="dbx-lk" type="button" onClick={clearView}>清除筛选与排序</button></div>}
       {subbar && <div className="dbx-rsub">{subbar}</div>}
       <div className="dbx-rbody">
         <ResultGrid
           apiRef={gridApi} idPrefix={transferSource ? `dbx-cell-${transferSource.resultId.replace(/[^\w-]/g,"_")}` : undefined}
           columns={columns}
+          columnKeys={columnKeys}
           rows={rows}
-          empty={pending ? "正在计算结果…" : orderError ? "结果计算失败" : <><strong>{filter || valueFilter ? "筛选后没有匹配的行" : "没有匹配的行"}</strong><span>{filter || valueFilter ? `已读取 ${thousands(rows.length)} 行，当前范围无匹配。` : "可调整查询条件后重新执行。"}</span>{(filter || valueFilter) && <button type="button" className="dbx-btn ghost" onClick={()=>{setFilter("");setValueFilter(null);}}>清除结果筛选</button>}</>}
+          empty={pending ? "正在计算结果…" : orderError ? "结果计算失败" : <><strong>{filter || valueFilter ? "筛选后没有匹配的行" : "查询返回 0 行"}</strong><span>{filter || valueFilter ? `已读取 ${thousands(rows.length)} 行，当前范围无匹配。` : "可调整查询条件后重新执行。"}</span>{(filter || valueFilter) && <button type="button" className="dbx-btn ghost" onClick={()=>{setFilter("");setValueFilter(null);}}>清除结果筛选</button>}</>}
           order={order}
           sort={sort}
           onSort={(c) => setSort(nextSort(sort, c))}
           onHeaderMenu={(c, x, y) => setHead({ x, y, col: c })}
           sel={sel}
-          // 详情是「看一眼就走」的检查器：点到别的格子就收起，不守着 340px 等手动关。
-          onSel={(p, extend) => { if (detail && (!sel || sel.r !== p.r || sel.c !== p.c)) setDetail(false); select(p, extend); }}
+          onSel={select}
           selection={selection}
           onCopy={() => void quickCopyTransfer(frame,"tsv",false,edit?.changed)}
           onCellMenu={cellMenu}
@@ -256,6 +251,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
         />
         {detail && (
           <CellDetail
+            keepGridFocus
             column={sel ? columns[sel.c] : null}
             zh={sel ? zh?.[columns[sel.c]?.name.toLowerCase()] : undefined}
             row={selRowNo}
@@ -267,32 +263,29 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
           />
         )}
       </div>
-      {foot && <div className="dbx-result-footer">{foot}</div>}
-      {jump && <Dialog open onClose={() => setJump(null)} ariaLabel="跳转到行列">
-        <DialogHeader><DialogTitle>跳转到行列</DialogTitle></DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={event => {
-          event.preventDefault();
-          if (!validJump) return;
-          setJump(null);
-          requestAnimationFrame(() => gridApi.current?.goTo?.(jumpRow - 1, jumpColumn - 1));
-        }}>
-          <label className="flex items-center justify-between gap-3">行号（1–{order.length}）<input autoFocus type="number" min={1} max={order.length} value={jump.row} className="dbx-inp" onChange={event => setJump({ ...jump, row: event.target.value })} /></label>
-          <label className="flex items-center justify-between gap-3">列号（1–{visible.length}）<input type="number" min={1} max={visible.length} value={jump.column} className="dbx-inp" onChange={event => setJump({ ...jump, column: event.target.value })} /></label>
-          <span className="dbx-muted">以当前筛选、排序和列顺序为准。</span>
-          <div className="dbx-filter-actions"><button type="button" className="dbx-btn" onClick={() => setJump(null)}>取消</button><button type="submit" className="dbx-btn pri" disabled={!validJump}>跳转</button></div>
-        </form>
+      <ResultFooter foot={foot} meta={meta} selectionAdjusted={selectionAdjusted} bounds={bounds} running={running} pending={pending} />
+      {jump && <ResultJumpDialog value={jump} rowCount={order.length} columnCount={visible.length} onChange={setJump} onClose={() => setJump(null)} onJump={(row, column) => { setJump(null); requestAnimationFrame(() => gridApi.current?.goTo?.(row - 1, column - 1)); }} />}
+      {columnOpen && <GridColumns columns={columns} zh={zh} layout={layout} onChange={setColumns} onClose={()=>setColumnOpen(false)} />}
+      {keyDetail !== null && selectedKeys && <Dialog open ariaLabel="列约束详情" onClose={() => setKeyDetail(null)}>
+        <DialogHeader><DialogTitle>{columns[keyDetail]?.name}</DialogTitle></DialogHeader>
+        <p className="dbx-key-source">{selectedKeys.source}</p>
+        <ul className="dbx-key-details">{selectedKeys.keys.map((key, index) =>
+          <li key={index}>{resultKeyLabel(key)}</li>)}</ul>
+        <p className="dbx-muted">约束来自源表。查询结果中同一个键值可能出现多次。</p>
+        <div className="dbx-filter-actions"><button type="button" className="dbx-btn" onClick={() => setKeyDetail(null)}>关闭</button></div>
       </Dialog>}
-      {columnOpen && <GridColumns columns={columns} layout={layout} onChange={setColumns} onClose={()=>setColumnOpen(false)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {head && (
         <ContextMenu
           x={head.x}
           y={head.y}
           onClose={() => setHead(null)}
-          items={headMenuItems({
+          items={[
+            ...(columnKeys?.[head.col] ? [{ label: "列约束详情", icon: "key" as const, onSelect: () => setKeyDetail(head.col) }] : []),
+            ...headMenuItems({
             col: head.col, columns, binaryMode, decoded: headDecoded, decodable: headDecodable,
             onServerSort, setSort, fitOne, fitAll, setBinaryMode, toggleDecode,
-          })}
+          })]}
         />
       )}
     </div>

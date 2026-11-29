@@ -32,7 +32,7 @@ export function ResultViewState({ filter, sort, valueFilter, columns, visibleCou
   return (
     <div className="dbx-result-view-state" role="status">
       {pending && <span>正在筛选…</span>}
-      {narrowed && !pending && <span>筛出 <b>{thousands(visibleCount)}</b> 行</span>}
+      {narrowed && !pending && <span>匹配 <b>{thousands(visibleCount)}</b> / 已加载 {thousands(loadedCount)} 行</span>}
       {valueFilter && <span className="dbx-mono">
         {columns[valueFilter.col]?.name ?? "列"} {valueFilter.value === null ? "为空" : `= ${cellBrief(valueFilter.value)}`}
       </span>}
@@ -42,7 +42,7 @@ export function ResultViewState({ filter, sort, valueFilter, columns, visibleCou
           ? "表头排序与筛选只作用于已经取到的行；要整表有序：右键表头 →「重排并重查」"
           : "表头排序与筛选只作用于已经取到的行"}
       >
-        仅作用于已取的 {thousands(loadedCount)} 行{serverSort ? " · 右键表头可整表重排" : ""}
+        {narrowed ? "本地筛选" : `仅作用于已取的 ${thousands(loadedCount)} 行`}{serverSort && sort ? " · 右键表头可整表重排" : ""}
       </span>
       <button type="button" className="dbx-lk" onClick={onClear}>清除筛选与排序</button>
     </div>

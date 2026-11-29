@@ -7,6 +7,7 @@ import { initialWidths, rowNumberWidth, type SortState } from "../../lib/resultV
 import { copyText, isEditableTarget, isImeComposing } from "../../lib/utils";
 import { toast } from "../ui/toast";
 import { ResultGridHeader } from "./ResultGridHeader";
+import type { ResultColumnKeys } from "../../lib/resultColumnKeys";
 import { GridTextEditor } from "./GridTextEditor";
 import { GridRows } from "./GridRows";
 import { useResultGridNavigation } from "../../hooks/useResultGridNavigation";
@@ -39,7 +40,8 @@ import type { CellPos, GridEdit, ResultGridApi } from "./gridEdit";
  * 排序 / 筛选的结果由父组件以 `order` 传入（复制 / 导出要用同一个顺序）。
  * NULL 斜体灰字与空串区分；数字右对齐。
  */
-export function ResultGrid({ columns, rows, order, sort, onSort, onHeaderMenu, sel, onSel, onDetail, edit, blockedHint, zh, visible, frozen, widthOverrides, onWidths, selection, empty, onCopy, onCellMenu, apiRef, decoded = NO_DECODE_COLUMNS, raw = NO_DECODE_COLUMNS, wrap: wrapProp, hasMore, loadingMore, onLoadMore, idPrefix = "dbx-cell" }: {
+export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onHeaderMenu, sel, onSel, onDetail, edit, blockedHint, zh, visible, frozen, widthOverrides, onWidths, selection, empty, onCopy, onCellMenu, apiRef, decoded = NO_DECODE_COLUMNS, raw = NO_DECODE_COLUMNS, wrap: wrapProp, hasMore, loadingMore, onLoadMore, idPrefix = "dbx-cell" }: {
+  columnKeys?: readonly (ResultColumnKeys | undefined)[];
   apiRef?: Ref<ResultGridApi>;
   columns: ColumnMeta[];
   rows: Cell[][];
@@ -240,7 +242,7 @@ export function ResultGrid({ columns, rows, order, sort, onSort, onHeaderMenu, s
     >
       <span id={helpId} className="dbx-grid-instructions">方向键移动，Shift 扩选，Ctrl+A 全选已加载数据，Ctrl+C 复制，F4 查看完整值；Enter 或 Tab 进入编辑，Shift+Enter 打开大文本编辑框。Alt+上箭头进入表头；表头左右键换列，Enter 排序，{onHeaderMenu && "Shift+F10 或菜单键打开菜单，"}下箭头返回数据，Esc 返回原活动格。</span>
       <div className="dbx-grid-inner" style={{ width: total, height: HEAD_H + layout.total }}>
-        <ResultGridHeader columns={columns} sort={sort} zh={zh} order={order} visible={visible} viewport={viewport}
+        <ResultGridHeader columns={columns} columnKeys={columnKeys} sort={sort} zh={zh} order={order} visible={visible} viewport={viewport}
           bounds={bounds} total={total} rnW={rnW} cellStyle={cellStyle} navigation={navigation}
           onSel={onSel} onSort={onSort} onHeaderMenu={onHeaderMenu} resize={resize} fit={fit} codec={codec} />
         <GridRows

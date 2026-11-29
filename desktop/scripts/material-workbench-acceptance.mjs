@@ -44,9 +44,24 @@ mockIPC((cmd,args)=>{
  if(cmd==='nc_log_query')return {entries:[{logger:'warningsql',file:'warningsql.log',lineNo:12,ts:'2026-11-13 20:00:00',callId:null,thread:'main',userId:null,remoteCall:null,level:'WARN',msg:'select * from TEST_TABLE',stack:[],stackTruncated:false,costMs:1500,rowCount:3,verdict:{rule:'slow-sql',severity:'slow',title:'查询耗时 1500ms',cause:'示例查询',action:'检查执行计划',jump:null}}],scannedFiles:['warningsql.log'],recordsScanned:1,truncatedFiles:0,stoppedEarly:false,elapsedMs:2,slowThresholdMs:1000};`)
   .replace('workspace_root:null', 'workspace_root:fixtureRoot')
   .replace("hasPassword:true};", "hasPassword:true,color:'blue'};")
+  .replace("const conn={", `columns[0].keys=[{kind:'P',name:'PK_TEST',position:2,count:2},{kind:'R',name:'FK_TEST',position:1,count:1,
+    targetOwner:'NC_TEST',targetTable:'TEST_PARENT',targetColumn:'ID'}];
+  columns[1].pk=true;
+  columns[1].keys=[{kind:'P',name:'PK_TEST',position:1,count:2}];
+  columns[2].keys=[{kind:'U',name:'UK_TEST_NAME',position:1,count:1}];
+  const conn={`)
   .replace("mockWindows('main');", "mockWindows('main');window.materialViolations=[];document.addEventListener('securitypolicyviolation',e=>window.materialViolations.push(e.effectiveDirective));")
   .replace("if(cmd==='get_autostart')", "if(cmd==='bmf_index_scan')return {entries:[],elapsedMs:0,cached:0,warnings:[]};if(cmd==='db_slot_acquire')return {slot:'material-slot',tx:tx()};if(cmd==='get_autostart')")
   .replace("if(cmd==='db_exec_bound')", "if(['db_exec','db_exec_result','db_exec_bound'].includes(cmd))")
+  .replace("columns,rows:[[1,'A','甲'],[2,'B','乙'],[3,'C','丙']]", `columns:columns.concat([
+    {name:'DETAIL_JSON',type:'CLOB',nullable:true},
+    {name:'AMOUNT',type:'NUMBER',nullable:true},
+    ...Array.from({length:12},(_,i)=>({name:'BUSINESS_FIELD_'+(i+1),type:'VARCHAR2',nullable:true}))
+  ]),rows:[
+    [1,'A','库存核对',JSON.stringify({摘要:'主数据同步校验'.repeat(56),状态:'完成'}),1200.25,...Array.from({length:12},(_,i)=>'物料 '+(i+1))],
+    [2,'B','付款计划',null,0],
+    [3,'C','凭证入账','',null]
+  ].map(row=>[...row,...Array.from({length:17-row.length},()=>null)])`)
   .replace("ms:10,tx:tx()", "ms:10,output:[],tx:tx()")
   .replace("throw Error('DB acceptance IPC not configured: '+cmd);", 'return null;')
   .replace("{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}", "{kind:'sql',id:'acceptance-table',connId:'c',title:'SQL 1',sql:'select * from TEST_TABLE;'+String.fromCharCode(10)+'select * from TEST_TABLE;',maxRows:500,timeoutSec:60}")
@@ -72,7 +87,6 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 let browser, page;
 const errors = [], passed = [], measurements = [];
-const readingByTheme = new Map();
 const check = (condition, label) => { assert.ok(condition, label); passed.push(label); };
 const shot = name => page.screenshot({ path: fileURLToPath(new URL(name + '.png', artifacts)), animations: 'disabled' });
 const navigate = name => page.locator('.app-side').getByRole('button', { name: new RegExp('^' + name) }).click();
@@ -94,10 +108,44 @@ try {
       localStorage.setItem('theme', theme); localStorage.setItem('ncforge.ui-style', material); localStorage.setItem('ncforge.ui-density', 'standard'); localStorage.setItem('ncforge-rail-expanded', '0');
     }, {theme, material});
     page = await context.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.message));
+    const holdBundle = route => route.abort();
+    await page.route('**/__fixture.js', holdBundle);
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    check(await page.locator('.boot').evaluate((boot, { theme, material }) => {
+      const root = document.documentElement;
+      return root.classList.contains('dark') === (theme === 'dark') &&
+        (root.dataset.bootMaterial === 'glass') === (material === 'glass') &&
+        getComputedStyle(boot).backgroundImage.includes('gradient') === (material === 'glass');
+    }, { theme, material }), `${label} boot skeleton restores material before the bundle loads`);
+    await page.unroute('**/__fixture.js', holdBundle);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.equal(config.app.windows.find(window => window.label === 'main').decorations, false);
+    check(await page.locator('.app-topbar').evaluate(header => {
+      const brand = header.querySelector('.app-brand');
+      const search = header.querySelector('.wb-global-search');
+      const searchSlot = header.querySelector('.wb-header-search-slot');
+      const controls = [...header.querySelectorAll('.wb-window-button')];
+      return brand?.hasAttribute('data-tauri-drag-region') &&
+        searchSlot?.hasAttribute('data-tauri-drag-region') &&
+        search?.getAttribute('data-tauri-drag-region') === 'false' &&
+        controls.length === 3 &&
+        [brand, search, ...controls].every(el => {
+          const item = el.getBoundingClientRect();
+          const bar = header.getBoundingClientRect();
+          return item.height > 0 && item.top >= bar.top && item.bottom <= bar.bottom;
+        });
+    }), `${label} brand, search and all window controls share one draggable top bar`);
     await navigate('数据库'); await page.locator('#dbx-conn-c').click();
-    check(await page.locator('.app-side').getByRole('button', { name: /^数据库/ }).evaluate(el => getComputedStyle(el).boxShadow === 'none'),
-      `${label} active navigation has no leading stripe`);
+    check(await page.locator('.app-side').getByRole('button', { name: /^数据库/ }).evaluate((el, material) => {
+      const style = getComputedStyle(el);
+      const marker = getComputedStyle(el, '::before');
+      const indicator = el.closest('.app-side').querySelector('.ui-selection-rail');
+      const fill = style.backgroundColor === 'rgba(0, 0, 0, 0)' && indicator
+        ? getComputedStyle(indicator).backgroundColor : style.backgroundColor;
+      return style.boxShadow === 'none' && (material === 'glass'
+        ? marker.content === '""' && marker.width === '2px' && marker.height === '14px' && fill.endsWith(', 0.64)')
+        : marker.content === 'none' && fill.startsWith('rgb('));
+    }, material), `${label} current navigation uses the selected rail treatment`);
     const connectionSelection = await page.locator('#dbx-conn-c').evaluate(el => {
       const dot = getComputedStyle(el.querySelector('.dbx-conn-env'), '::before');
       return { shadow: getComputedStyle(el).boxShadow, leading: getComputedStyle(el, '::before').content,
@@ -163,15 +211,32 @@ try {
         toolbar: document.querySelector('.dbx-command-header').getBoundingClientRect().height, tabs: document.querySelector('.wb-document-surface .wb-tabs').getBoundingClientRect().height,
         chrome: style('.app-shell').backgroundImage,
         resource: style('.wb-root .wb-tree').backgroundColor,
+        layout: style('.wb-layout').backgroundColor,
+        topbar: style('.app-topbar').backgroundColor,
+        rail: style('.app-side').backgroundColor,
+        workspaceShadow: style('.wb-root').boxShadow,
         resourceImage: style('.wb-root .wb-tree').backgroundImage,
         shellBlur: ['.app-shell', '.wb-root .wb-tree', '.wb-main'].some(selector => style(selector).backdropFilter !== 'none'),
         sqlOutline: style('.dbx-sql-overflow').outlineStyle };
     });
     const documentSurfaces = reading.surfaces.filter(surface => surface.selector !== '.dbx-result-head');
-    if (material === 'classic') readingByTheme.set(theme, reading.resource);
     check(documentSurfaces.every(surface => surface.backgroundColor === documentSurfaces[0].backgroundColor), `${label} shared reading surfaces`);
-    check(reading.chrome.includes('gradient') === (material === 'glass') && reading.resourceImage === 'none' &&
-      (material === 'classic' || reading.resource !== readingByTheme.get(theme)), `${label} soft chrome and uniform resource surface`);
+    const glass = material === 'glass';
+    check(reading.chrome.includes('gradient') === glass && reading.resourceImage === 'none' &&
+      (glass ? reading.resource.endsWith(', 0.38)') && reading.resource === reading.topbar && reading.resource === reading.rail : reading.resource.startsWith('rgb(')) &&
+      (reading.layout === 'rgba(0, 0, 0, 0)') === glass &&
+      !/ 0px 0px 0px 1px(?:,|$)/.test(reading.workspaceShadow), `${label} shared shell tint and no hard workspace outline`);
+    if (glass) {
+      check(await hasFill(page.locator('.dbx-runsplit'), 'var(--material-action-fill)') &&
+        await hasFill(page.locator('.dbx-run-action.pri'), 'transparent'), `${label} SQL run split button uses one soft surface`);
+      check(await hasFill(page.locator('.dbx-doctab[data-active]'), 'hsl(var(--selection-bg))') &&
+        await page.locator('.dbx-doctab[data-active]').evaluate(el => getComputedStyle(el).boxShadow === 'none'),
+      `${label} active SQL tab has a soft fill and no underline`);
+      check(await hasFill(page.locator('.dbx-command-header'), 'hsl(var(--background))') &&
+        await hasFill(page.locator('.dbx-result-head'), 'hsl(var(--muted))') &&
+        await hasFill(page.locator('.dbx-ghead'), 'hsl(var(--muted))'),
+      `${label} database toolbars and sticky grid header use the solid glass palette`);
+    }
     check(!reading.shellBlur, `${label} persistent workbench surfaces avoid backdrop blur`);
     check(reading.sqlOutline === 'none', `${label} SQL widget host never outlines the viewport`);
     measurements.push({ theme, material, reading });
@@ -188,19 +253,74 @@ try {
     check((await page.locator('.dbx-res').boundingBox()).height > before.height, `${label} keyboard result resizing works`);
     await page.keyboard.press('ArrowDown'); await page.evaluate(() => document.activeElement?.blur());
     await page.locator('.dbx-gc:not(.rn)').first().click();
+    const keyHeader = page.getByRole('columnheader').filter({ has: page.locator('[data-key-kind="R"]') });
+    await keyHeader.waitFor();
+    check(await keyHeader.locator('[data-key-kind="P"]').count() === 1 &&
+      await page.locator('.dbx-ghead [data-key-kind="U"]').count() === 1, `${label} grid identifies primary, foreign and unique keys`);
     check(await page.locator('.dbx-gc[data-active-cell]').evaluate(el => parseFloat(getComputedStyle(el, '::after').borderTopWidth) >= 1), `${label} grid selection remains visible`);
     {
       await page.keyboard.press('Shift+ArrowRight');
       check(await page.locator('.dbx-grid').evaluate(grid => {
         const current = grid.querySelector('[data-active-cell]');
         const range = grid.querySelector('[data-cell]:not([data-active-cell])');
-        return !!range && !!current &&
-          getComputedStyle(range).backgroundColor !== getComputedStyle(current).backgroundColor &&
-          getComputedStyle(current, '::after').borderTopWidth === '2px' &&
-          getComputedStyle(current, '::after').borderTopColor !== getComputedStyle(range, '::after').borderTopColor;
-      }), `${label} range and active cell remain visually distinct`);
+        if (!range || !current) return false;
+        const rangeStyle = getComputedStyle(range, '::after'), activeStyle = getComputedStyle(current, '::after');
+        const sameFill = getComputedStyle(range).backgroundColor === getComputedStyle(current).backgroundColor;
+        return activeStyle.borderTopWidth === '2px' && (document.documentElement.dataset.uiStyle === 'glass'
+          ? sameFill && rangeStyle.borderTopWidth === '0px'
+          : !sameFill && activeStyle.borderTopColor !== rangeStyle.borderTopColor);
+      }), `${label} range is continuous in glass and the active cell remains distinct`);
     }
     await shot(label + '-数据库');
+    if (material === 'glass') await page.locator('.dbx-res:visible').screenshot({
+      path: fileURLToPath(new URL(label + '-数据库结果区.png', artifacts)), animations: 'disabled',
+    });
+    await keyHeader.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '列约束详情', exact: true }).click();
+    const keyDetails = page.getByRole('dialog', { name: '列约束详情', exact: true });
+    check((await keyDetails.innerText()).includes('第 2 / 2 列') &&
+      (await keyDetails.innerText()).includes('NC_TEST.TEST_PARENT.ID'), `${label} key details show compound position and foreign target`);
+    await keyDetails.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.locator('.dbx-gc:not(.rn)').first().click();
+    for (const [density, height] of [['compact',22], ['comfortable',30], ['standard',26]]) {
+      await page.evaluate(value => {
+        document.documentElement.dataset.uiDensity = value;
+        window.dispatchEvent(new CustomEvent('ui-density-change'));
+      }, density);
+      check(await page.locator('.dbx-grow').first().evaluate((row, height) => row.getBoundingClientRect().height === height, height), `${label} ${density} result density matches virtual row geometry`);
+    }
+    await page.keyboard.press('F4');
+    const detail = page.getByRole('region', { name: '单元格详情', exact: true });
+    await detail.waitFor();
+    const previousDetail = await detail.locator('pre').textContent();
+    await page.keyboard.press('ArrowDown');
+    check(await detail.locator('pre').textContent() !== previousDetail, `${label} F4 keeps grid navigation and follows the active cell`);
+    await page.locator('.dbx-gc[aria-colindex="5"]').first().click();
+    await detail.getByRole('button', { name: 'JSON 格式化', exact: true }).click();
+    check((await detail.locator('pre').textContent()).includes('主数据同步校验'), `${label} long JSON can be read and formatted in the inspector`);
+    check((await detail.locator('pre').boundingBox()).height >= 40, `${label} docked JSON keeps a readable body`);
+    if (material === 'glass') await shot(label + '-数据库长值详情');
+    await detail.getByRole('button', { name: '关闭详情', exact: true }).click();
+    check(await page.locator('.dbx-grid').evaluate(grid => grid.scrollWidth > grid.clientWidth), `${label} wide results scroll within the grid`);
+    await page.getByRole('button', { name: '显示选项', exact: true }).click();
+    await page.getByRole('menuitem', { name: /结果列布局/ }).click();
+    const columns = page.getByRole('dialog', { name: '结果列布局', exact: true });
+    await columns.getByRole('searchbox', { name: '查找结果列' }).fill('detail_json');
+    check(await columns.locator('.dbx-column-list > div').count() === 1, `${label} column layout supports searchable fields`);
+    await columns.getByRole('button', { name: '完成', exact: true }).click();
+    await page.locator('.dbx-result-secondary > summary:visible').click();
+    await page.getByRole('button', { name: '查询设置', exact: true }).waitFor();
+    await page.locator('.dbx-result-secondary > summary:visible').click();
+    await page.getByRole('button', { name: '放大结果区', exact: true }).click();
+    check(!await split.isVisible(), `${label} result focus mode hides the editor splitter`);
+    await page.getByRole('button', { name: '恢复 SQL 与结果分屏', exact: true }).click();
+    await split.waitFor();
+    await page.getByRole('button', { name: '筛选已加载行', exact: true }).click();
+    const filter = page.getByRole('textbox', { name: '在结果中筛选', exact: true });
+    await filter.fill('no-match-qa');
+    await page.getByText('筛选后没有匹配的行', { exact: true }).waitFor();
+    check((await page.locator('.dbx-result-view-state').textContent()).includes('匹配 0 / 已加载 3 行'), `${label} filter scope and empty results are explicit`);
+    await filter.press('Escape');
     {
       await page.locator('.dbx-editor .view-line').getByText(/TEST_TABLE/).first().click();
       await page.getByRole('button', { name: /^主子表联查 ·/ }).click();
@@ -232,7 +352,8 @@ try {
         check(await menu.evaluate((el, query) => matchMedia(query).matches &&
           getComputedStyle(el).backdropFilter === 'none' &&
           getComputedStyle(document.querySelector('.app-shell')).backgroundImage === 'none' &&
-          getComputedStyle(document.querySelector('.wb-root .wb-tree')).backgroundImage === 'none', `(${feature}: ${value})`), `${label} ${feature} makes shell and popup opaque`);
+          getComputedStyle(document.querySelector('.wb-root .wb-tree')).backgroundColor.startsWith('rgb(') &&
+          getComputedStyle(document.querySelector('.wb-layout')).backgroundColor.startsWith('rgb('), `(${feature}: ${value})`), `${label} ${feature} makes shell and popup opaque`);
       }
       await cdp.send('Emulation.setEmulatedMedia', { features: [] });
       await cdp.detach();
@@ -256,11 +377,24 @@ try {
       const alternative = document.querySelector('.settings-appearance-preview:not([data-material="' + document.documentElement.dataset.uiStyle + '"])');
       const style = selector => getComputedStyle(document.querySelector(selector));
       return !!alternative && getComputedStyle(current.querySelector('.appearance-preview-window')).backgroundImage === style('.app-shell').backgroundImage &&
+        getComputedStyle(current.querySelector('.appearance-preview-chrome')).backgroundColor === style('.app-topbar').backgroundColor &&
         getComputedStyle(current.querySelector('.appearance-preview-nav')).backgroundColor === style('.wb-root .wb-tree').backgroundColor &&
         getComputedStyle(alternative.querySelector('.appearance-preview-nav')).backgroundColor !== style('.wb-root .wb-tree').backgroundColor;
     }), `${label} settings preview uses the same material surfaces`);
+    const materialInfo = page.getByRole('button', {name:'「界面材质」的详细说明', exact:true});
+    await materialInfo.click();
+    check(await page.locator('.ui-info-popover').evaluate(el =>
+      getComputedStyle(el).backdropFilter.includes('blur') === (document.documentElement.dataset.uiStyle === 'glass')),
+    `${label} settings information uses the selected floating material`);
+    await materialInfo.click();
+    await page.locator('.ui-info-popover').waitFor({state:'hidden'});
     await shot(label + '-设置');
     await page.locator('.wb-settings-menu button').filter({ hasText: '存储与性能' }).click();
+    const autoClean = page.getByRole('switch', { name: '空闲时自动清理', exact: true });
+    check(await autoClean.getAttribute('aria-checked') === 'true' &&
+      await hasFill(autoClean, glass ? 'hsl(var(--selection-bg))' : 'hsl(var(--primary))') &&
+      await hasFill(autoClean.locator('.sw-thumb'), glass ? 'hsl(var(--selection-marker))' : 'white'),
+    `${label} enabled settings switch uses the appropriate material`);
     check(await hasFill(page.locator('.storage-nav [aria-pressed="true"]'), 'hsl(var(--selection-bg))'), `${label} storage navigation uses the shared selection`);
     await navigate('元数据'); await page.locator('.meta-workbench').waitFor();
     const search = page.getByRole('textbox', { name: '搜索元数据组件', exact: true });
@@ -280,7 +414,9 @@ try {
     await shot(label + '-元数据');
     await page.setViewportSize({ width: 560, height: 800 });
     await page.getByRole('button', { name: '打开元数据资源', exact: true }).click();
-    const drawer = page.getByRole('dialog', { name: '元数据资源', exact: true }); await drawer.waitFor(); await shot(label + '-元数据资源-560');
+    const drawer = page.getByRole('dialog', { name: '元数据资源', exact: true }); await drawer.waitFor();
+    if (glass) check(await hasFill(drawer, 'var(--material-drawer)'), `${label} metadata drawer follows the workbench drawer palette`);
+    await shot(label + '-元数据资源-560');
     await page.keyboard.press('Escape'); await drawer.waitFor({ state: 'hidden' });
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} narrow metadata drawer works without page overflow`);
     check(await page.evaluate(() => window.materialViolations.length === 0), `${label} packaged CSP has no violations`);
@@ -333,22 +469,35 @@ try {
           Math.abs(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left) < 0.5
         ), `${label} ${key} workbench leaves no space for the hidden shared sidebar`);
       }
-      if (key === 'logs') check(await page.locator('.lg-list').evaluate(el => getComputedStyle(el).boxShadow === 'none' &&
-        getComputedStyle(el).backdropFilter === 'none' &&
-        getComputedStyle(el.closest('.lg-left')).borderRightColor === 'rgba(0, 0, 0, 0)'), `${label} log list and detail share a flat reading surface`);
+      if (key === 'logs') {
+        check(await page.locator('.lg-list').evaluate(el => getComputedStyle(el).boxShadow === 'none' &&
+          getComputedStyle(el).backdropFilter === 'none'), `${label} log list remains a flat reading surface`);
+        if (glass) check(await hasFill(page.locator('.lg-list'), 'hsl(var(--card))') &&
+          await hasFill(page.locator('.lg-head-wrap'), 'hsl(var(--background))'), `${label} log reading and control surfaces use the glass palette`);
+      }
+      if (key === 'meta' && glass) check(await hasFill(page.locator('.meta-resource-panel:not(.is-drawer)'), 'color-mix(in srgb, var(--material-shell) 62%, var(--material-resource))') &&
+        await hasFill(page.locator('.meta-resource-panel .meta-side'), 'transparent'), `${label} metadata sidebar paints a single shell-toned surface`);
       if (key === 'logs') check(await hasFill(page.locator('.lg-chip[data-on]').first(), 'hsl(var(--selection-bg))'), `${label} log source filter uses the shared selection`);
+      if (key === 'logs') {
+        const selectedMode = page.locator('.ux-segment button[aria-pressed="true"]');
+        check(await hasFill(selectedMode, glass ? 'hsl(var(--selection-bg))' : 'hsl(var(--primary))'),
+          `${label} log mode selection uses the appropriate material`);
+      }
       if (['files', 'db', 'meta'].includes(key)) {
         const tabs = page.locator('.wb-root :is(.wb-tab, .wb-ptab, .dbx-rtab, .meta-document-tab, .vc-mode-btn):visible');
-        check(await tabs.evaluateAll(elements => elements.length > 0 && elements.every(el => {
+        check(await tabs.evaluateAll((elements, glass) => elements.length > 0 && elements.every(el => {
           const style = getComputedStyle(el);
-          return style.borderTopLeftRadius === style.getPropertyValue('--r-control').trim() && style.borderBottomLeftRadius === '0px';
-        })), `${label} ${key} workbench tabs use the shared small radius and straight baseline`);
+          const radius = style.getPropertyValue('--r-control').trim();
+          return style.borderTopLeftRadius === radius && style.borderBottomLeftRadius === (glass ? radius : '0px') &&
+            (!glass || style.boxShadow === 'none');
+        }), glass), `${label} ${key} workbench tabs use the selected material treatment`);
       }
       if (key === 'svn') {
-        check(await page.locator('.vc-mode .vc-mode-btn[aria-current="page"]').evaluate(el => {
+        check(await page.locator('.vc-mode .vc-mode-btn[aria-current="page"]').evaluate((el, glass) => {
           const style = getComputedStyle(el);
+          if (glass) return style.borderBottomLeftRadius === style.getPropertyValue('--r-control').trim() && style.boxShadow === 'none';
           return style.borderBottomLeftRadius === '0px' && style.boxShadow.includes('inset');
-        }), `${label} version view has an active baseline`);
+        }, glass), `${label} version view uses the selected material treatment`);
       }
       await shot(label+'-'+key+'-整体外壳');
       if(key==='files') {
@@ -356,6 +505,13 @@ try {
         await page.getByLabel('快速导航输入', {exact:true}).fill('Demo');
         const match = page.locator('.qp-title mark').first();
         check(await hasFill(match, 'hsl(var(--selection-marker) / .18)'), `${label} search text match uses the shared teal tint`);
+        if (glass) {
+          await page.getByRole('button', {name:'完整搜索', exact:true}).click();
+          const scope = page.getByRole('button', {name:/^全部工程/, pressed:true});
+          check(await hasFill(scope, 'hsl(var(--selection-bg))') &&
+            await scope.evaluate(el => getComputedStyle(el).borderTopColor === 'rgba(0, 0, 0, 0)'),
+          `${label} full search scope has a soft fill without a hard border`);
+        }
         await page.keyboard.press('Escape');
         {
           const activeRow = page.locator('.wb-tree .wb-row[data-active]').first();
@@ -390,9 +546,17 @@ try {
         await page.getByRole('tab',{name:'问题',exact:true}).click();
       }
       if (theme === 'light' && material === 'classic' || theme === 'dark' && material === 'glass') {
-        for(const width of [1024,560]) {
+        for(const width of key === 'files' ? [1024,560,400] : [1024,560]) {
           await page.setViewportSize({width,height:800});
-          if(await page.getByRole('button',{name:/^关闭(资源侧栏|设置分类)$/,exact:false}).isVisible())await page.getByRole('button',{name:/^关闭(资源侧栏|设置分类)$/,exact:false}).click();
+          if(width<=560) {
+            await page.locator('.wb-side-backdrop').waitFor({state:'hidden'});
+            check(!await page.locator('.wb-tree-close').isVisible(), `${label} ${key} ${width}px document opens without a resource drawer`);
+            const reachable = await page.locator('.app-topbar button:visible:enabled').evaluateAll(buttons => buttons.every(button => {
+              const rect = button.getBoundingClientRect();
+              return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+            }));
+            check(reachable, `${label} ${key} ${width}px header controls can be clicked without overlap`);
+          }
           check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&parseFloat(getComputedStyle(document.querySelector('.wb-root')).borderBottomLeftRadius)===14),`${label} ${key} ${width}px shell stays within the viewport`);
           if(width===560)await shot(label+'-'+key+'-整体外壳-560');
         }

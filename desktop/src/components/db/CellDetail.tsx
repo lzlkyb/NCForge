@@ -35,7 +35,7 @@ export interface LobLoader {
  * `UAPBD_LOG_H.JSON` 就是），这里给一键解码视图。解码只影响这一屏，
  * 「复制原值」拿到的始终是库里的原串。
  */
-export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }: {
+export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose, keepGridFocus = false }: {
   column: ColumnMeta | null;
   zh?: string;
   row: number | null;
@@ -45,6 +45,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
   /** 产生这一格的 SQL：用来生成「在 SQL 里解码」的模板。不传就没有这个入口。 */
   sql?: string;
   onClose: () => void;
+  keepGridFocus?: boolean;
 }) {
   const [mode, setView] = useState<"auto" | "raw" | "json" | "whitespace" | "decoded">("auto");
   const [encoding, setEncoding] = useState<TextEncoding | undefined>();
@@ -74,7 +75,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
   const decodedShown = useMemo(()=>decoded ? (decoded.json ? prettyJson(decoded.text) ?? decoded.text : decoded.text) : null,[decoded]);
   const onlyWhitespace=!empty && value!==null && text.length>0 && !/\S/.test(text);
   const valueInfo=empty ? "" : value===null ? "NULL · 数据库空值" : text.length===0 ? "空字符串 · 0 字符"
-    : binary ? "" : `${onlyWhitespace ? "仅空白字符 · " : ""}${text.length} 字符${full ? " · 完整值" : preview ? " · 预览" : ""}`;
+    : binary ? "" : `${onlyWhitespace ? "仅空白字符 · " : ""}${text.length} 字符${full?.truncated ? " · 已达读取上限" : full ? " · 完整值" : preview ? " · 预览" : ""}`;
   const shown=view==="decoded" ? decodedShown ?? text : view==="json" ? pretty ?? text : view==="whitespace" ? text.replace(/[\t\r\n ]/g,c=>c===" " ? "·" : c==="\t" ? "⇥" : c==="\r" ? "␍" : "↵\n") : text;
   useEffect(()=>{
     reqRef.current++;
@@ -84,14 +85,10 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
     setLoadError(null);
     setLoading(false);
   },[column?.name,row,value]);
-  // 放大到 Modal 时内容会被 portal 重建，焦点必须跟着重落一次：Modal 的焦点陷阱
-  // 挂载时把焦点给「第一个可聚焦元素」，DOM 顺序上那是「关闭详情」，键盘用户
-  // 放大后一按回车就把面板关了。CellDetail 的 effect 晚于子组件 Modal 的 effect，
-  // 所以这里用普通 useEffect 就能盖住陷阱的初始聚焦。
+  // Docked details keep keyboard focus on the grid. The modal needs its own reading focus.
   useEffect(()=>{
-    contentRef.current?.focus({preventScroll:true});
-    contentRef.current?.scrollIntoView?.({block:"nearest",inline:"nearest"});
-  },[expanded]);
+    if (expanded || !keepGridFocus) contentRef.current?.focus({preventScroll:true});
+  },[expanded,keepGridFocus]);
 
   const loadFull = async () => {
     if (!lob?.canLoad || loading || full) return;
@@ -118,24 +115,29 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
   const panel = (
     <div className="dbx-detail" data-binary={binary || undefined} data-expanded={expanded || undefined} role="region" aria-label="单元格详情" onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();if(expanded) setExpanded(false);else onClose();}}}>
       <div className="hd">
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div>
           {empty || !column ? (
             <span className="dbx-muted">选择单元格查看完整原值</span>
           ) : (
             <>
               <b>{column.name.toLowerCase()}</b>
               <div className="s" id={infoId}>
-                {[zh, column.type, `第 ${row} 行`, valueInfo].filter(Boolean).join(" · ")}
+                {[`第 ${row} 行`, zh, column.type, valueInfo].filter(Boolean).join(" · ")}
               </div>
             </>
           )}
         </div>
-        {binary && <button type="button" className="dbx-ibtn" aria-label={expanded ? "退回侧栏" : "放大"} title={expanded ? "退回侧栏 · Esc" : "放大阅读"} onClick={() => setExpanded(!expanded)}><Icon name={expanded ? "collapse" : "expand"} size={16} /></button>}
+        <button type="button" className="dbx-btn ghost dbx-detail-expand" aria-pressed={expanded}
+          title={expanded ? "退回侧栏 · Esc" : "放大阅读"} onClick={() => setExpanded(!expanded)}>
+          <Icon name={expanded ? "collapse" : "expand"} size={16} />
+          {expanded ? "退回侧栏" : "放大"}
+        </button>
         <button type="button" className="dbx-ibtn" aria-label="关闭详情" title="关闭详情 · Esc" onClick={onClose}>
           <Icon name="close" size={16} />
         </button>
       </div>
-      {view!=="raw" && view!=="decoded" && <div className="dbx-detail-note" role="status">{view==="json" ? "JSON 仅格式化展示" : "· 空格　⇥ 制表符　␍ 回车　↵ 换行"}；“复制原值”保留数据库内容，“复制展示内容”只复制当前视图。</div>}
+      {/* 分隔用的是全角空格：写进 JSX 文本会被 eslint 判为 irregular whitespace，用转义而不是空格字面量。 */}
+      {view==="whitespace" && <div className="dbx-detail-note" role="status">{`· 空格\u3000⇥ 制表符\u3000␍ 回车\u3000↵ 换行`}</div>}
       {!binary && view==="decoded" && decoded && (
         <div className="dbx-detail-note" role="status">
           {describeDecoded(decoded)}。{decoded.json ? "已按 JSON 格式化；" : ""}这是解码后的内容，「复制原值」拿到的仍是库里的编码串。
@@ -164,7 +166,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
       <div className="ft">
         <button type="button" className="dbx-btn ghost" disabled={empty || value === null} onClick={() => void copyText(text, () => toast("已复制原值", "success"), (e) => toast(`复制失败：${e}`, "error"))}>
           <Icon name="copy" size={16} />
-          {binary && (preview && !full || full?.truncated) ? "复制原始预览" : "复制原值"}
+          {preview && !full || full?.truncated ? "复制原始预览" : "复制原值"}
         </button>
         {decoded && view==="decoded" && (
           <button type="button" className="dbx-btn ghost" data-on onClick={() => void copyText(decoded.text, () => toast("已复制解码结果", "success"), (e) => toast(`复制失败：${e}`, "error"))}>
@@ -197,12 +199,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
           JSON 格式化
         </button>
         <button type="button" className="dbx-btn ghost" data-on={view==="whitespace" || undefined} aria-pressed={view==="whitespace"} disabled={empty || !/\s/.test(text)} onClick={()=>setView(view==="whitespace" ? "raw" : "whitespace")}>显示空白</button>
-        <button type="button" className="dbx-btn ghost" data-on={expanded || undefined} aria-pressed={expanded}
-          title={expanded ? "退回侧栏（Esc）" : "在大窗口里查看，读长文本更舒服"}
-          onClick={() => setExpanded(!expanded)}>
-          <Icon name={expanded ? "collapse" : "expand"} size={16} />
-          {expanded ? "退回侧栏" : "放大"}
-        </button></>}
+        </>}
       </div>
     </div>
   );

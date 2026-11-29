@@ -30,6 +30,15 @@
   --dbx-grid-stripe: color-mix(in srgb, var(--color-card) 60%, var(--color-muted));
 }
 
+/* Sticky headers and gutters must stay opaque while grid cells scroll behind them. */
+html[data-ui-style="glass"] {
+  --dbx-band: hsl(var(--muted));
+  --dbx-command: hsl(var(--background));
+  --dbx-grid-header: hsl(var(--muted));
+  --dbx-grid-gutter: hsl(var(--muted));
+  --dbx-seam: var(--material-seam);
+}
+
 /* ── 环境色 ── */
 .e-dev { --env: var(--success); --env-ink: var(--success-ink); }
 .e-test { --env: var(--warning); --env-ink: var(--warning-ink); }
@@ -611,7 +620,7 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 /* 单行表头：名+排序caret 一行；类型窄列收进 title tooltip（ResultGridHeader 已带），
    列宽 ≥150px 才 inline 补显，避免「VARC/NUM」截断噪音。外框高度仍由 --dbx-head-h 定，JS 几何契约不变。 */
 .dbx-gh .t { display: none; margin-left: 6px; font-size: var(--dbx-fs-meta); line-height: inherit; color: hsl(var(--muted-foreground)); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-@container (min-width: 150px) { .dbx-gh .t { display: inline; } }
+@container (min-width: 190px) { .dbx-gh .t { display: inline; } }
 .dbx-gh .nm { overflow: hidden; text-overflow: ellipsis; display: inline; max-width: none; line-height: inherit; vertical-align: baseline; font-family:var(--font-mono); }
 .dbx-gh .nm::after { content: "↕"; margin-left: 4px; font-size: var(--dbx-fs-meta); opacity: .5; }
 .dbx-gh[aria-sort] .nm::after { content: none; }

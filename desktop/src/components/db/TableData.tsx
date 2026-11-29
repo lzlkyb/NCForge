@@ -23,6 +23,7 @@ import { TxBar, useDbTransaction } from "./TxBar";
 import { TableFilterBar } from "./TableFilterBar";
 import { compileFilter, loadFilter } from "../../lib/dbConditions";
 import { useRowDrafts } from "../../hooks/useRowDrafts";
+import { useResultColumnKeys } from "../../hooks/useResultColumnKeys";
 import { useTableEdits } from "../../hooks/useTableEdits";
 import { useTablePlan } from "../../hooks/useTablePlan";
 import { useSaveShortcut } from "../../hooks/useSaveShortcut";
@@ -86,6 +87,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
 
   // 新增行 / 待删除行都还在本地，写回时才落库。显示行 = 查询结果 + 新增草稿；放在这里是因为 `load` 的依赖数组要读到 `drafts.reset`。
   const page = data && "rows" in data ? data : null;
+  const columnKeys = useResultColumnKeys({ context: page?.context, columns: page?.columns ?? [], table: tableRef, fields: cols, enabled: active });
   const sources = useMemo(() => page && tableResultSources(page, tab.id, tableRef, pk, timeoutSec), [page, tab.id, tableRef, pk, timeoutSec]);
   const drafts = useRowDrafts(page?.rows ?? null, page?.columns.length ?? 0);
   // 格子级动作（改一格 / 撤回一格 / 批量粘贴 / 复制整行）收在一处，见 hooks/useTableEdits。
@@ -239,6 +241,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
       {page && <ResultContextNotice tabId={tab.id} context={page.context} />}
       {page && q && (
         <ResultTable editOwner={tab.id}
+          columnKeys={columnKeys}
           key={`${q.where}|${order}|${q.page}|${page.at}`}
           columns={page.columns}
           rows={viewRows}
@@ -271,7 +274,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
           blockedHint={tableBlockedHint({ readonly, isView, pk })}
           tools={<>
             {baseline && <ResultBaselineSummary />}
-            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={16} aria-hidden="true" />新增行</button>
+            <button type="button" className="dbx-btn ghost" aria-label="新增行" title="新增行" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={16} aria-hidden="true" /><span className="dbx-action-label">新增行</span></button>
           </>}
           foot={
             <>
@@ -280,7 +283,8 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
                 onTogglePreview={() => setPreview(!preview)} onSave={() => void save()} />
               {preview && <TableChangePreview changes={changes} columns={page.columns} rows={page.rows} pk={pk} zh={zh}
                 target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={edits.undoChange} />}
-              <TableDataFooter rows={page.rows.length} pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
+              <TableDataFooter rows={page.rows.length} elapsedMs={page.ms} related={!!tab.trail?.length}
+                pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
                 previousDisabled={saving || loading || q.page===0} nextDisabled={saving || loading || !page.hasNext}
                 onPrevious={()=>void navTo({...q,page:q.page-1})} onNext={()=>void navTo({...q,page:q.page+1})}
                 hint={tableFootHint({ readonly, isView, pk, editable, timeoutSec })} />

@@ -193,21 +193,17 @@ it("右键第一项是「查看完整值」，点它才打开详情面板", asyn
   expect(host.querySelector(".dbx-detail")).not.toBeNull();
 });
 
-/** 详情不再「粘住」布局：点到别的格子就收起；点同一格不误关。 */
-it("详情打开后点其它格自动收起，点同一格保持打开", async () => {
+it("F4 打开详情后仍可用方向键移动，面板跟随当前单元格", async () => {
   await act(async()=>{root=createRoot(host);root.render(<ResultTable columns={columns} rows={[["a",1],["b",2]]} meta="2 行" table="T" />);});
-  const openDetailOn = async (id: string) => {
-    const cell = host.querySelector<HTMLElement>(id)!;
-    act(()=>{cell.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));});
-    await act(async()=>{cell.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:10,clientY:10}));});
-    await act(async()=>{[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')][0].click();});
-    return cell;
-  };
-  const first = await openDetailOn("#dbx-cell-0-0");
-  expect(host.querySelector(".dbx-detail")).not.toBeNull();
-  act(()=>{first.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));});
-  expect(host.querySelector(".dbx-detail")).not.toBeNull();
-  const other = host.querySelector<HTMLElement>("#dbx-cell-1-0")!;
-  act(()=>{other.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));});
+  const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
+  act(()=>{host.querySelector("#dbx-cell-0-0")!.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));});
+  const key = (key: string) => act(() => { grid.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true})); });
+  key("F4");
+  expect(host.querySelector(".dbx-detail pre")?.textContent).toBe("a");
+  expect(document.activeElement).toBe(grid);
+  key("ArrowDown");
+  expect(host.querySelector(".dbx-detail pre")?.textContent).toBe("b");
+  expect(host.querySelector(".dbx-detail .s")?.textContent).toContain("第 2 行");
+  act(() => { host.querySelector<HTMLButtonElement>('[aria-label="关闭详情"]')!.click(); });
   expect(host.querySelector(".dbx-detail")).toBeNull();
 });

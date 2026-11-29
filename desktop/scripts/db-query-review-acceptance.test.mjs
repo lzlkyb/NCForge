@@ -89,7 +89,12 @@ test("采购到货复查从结果保存模板，经历史换库和参数后核�
     const layout = page.getByRole("dialog", { name: "结果列布局" });
     await layout.locator("label").filter({ hasText: "NNUM" }).locator("input").uncheck();
     await layout.getByRole("button", { name: "完成", exact: true }).click();
-    const openSource = () => page.getByRole("button", { name: "查看查询来源", exact: true }).click();
+    const openResultAction = async name => {
+      const button = page.getByRole("button", { name, exact: true });
+      if (!await button.isVisible()) await page.locator(".dbx-result-secondary > summary").filter({ visible: true }).click();
+      await button.click();
+    };
+    const openSource = () => openResultAction("查看查询来源");
     await openSource();
     await page.getByRole("dialog", { name: "查询来源" }).getByRole("button", { name: "保存为模板" }).click();
     const save = page.getByRole("dialog", { name: "保存为查询模板" });
@@ -118,7 +123,7 @@ test("采购到货复查从结果保存模板，经历史换库和参数后核�
     await page.getByRole("gridcell", { name: "DH-RECHECK", exact: true }).waitFor();
     assert.equal(await page.getByRole("gridcell", { name: "52", exact: true }).count(), 0);
     assert.equal(await page.getByRole("gridcell", { name: "48", exact: true }).count(), 0);
-    await page.getByRole("button", { name: "固定当前结果为对照 A" }).click();
+    await openResultAction("固定当前结果为对照 A");
 
     await openSource();
     await page.getByRole("dialog", { name: "查询来源" }).getByRole("button", { name: "复查", exact: true }).click();
@@ -141,7 +146,7 @@ test("采购到货复查从结果保存模板，经历史换库和参数后核�
       ["db_exec_bound", "test", ["DH-RECHECK", { number: "1" }]],
       ["db_exec_bound", "prod", ["DH-RECHECK", { number: "1" }]],
     ]);
-    await page.getByRole("button", { name: "比对当前结果与对照 A" }).click();
+    await openResultAction("比对当前结果与对照 A");
     const comparison = page.getByRole("region", { name: "查询结果比对" });
     await comparison.getByLabel("VBILLCODE", { exact: true }).check();
     await comparison.getByText("显示 1 / 1 条差异", { exact: true }).waitFor();

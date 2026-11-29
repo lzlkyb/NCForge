@@ -165,6 +165,7 @@ const GridCell = memo(function GridCell({ r, i, height, col, model }: GridCellPr
       style={wrap ? { ...cellStyle(k), height } : cellStyle(k)}
       role="gridcell"
       aria-colindex={vi + 2}
+      data-frozen={col.frozen || undefined}
       data-value-kind={valueKind}
       title={codec.title(v, k, width)}
       aria-label={valueKind === "null" ? "NULL，数据库空值" : valueKind === "empty" ? "空字符串，0 字符" : valueKind === "whitespace" ? `仅空白字符，${String(v).length} 字符` : undefined}

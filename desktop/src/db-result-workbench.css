@@ -36,8 +36,7 @@
   .dbx-result-tools { gap:3px; }
   .dbx-result-tools .dbx-btn.ghost { min-width:0; }
   .dbx-result-tools > .dbx-btn[aria-label="导出"] { width:28px;padding:0; }
-  .dbx-result-panes .dbx-result-tools .dbx-transfer-split .dbx-transfer-action-label { display:inline;font-size:0; }
-  .dbx-result-tools .dbx-transfer-action-count { font-size:var(--dbx-fs-meta); }
+  .dbx-result-panes .dbx-result-tools .dbx-transfer-split .dbx-transfer-action-label { display:none; }
   .dbx-result-tools .dbx-edit-status-action { max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
   .dbx-result-tools .dbx-transfer-split > .dbx-btn { padding-inline:5px; }
 }
@@ -62,8 +61,7 @@
 .dbx-rset > .dbx-rtabs { flex:none;max-width:100%;height:var(--h-control);border-bottom:1px solid var(--dbx-seam);background:var(--dbx-command); }
 .dbx-rset > .dbx-rtabs .dbx-rtab { height:100%;font-size:var(--dbx-fs-meta); }
 .dbx-rbar.dbx-result-tools {
-  flex-wrap:nowrap;gap:4px;min-height:var(--h-toolbar);padding:calc(var(--gap-control) / 2) var(--gap-control);
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+  position:relative;flex-wrap:wrap;gap:4px;min-height:var(--h-toolbar);padding:calc(var(--gap-control) / 2) var(--gap-control);
   background:var(--dbx-command);border-bottom:1px solid var(--dbx-grid-rule);
 }
 .dbx-result-tools > :not(.dbx-sp,.dbx-result-filter,.meta) { flex-shrink:0; }
@@ -71,6 +69,27 @@
 .dbx-result-tools .dbx-filter-trigger { width:auto;padding-inline:7px; }
 .dbx-result-tools .dbx-result-filter { width:160px;min-width:88px;max-width:100%; }
 .dbx-result-tools .dbx-btn.ghost { width:auto;padding-inline:7px; }
+.dbx-result-secondary > summary { display:grid;place-items:center;list-style:none;cursor:pointer; }
+.dbx-result-secondary > summary::-webkit-details-marker { display:none; }
+.dbx-result-secondary[open] > summary { background:hsl(var(--selection-bg));color:hsl(var(--selection-fg)); }
+.dbx-result-secondary-actions {
+  position:absolute;z-index:8;inset-block-start:100%;inset-inline-end:var(--gap-control);
+  display:flex;align-items:center;flex-wrap:wrap;gap:var(--gap-control);max-width:calc(100% - 2 * var(--gap-control));
+  padding:var(--gap-control);border:1px solid hsl(var(--border-subtle));border-radius:var(--r-menu);
+  background:hsl(var(--popover));box-shadow:var(--sh-pop);
+}
+.dbx-result-position {
+  display:flex;align-items:center;flex-wrap:wrap;gap:var(--gap-control);margin-inline-start:auto;
+  padding-inline:var(--gap-control);min-height:var(--h-control);color:hsl(var(--muted-foreground));
+  font-size:var(--dbx-fs-meta);font-variant-numeric:tabular-nums;
+}
+.dbx-result-position:empty { display:none; }
+.dbx-related-path > span { display:inline-flex;align-items:center;gap:var(--gap-control); }
+.dbx-related-path > strong { color:hsl(var(--foreground));font-weight:600; }
+.dbx-related-path > button { margin-inline-start:auto; }
+.dbx-column-dialog > input[type="search"] { width:100%;margin-block:var(--gap-control); }
+.dbx-column-list .dbx-column-name { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.dbx-column-name small { margin-inline-start:var(--gap-control);color:hsl(var(--muted-foreground));font-size:var(--dbx-fs-meta); }
 .dbx-result-view-state { display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;flex:none;padding:5px 10px;border-bottom:1px solid hsl(var(--border));font-size:var(--dbx-fs-meta);background:hsl(var(--chrome));color:hsl(var(--muted-foreground)); }
 .dbx-result-view-state .dbx-localhint { color:hsl(var(--muted-foreground));white-space:normal; }
 .dbx-result-view-state .dbx-lk { margin-left:auto; }
@@ -95,6 +114,9 @@
 }
 @container workbench-document (max-width:620px) {
   .dbx-result-head { gap:4px;padding-right:6px; }
+  .dbx-result-tools .dbx-filter-trigger > span,.dbx-result-tools .dbx-transfer-action-label { display:none; }
+  .dbx-rbar.dbx-result-tools .dbx-transfer-split > .dbx-btn { padding-inline:var(--gap-control); }
+  .dbx-result-tools > .dbx-btn[aria-label="导出"] { width:var(--h-icon);padding:0; }
 }
 @media (forced-colors:active) {
   .dbx-source-popover { border:1px solid CanvasText; }

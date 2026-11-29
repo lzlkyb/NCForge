@@ -119,7 +119,15 @@ export function TablePage({ tab }: { tab: TableTab }) {
           此表页属于 {tab.schema}，当前默认 schema 已是 {currentSchema}：数据仍读写 {tab.schema}；结构/索引/DDL 与导入等按当前 schema 取字典或写数据的入口已停用，避免串表。切回 {tab.schema} 或重新打开本表即可恢复。
         </div>
       )}
-      {tab.trail?.length ? <nav className="dbx-read-status" aria-label="关联浏览路径">{tab.trail.map((step,i)=><button type="button" className="dbx-lk" key={`${step.tabId}:${i}`} onClick={()=>returnTo(step)}>{step.label} → </button>)}{tab.table}<button type="button" className="dbx-btn" onClick={()=>returnTo(tab.trail![tab.trail!.length-1])}>返回上一表</button></nav>:null}
+      {tab.trail?.length ? <nav className="dbx-read-status dbx-related-path" aria-label="关联浏览路径">
+        <Icon name="relation" size={16} />
+        {tab.trail.map((step, index) => <span key={`${step.tabId}:${index}`}>
+          <button type="button" className="dbx-lk" onClick={() => returnTo(step)}>{step.label}</button>
+          <Icon name="chevronRight" size={16} />
+        </span>)}
+        <strong aria-current="page">{tab.table}</strong>
+        <button type="button" className="dbx-btn ghost" onClick={() => returnTo(tab.trail![tab.trail!.length - 1])}>返回上一表</button>
+      </nav> : null}
       <div className="dbx-subtabs" role="tablist" aria-label="数据库对象视图">
         <span className="title">
           <Icon name={objectIcon.icon} tone={objectIcon.tone} size={16} />

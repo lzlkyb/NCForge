@@ -22,7 +22,7 @@ import { ViewActivityContext } from "../../lib/viewActivity";
 export type ResultFixActions = { find: (entry: ResultEntry) => Promise<SqlQuickFix[]>; apply: (entry: ResultEntry, fix: SqlQuickFix) => void };
 
 /** SQL 控制台下半：每条语句一个结果标签 + 执行计划 + 输出。 */
-export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active = true, onLocate, onFillSql, fixes, onReviewOriginal }: { tab: SqlTab; height: number; active?: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; fixes?: ResultFixActions; onReviewOriginal?:(sql:string)=>void }) {
+export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active = true, onLocate, onFillSql, fixes, onReviewOriginal, expanded, onToggleExpanded }: { tab: SqlTab; height: number; active?: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; fixes?: ResultFixActions; onReviewOriginal?:(sql:string)=>void; expanded?: boolean; onToggleExpanded?: () => void }) {
   const tab = useDbSelector(state => {
     const live = state.tabs.find(candidate => candidate.id === seed.id);
     return live?.kind === "sql" ? live : seed;
@@ -75,7 +75,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
         <Icon name={r.cancelled ? "stop" : r.kind === "error" ? "alert" : r.kind === "rows" ? "database" : "check"} size={16} />
         {r.pinned && <span className="dbx-cnt">已固定</span>}
         {name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{kindLabel}</span></> : kindLabel}
-        {table && <span className="dbx-result-tab-table">{table}</span>}
+        {table && <span className="dbx-result-tab-table">· {table}</span>}
         {r.kind === "rows" && (r.sets?.length ?? 0) > 1 && <span className="dbx-cnt">{r.sets!.length} 个结果集</span>}
         {r.kind !== "rows" && <span className={r.kind === "error" && !r.cancelled ? "bad" : undefined}>{summaryOf(r)}</span>}
       </> };
@@ -125,6 +125,9 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
           const label = mode === "tabs" ? "标签" : "双栏";
           return <button key={mode} type="button" aria-label={label} title={label} aria-pressed={layout === mode} onClick={() => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] })}><Icon name={mode === "tabs" ? "panel" : "columns"} size={16} /></button>;
         })}</div>}
+        {onToggleExpanded && <button type="button" className="dbx-ibtn" aria-pressed={!!expanded}
+          aria-label={expanded ? "恢复 SQL 与结果分屏" : "放大结果区"} title={expanded ? "恢复分屏" : "放大结果区"}
+          onClick={onToggleExpanded}><Icon name={expanded ? "collapse" : "expand"} size={16} /></button>}
         {tab.results.length > 0 && <button type="button" className="dbx-ibtn" disabled={isRunning(tab)} aria-label="释放查询结果" title="释放已读取结果，保留 SQL 和事务" onClick={() => void release()}><Icon name="close" size={16}/></button>}
       </div>
       <div className="dbx-result-view" id={`${prefix}-panel`} role="tabpanel" tabIndex={0} aria-labelledby={resultTabId(prefix, view)}>

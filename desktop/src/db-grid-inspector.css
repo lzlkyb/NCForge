@@ -1,10 +1,46 @@
 .dbx-grid-instructions { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
-.dbx-header-action { display:block;width:100%;height:100%;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer; }
-.dbx-gh[data-has-menu] .dbx-header-action { width:calc(100% - 18px); }
+.dbx-header-action { display:flex;align-items:center;width:100%;height:100%;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer; }
+.dbx-gh[data-has-menu]:is(:hover,:focus-within) .dbx-header-action { width:calc(100% - 18px); }
+.dbx-header-action .nm { flex:0 0 auto;max-width:100%; }
+.dbx-column-keys { display:inline-flex;align-items:center;flex:none;gap:calc(var(--gap-control) / 3);margin-inline-end:calc(var(--gap-control) / 2); }
+/* 约束标记用文字而不是图形：列头只有约 12px 的位置，钥匙/链接缩到这个尺寸会糊成一团，
+   而两字母缩写的笔画在这个字号下仍完整。字号随密度走（em）但下限卡 10px —— compact 密度下列头
+   正文 12px，纯 em 会掉到 9.4px，那是本仓库 UI 约定里禁止的字号。 */
+.dbx-key-badge { display:inline-flex;align-items:center;justify-content:center;flex:none;
+  min-width:1.9em;height:1.5em;padding:0 .3em;border:1px solid color-mix(in srgb,currentColor 34%,transparent);
+  border-radius:3px;background:color-mix(in srgb,currentColor 12%,transparent);
+  font-family:var(--font-mono);font-size:max(10px,.78em);font-weight:700;line-height:1;letter-spacing:.02em; }
+.dbx-header-action:has(.dbx-column-keys) .nm { flex:0 1 auto;min-width:0;white-space:nowrap; }
+.dbx-column-keys [data-key-kind="P"] { color:hsl(var(--icon-amber)); }
+.dbx-column-keys [data-key-kind="R"] { color:hsl(var(--icon-slate)); }
+.dbx-column-keys [data-key-kind="U"] { color:hsl(var(--muted-foreground)); }
+.dbx-column-keys [data-key-kind="NC"] { color:hsl(var(--icon-violet)); }
+/* 高对比模式下 color-mix 会被系统色板顶掉，只留边框保证「这是个标记」还看得出来。 */
+@media (forced-colors:active) { .dbx-key-badge { background:none;border-color:currentColor; } }
+.dbx-key-source { margin:0;color:hsl(var(--muted-foreground));font-family:var(--font-mono);overflow-wrap:anywhere; }
+.dbx-key-details { display:grid;gap:var(--gap-control);padding-block:var(--gap-control);overflow-wrap:anywhere; }
+@container (max-width: 92px) {
+  .dbx-header-action:has(.dbx-column-keys) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;
+    row-gap:calc(var(--gap-control) / 3);line-height:1.15;
+  }
+  .dbx-column-keys { grid-column:1 / -1;margin:0; }
+  .dbx-header-action:has(.dbx-column-keys) .so { margin-inline-start:calc(var(--gap-control) / 3); }
+}
+.dbx-header-action .t { min-width:0; }
+.dbx-header-action .so { display:none;flex:none;margin-inline-start:var(--gap-control); }
+.dbx-chevron-up { transform:rotate(180deg); }
+.dbx-gh:is([aria-sort],:hover,:focus-within) .dbx-header-action .so { display:flex; }
+.dbx-gh:is([aria-sort],:hover,:focus-within) .dbx-header-action .nm { flex:0 1 auto; }
+.dbx-gh .dbx-header-action .nm::after { content:none; }
 .dbx-header-action:focus-visible { outline:2px solid hsl(var(--ring));outline-offset:-2px; }
-.dbx-header-menu { position:absolute;inset-inline-end:2px;top:calc((var(--dbx-head-h) - 24px) / 2);display:grid;place-items:center;width:22px;height:24px;padding:0;border:0;border-radius:var(--r-control);background:none;color:hsl(var(--muted-foreground));cursor:pointer;opacity:.55; }
+.dbx-header-menu { position:absolute;inset-inline-end:2px;top:calc((var(--dbx-head-h) - 24px) / 2);display:grid;place-items:center;width:22px;height:24px;padding:0;border:0;border-radius:var(--r-control);background:none;color:hsl(var(--muted-foreground));cursor:pointer;opacity:0; }
 .dbx-gh:hover .dbx-header-menu,.dbx-gh:focus-within .dbx-header-menu { opacity:1; }
 .dbx-header-menu:hover { color:hsl(var(--foreground));background:hsl(var(--secondary)); }
+@media (hover:none) {
+  .dbx-gh[data-has-menu] .dbx-header-action { width:calc(100% - 18px); }
+  .dbx-header-menu { opacity:1; }
+}
 .dbx-grid .dbx-value-placeholder { color:hsl(var(--muted-foreground));font-size:var(--dbx-fs-meta);font-style:italic;user-select:none; }
 /* 大文本角标：没有详情入口时的退路（只有它，点不了）。
    绝对定位的小圆点，不占文字宽度；复制走 rows 数据而不是 DOM，不会带上它。 */
@@ -30,9 +66,14 @@
 .dbx-detail .hd { align-items:flex-start; }
 .dbx-detail .hd b { overflow-wrap:anywhere; }
 .dbx-detail .hd .s { line-height:1.5;overflow-wrap:anywhere; }
+.dbx-detail .hd > div { flex:1;min-width:0; }
+.dbx-detail .hd > button { flex:none; }
+.dbx-detail .dbx-detail-expand { gap:var(--gap-control); }
+.dbx-detail > button[aria-pressed] { align-self:flex-start;margin-inline-start:var(--gap-control); }
 .dbx-detail pre { min-height:0;font-size:var(--dbx-fs-body);line-height:1.55;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;tab-size:4;scrollbar-gutter:stable; }
 .dbx-detail pre:focus-visible { outline:2px solid hsl(var(--ring));outline-offset:-2px; }
-.dbx-detail .ft { align-items:center; }
+.dbx-detail .ft { align-items:center;flex:none;flex-wrap:nowrap;overflow-x:auto; }
+.dbx-detail .ft > button { flex:none;white-space:nowrap; }
 .dbx-detail-status { display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;min-height:30px;padding:3px 8px;border-bottom:1px solid hsl(var(--border));color:hsl(var(--muted-foreground));font-size:var(--dbx-fs-meta); }
 .dbx-detail-status .dbx-btn { flex:none;height:26px;min-height:26px;padding-inline:8px;font-size:inherit;white-space:nowrap; }
 .dbx-detail[data-binary] .ft { flex-wrap:nowrap;gap:4px;padding:4px 6px;overflow-x:auto; }

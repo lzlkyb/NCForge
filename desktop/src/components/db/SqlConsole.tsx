@@ -234,6 +234,8 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
             const current = resultTab.id === tabId;
             return <ResultPanel key={resultTab.id} tab={current ? tab : resultTab} height={current ? split.resultHeight : 0}
               active={active && current && split.focus !== "editor"} onReviewOriginal={current ? openReviewOriginal : undefined}
+              expanded={current && split.focus === "results"}
+              onToggleExpanded={current ? () => focus(split.focus === "results" ? "split" : "results") : undefined}
               fixes={current ? resultFixes : undefined} onLocate={current ? locateResult : undefined} onFillSql={current ? fillResultSql : undefined} />;
           })}
         </div>

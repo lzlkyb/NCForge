@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import { serviceFixture } from "./service-console-fixture.mjs";
 import { codeFixture } from "./code-workbench-fixture.mjs";
 
-const dist = new URL("../dist/", import.meta.url);
+const dist = new URL(process.env.NCFORGE_QA_DIST || "../dist/", import.meta.url);
 const artifacts = new URL("../../target/search-palette-acceptance/", import.meta.url);
 await mkdir(artifacts, { recursive: true });
 const html = await readFile(new URL("index.html", dist), "utf8");
@@ -94,6 +94,14 @@ try {
     const fileHit = dialog.locator('.qp-li[data-group="文件"]').filter({ hasText: 'purp/src/client/nc/ui/pp/m28' });
     await fileHit.waitFor();
     await page.screenshot({ path: fileURLToPath(new URL(`${theme}-完整类名-文件.png`, artifacts)) });
+    const scopes = dialog.getByRole("toolbar", { name: "搜索方式" });
+    await scopes.getByRole("button", { name: "综合", exact: true }).focus();
+    await page.keyboard.press("ArrowLeft"); await page.keyboard.press("Enter");
+    await scopes.getByRole("button", { name: "命令", exact: true, pressed: true }).waitFor();
+    assert.equal(await gotoInput.inputValue(), fullClass);
+    assert.equal(await gotoInput.evaluate(input => input === document.activeElement), true);
+    await scopes.getByRole("button", { name: "综合", exact: true }).click();
+    await fileHit.waitFor();
     await gotoInput.fill("AssociatedOnly.java");
     await dialog.getByRole("option", { name: /AssociatedOnly\.java.*关联工程/ }).waitFor();
     await gotoInput.fill("非ICL客户不能同步");
@@ -111,7 +119,7 @@ try {
     await page.getByRole("menuitemcheckbox", { name: /bill/ }).waitFor();
     await page.keyboard.press("Escape"); assert.equal(await input.isVisible(), true);
     assert.equal(await page.getByRole("menu").count(), 0);
-    await dialog.getByRole("button", { name: "当前工程", exact: true }).click();
+    await dialog.getByRole("button", { name: "组件 bill", exact: true, pressed: true }).waitFor();
     await input.fill("large"); await input.press("Enter");
     await page.getByText("搜索中… · 正在扫描，命中分批显示", { exact: true }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll("[data-hit-key]").length > 0);
@@ -155,9 +163,9 @@ try {
     await dialog.locator('[data-hit-key]').filter({ hasText: "System" }).last().waitFor();
     await page.waitForFunction(() => document.querySelector('.wb-search-tool')?.textContent.includes("关联工程"));
     await dialog.locator('[data-hit-key][title^="D:/关联工程"]').click();
-    await page.getByRole("dialog").filter({ hasText: "切换" }).waitFor();
-    assert.equal(await page.evaluate(() => window.dbCalls.filter(call => call.cmd === "set_workspace").length), 0, "associated result waits for confirmation");
-    await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText("D:/关联工程\\A.java", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.dbCalls.filter(call => call.cmd === "set_workspace").length), 0, "opening another project's result keeps the workspace");
     await page.keyboard.press("Control+k"); await input.waitFor();
     await page.evaluate(() => { window.holdSearch = true; }); await input.fill("old"); await input.press("Enter");
     await page.waitForFunction(() => window.searchRequests.at(-1).args.options.text === "old");
@@ -214,7 +222,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await writeFile(new URL("验收数据.json", artifacts), JSON.stringify({ errors, measurements }, null, 2));
-  process.stdout.write(`PASS: search palette, ${measurements.length} viewport checks, 10000 hits, entry shortcuts, focus, restore, cancel, overlay, JAR and cross-project confirmation\n`);
+  process.stdout.write(`PASS: search palette, ${measurements.length} viewport checks, 10000 hits, entry shortcuts, focus, restore, cancel, overlay, JAR and cross-project opening\n`);
 } catch (error) {
   if (page && !page.isClosed()) { await page.screenshot({ path: fileURLToPath(new URL("失败现场.png", artifacts)) }); await writeFile(new URL("失败现场.txt", artifacts), await page.locator("body").innerText()); }
   throw error;

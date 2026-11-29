@@ -87,10 +87,7 @@
 .dbx-transfer-summary strong { font-weight:600; font-variant-numeric:tabular-nums; }
 .dbx-transfer-foot-actions { align-items:center; }
 .dbx-transfer-foot-actions > .pri { min-width:94px; }
-/* Copy counts are part of the action, including when surrounding toolbar labels collapse. */
-.dbx-rbar .dbx-transfer-split .dbx-transfer-action-label { display:inline; }
 .dbx-rbar .dbx-transfer-split > .dbx-btn { width:auto; min-width:0; padding-inline:8px; }
-.dbx-transfer-action-count { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .dbx-transfer-split > .dbx-ibtn { width:26px; }
 @media (max-width:860px) {
   .dbx-transfer-dialog { width:calc(100vw - 24px); height:calc(100dvh - 24px); max-height:calc(100dvh - 24px); }

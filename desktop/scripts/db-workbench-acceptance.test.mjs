@@ -59,6 +59,7 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
   await page.locator('#dbx-conn-c').click({timeout:45000});
   const firstCode=page.getByRole('gridcell',{name:'A',exact:true});
   await firstCode.waitFor();
+  await page.locator('.dbx-ghead [data-key-kind="P"]').waitFor();
   await firstCode.click();await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.press('Control+c');
   await page.waitForFunction(async expected => await navigator.clipboard.readText() === expected,'A\t甲\r\nB\t乙\r\nC\t丙');
   await page.getByRole('button',{name:'显示选项',exact:true}).click();
@@ -69,6 +70,7 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
   await page.getByRole('button',{name:'添加条件',exact:true}).click();await page.getByLabel('条件 1 字段').selectOption('CODE');await page.getByLabel('条件 1 值').fill("O'Brien");await page.getByRole('button',{name:'保存常用筛选',exact:true}).click();await page.getByRole('button',{name:'查询整表',exact:true}).click();
   await page.waitForFunction(()=>window.dbCalls.some(c=>c.cmd==='db_exec_bound' && c.args.params[0]==="O'Brien"));
   assert.equal(await page.evaluate(()=>window.dbCalls.filter(c=>c.cmd==='db_exec_bound').at(-1).args.sql.includes("O'Brien")),false);
+  await page.locator('.dbx-result-secondary > summary').click();
   await page.getByRole('button',{name:'固定当前结果为对照 A',exact:true}).click();
   await page.getByRole('button',{name:'比对当前结果与对照 A',exact:true}).click();
   const comparison=page.getByRole('region',{name:'查询结果比对'});

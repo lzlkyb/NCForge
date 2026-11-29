@@ -1,6 +1,6 @@
 import { dbApi } from "./dbApi";
 import type { LobLoader } from "../components/db/CellDetail";
-import type { LobSource } from "../components/db/ResultTable";
+import type { LobSource } from "./resultLobSource";
 
 /**
  * 把「结果表的 LOB 上下文 + 当前行」变成一个取数器。

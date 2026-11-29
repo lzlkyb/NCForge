@@ -29,6 +29,7 @@ import type { Cell } from "../../lib/dbApi";
 import { querySnippet } from "../../lib/dbSnippets";
 import { executedQuerySource, queryGridLayoutKey, queryTemplateLayoutKey, reviewFingerprint, reviewSqlMatches } from "../../lib/dbQueryReview";
 import { useViewActive } from "../../lib/viewActivity";
+import { useResultColumnKeys } from "../../hooks/useResultColumnKeys";
 
 /**
  * 有行数据的结果。`dbms_sql.return_result` 可能一次带回多个结果集，
@@ -81,6 +82,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   const set = sets.length > 0 ? sets[at] : null;
   const columns = set?.columns ?? entry.columns;
   const baseRows = set?.rows ?? entry.rows;
+  const columnKeys = useResultColumnKeys({ context: entry.context, columns, enabled: active && viewActive && !entry.disconnected });
   const snapshotOnly = !!(entry.pinned || entry.archived);
   // 隐式结果集也允许改（它同样是单表 SELECT 的结果）；判据全在 editableSource / editableKeys 里。
   // `rows` 由 hook 出来：数据库快照 + 写回成功的本地覆盖 + 新增草稿行。
@@ -148,6 +150,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
     <>
       <ResultContextNotice tabId={tab.id} context={entry.context} />
       <ResultTable
+        columnKeys={columnKeys}
         editOwner={editOwner}
         settings={<QuerySettings tab={tab} />}
         columns={columns}

@@ -1,12 +1,13 @@
 import { thousands } from "../../lib/db";
 
 /** Pagination describes the displayed page, including while the next page is still loading. */
-export function TableDataFooter({ rows, pageNumber, complete, previousDisabled, nextDisabled, onPrevious, onNext, hint }: {
-  rows:number; pageNumber:number; complete:boolean; previousDisabled:boolean; nextDisabled:boolean;
+export function TableDataFooter({ rows, elapsedMs, related, pageNumber, complete, previousDisabled, nextDisabled, onPrevious, onNext, hint }: {
+  rows:number; elapsedMs:number; related:boolean; pageNumber:number; complete:boolean; previousDisabled:boolean; nextDisabled:boolean;
   onPrevious:()=>void; onNext:()=>void; hint:string;
 }) {
   return <div className="dbx-rfoot">
-    <strong>已加载 {thousands(rows)} 行</strong>
+    <strong>{related ? "本页匹配" : "已加载"} {thousands(rows)} 行</strong>
+    <span>{thousands(elapsedMs)} ms</span>
     <span className="dbx-completeness" data-partial={!complete || undefined}>{complete ? "完整结果" : "当前页数据"}</span>
     <button type="button" className="dbx-lk" disabled={previousDisabled} onClick={onPrevious}>上一页</button>
     <span>第 {pageNumber} 页</span>

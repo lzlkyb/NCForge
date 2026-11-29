@@ -2,7 +2,7 @@ import { sqlLiteral } from "./resultExport";
 import type { Cell, ColumnMeta } from "./dbApi";
 import { binaryColumn } from "./cellCodec";
 import type { TablePage } from "./tablePaging";
-import type { LobSource } from "../components/db/ResultTable";
+import type { LobSource } from "./resultLobSource";
 
 /**
  * 表页的「加载完整值」上下文。

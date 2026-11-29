@@ -10,7 +10,7 @@ const bootstrap=String.raw`
 import {mockIPC,mockWindows} from '/node_modules/@tauri-apps/api/mocks.js';
 mockWindows('main');window.svnCommands=[];window.svnSubmitted=[];window.svnDelayPath='';window.svnPending=[];
 const root='C:/svn-acceptance';
-const entries=[['A.java','M'],['B.java','M'],['Deleted.java','D'],['Conflict.java','C'],['New.java','?']].map(([name,letter],index)=>({path:root+'/module/src/'+name,rel:'module/src/'+name,module:'module',letter,status:'modified',revision:8,isDir:false,ignored:false,mtimeMs:1000+index}));
+const entries=[['A.java','M'],['B.java','M'],['Deleted.java','D'],['Conflict.java','C'],['New.java','?'],['Preview.png','A']].map(([name,letter],index)=>({root,path:root+'/module/src/'+name,rel:'module/src/'+name,module:'module',letter,status:'modified',revision:8,isDir:false,ignored:false,mtimeMs:1000+index}));
 const text='public class A {\n    public void execute() {\n        save();\n    }\n}\n';
 const logResult={entries:[{logger:'nclog',file:'nc.log',lineNo:12,ts:'2026-11-07 18:00:00',callId:null,thread:'worker-1',userId:null,remoteCall:null,level:'ERROR',msg:'java.lang.IllegalStateException: save failed',stack:[],stackTruncated:false,costMs:null,rowCount:null,verdict:{rule:'qa',severity:'error',title:'保存失败',cause:'保存流程返回异常',action:'查看异常正文并定位调用',jump:null}}],scannedFiles:['nc.log'],recordsScanned:10,truncatedFiles:0,stoppedEarly:false,elapsedMs:1,slowThresholdMs:1000};
 mockIPC(async(cmd,args)=>{
@@ -23,7 +23,10 @@ mockIPC(async(cmd,args)=>{
  if(cmd==='svn_info')return {root,url:'file:///QA/NC/module',revision:8,host:'',user:'qa',hasPassword:true,credentialSource:'saved',bridgeAlive:true};
  if(cmd==='req_state' || cmd==='req_prune')return {reqs:[],current:null,files:[],journal:{dir:null,found:false,lastAtMs:0,more:false}};
  if(cmd==='review_blocks_marks')return [];
- if(cmd==='svn_status') {const items=entries.filter(e=>!window.svnSubmitted.includes(e.path) && !(window.svnMerged && e.letter==='C'));return {changes:{groups:[{module:'module',items}],shown:items.length,total:items.length,ignored:0},scanned:100,generatedAtMs:Date.now(),hasConflict:!window.svnMerged,reviewed:[]};}
+ if(cmd==='svn_status') {const items=entries.filter(e=>!window.svnSubmitted.includes(e.path) && !(window.svnMerged && e.letter==='C'));return {changes:{groups:[{root,module:'module',items}],shown:items.length,total:items.length,ignored:0},scanned:100,generatedAtMs:Date.now(),hasConflict:!window.svnMerged,reviewed:[]};}
+ if(cmd==='fs_read_file_preview')return args.path.endsWith('.png')
+  ? {kind:'image',mime:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQZcAAAAASUVORK5CYII=',size:68}
+  : {kind:'text',content:{text,encoding:'UTF-8',size:text.length}};
  if(cmd==='svn_diff') {if(args.path===window.svnDelayPath)await new Promise(resolve=>window.svnPending.push(resolve));return {baseText:text.replace('save();','oldSave();'),workingText:args.path.endsWith('Deleted.java')?'':text,encoding:'UTF-8',eol:'LF',baseEmpty:args.path.endsWith('New.java'),baseSize:50,workingSize:50,editable:true};}
  if(cmd==='svn_review_mark')return null;
  if(cmd==='svn_commit') {window.svnSubmitted.push(...args.paths);return {revision:12,author:'qa',added:[]};}
@@ -36,6 +39,7 @@ mockIPC(async(cmd,args)=>{
  if(cmd==='svn_conflict_snapshot')return {treeConflict:false,propertyConflict:false,textConflict:true,mine:{role:'mine',name:'Conflict.java.mine',revision:-1,binary:false,text:'mine\n',encoding:'UTF-8'},base:{role:'base',name:'Conflict.java.r8',revision:8,binary:false,text:'base\n',encoding:'UTF-8'},theirs:{role:'theirs',name:'Conflict.java.r12',revision:12,binary:false,text:'theirs\n',encoding:'UTF-8'},workingReadable:true,workingHasMarkers:true,...(window.svnUpdated?{workingMtimeMs:42,workingText:'start\n<<<<<<< .mine\nmine\n=======\ntheirs\n>>>>>>> .r12\nend\n'}:{})};
  if(cmd==='patch_defaults')return {workspaceRoot:root,outDir:'C:/qa-output',outDirSource:'suggest',outDirExists:false,outRoot:null,outRootCandidates:[],ncHome:null,ncHomeModules:0};
  if(cmd==='patch_scan')return {root,items:[],problems:[],outRoots:[],javaCount:0,classCount:0,blockedCount:0};
+ if(cmd==='workspace_projects')return [{name:'svn-acceptance',root,origin:'primary',depth:0,exported:false,classDirs:[],disabled:false,hasClasspath:false}];
  if(cmd==='tree_projects' || cmd==='fs_list_dir' || cmd==='fs_encoding_marks' || cmd==='workspace_recent' || cmd==='resources_status' || cmd==='local_history_list' || cmd==='db_conn_list')return [];
  if(cmd==='get_autostart')return false;
  if(cmd==='lang_status')return {state:'stopped',module:null,reason:null};
@@ -80,6 +84,15 @@ test('SVN continuous review, draft, snapshots and 12 layout combinations',async(
  const closeCommit=async()=>{const close=page.getByRole('button',{name:'收起提交区',exact:true});if(await close.isVisible()){await close.click();await page.locator('.vc-commit:visible').waitFor({state:'hidden'});}};
  try {
   await page.goto(origin,{waitUntil:'domcontentloaded',timeout:90000});await page.locator('.app-side').getByRole('button',{name:/^版本/}).click({timeout:45000});
+  await row('New.java').click();
+  const source=page.locator('.vc-new-source');
+  await source.locator('.view-lines').getByText('public', {exact:true}).first().waitFor();
+  assert.ok(await source.locator('.line-numbers').count());
+  assert.ok(await source.locator('.view-lines span[class^="mtk"]').count());
+  await row('Preview.png').click();
+  await page.waitForFunction(()=>document.querySelector('.vc-new-image img')?.naturalWidth===1);
+  assert.equal(await source.count(),0);
+  assert.equal(await page.evaluate(()=>window.svnCommands.some(c=>c.cmd==='svn_diff' && /(?:New.java|Preview.png)$/.test(c.args.path))),false);
   await row('A.java').click();await page.locator('.monaco-diff-editor').waitFor();
   await page.getByText('第 1 / 1 处',{exact:true}).waitFor();
   await page.setViewportSize({width:1920,height:1020});await settled();
