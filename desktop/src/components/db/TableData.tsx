@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
 import { ResultTable } from "./ResultTable";
 import { friendlyDbError, parseDbError, qualifyTable, thousands, type DbError } from "../../lib/db";
@@ -20,7 +21,6 @@ import { TableDataFooter } from "./TableDataFooter";
 import { TableRelations } from "./TableRelations";
 import { TxBar, useDbTransaction } from "./TxBar";
 import { TableFilterBar } from "./TableFilterBar";
-import type { RowChange } from "../../lib/dbOptimisticEdit";
 import { compileFilter, loadFilter } from "../../lib/dbConditions";
 import { useRowDrafts } from "../../hooks/useRowDrafts";
 import { useTableEdits } from "../../hooks/useTableEdits";
@@ -212,12 +212,6 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   // Ctrl+S = 写回（DBeaver 语义）。没有待写回内容时不接管这个键，免得挡住别处。
   useSaveShortcut(save, active && editable && changes.length > 0, tab.id);
 
-  /** 复核表里的「撤销」：改格子清掉那一格，增删行还原草稿。 */
-  const undoChange = (change: RowChange) => {
-    if (change.kind !== "update") return drafts.restoreRow(change.row);
-    setChanged(current => { const next = new Map(current); change.cells.forEach(c => next.delete(`${change.row}:${c.column}`)); return next; });
-  };
-
   return (
     <>
       {active && ui.relationRow && page && <TableRelations tab={tab} columns={page.columns} row={ui.relationRow} onClose={()=>setUi(v=>({...v,relationRow:null}))} />}
@@ -277,7 +271,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
           blockedHint={tableBlockedHint({ readonly, isView, pk })}
           tools={<>
             {baseline && <ResultBaselineSummary />}
-            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}>+ 新增行</button>
+            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={12} aria-hidden="true" />新增行</button>
           </>}
           foot={
             <>
@@ -285,7 +279,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
                 editable={editable} saving={saving} preview={preview} onUndo={() => { setChanged(new Map()); drafts.reset(); }}
                 onTogglePreview={() => setPreview(!preview)} onSave={() => void save()} />
               {preview && <TableChangePreview changes={changes} columns={page.columns} rows={page.rows} pk={pk} zh={zh}
-                target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={undoChange} />}
+                target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={edits.undoChange} />}
               <TableDataFooter rows={page.rows.length} pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
                 previousDisabled={saving || loading || q.page===0} nextDisabled={saving || loading || !page.hasNext}
                 onPrevious={()=>void navTo({...q,page:q.page-1})} onNext={()=>void navTo({...q,page:q.page+1})}

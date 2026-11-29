@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { toast } from "../components/ui/toast";
 import { isLobPreview, sameCell } from "../lib/db";
 import type { Cell, ColumnMeta } from "../lib/dbApi";
+import type { RowChange } from "../lib/dbOptimisticEdit";
 
 /**
  * 表页的格子级编辑动作：改一格、撤回一格、一次改多格（粘贴）、复制整行。
@@ -18,6 +19,7 @@ export function useTableEdits({ base, rows, setChanged, drafts }: {
   drafts: {
     setCell: (row: number, col: number, value: Cell) => void;
     add: (values?: Map<number, Cell>) => void;
+    restoreRow: (row: number) => void;
   };
 }) {
   const setCell = useCallback((row: number, col: number, value: Cell) => {
@@ -77,5 +79,20 @@ export function useTableEdits({ base, rows, setChanged, drafts }: {
     drafts.add(values);
   }, [rows, drafts]);
 
-  return { setCell, resetCell, setCells, cloneRow };
+  /**
+   * 复核表里的「撤销一条改动」：改格子就清掉那几格，增删行就还原草稿。
+   *
+   * 和 [`setCell`] / [`resetCell`] 放一起，是因为「改动存在哪」这件事只有这里知道：
+   * 更新落在 `changed`（按 `行:列` 键），新增/删除落在 drafts（按行号）。
+   */
+  const undoChange = useCallback((change: RowChange) => {
+    if (change.kind !== "update") { drafts.restoreRow(change.row); return; }
+    setChanged(current => {
+      const next = new Map(current);
+      change.cells.forEach(c => next.delete(`${change.row}:${c.column}`));
+      return next;
+    });
+  }, [setChanged, drafts]);
+
+  return { setCell, resetCell, setCells, cloneRow, undoChange };
 }

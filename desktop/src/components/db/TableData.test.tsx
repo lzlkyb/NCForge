@@ -98,7 +98,7 @@ it("shows changed source identity beside retained table rows and blocks writing 
 });
 it("adds rows as insert and deletes rows as delete, running delete before insert",async()=>{
  act(()=>button("delete row 0").click());
- act(()=>button("+ 新增行").click());
+ act(()=>button("新增行").click());
  act(()=>button("fill draft id").click());act(()=>button("fill draft code").click());
  act(()=>button("复核修改").click());
  expect(host.textContent).toContain("待写回");
@@ -110,7 +110,7 @@ it("adds rows as insert and deletes rows as delete, running delete before insert
 });
 
 it("blocks writing a new row when a non-null column without default is empty",async()=>{
- act(()=>button("+ 新增行").click());
+ act(()=>button("新增行").click());
  act(()=>button("fill draft code").click());
  act(()=>button("复核修改").click());
  await act(async()=>button("写回 1 行").click());
