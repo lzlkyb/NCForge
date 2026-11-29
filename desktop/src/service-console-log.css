@@ -96,4 +96,11 @@
   .sc-log-footer > .sc-log-spacer { min-width: 0; }
   .sc-log-structured { grid-template-columns: 60px 37px minmax(0,1fr); gap: 4px; }
 }
+@media (pointer: coarse) {
+  .sc-log-toolbar { flex-wrap: wrap; min-height: 46px; }
+  .sc-log-filter-row, .sc-log-find-row { min-height: 46px; }
+  .sc-log-button, .sc-log-icon, .sc-log-levels button, .sc-log-footer select, .sc-log-file-size, .sc-log-new, .sc-log-source-choices > button { min-width: 40px; min-height: 40px; }
+  .sc-log-filter-row input, .sc-log-find-row input { min-height: 40px; }
+  .sc-log-footer { height: auto; min-height: 40px; flex-wrap: wrap; padding-block: 2px; }
+}
 @media (prefers-reduced-motion: reduce) { .sc-log-button, .sc-log-icon { transition: none; } }

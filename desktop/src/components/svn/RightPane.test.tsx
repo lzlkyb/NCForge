@@ -10,10 +10,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ diff: vi.fn(), blame: vi.fn(), read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ diff: vi.fn(), blame: vi.fn(), read: vi.fn(), open: vi.fn(), editor: vi.fn(), dispose: vi.fn() }));
 
-vi.mock("../../lib/tauri", () => ({ invoke: vi.fn() }));
-vi.mock("../../lib/workspace", async importOriginal => ({ ...await importOriginal<typeof import("../../lib/workspace")>(), readFile: mocks.read }));
+vi.mock("../../lib/tauri", () => ({ invoke: vi.fn(), invokeOrToast: mocks.open }));
+vi.mock("../../lib/workspace", async importOriginal => ({ ...await importOriginal<typeof import("../../lib/workspace")>(), readFilePreview: mocks.read }));
+vi.mock("../../lib/monacoSetup", () => ({ initMonaco: () => ({ editor: { create: mocks.editor } }) }));
 vi.mock("../../lib/svnHistory", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/svnHistory")>();
   return { ...actual, svnBlameSnapshot: mocks.blame };
@@ -57,6 +58,18 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   mocks.diff.mockReset();
   mocks.blame.mockReset();
+  mocks.read.mockReset();
+  mocks.open.mockReset();
+  mocks.editor.mockReset().mockImplementation((element: HTMLElement) => {
+    const editor = document.createElement("div");
+    editor.className = "monaco-editor";
+    const input = document.createElement("textarea");
+    input.className = "inputarea";
+    editor.append(input);
+    element.append(editor);
+    return { dispose: mocks.dispose };
+  });
+  mocks.dispose.mockReset();
 });
 
 afterEach(() => {
@@ -68,7 +81,7 @@ afterEach(() => {
 
 describe("RightPane 差异失败重试", () => {
   it.each(["?", "A"] as const)("新增状态 %s 直接读取本地文本", async letter => {
-    mocks.read.mockResolvedValue({ text: "class 新增 {}\n", encoding: "GBK", size: 17 });
+    mocks.read.mockResolvedValue({ kind: "text", content: { text: "class 新增 {}\n", encoding: "GBK", size: 17 } });
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -81,13 +94,107 @@ describe("RightPane 差异失败重试", () => {
     await flush();
     expect(mocks.read).toHaveBeenLastCalledWith(FILE.path);
     expect(mocks.diff).not.toHaveBeenCalled();
-    expect(host.querySelector("pre")?.textContent).toContain("class 新增 {}");
+    expect(mocks.editor).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
+      language: "java", value: "class 新增 {}\n", readOnly: true, lineNumbers: "on",
+    }));
     expect(host.textContent).toContain("1 行新增 · GBK");
     expect(host.textContent).not.toContain("看历史");
     act(() => host!.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
     expect(mark).toHaveBeenCalledOnce();
     act(() => host!.querySelector<HTMLButtonElement>(".vc-review-next")!.click());
     expect(next).toHaveBeenCalledOnce();
+    act(() => host!.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", {
+      bubbles: true, key: "ArrowDown", altKey: true,
+    })));
+    expect(next).toHaveBeenCalledTimes(2);
+  });
+
+  it("切换新增文件时按类型显示，并释放源码编辑器", async () => {
+    const makeItem = (rel: string, isDir = false) => ({
+      ...FILE, letter: "?" as const, rel, path: `${FILE.root}/${rel}`, isDir,
+    });
+    const source = makeItem("service.upm");
+    const image = makeItem("image.png");
+    const jar = makeItem("source.jar");
+    const pdf = makeItem("huge.pdf");
+    const empty = makeItem("empty.txt");
+    const dir = makeItem("new-dir", true);
+    mocks.read.mockResolvedValueOnce({ kind: "text", content: { text: "<upm />", encoding: "UTF-8", size: 7 } })
+      .mockResolvedValueOnce({ kind: "image", mime: "image/png", data: "iVBORw0KGgo=", size: 8 })
+      .mockResolvedValueOnce({ kind: "binary", size: 1200, openExternally: false })
+      .mockResolvedValueOnce({ kind: "tooLarge", size: 20_971_520, limit: 10_485_760, openExternally: true })
+      .mockResolvedValueOnce({ kind: "text", content: { text: "", encoding: "UTF-8", size: 0 } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const qc = new QueryClient();
+    const next = vi.fn();
+    const render = async (file: ReturnType<typeof makeItem>) => {
+      await act(async () => root!.render(<QueryClientProvider client={qc}>
+        <RightPane file={file} mode="diff" onMode={vi.fn()} reviewed={false} busy={false}
+          onToggleReviewed={vi.fn()} onOpenFile={vi.fn()} onMarkAndNext={next} onResolve={vi.fn()} onLater={vi.fn()} />
+      </QueryClientProvider>));
+      await flush();
+    };
+    const open = (label: string) => act(() => [...host!.querySelectorAll("button")].find(button => button.textContent === label)!.click());
+
+    await render(source);
+    expect(mocks.editor).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ language: "ncforge-xml" }));
+    await render(image);
+    expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(host.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+    expect(host.querySelector(".vc-review-next")).not.toBeNull();
+    act(() => host!.querySelector("img")!.dispatchEvent(new Event("error")));
+    expect(host.textContent).toContain("无法解码图片");
+    await render(jar);
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.textContent).toContain("JAR 文件");
+    open("在文件资源管理器中显示");
+    expect(mocks.open).toHaveBeenLastCalledWith("fs_open_file_preview", { path: jar.path });
+    await render(pdf);
+    expect(host.textContent).toMatch(/超过.*预览上限/);
+    open("用系统应用打开");
+    expect(mocks.open).toHaveBeenLastCalledWith("fs_open_file_preview", { path: pdf.path });
+    await render(empty);
+    expect(host.textContent).toContain("空文件");
+    await render(dir);
+    expect(host.textContent).toContain("新增目录");
+    open("打开目录");
+    expect(mocks.open).toHaveBeenLastCalledWith("fs_open_file_preview", { path: dir.path });
+    expect(mocks.read).toHaveBeenCalledTimes(5);
+    expect(mocks.diff).not.toHaveBeenCalled();
+  });
+
+  it("读取失败可重试，迟到的读取结果不会覆盖当前文件", async () => {
+    let finishFirst!: (value: unknown) => void;
+    const file = { ...FILE, letter: "?" as const };
+    const selected = { ...file, rel: "second.sql", path: `${FILE.root}/second.sql` };
+    mocks.read.mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve; }))
+      .mockRejectedValueOnce(new Error("文件已移动"))
+      .mockResolvedValueOnce({ kind: "text", content: { text: "SELECT 1;", encoding: "UTF-8", size: 9 } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const qc = new QueryClient();
+    const render = async (active: typeof file) => {
+      await act(async () => root!.render(<QueryClientProvider client={qc}>
+        <RightPane file={active} mode="diff" onMode={vi.fn()} reviewed={false} busy={false}
+          onToggleReviewed={vi.fn()} onOpenFile={vi.fn()} onMarkAndNext={vi.fn()} onResolve={vi.fn()} onLater={vi.fn()} />
+      </QueryClientProvider>));
+      await flush();
+    };
+    await render(file);
+    await render(selected);
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("文件已移动");
+    expect(host.querySelector(".vc-review-next")).toBeNull();
+    await act(async () => host!.querySelector<HTMLButtonElement>("[role=alert] button")!.click());
+    await flush();
+    expect(mocks.read).toHaveBeenLastCalledWith(selected.path);
+    expect(mocks.editor).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ value: "SELECT 1;" }));
+    await act(async () => finishFirst({ kind: "image", mime: "image/png", data: "", size: 0 }));
+    await flush();
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.querySelector(".vc-new-source")).not.toBeNull();
   });
   it("点重试会再请求一次，成功后离开错误态", async () => {
     mocks.diff.mockRejectedValueOnce(new Error("svn: E155004 工作副本被锁"));

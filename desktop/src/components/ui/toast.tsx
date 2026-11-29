@@ -1,28 +1,21 @@
 import { useState, useCallback, useEffect, useRef, createContext, useContext, type ReactNode } from "react";
-import { Icon, type IconName } from "./icon";
+import { Icon } from "./icon";
 import { usePresence } from "../../hooks/usePresence";
 import { useAutoAnimateRM } from "../../hooks/useAutoAnimateRM";
 import { useAppHidden } from "../../lib/appVisibility";
+import { copyText } from "../../lib/utils";
+import {
+  MAX_TOASTS,
+  TOAST_LIFETIME,
+  retainRecent,
+  variantIconBoxes,
+  variantIcons,
+  variantProgress,
+  type ToastItem,
+  type ToastOptions,
+  type ToastVariant,
+} from "./toastModel";
 
-type ToastVariant = "success" | "error" | "warning" | "info";
-
-/** 附加信息：英文原文等可复制的调试细节，默认视图不显示，「复制全部错误」时附上。 */
-interface ToastOptions {
-  raw?: string;
-  /** 一次性操作入口（如关闭标签后的「撤销」）；有它时通知停留更久，也不点空白即关。 */
-  action?: { label: string; onClick: () => void };
-  /** 归属标识：发起方之后可以用 `toast.dismiss(key)` 收回（如服务重启后「热替换失败」已过时）。 */
-  key?: string;
-}
-
-interface ToastItem {
-  id: number;
-  message: string;
-  variant: ToastVariant;
-  raw?: string;
-  action?: { label: string; onClick: () => void };
-  key?: string;
-}
 
 interface ToastContextValue {
   toast: (message: string, variant?: ToastVariant, options?: ToastOptions) => void;
@@ -75,43 +68,11 @@ export const toast: ToastFn = Object.assign(emitToast, {
 }) as ToastFn;
 
 let toastId = 0;
-const TOAST_LIFETIME = 3500;
-/** 同屏最多几条；批量失败时优先显示最新错误，其余折叠。 */
-const MAX_TOASTS = 4;
-/** 保留总量上限：错误优先，但同样不能无限占用内存。与设计稿的最近 50 条一致。 */
-const MAX_STORED_TOASTS = 50;
-function retainRecent(toasts: ToastItem[]): ToastItem[] {
-  if (toasts.length <= MAX_STORED_TOASTS) return toasts;
-  const recentErrors = toasts.filter((t) => t.variant === "error").slice(-MAX_STORED_TOASTS);
-  const room = MAX_STORED_TOASTS - recentErrors.length;
-  const ordinary = room > 0 ? toasts.filter((t) => t.variant !== "error").slice(-room) : [];
-  return toasts.filter((t) => recentErrors.includes(t) || ordinary.includes(t));
-}
-
-const variantIcons: Record<ToastVariant, IconName> = {
-  success: "check",
-  error: "alert",
-  warning: "alertTriangle",
-  info: "info",
-};
-
-const variantIconBoxes: Record<ToastVariant, string> = {
-  success: "bg-success/[0.14] text-success-ink",
-  error: "bg-destructive/[0.14] text-destructive-ink",
-  warning: "bg-warning/[0.14] text-warning-ink",
-  info: "bg-accent text-primary",
-};
-
-const variantProgress: Record<ToastVariant, string> = {
-  success: "bg-success",
-  error: "bg-destructive",
-  warning: "bg-warning",
-  info: "bg-primary",
-};
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [{ toasts, overflow }, setStack] = useState<{ toasts: ToastItem[]; overflow: number }>({ toasts: [], overflow: 0 });
   const [showErrors, setShowErrors] = useState(false);
+  const [copyReceipt, setCopyReceipt] = useState<{ ids: string; ok: boolean } | null>(null);
   const stackRef = useAutoAnimateRM<HTMLDivElement>();
 
   const addToast = useCallback((message: string, variant: ToastVariant = "info", options?: ToastOptions) => {
@@ -144,16 +105,30 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // 注意 `slice(-0)` 等于 `slice(0)`（整段），名额为 0 时必须显式给空数组
   const room = MAX_TOASTS - recentErrors.length;
   const fill = room > 0 ? ordinary.slice(-room) : [];
-  const visibleToasts = showErrors && errors.length > 0
+  if (showErrors && errors.length <= MAX_TOASTS) setShowErrors(false);
+  const expandedErrors = showErrors && errors.length > MAX_TOASTS;
+  const visibleToasts = expandedErrors
     ? errors
     : toasts.filter((t) => recentErrors.includes(t) || fill.includes(t));
-  const copyAllErrors = useCallback(() => {
+  // 错误占满四个展示位时，单独发一条成功通知会被遮住；回执留在复制入口旁。
+  const ids = errors.map(error => error.id).join(",");
+  const copyAllErrors = () => {
     const text = errors.map((t) => t.raw ? `${t.message}\n--- raw ---\n${t.raw}` : t.message).join("\n");
-    navigator.clipboard.writeText(text).then(
-      () => addToast(`已复制 ${errors.length} 条错误`, "success"),
-      () => addToast("复制失败：剪贴板不可用", "error"),
+    void copyText(text,
+      () => setCopyReceipt({ ids, ok: true }),
+      () => setCopyReceipt({ ids, ok: false }),
     );
-  }, [errors, addToast]);
+  };
+  const receipt = copyReceipt?.ids === ids ? copyReceipt : null;
+  const copyControl = <>
+    <button type="button" className="ui-toast-tool" onClick={copyAllErrors}>
+      <Icon name={receipt?.ok ? "check" : "copy"} size={16} aria-hidden="true" />
+      {errors.length === 1 ? "复制错误信息" : `复制全部错误（${errors.length}）`}
+    </button>
+    {receipt && <span className="ui-toast-receipt" data-ok={receipt.ok} role="status">
+      {receipt.ok ? `已复制 ${errors.length} 条错误` : "剪贴板不可用，可选中文字复制"}
+    </span>}
+  </>;
 
   // 将实现暴露给模块级单例（供非组件调用，如 invokeOrToast）
   useEffect(() => {
@@ -175,38 +150,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         role="region"
         aria-label="通知"
       >
-        {(overflow > 0 || errors.length > recentErrors.length) && (
+        {(overflow > 0 || (!expandedErrors && errors.length > recentErrors.length)) && (
           <p className="pointer-events-auto self-end rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-muted-foreground" role="status">
             {overflow > 0 && `另有 ${overflow} 条通知超出保留上限`}
-            {overflow > 0 && errors.length > recentErrors.length && " · "}
-            {errors.length > recentErrors.length && `${errors.length - recentErrors.length} 条错误已折叠，可查看错误`}
+            {overflow > 0 && !expandedErrors && errors.length > recentErrors.length && " · "}
+            {!expandedErrors && errors.length > recentErrors.length && `${errors.length - recentErrors.length} 条错误已折叠，可查看错误`}
           </p>
         )}
-        {errors.length > 0 && (
-          <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
-            <button type="button" onClick={() => setShowErrors(v => !v)} aria-expanded={showErrors}
-              className="rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-foreground">
-              {showErrors ? "返回通知" : `查看错误（${errors.length}）`}
-            </button>
-            <button
-              type="button"
-              onClick={copyAllErrors}
-              className="rounded-full border border-border bg-card/95 px-3 py-1 text-xs font-medium text-muted-foreground shadow-pop backdrop-blur-md transition-colors hover:text-foreground"
-            >
-              复制全部错误（{errors.length}）
-            </button>
+        {errors.length > 1 && (
+          <div className="ui-toast-tools pointer-events-auto">
+            {errors.length > MAX_TOASTS && <button type="button" className="ui-toast-tool" onClick={() => setShowErrors(v => !v)} aria-expanded={expandedErrors}>
+              <Icon name="chevronDown" className={expandedErrors ? "rotate-180" : ""} size={16} aria-hidden="true" />
+              {expandedErrors ? "返回通知" : `查看错误（${errors.length}）`}
+            </button>}
+            {copyControl}
           </div>
         )}
         {visibleToasts.map((t) => (
           // FLIP 只移动槽位，避免覆盖通知自身的 transform 进退场。
-          <div key={t.id}><ToastItemView item={t} onDismiss={removeToast} /></div>
+          <div key={t.id}><ToastItemView item={t} onDismiss={removeToast}
+            copyControl={t.variant === "error" && errors.length === 1 ? copyControl : undefined} /></div>
         ))}
       </div>
     </ToastContext.Provider>
   );
 }
 
-function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
+function ToastItemView({ item, onDismiss, copyControl }: { item: ToastItem; onDismiss: (id: number) => void; copyControl?: ReactNode }) {
   const [open, setOpen] = useState(true);
   const [interaction, setInteraction] = useState({ hover: false, focus: false });
   const { mounted, entered } = usePresence(open);
@@ -250,24 +220,32 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
       } border-border bg-popover text-popover-foreground`}
     >
       <span
+        aria-hidden="true"
         className={`grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg ${variantIconBoxes[item.variant]}`}
       >
         <Icon name={variantIcons[item.variant]} size={16} />
       </span>
-      <span className="min-w-0 flex-1 break-words py-1 leading-snug">{item.message}</span>
-      {item.action && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            item.action!.onClick();
-            setOpen(false);
-          }}
-          className="shrink-0 self-center rounded-md border border-border px-2 py-1 text-xs font-semibold text-primary hover:bg-accent"
-        >
-          {item.action.label}
-        </button>
-      )}
+      <div className="min-w-0 flex-1 py-1">
+        <span className="ui-toast-message">{item.message}</span>
+        {isError && item.raw && item.raw !== item.message && <details className="ui-toast-details">
+          <summary>技术详情</summary>
+          <pre>{item.raw}</pre>
+        </details>}
+        {(item.action || copyControl) && <div className="ui-toast-actions">
+          {item.action && <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              item.action!.onClick();
+              setOpen(false);
+            }}
+            className="ui-toast-tool border border-border"
+          >
+            {item.action.label}
+          </button>}
+          {copyControl}
+        </div>}
+      </div>
       <button
         onClick={(e) => {
           e.stopPropagation();

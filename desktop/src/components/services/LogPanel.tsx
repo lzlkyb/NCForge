@@ -34,7 +34,7 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
   const matches = useMemo(() => serviceLogMatches(filtered, form.query), [filtered, form.query]);
   const index = matches.length ? Math.min(matchIndex, matches.length - 1) : 0;
   const rows = useMemo(() => serviceLogRows(filtered, form.expanded, form.query), [filtered, form.expanded, form.query]);
-  const body = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLDivElement>(null), find = useRef<HTMLInputElement>(null), findButton = useRef<HTMLButtonElement>(null);
   const virtual = useServiceLogVirtual(rows, body, form.follow && !previous && !reader.historical, available, form.wrap, form.fontSize, form.scrollTop);
   const { jumpTo } = virtual;
   const actions = useServiceLogActions({ target, previous, fileId: reader.fileId, reset: reader.reset, onCleared });
@@ -66,6 +66,7 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
         setMatchIndex(value => (value + (event.shiftKey ? -1 : 1) + search.current.matches.length) % search.current.matches.length);
       } else if (event.key === "Escape" && document.activeElement === find.current) {
         event.preventDefault(); store.set({ query: "", findOpen: false });
+        requestAnimationFrame(() => findButton.current?.focus());
       }
     };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
@@ -87,7 +88,7 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
   const unseen = Math.max(0, reader.newestId - (form.seen ?? reader.newestId));
   const style = { "--sc-log-font": `${form.fontSize}px` } as CSSProperties;
   return <section className="sc-log" style={style} aria-label={`${target === 'client' ? '客户端' : '中间件'}控制台`}>
-    <ServiceLogToolbar form={form} set={patch => { store.set(patch); if (patch.query !== undefined) setMatchIndex(0); }} counts={counts} matchedCount={filtered.length} matchIndex={index} matchCount={matches.length} onMatch={moveMatch} findRef={find} previous={previous} busy={actions.busy} selected={selected} target={target} logSize={reader.size || logSize}
+    <ServiceLogToolbar form={form} set={patch => { store.set(patch); if (patch.query !== undefined) setMatchIndex(0); }} counts={counts} matchedCount={filtered.length} matchIndex={index} matchCount={matches.length} onMatch={moveMatch} findRef={find} findButtonRef={findButton} previous={previous} busy={actions.busy} selected={selected} target={target} logSize={reader.size || logSize}
       onCopy={() => actions.copy(logsRaw(filtered), `${filtered.length} 行已加载匹配日志`)} onCopySelection={() => actions.copy(selected, "日志选区")} onClear={actions.clear} onPurge={actions.purge}
       onExport={complete => actions.exportLog(complete ? undefined : logsRaw(filtered))} onReload={() => { reader.reset(); reader.retry(); }}
       onFollow={() => form.follow ? store.set({ follow: false }) : followLatest()} />

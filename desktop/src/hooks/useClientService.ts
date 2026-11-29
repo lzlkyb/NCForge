@@ -12,13 +12,14 @@ import {
   type ClientStatus,
 } from "../lib/client";
 import type { ServerState } from "../lib/server";
-import { errorToast } from "../lib/errorToast";
 import { readClientDebugModePref, writeClientDebugModePref } from "../lib/debugKeys";
 import { debugModeSessionStore, debugSelectionKey, resolveDebug, setDebugManual } from "../lib/debugModeSession";
+import { errorToast } from "../lib/errorToast";
 import { useSessionStore } from "../lib/sessionStore";
 import type { LaunchConfig } from "../lib/launchConfigs";
 
 import { useServiceActions, type StartOverrides } from "./useServiceActions";
+import { useCommandPreview } from "./useCommandPreview";
 
 interface Options {
   /** 面板可见：不可见时不轮询（与中间件状态同一条约定）。 */
@@ -77,19 +78,15 @@ export function useClientService({ visible, appHidden, selectedConfig }: Options
     name: "客户端", debugMode, startRequest: clientStart, stopRequest: clientStop,
     refetch, patchState, onGeneration: bumpGeneration,
   });
-  const [preview, setPreview] = useState<ClientPreview | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const commandPreview = useCommandPreview<ClientPreview>();
+  const loadPreview = commandPreview.load;
 
   const showCommandLine = useCallback(async (overrides?: StartOverrides) => {
-    setPreviewing(true);
-    try {
-      setPreview(await clientCommandLine(overrides?.heapMb != null ? { heapMb: overrides.heapMb } : undefined));
-    } catch (e) {
-      errorToast("生成客户端命令行", e);
-    } finally {
-      setPreviewing(false);
-    }
-  }, []);
+    await loadPreview(
+      () => clientCommandLine(overrides?.heapMb != null ? { heapMb: overrides.heapMb } : undefined),
+      "生成客户端命令行",
+    );
+  }, [loadPreview]);
 
   const revealLog = useCallback((previous = false) => {
     void clientRevealLog(previous).catch((e) => errorToast("打开客户端日志位置", e));
@@ -107,10 +104,10 @@ export function useClientService({ visible, appHidden, selectedConfig }: Options
     },
     stop,
     restart: (overrides?: StartOverrides) => restart(overrides),
-    preview,
-    previewing,
+    preview: commandPreview.preview,
+    previewing: commandPreview.previewing,
     showCommandLine,
-    closePreview: () => setPreview(null),
+    closePreview: commandPreview.close,
     revealLog,
     debugMode,
     setDebugMode,

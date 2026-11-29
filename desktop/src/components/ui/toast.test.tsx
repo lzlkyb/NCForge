@@ -7,6 +7,30 @@ vi.mock("../../hooks/useAutoAnimateRM", () => ({ useAutoAnimateRM: () => ({ curr
 vi.mock("../../hooks/usePresence", () => ({ usePresence: (open: boolean) => ({ mounted: open, entered: open }) }));
 vi.mock("../../lib/appVisibility", () => ({ useAppHidden: () => false }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+it("单条错误在卡内提供原文与复制反馈，剪贴板不可用时仍可展开手动复制", async () => {
+  const copy = vi.fn().mockRejectedValueOnce(new Error("access denied")).mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<ToastProvider>内容</ToastProvider>));
+    await act(async () => toast.error("查询失败", { raw: "ORA-12345" }));
+    const card = container.querySelector<HTMLElement>(".toast")!;
+    const details = card.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("pre")?.textContent).toBe("ORA-12345");
+    expect(container.textContent).not.toContain("查看错误");
+    const control = card.querySelector<HTMLButtonElement>(".ui-toast-tool")!;
+    await act(async () => control.click());
+    expect(card.querySelector('[role="status"]')?.textContent).toContain("剪贴板不可用");
+    await act(async () => control.click());
+    expect(copy).toHaveBeenLastCalledWith("查询失败\n--- raw ---\nORA-12345");
+    expect(card.querySelector('[role="status"]')?.textContent).toContain("已复制 1 条错误");
+    expect(container.querySelectorAll(".toast")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 it("错误优先展示且有保留上限，报告溢出与折叠数量", async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
@@ -24,11 +48,14 @@ it("错误优先展示且有保留上限，报告溢出与折叠数量", async (
     const button = (label: string) => [...container.querySelectorAll("button")].find(b => b.textContent?.includes(label))!;
     await act(async () => button("复制全部错误（6）").click());
     expect(copy).toHaveBeenCalledWith(Array.from({length: 6}, (_, i) => `错误-${i}`).join("\n"));
+    expect(container.querySelector(".ui-toast-tools")?.textContent).toContain("已复制 6 条错误");
     await act(async () => button("查看错误（6）").click());
     expect(container.querySelectorAll(".toast")).toHaveLength(6);
     expect(container.textContent).toContain("错误-0");
+    expect(container.textContent).not.toContain("条错误已折叠");
     await act(async () => container.querySelector<HTMLButtonElement>('.toast button[aria-label="关闭"]')!.click());
     expect(container.textContent).toContain("复制全部错误（5）");
+    expect(container.textContent).not.toContain("已复制 6 条错误");
   } finally {
     await act(async () => root.unmount()); container.remove();
   }

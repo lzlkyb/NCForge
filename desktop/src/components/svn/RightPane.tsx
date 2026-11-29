@@ -5,8 +5,9 @@ import { DiffPane } from "./DiffPane";
 import { HistoryView } from "./HistoryView";
 import { BlameView } from "./BlameView";
 import { ConflictPane } from "./ConflictPane";
+import { NewFilePreview } from "./NewFilePreview";
+import { RightErrorPane } from "./RightErrorPane";
 import {
-  formatBytes,
   friendlySvnError,
   isMarkable,
   letterTone,
@@ -17,7 +18,8 @@ import {
 import { svnBlameSnapshot } from "../../lib/svnHistory";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
-import { readFile } from "../../lib/workspace";
+import { readFilePreview } from "../../lib/workspace";
+import { invokeOrToast } from "../../lib/tauri";
 
 export type RightMode = "diff" | "log" | "blame";
 
@@ -67,9 +69,10 @@ export function RightPane({
   const isNew = file?.letter === "?" || file?.letter === "A";
   const newFile = useQuery({
     queryKey: ["svn-new-file", root, epoch, path, file?.letter, file?.mtimeMs],
-    queryFn: () => readFile(path),
+    queryFn: () => readFilePreview(path),
     enabled: isNew && !file?.isDir,
     retry: false,
+    gcTime: 30_000,
   });
   const needDiff = !!file && !isNew && !isConflict && !file.isDir && !isGone;
 
@@ -91,19 +94,23 @@ export function RightPane({
   // DiffPane 的 hook 数已经贴着门禁上限（8），再塞一个监听就要拆组件了。
   useEffect(() => {
     // 目录、已删除、缺失、冲突都标记不了（见 `isMarkable`），不接这个快捷键
-    const readable = isNew ? newFile.data && !newFile.isFetching : diff.data && !diff.isFetching;
+    const readable = isNew ? newFile.data && !newFile.error && !newFile.isFetching : diff.data && !diff.isFetching;
     if (!file || !isMarkable(file) || disabled || mode !== "diff" || !readable) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || !e.altKey || e.key !== "ArrowDown") return;
-      if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable='true']")) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const previewEditor = isNew && target?.matches(".vc-new-source .monaco-editor textarea.inputarea");
+      if (!previewEditor && target?.closest("input,textarea,select,[contenteditable='true']")) return;
       // 账号框这类模态打开时不抢：标记会连带把选中项跳走，而用户正忙着填密码
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       e.preventDefault();
+      if (previewEditor) e.stopPropagation();
       onMarkAndNext();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [file, onMarkAndNext, disabled, mode, diff.data, diff.isFetching, isNew, newFile.data, newFile.isFetching]);
+    // Capture in the read-only preview before Monaco handles Alt+Down as an editor command.
+    window.addEventListener("keydown", onKey, isNew);
+    return () => window.removeEventListener("keydown", onKey, isNew);
+  }, [file, onMarkAndNext, disabled, mode, diff.data, diff.isFetching, isNew, newFile.data, newFile.error, newFile.isFetching]);
 
   if (mode === "log" && root && !isNew) {
     const module = file?.rel.includes("/") ? `${root.replace(/[\\/]$/, "")}/${file.rel.split("/")[0]}` : undefined;
@@ -127,25 +134,33 @@ export function RightPane({
 
   if (isNew) {
     const data = newFile.data;
-    const binary = String(newFile.error ?? "").includes("疑似二进制文件");
-    const lines = data?.text ? data.text.split(/\r\n|\n|\r/).length - Number(/[\r\n]$/.test(data.text)) : 0;
+    const ready = data && !newFile.error;
+    const fallback = data?.kind === "binary" || data?.kind === "tooLarge";
+    const openLabel = file.isDir ? "打开目录"
+      : fallback ? (data.openExternally ? "用系统应用打开" : "在文件资源管理器中显示")
+      : data?.kind === "image" || newFile.error ? "打开本地文件" : "打开编辑器";
+    const open = () => {
+      if (file.isDir || fallback || data?.kind === "image" || newFile.error) {
+        void invokeOrToast("fs_open_file_preview", { path });
+      } else {
+        onOpenFile(path);
+      }
+    };
     return <section className="vc-main">
       <div className="vc-bar">
         <b title={file.rel}>{file.rel.split("/").pop()}</b>
         <span title={`SVN ${file.letter}`}>{file.letter === "A" ? "已加入 SVN · 待提交" : "本地新增 · 未加入 SVN"}</span>
         <span className="vc-sp" />
-        {data && isMarkable(file) && <button type="button" className="vc-btn vc-btn-sm vc-btn-primary vc-review-next" aria-keyshortcuts="Alt+ArrowDown" title="标记已审并查看下一项 · Alt+↓" disabled={disabled || newFile.isFetching} onClick={onMarkAndNext}><Icon name="check" size={16} /><span>已审并看下一项</span></button>}
-        {data && <button type="button" className="vc-btn vc-btn-sm" aria-pressed={reviewed} disabled={disabled || newFile.isFetching} onClick={onToggleReviewed}>{reviewed ? "取消已审" : "标记已审"}</button>}
+        {ready && isMarkable(file) && <button type="button" className="vc-btn vc-btn-sm vc-btn-primary vc-review-next" aria-keyshortcuts="Alt+ArrowDown" title="标记已审并查看下一项 · Alt+↓" disabled={disabled || newFile.isFetching} onClick={onMarkAndNext}><Icon name="check" size={16} /><span>已审并看下一项</span></button>}
+        {ready && <button type="button" className="vc-btn vc-btn-sm" aria-pressed={reviewed} disabled={disabled || newFile.isFetching} onClick={onToggleReviewed}>{reviewed ? "取消已审" : "标记已审"}</button>}
         {onPrepareNew && <button type="button" className="vc-btn vc-btn-sm" disabled={disabled} onClick={onPrepareNew}>准备提交</button>}
-        <button type="button" className="vc-btn vc-btn-sm" onClick={() => onOpenFile(file.path)}>{file.isDir ? "打开目录" : "打开编辑器"}</button>
+        <button type="button" className="vc-btn vc-btn-sm" disabled={!file.isDir && !data && !newFile.error} onClick={open}>{openLabel}</button>
       </div>
       {file.isDir ? <div className="vc-empty">{file.rel} · 新增目录</div>
-        : binary ? <div className="vc-empty">{file.rel} · 二进制文件</div>
         : newFile.error ? <div className="vc-alert" data-tone="warn" role="alert">读取本地文件失败：{String(newFile.error)} <button type="button" className="vc-btn vc-btn-sm" disabled={newFile.isFetching} onClick={() => void newFile.refetch()}>重试</button></div>
-        : data ? <>
-          <div className="vc-bar">{lines} 行新增 · {data.encoding} · {formatBytes(data.size)}</div>
-          <pre aria-label="新增文件内容" tabIndex={0} style={{ flex: 1, minHeight: 0, overflow: "auto", margin: 0, padding: "12px 16px", fontFamily: "var(--font-mono)", tabSize: 4 }}>{data.text || "空文件"}</pre>
-        </> : <div className="vc-empty" role="status">正在读取本地文件…</div>}
+        : data ? <NewFilePreview key={JSON.stringify([root, epoch, path, file.letter, file.mtimeMs, newFile.dataUpdatedAt])} path={path} preview={data}
+          onRetry={() => void newFile.refetch()} retrying={newFile.isFetching} />
+        : <div className="vc-empty" role="status">正在读取本地文件…</div>}
     </section>;
   }
 
@@ -250,33 +265,7 @@ export function RightPane({
   }
 
   if (diff.error || !diff.data) {
-    return (
-      <section className="vc-main">
-        <div className="vc-bar">
-          <span className="vc-badge vc-badge-label" data-st="untracked" title={`SVN ${file.letter}`}>
-            {svnStatusLabel[file.letter]}
-          </span>
-          <b>{file.rel.slice(file.rel.lastIndexOf("/") + 1)}</b>
-          <span className="vc-sp" />
-          <button type="button" className="vc-btn vc-btn-sm" onClick={() => onMode("log")}>
-            看历史
-          </button>
-        </div>
-        <div style={{ padding: 12 }}>
-          <div className="vc-alert" data-tone="warn">
-            <Icon name="alert" size={16} />
-            <span style={{ flex: 1 }}>{diff.error ? friendlySvnError(diff.error) : "拿不到这个文件的内容"}</span>
-            {/* 失败多半是 svn 瞬时错（锁 / 网络 / 服务器忙）：留一个原地重试，
-                否则用户只能去顶栏点「刷新」，把整份改动清单重扫一遍 */}
-            <button type="button" className="vc-btn vc-btn-sm" disabled={diff.isFetching}
-              onClick={() => void diff.refetch()}>
-              {diff.isFetching ? "重试中…" : "重试"}
-            </button>
-          </div>
-          {file.isDir && <div className="vc-hint" style={{ marginTop: 8 }}>目录没有可对比的内容，展开到具体文件再看。</div>}
-        </div>
-      </section>
-    );
+    return <RightErrorPane file={file} error={diff.error ? String(diff.error) : null} fetching={diff.isFetching} onRetry={() => void diff.refetch()} onShowLog={() => onMode("log")} />;
   }
 
   return (

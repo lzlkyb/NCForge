@@ -287,6 +287,21 @@
   flex-direction: column;
   min-height: 0;
 }
+.vc-new-source,
+.vc-new-image {
+  flex: 1;
+  min-height: 0;
+}
+.vc-new-image {
+  overflow: auto;
+  padding: 16px;
+}
+.vc-new-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
 .vc-bar {
   display: flex;
   align-items: center;

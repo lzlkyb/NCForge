@@ -8,7 +8,7 @@ export function LoadingState({ label = "正在加载…", className = "", childr
 }) {
   const visible = useDelayedBusy(true);
   return <div className={`ui-loading-state ${className}`} data-visible={visible || undefined}>
-    <span className="sr-only" role="status">{label}</span>
+    <span className="ui-loading-label" role="status">{label}</span>
     <div className="ui-loading-blocks" aria-busy="true" aria-hidden="true">{children ?? <>
       <Skeleton className="h-3 w-2/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-3/4" />
     </>}</div>

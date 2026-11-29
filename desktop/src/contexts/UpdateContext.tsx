@@ -177,6 +177,15 @@ const DISMISSED_KEY = `${APP_SLUG}.ignored_update_version`;
 /** 重启过渡层停留时长：这段刻意的等待本身就是「正在应用更新」的载体（方案 C） */
 const RESTART_OVERLAY_MS = 1100;
 
+function withinCheckSuppression(now: number): boolean {
+  try {
+    const lastCheck = localStorage.getItem(LAST_CHECK_KEY);
+    return Boolean(lastCheck && now - Number(lastCheck) < CHECK_INTERVAL_MS);
+  } catch {
+    return false;
+  }
+}
+
 interface UpdateListeners {
   active: boolean;
   ready: Promise<boolean>;
@@ -255,38 +264,6 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const listenersRef = useRef<UpdateListeners | null>(null);
   if (!listenersRef.current) listenersRef.current = createUpdateListeners();
 
-  // ─── 静默检查（不改变 UI 状态，仅内部记录）─────
-  // 统一走后端 check_update 命令，状态由事件驱动（update:available / update:uptodate）。
-
-  const silentCheck = useCallback(async () => {
-    // 与 runCheck 同样挡 downloading：下载进行中并发检查，后端的 update:checking /
-    // update:available 复查事件会被监听器的 downloadingRef 守卫吃掉，没有任何事件
-    // 能把状态救回来（runCheck 处的同款注释）。静默检查只是"顺手问问"，不值得冒险。
-    const listeners = listenersRef.current!;
-    if (!listeners.active || checkingRef.current || downloadingRef.current || restartingRef.current || statusRef.current === "ready" || statusRef.current === "installing") return;
-    checkingRef.current = true;
-    setFailureStage("check");
-    setTryingBackup(false);
-    userInitiatedRef.current = false; // 这一轮失败不弹 toast
-    let requested = false;
-    try {
-      const ready = await Promise.race([listeners.start?.() ?? listeners.ready, listeners.closed]);
-      if (!listeners.active) return;
-      if (!ready) throw new Error(listeners.error);
-      requested = true;
-      await invoke("check_update");
-    } catch {
-      if (listeners.active) checkingRef.current = false;
-      // 静默检查失败不处理
-    } finally {
-      try {
-        if (requested && listeners.active) localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
-      } catch {
-        // 存储不可用只影响「24 小时内不重复自动检查」的抑制，不值得打断更新流程
-      }
-    }
-  }, []);
-
   // ─── 检查更新 ───────────────────────────
   // 统一走后端 check_update 命令；checking/available/uptodate/error 全部由后端事件驱动，
   // 前端不再各自维护一份检查逻辑（避免与 Rust 双真相源）。
@@ -334,7 +311,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       try {
         if (requested && listeners.active) localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
       } catch {
-        // 同 silentCheck：写不进只丢「24 小时抑制」，不影响检查本身
+        // 写不进只丢「24 小时抑制」，不影响检查本身
       }
     }
   }, []);
@@ -349,7 +326,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     // 启动自检已移到下方「监听后台更新事件」的 effect 里、await 完所有 listen 之后，
     // 原因见那里的注释。
     timerRef.current = setInterval(() => {
-      checkForUpdate();
+      if (!withinCheckSuppression(Date.now())) void checkForUpdate();
     }, CHECK_INTERVAL_MS);
 
     // cleanup 同时管两个定时器：24h 检查的 interval 在本 effect 里设，
@@ -557,21 +534,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     // 仅交换两个 effect 的顺序不够：两边的 async 部分都在微任务队列里排队，
     // IPC 完成先后仍不保证。只有把它放在 `await` 完所有 listen 之后才真正无竞态。
     const doStartupCheck = async () => {
-      // 读不到上次检查时间（隐私模式/存储被禁/配额满）不能中断启动自检链：
-      // getItem 抛错会让这个 async 函数 reject，而调用方是 setupListeners().then(...)，
-      // 异常被 then 链静默吞掉——表现是"永远不检查更新"。降级为"当作超过 24 小时"，
-      // 最坏多查一次，好过永远不查。
-      let lastCheck: string | null = null;
-      try {
-        lastCheck = localStorage.getItem(LAST_CHECK_KEY);
-      } catch {
-        lastCheck = null;
-      }
-      const now = Date.now();
-      if (lastCheck && now - Number(lastCheck) < CHECK_INTERVAL_MS) {
-        await silentCheck();
-        return;
-      }
+      if (withinCheckSuppression(Date.now())) return;
       await checkForUpdate();
     };
 

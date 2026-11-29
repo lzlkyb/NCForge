@@ -35,7 +35,7 @@ async function render(): Promise<ReactElement> {
       <SettingsRow id="font" label="字体" keywords={["font"]} valueText="默认字体" control={<input aria-label="字体草稿" defaultValue="" />} />
       <SettingsGroup title="保存" summary="自动保存关"><ToggleRow id="autosave" label="自动保存" checked={false} onChange={() => {}} /></SettingsGroup>
     </> },
-    { label: "关于", group: "维护", content: <SettingsRow id="version" label="运行版本" valueText="v1.2.3" /> },
+    { label: "关于", group: "维护", keywords: ["support"], content: <SettingsRow id="version" label="运行版本" valueText="v1.2.3" /> },
   ]} />;
   await act(async () => root.render(<section className="wb-main">{el}</section>));
   return el;
@@ -132,12 +132,56 @@ describe("设置中心搜索与导航", () => {
     expect(visiblePage()?.dataset.settingsSection).toBe("编辑器");
     expect(document.activeElement?.id).toBe("font");
   });
-  it("正文分类按钮可直接打开侧栏", async () => {
+  it("正文分类按钮可开合侧栏，展开状态与可见分类同步", async () => {
     setSideOpen(false);
     await render();
     const button = [...container.querySelectorAll<HTMLButtonElement>(".wb-settings-commandbar button")].find(b => b.textContent === "分类")!;
     await act(async () => button.click());
     expect(getSideOpen()).toBe(true);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(container.querySelector('.wb-settings-nav [aria-current="page"]'));
+    await act(async () => button.click());
+    expect(getSideOpen()).toBe(false);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+  it("窄窗从分类抽屉一步进入搜索，焦点交给正文输入框", async () => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    setSideOpen(true);
+    await render();
+    await act(async () => container.querySelector<HTMLButtonElement>(".wb-settings-drawer-search")!.click());
+    expect(getSideOpen()).toBe(false);
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="搜索设置"]'));
+  });
+  it("从输入框用方向键浏览候选并返回编辑，输入法确认不打开结果", async () => {
+    await render(); await search("编辑器");
+    const input = container.querySelector<HTMLInputElement>('[aria-label="搜索设置"]')!;
+    const key = async (element: Element, key: string, isComposing = false) => {
+      await act(async () => element.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true })));
+    };
+    await key(input, "Enter", true);
+    const [first, second] = results();
+    await key(input, "ArrowDown");
+    expect(document.activeElement).toBe(first);
+    await key(first, "ArrowDown");
+    expect(document.activeElement).toBe(second);
+    await key(second, "ArrowUp");
+    expect(document.activeElement).toBe(first);
+    await key(first, "ArrowUp");
+    expect(document.activeElement).toBe(input);
+    await key(input, "ArrowDown");
+    await key(first, "Escape");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("编辑器");
+  });
+  it("更换搜索词从首行展示新结果，直接命中分类时把焦点交给标题", async () => {
+    await render(); await search("编辑器");
+    const body = container.querySelector<HTMLElement>(".wb-settings-body")!;
+    body.scrollTop = 120;
+    await search("support");
+    expect(body.scrollTop).toBe(0);
+    await act(async () => results()[0].click());
+    expect(visiblePage()?.dataset.settingsSection).toBe("关于");
+    expect(document.activeElement).toBe(visiblePage()?.querySelector("h1"));
   });
   it("从设置项返回搜索保留关键词和结果滚动位置", async () => {
     await render(); await search("字体");

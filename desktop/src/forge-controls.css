@@ -158,6 +158,20 @@ html.forge-controls :is(.ui-surface[role="menu"], .ui-surface[role="listbox"], .
 .forge-controls :is(.input, .dbx-inp, .sv-cfg-input):not([aria-invalid="true"], [data-invalid]) {
   box-shadow: inset 0 1px 2px hsl(var(--foreground) / .045);
 }
+/* 字段自己声明校验失败时，键盘聚焦也保留同一个错误边框。 */
+html.forge-controls .input[aria-invalid="true"] {
+  border-color: hsl(var(--destructive-ink));
+}
+html.forge-controls .input[aria-invalid="true"]:focus-visible {
+  outline: 2px solid hsl(var(--destructive-ink));
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.forge-controls .ui-button[data-loading-visible] {
+  opacity: 1;
+  cursor: wait;
+  pointer-events: auto;
+}
 .forge-controls :is(.vc-btn, .lg-btn, .sv-btn) {
   min-height: var(--h-control);
   border-radius: var(--forge-radius);

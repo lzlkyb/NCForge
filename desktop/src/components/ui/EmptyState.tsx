@@ -18,11 +18,11 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={`ui-empty-state flex flex-col items-center justify-center gap-2.5 px-4 text-center ${className}`}>
+    <div className={`ui-empty-state flex min-w-0 flex-col items-center justify-center gap-2.5 px-4 text-center ${className}`}>
       <span className="ui-empty-symbol" aria-hidden="true"><Icon name={icon} size={iconSize} /></span>
-      {title && <h3 className="text-sm font-semibold text-foreground">{title}</h3>}
-      <p className="max-w-[38ch] break-words text-[13px] leading-relaxed text-muted-foreground">{description}</p>
-      {action && <div className="mt-1 max-w-full">{action}</div>}
+      {title && <h3 className="max-w-full text-sm font-semibold text-foreground">{title}</h3>}
+      <p className="ui-empty-description text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+      {action && <div className="ui-empty-actions">{action}</div>}
     </div>
   );
 }

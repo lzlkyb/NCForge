@@ -192,12 +192,44 @@ describe("监听注册与启动自检的顺序", () => {
     expect(invokeAt).toBeGreaterThan(lastListenAt);
   });
 
-  it("24 小时内不重复发起可见检查（走静默路径，不动 UI 状态）", async () => {
+  it("24 小时内抑制启动自检，不发起任何更新检查", async () => {
     localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
     await mount();
 
-    expect(h.invoke).toHaveBeenCalledWith("check_update");
+    expect(h.invoke).not.toHaveBeenCalledWith("check_update");
     expect(state().status).toBe("idle");
+  });
+
+  it("抑制期内手动检查仍可用，并收到手动检查结果", async () => {
+    localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
+    await mount();
+    expect(h.invoke).not.toHaveBeenCalledWith("check_update");
+
+    await act(async () => { await state().manualCheckForUpdate(); });
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    expect(h.invoke).toHaveBeenCalledWith("check_update");
+    expect(state().status).toBe("checking");
+
+    await emit("update:uptodate");
+    expect(state().status).toBe("uptodate");
+    expect(state().manualCheck).toBe(true);
+  });
+
+  it("定时器在手动检查后的完整 24 小时抑制期内不联网", async () => {
+    localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
+    await mount();
+    expect(h.invoke).not.toHaveBeenCalledWith("check_update");
+
+    await act(async () => { vi.advanceTimersByTime(60 * 60 * 1000); });
+    await act(async () => { await state().manualCheckForUpdate(); });
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    await emit("update:uptodate");
+
+    await act(async () => { vi.advanceTimersByTime(23 * 60 * 60 * 1000); });
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(24 * 60 * 60 * 1000); });
+    await flush();
+    expect(h.invoke).toHaveBeenCalledTimes(2);
   });
 
   it("超过 24 小时后发起可见检查，状态进入检查中", async () => {
@@ -490,7 +522,7 @@ describe("下载重入防护", () => {
     expect(h.invoke).not.toHaveBeenCalledWith("start_update");
   });
 
-  it("下载进行中不接受新检查（runCheck/silentCheck 的 downloadingRef 守卫）", async () => {
+  it("下载进行中不接受新检查（runCheck 的 downloadingRef 守卫）", async () => {
     await mount();
     await emit("update:available", available());
     await act(async () => {

@@ -12,7 +12,7 @@ export function AppearancePreview({ theme, density, appearance }: {
     {materials.map(material => <figure key={material} className="settings-appearance-preview"
       data-theme={theme} data-density={density} data-material={material}>
       <figcaption>
-        {material === "classic" ? "经典" : theme === "dark" ? "柔光玻璃 · 墨蓝灰" : "柔光玻璃 · 雾银"}
+        {material === "classic" ? "经典" : theme === "dark" ? "柔光玻璃 · 烟灰磨砂" : "柔光玻璃 · 珍珠白磨砂"}
         {material === appearance && <span>正在使用</span>}
       </figcaption>
       <div className="appearance-preview-window" aria-hidden="true">
