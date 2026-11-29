@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, useState, memo } from "react";
+import { useLayoutEffect, useRef, useState, memo, type KeyboardEvent } from "react";
 import { SelectionIndicator } from "../ui/SelectionIndicator";
 import type { StaticStatus } from "../../lib/types";
 import { railAriaKey, railKeyLabel } from "../../lib/keymap";
-import { PAGES } from "../../lib/pages";
+import { PAGES, PAGES_BY_KEY } from "../../lib/pages";
 import { Icon, type IconName } from "../ui/icon";
 import { pageTone } from "../../lib/iconTone";
 import { Collapse } from "../ui/Collapse";
@@ -50,8 +50,17 @@ export const WORKSPACE_NAV: NavItem[] = PAGES.filter((p) => p.key !== "settings"
   hotkey: p.hotkey,
 }));
 
-/** rail 按钮上不再显示 Ctrl+N 提示：快捷键仍生效（HOTKEY_TABS），只是侧栏保持素净。 */
-
+function focusModule(event: KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+  const index = buttons.findIndex(button => button === event.target);
+  if (index < 0) return;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+    : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+  event.preventDefault();
+  buttons[next].focus();
+}
 
 /**
  * 左侧主导航栏（壳子版）：品牌区（拖拽区）+ 导航项 + 设置入口（带更新未读红点）
@@ -118,7 +127,7 @@ function SideNavImpl({
   return (
     <aside ref={host} className="app-side" data-collapsed={collapsed || undefined}>
       <SelectionIndicator container={host} value={`${activeTab}:${collapsed}:${unreadCount}`} revision={heldPill} selector='.app-side-item[aria-current="page"]' />
-      <nav className="app-side-nav" aria-label="主导航">
+      <nav className="app-side-nav" aria-label="主导航" onKeyDown={focusModule}>
         {items.map((item) => (
           <button
             key={item.key}
@@ -127,7 +136,8 @@ function SideNavImpl({
             data-active={activeTab === item.key || undefined}
             aria-current={activeTab === item.key ? "page" : undefined}
             aria-label={item.label}
-            title={collapsed ? item.label : undefined}
+            title={item.hotkey ? `${item.label}（Ctrl+${item.hotkey}）` : item.label}
+            aria-keyshortcuts={item.hotkey ? `Control+${item.hotkey}` : undefined}
             onClick={() => onNavigate(item.key)}
           >
             <Icon name={item.icon} tone={pageTone(item.key)} size={collapsed ? 20 : 16} className="app-side-icon" />
@@ -137,8 +147,7 @@ function SideNavImpl({
       {/* 「更多」与常用项同属主导航 landmark；隐藏页在这里露出并带 Ctrl+N，
           避免一个看不见的页面占用 Ctrl+4（P1-16）。 */}
       {moreItems.length > 0 && (
-        <div className="mt-1 flex flex-col gap-1 border-t border-border/60 px-2 pt-1">
-          {!collapsed && <div className="px-2 py-0.5 text-[11px] font-medium text-muted-foreground">更多</div>}
+        <div className="app-side-tools">
           {moreItems.map((p) => (
             <button
               key={p.key}
@@ -147,7 +156,8 @@ function SideNavImpl({
               data-active={activeTab === p.key || undefined}
               aria-current={activeTab === p.key ? "page" : undefined}
               aria-label={`${p.label} · Ctrl+${p.hotkey}`}
-              title={collapsed ? p.label : undefined}
+              title={`${p.label}（Ctrl+${p.hotkey}）`}
+              aria-keyshortcuts={`Control+${p.hotkey}`}
               onClick={() => onNavigate(p.key)}
             >
               <Icon name={p.icon} tone={pageTone(p.key)} size={collapsed ? 20 : 16} className="app-side-icon" />
@@ -172,7 +182,8 @@ function SideNavImpl({
             data-active={activeTab === "settings" || undefined}
             aria-current={activeTab === "settings" ? "page" : undefined}
             aria-label={unreadCount > 0 ? "设置，有本版新内容" : "设置"}
-            title={collapsed || unreadCount > 0 ? unreadCount > 0 ? "设置 · 查看本版新内容" : "设置" : undefined}
+            title={`设置（Ctrl+${PAGES_BY_KEY.settings.hotkey}）${unreadCount > 0 ? " · 查看本版新内容" : ""}`}
+            aria-keyshortcuts={`Control+${PAGES_BY_KEY.settings.hotkey}`}
             onClick={() => onNavigate("settings")}
           >
             <Icon name="settings" tone={pageTone("settings")} size={16} className="app-side-icon" />

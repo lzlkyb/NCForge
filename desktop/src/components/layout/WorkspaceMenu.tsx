@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { getRecentRoots } from "../../lib/recentRoots";
 import { setSideOpen } from "../../lib/layoutStore";
 import { baseName } from "../../lib/workspace";
@@ -8,11 +9,24 @@ import { Icon } from "../ui/icon";
 
 export function WorkspaceMenu() {
   const root = useWorkspaceSelector((s) => s.root);
+  const previousRoot = useRef(root);
+  const pendingChoice = useRef<{ path?: string } | null>(null);
+  useEffect(() => {
+    const before = previousRoot.current;
+    previousRoot.current = root;
+    const choice = pendingChoice.current;
+    if (before === root || !choice || !root) return;
+    const shown = root.replace(/[\\/]+$/, "").toLowerCase();
+    const wanted = choice.path?.replace(/[\\/]+$/, "").toLowerCase();
+    pendingChoice.current = null;
+    if (wanted && shown !== wanted && !shown.startsWith(`${wanted}\\`) && !shown.startsWith(`${wanted}/`)) return;
+    window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "files" }));
+  }, [root]);
   const choose = (path?: string) => {
     if (path && path.toLowerCase() === root?.toLowerCase()) return;
+    pendingChoice.current = { path };
     requestWorkspacePicker(path);
     setSideOpen(true);
-    window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "files" }));
   };
   return <Menu align="left" width="w-80" portal
     trigger={(open, toggle) => <button type="button" className="wb-workspace-pick" aria-label="选择工作区" aria-haspopup="menu" aria-expanded={open}

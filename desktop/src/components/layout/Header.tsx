@@ -1,6 +1,4 @@
 import { useState, useEffect, memo } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getStoredTheme, toggleTheme } from "../../lib/theme";
 import { getKeymap, paletteKeyLabel } from "../../lib/keymap";
 import { Button } from "../ui/button";
@@ -13,6 +11,8 @@ import { WorkspaceMenu } from "./WorkspaceMenu";
 import { ServiceStatusButton } from "../workspace/ServiceStatusButton";
 import { ToolReturnEntry } from "./ToolReturnEntry";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
+import { hasWorkbenchSidebar } from "../../lib/pages";
+import { toggleSide, useSideOpen } from "../../lib/layoutStore";
 
 /**
  * 应用标题栏（40px，横跨整个窗口）：品牌、工作区、全局入口与原生窗口控件。
@@ -30,21 +30,9 @@ function HeaderImpl({
   activeTool?: string;
 }) {
   const [dark, setDark] = useState(() => getStoredTheme() === "dark");
-  const windowsClient = isTauri() && navigator.userAgent.includes("Windows");
-  const [nativeCaption, setNativeCaption] = useState(windowsClient);
-  const dragRegion = nativeCaption ? undefined : "";
-  useEffect(() => {
-    if (!windowsClient) return;
-    let active = true;
-    void getCurrentWindow().isDecorated().then(decorated => {
-      if (active) setNativeCaption(decorated);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [windowsClient]);
-  useEffect(() => {
-    if (nativeCaption) void getCurrentWindow().setTheme(dark ? "dark" : "light").catch(() => {});
-  }, [nativeCaption, dark]);
   const activePath = useWorkspaceSelector(s => s.activePath);
+  const sideOpen = useSideOpen();
+  const sideName = activeTool === "db" ? "数据库对象" : activeTool === "svn" ? "版本控制侧栏" : "资源管理器";
   // 提示里的快捷键跟随快捷键方案（设置页切换后立即变）
   const [keymap, setKeymapState] = useState(getKeymap);
   useEffect(() => {
@@ -63,23 +51,27 @@ function HeaderImpl({
 
   return (
     <header
-      data-tauri-drag-region={dragRegion}
-      data-native-caption={nativeCaption || undefined}
+      data-tauri-drag-region
       className="app-header app-topbar flex shrink-0 items-center gap-2 pl-3"
     >
       {/* 左侧：品牌（兼作拖拽区） */}
-      {!nativeCaption && <div data-tauri-drag-region className="app-brand">
+      <div data-tauri-drag-region className="app-brand">
         <img data-tauri-drag-region src="/icon.png" alt={APP_INFO.name} width={20} height={20} className="app-brand-logo" draggable={false} />
         <span data-tauri-drag-region className="app-brand-name">{APP_INFO.name}</span>
-      </div>}
+      </div>
       <div className="wb-header-menus" data-tauri-drag-region="false">
         <ApplicationMenu />
         <span className="wb-header-divider" aria-hidden="true" />
         <WorkspaceMenu />
+        {activeTool !== "settings" && hasWorkbenchSidebar(activeTool) && <button type="button" className="wb-header-icon wb-sidebar-trigger"
+          aria-label={`${sideOpen ? "收起" : "展开"}${sideName}`} title={`${sideOpen ? "收起" : "展开"}${sideName}`}
+          aria-controls="wb-workbench-sidebar" aria-expanded={sideOpen} onClick={toggleSide}>
+          <Icon name="sidebar" size={16} />
+        </button>}
       </div>
 
       {/* 无系统标题栏，留出拖拽区域。 */}
-      <div data-tauri-drag-region={dragRegion} className="wb-header-search-slot flex min-w-0 flex-1 items-center self-stretch">
+      <div data-tauri-drag-region className="wb-header-search-slot flex min-w-0 flex-1 items-center self-stretch">
         {onOpenPalette && <button type="button" className="wb-global-search" data-tauri-drag-region="false" onClick={onOpenPalette} title="搜索文件、正文、符号和命令" aria-label="搜索文件、正文、符号和命令">
           <Icon name="search" size={16} /><span>搜索文件、正文、符号和命令…</span><kbd>{paletteKeyLabel("file", keymap)}</kbd>
         </button>}
@@ -102,7 +94,7 @@ function HeaderImpl({
           <Icon name={dark ? "sun" : "moon"} size={20} />
         </Button>
 
-        {!nativeCaption && <TitleBarControls />}
+        <TitleBarControls />
       </div>
     </header>
   );

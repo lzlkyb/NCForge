@@ -19,24 +19,31 @@ export function ToolTab() {
   return (
     <div className="wb-tabs" role="tablist">
       <div
-        role="tab"
-        aria-selected={dock.documentOpen}
+        role="none"
         className="wb-tab wb-tool-tab"
         data-active={dock.documentOpen || undefined}
-        tabIndex={0}
-        onClick={dock.showDocument}
         onAuxClick={(e) => { if (e.button === 1) tab.onClose?.(); }}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Delete" && tab.onClose) { e.preventDefault(); tab.onClose(); return; }
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            dock.showDocument();
-          }
-        }}
       >
-        <Icon name={tab.icon} size={16} />
-        <span className="wb-tab-name">{tab.label}</span>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dock.documentOpen}
+          aria-controls="wb-document-surface"
+          className="wb-tab-main"
+          tabIndex={0}
+          onClick={dock.showDocument}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "Delete" && tab.onClose) { e.preventDefault(); tab.onClose(); return; }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              dock.showDocument();
+            }
+          }}
+        >
+          <Icon name={tab.icon} size={16} />
+          <span className="wb-tab-name">{tab.label}</span>
+        </button>
         {tab.onClose && <button type="button" className="wb-tab-x" aria-label={`关闭${tab.label}`}
           onClick={(e) => { e.stopPropagation(); tab.onClose?.(); }}><Icon name="close" size={16} /></button>}
       </div>

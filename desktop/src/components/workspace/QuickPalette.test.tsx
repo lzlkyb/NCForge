@@ -92,13 +92,52 @@ describe("快速导航浮层的查询状态", () => {
     await flush();
 
     expect(container.querySelectorAll("input")).toHaveLength(1);
-    expect(container.querySelectorAll("button")).toHaveLength(1);
+    const modes = container.querySelector('[role="toolbar"][aria-label="搜索方式"]')!;
+    expect([...modes.querySelectorAll("button")].map(button => button.textContent)).toEqual(["综合", "完整搜索", "类型", "文件符号", "工作区符号", "命令"]);
     type("非ICL客户不能同步");
     act(() => setSearchForm({ scope: "component", include: "*.xml", regex: true }));
-    act(() => container.querySelector("button")!.click());
+    act(() => [...modes.querySelectorAll("button")].find(button => button.textContent === "完整搜索")!.click());
     await flush();
     expect(getSearchForm()).toMatchObject({ query: "非ICL客户不能同步", scope: "all", include: "", regex: false });
     expect(deps.run).toHaveBeenCalledWith("C:\\w");
+  });
+
+  it("用方向键浏览搜索方式，确认后沿用查询、聚焦输入框，关闭后回到原入口", async () => {
+    deps.buildItems.mockResolvedValue({ items: [], note: "没有匹配的命令" });
+    const origin = document.createElement("button"); document.body.append(origin); origin.focus();
+    openPalette("file", "build");
+    act(() => root.render(<QuickPalette activeTab="files" onNavigate={vi.fn()} />)); await flush();
+    const scopes = () => container.querySelector<HTMLElement>('[role="toolbar"][aria-label="搜索方式"]')!;
+    const current = scopes().querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
+    act(() => { current.focus(); current.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); });
+    const command = document.activeElement as HTMLButtonElement;
+    expect(command.textContent).toBe("命令");
+    expect(command.tabIndex).toBe(0);
+    expect(current.getAttribute("aria-pressed")).toBe("true");
+    act(() => command.click()); await flush();
+    expect(scopes().querySelector('[aria-pressed="true"]')?.textContent).toBe("命令");
+    expect(document.activeElement).toBe(container.querySelector("input"));
+    expect(container.querySelector("input")!.value).toBe("build");
+    expect(container.querySelector('[role="status"][data-empty]')?.textContent).toBe("没有匹配的命令");
+    expect(deps.run).not.toHaveBeenCalled();
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="关闭快速导航"]')!.click());
+    expect(document.activeElement).toBe(origin);
+    origin.remove();
+  });
+
+  it("从完整搜索切往别的方式再回来，保留筛选、查询与已有结果", async () => {
+    deps.buildItems.mockResolvedValue({ items: [], note: "命令" });
+    openPalette("search", "订单");
+    act(() => root.render(<QuickPalette activeTab="files" onNavigate={vi.fn()} />)); await flush();
+    act(() => setSearchForm({ scope: "component", include: "*.xml", wholeWord: true }));
+    const choose = (label: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].find(button => button.textContent === label)!.click());
+    choose("命令"); await flush();
+    choose("完整搜索"); await flush();
+    expect(getSearchForm()).toMatchObject({ query: "订单", scope: "component", include: "*.xml", wholeWord: true });
+    expect(deps.run).not.toHaveBeenCalled();
+    choose("命令"); type("明细"); choose("完整搜索"); await flush();
+    expect(getSearchForm()).toMatchObject({ query: "明细", scope: "component", include: "*.xml" });
+    expect(deps.run).toHaveBeenCalledOnce();
   });
 
   it("全局搜索直接高亮正文，流式结果到达后保留手动选中项，导航用源文件列号", async () => {
@@ -152,12 +191,14 @@ describe("快速导航浮层的查询状态", () => {
     await flush();
 
     expect(container.textContent).toContain("查询失败：语言服务挂了");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("语言服务挂了");
     const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "重试")!;
     deps.buildItems.mockResolvedValueOnce({ items: [{ key: "a", title: "编译当前模块", run: vi.fn() }], note: "命令" });
     act(() => retry.click());
     await flush();
 
     expect(container.textContent).toContain("编译当前模块");
+    expect(document.activeElement).toBe(container.querySelector("input"));
     expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent === "重试")).toBe(false);
   });
 
@@ -177,6 +218,7 @@ describe("快速导航浮层的查询状态", () => {
     expect(container.textContent).toContain("旧结果");
     expect(container.textContent).toContain("更新中");
     expect(listbox()?.getAttribute("aria-busy")).toBe("true");
+    expect(listbox()?.querySelector('[role="option"]')?.getAttribute("aria-disabled")).toBe("true");
 
     // 但列表里是上一轮的条目：加载期间按回车不能把它打开
     act(() => {

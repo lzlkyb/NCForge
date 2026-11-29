@@ -55,6 +55,7 @@ const paths = {
   server: "M2 2h20v8H2zM2 14h20v8H2zM6 6h.01M6 18h.01",
   monitor: "M2 3h20v14H2zM8 21h8M12 17v4",
   panel: "M3 4h18v16H3zM8 4v16M8 15h13",
+  sidebar: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16",
   columns: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 4v16",
   keyboard: "M3 5h18v14H3zM6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8",
   close: "M18 6 6 18M6 6l12 12",
@@ -93,6 +94,8 @@ const paths = {
   download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
   upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
   relation: "M3 3h5v5H3zM16 9h5v5h-5zM16 17h5v5h-5zM8 5.5h4v14h4M12 11.5h4",
+  uniqueKey: "M12 3l9 9-9 9-9-9z",
+  reference: "M9 15l6-6M10 7l2-2a5 5 0 017 7l-2 2M7 10l-2 2a5 5 0 007 7l2-2",
   terminal: "M4 17l6-6-6-6M12 19h8",
   // 对话气泡：CC 对话页（实验功能）的侧栏入口。不复用 sparkles——那个留给"助手消息头像"。
   message: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",

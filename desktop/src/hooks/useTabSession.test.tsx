@@ -88,6 +88,52 @@ describe("重启恢复标签", () => {
     await flush();
     expect(open).not.toHaveBeenCalled();
   });
+
+  it("延迟恢复期间用户新开标签时，不再追加旧快照壳或覆盖激活项", async () => {
+    const rootPath = "C:\\w\\restore-user-open";
+    const active = "C:\\w\\A.java", split = "C:\\w\\B.java", inactive = "C:\\w\\C.java", user = "C:\\w\\User.java";
+    saveTabSnapshot(rootPath, { tabs: [active, split, inactive], activePath: active, splitPath: split });
+    let finish!: (value: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    const open = vi.fn((path: string) => path === active ? pending.then(ok => {
+      if (ok) setSession({ tabs: tabs => [...tabs, tab(active)] });
+      return ok;
+    }) : Promise.resolve(true));
+    await act(async () => root.render(<RestoreProbe rootPath={rootPath} open={open} />));
+    expect(open.mock.calls.map(call => call[0])).toEqual([active]);
+    await act(async () => setSession({ tabs: [tab(user)], activePath: user }));
+    await act(async () => { finish(true); await flush(); });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(getSession().activePath).toBe(user);
+    expect(getSession().splitPath).toBeNull();
+    expect(getSession().tabs.map(item => item.path)).toEqual([user, active]);
+  });
+
+  it("延迟恢复期间用户切换标签时，旧快照的激活项不抢回焦点", async () => {
+    const rootPath = "C:\\w\\restore-user-select";
+    const active = "C:\\w\\A.java", split = "C:\\w\\B.java", inactive = "C:\\w\\C.java";
+    saveTabSnapshot(rootPath, { tabs: [active, split, inactive], activePath: active, splitPath: split });
+    let finishSplit!: (value: boolean) => void;
+    const pendingSplit = new Promise<boolean>(resolve => { finishSplit = resolve; });
+    const open = vi.fn((path: string) => {
+      if (path === active) return Promise.resolve(true).then(() => {
+        setSession({ tabs: [tab(active)], activePath: active });
+        return true;
+      });
+      return pendingSplit.then(ok => {
+        if (ok) setSession({ tabs: tabs => tabs.map(item => ({ ...item })) });
+        return ok;
+      });
+    });
+    await act(async () => root.render(<RestoreProbe rootPath={rootPath} open={open} />));
+    await flush();
+    expect(open.mock.calls.map(call => call[0])).toEqual([active, split]);
+    await act(async () => setSession({ tabs: tabs => [...tabs, tab(split)], activePath: split }));
+    await act(async () => { finishSplit(true); await flush(); });
+    expect(getSession().activePath).toBe(split);
+    expect(getSession().splitPath).toBeNull();
+    expect(getSession().tabs.some(item => item.path === inactive)).toBe(false);
+  });
 });
 
 function PersistProbe({ rootPath, tabs, activePath, splitPath }: {

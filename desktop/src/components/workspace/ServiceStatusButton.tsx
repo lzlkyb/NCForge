@@ -5,6 +5,7 @@ import { useAppHidden } from "../../lib/appVisibility";
 import { serverStatus } from "../../lib/server";
 import { openServicePanel } from "../../lib/servicePanel";
 import { servicePresentation } from "../../lib/servicePresentation";
+import { Icon } from "../ui/icon";
 
 /**
  * 状态栏里的 NC 服务入口。
@@ -35,7 +36,7 @@ export function ServiceStatusButton({ header = false }: { header?: boolean }) {
       onClick={openServicePanel}
     >
       <span className="wb-status-svc-dot" />
-      {header ? <><span>NC 服务</span><small>{label}</small></> : <>NC 服务 · {label}</>}
+      {header ? <><Icon name="server" size={16} className="wb-service-symbol" /><span className="wb-service-name">NC 服务</span><small>{label}</small></> : <>NC 服务 · {label}</>}
       {!header && port !== null && <span className="wb-status-svc-port">:{port}</span>}
     </button>
   );

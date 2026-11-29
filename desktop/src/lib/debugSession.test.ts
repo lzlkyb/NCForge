@@ -5,7 +5,7 @@
  * 2. 切换栈帧后按新帧重算，而不是沿用旧帧的值；
  * 3. 重复/超上限的表达式不重复下发。
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 
@@ -25,14 +25,34 @@ import {
   expandVariables,
   getDebugSnapshot,
   removeWatch,
+  resumeDebug,
   retryVariables,
+  retryVariableContext,
   selectFrame,
+  selectThread,
   setSuspendAll,
+  setVariableValue,
   __setDebugStatusForTest,
 } from "./debugSession";
 
 const clearWatches = () => {
   for (const w of getDebugSnapshot().watches) removeWatch(w.expression);
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const flush = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
 };
 
 beforeEach(() => {
@@ -116,6 +136,57 @@ describe("调试监视表达式", () => {
     const call = mocks.invoke.mock.calls.find((c) => c[0] === "debug_evaluate");
     expect(call?.[1]).toEqual({ target: "server", expression: "x", frameId: 3, context: "watch" });
   });
+
+  it("同一表达式的新请求先到时，旧回复不能覆盖新结果", async () => {
+    __setDebugFrameForTest(7);
+    const first = deferred<{ result: string }>();
+    let calls = 0;
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "debug_scopes") return { scopes: [] };
+      if (cmd === "debug_evaluate") return ++calls === 1 ? first.promise : { result: "new" };
+      return {};
+    });
+    const pending = addWatch("x");
+    await vi.waitFor(() => expect(calls).toBe(1));
+
+    await selectFrame(7);
+    await vi.waitFor(() => expect(getDebugSnapshot().watches[0].result).toBe("new"));
+    first.resolve({ result: "old" });
+    await pending;
+    expect(getDebugSnapshot().watches[0].result).toBe("new");
+  });
+
+  it("删除后重加同一表达式，旧请求不能写回新行", async () => {
+    __setDebugFrameForTest(7);
+    const first = deferred<{ result: string }>();
+    let calls = 0;
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "debug_evaluate") return ++calls === 1 ? first.promise : { result: "new" };
+      return {};
+    });
+    const pending = addWatch("x");
+    await vi.waitFor(() => expect(calls).toBe(1));
+    removeWatch("x");
+    await addWatch("x");
+    first.resolve({ result: "old" });
+    await pending;
+    expect(getDebugSnapshot().watches[0].result).toBe("new");
+  });
+
+  it("A→B→A 后复用同一帧号，旧监视回复仍然作废", async () => {
+    __setDebugFrameForTest(7);
+    const first = deferred<{ result: string }>();
+    mocks.invoke.mockImplementation(async (cmd: string) => (
+      cmd === "debug_evaluate" ? first.promise : {}
+    ));
+    const pending = addWatch("x");
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalled());
+    __setDebugFrameForTest(8);
+    __setDebugFrameForTest(7);
+    first.resolve({ result: "old" });
+    await pending;
+    expect(getDebugSnapshot().watches[0]).toMatchObject({ result: null, evaluating: true });
+  });
 });
 
 describe("调试控制台与变量分页", () => {
@@ -137,6 +208,42 @@ describe("调试控制台与变量分页", () => {
       result: "42",
       type: "int",
       error: null,
+      pending: false,
+    });
+  });
+
+  it("控制台旧成功回复在 A→B→A 后作废", async () => {
+    __setDebugFrameForTest(7);
+    const first = deferred<{ result: string }>();
+    mocks.invoke.mockImplementation(async (cmd: string) => (
+      cmd === "debug_evaluate" ? first.promise : {}
+    ));
+    const pending = evaluateConsole("x");
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalled());
+    __setDebugFrameForTest(8);
+    __setDebugFrameForTest(7);
+    first.resolve({ result: "old" });
+    await pending;
+    expect(getDebugSnapshot().console[0]).toMatchObject({
+      result: null,
+      error: "上下文已变化，结果作废",
+      pending: false,
+    });
+  });
+
+  it("控制台旧失败回复在场景变化后不显示成当前帧错误", async () => {
+    __setDebugFrameForTest(7);
+    const first = deferred<{ result: string }>();
+    mocks.invoke.mockImplementation(async (cmd: string) => (
+      cmd === "debug_evaluate" ? first.promise : {}
+    ));
+    const pending = evaluateConsole("x");
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalled());
+    __setDebugFrameForTest(8);
+    first.reject(new Error("old frame failed"));
+    await pending;
+    expect(getDebugSnapshot().console[0]).toMatchObject({
+      error: "上下文已变化，结果作废",
       pending: false,
     });
   });
@@ -234,6 +341,168 @@ describe("调试控制台与变量分页", () => {
   });
 });
 
+describe("调试场景身份与陈旧响应", () => {
+  const variable = (value: string) => ({ name: "x", value, variablesReference: 0 });
+  const sceneMock = (options: {
+    value?: string;
+    stack?: (threadId: number) => Promise<unknown> | unknown;
+    edit?: () => Promise<unknown> | unknown;
+    exception?: () => Promise<unknown> | unknown;
+  } = {}) => {
+    mocks.invoke.mockImplementation(async (cmd: string, args: { threadId?: number } = {}) => {
+      if (cmd === "debug_threads") return { threads: [] };
+      if (cmd === "debug_stack_trace") {
+        return options.stack ? options.stack(args.threadId!) : { stackFrames: [{ id: 11, name: "main" }] };
+      }
+      if (cmd === "debug_scopes") return { scopes: [{ name: "Locals", variablesReference: 9, expensive: false }] };
+      if (cmd === "debug_variables") return { variables: [variable(options.value ?? "current")] };
+      if (cmd === "debug_set_variable") return options.edit ? options.edit() : {};
+      if (cmd === "debug_exception_info") return options.exception ? options.exception() : {};
+      return {};
+    });
+  };
+  const waitForVariables = async (value: string) => {
+    await vi.waitFor(() => {
+      expect(getDebugSnapshot().variableReads[9]).toEqual({ loading: false, loaded: true, error: null });
+      expect(getDebugSnapshot().variables[9]?.[0]?.value).toBe(value);
+    });
+  };
+
+  beforeEach(() => {
+    setSuspendAll(false);
+    __emitDebugEventForTest("continued", { threadId: 0 });
+  });
+
+  afterEach(() => {
+    setSuspendAll(true);
+  });
+
+  it("resume/re-stop 后丢弃旧变量编辑响应，不覆盖新暂停现场", async () => {
+    const edit = deferred<{ value: string }>();
+    let value = "old";
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "debug_threads") return { threads: [] };
+      if (cmd === "debug_stack_trace") return { stackFrames: [{ id: 11, name: "main" }] };
+      if (cmd === "debug_scopes") return { scopes: [{ name: "Locals", variablesReference: 9 }] };
+      if (cmd === "debug_variables") return { variables: [variable(value)] };
+      if (cmd === "debug_set_variable") return edit.promise;
+      return {};
+    });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await waitForVariables("old");
+
+    const pending = setVariableValue(9, "x", "edited");
+    expect(mocks.invoke).toHaveBeenCalledWith("debug_set_variable", {
+      target: "server", variablesReference: 9, name: "x", value: "edited",
+    });
+    await resumeDebug();
+    value = "new";
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await waitForVariables("new");
+
+    edit.resolve({ value: "stale" });
+    await pending;
+    expect(getDebugSnapshot().variables[9]?.[0]?.value).toBe("new");
+    expect(getDebugSnapshot().error).toBeNull();
+  });
+
+  it("同 stopSeq 的 A→B→A 切线程丢弃第一轮 A 的栈响应", async () => {
+    const firstA = deferred<{ stackFrames: { id: number; name: string }[] }>();
+    let aCalls = 0;
+    sceneMock({
+      stack: (threadId) => {
+        if (threadId === 7 && aCalls++ === 0) return firstA.promise;
+        return { stackFrames: [{ id: threadId === 7 ? 72 : 81, name: threadId === 7 ? "A2" : "B" }] };
+      },
+    });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await vi.waitFor(() => expect(mocks.invoke.mock.calls.some((c) => c[0] === "debug_stack_trace")).toBe(true));
+    const stopSeq = getDebugSnapshot().stopSeq;
+
+    await selectThread(8);
+    await vi.waitFor(() => expect(getDebugSnapshot().frameId).toBe(81));
+    await selectThread(7);
+    await vi.waitFor(() => expect(getDebugSnapshot().frameId).toBe(72));
+    expect(getDebugSnapshot().stopSeq).toBe(stopSeq);
+
+    firstA.resolve({ stackFrames: [{ id: 71, name: "A1" }] });
+    await flush();
+    expect(getDebugSnapshot().frames.map((f) => f.id)).toEqual([72]);
+    expect(getDebugSnapshot().frameId).toBe(72);
+  });
+
+  it("切帧后丢弃旧变量编辑响应，即使 target/ref 完全相同", async () => {
+    const edit = deferred<{ value: string }>();
+    sceneMock({ edit: () => edit.promise });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await waitForVariables("current");
+
+    const pending = setVariableValue(9, "x", "edited");
+    await selectFrame(12);
+    await waitForVariables("current");
+    edit.resolve({ value: "stale" });
+    await pending;
+
+    expect(getDebugSnapshot().frameId).toBe(12);
+    expect(getDebugSnapshot().variables[9]?.[0]?.value).toBe("current");
+  });
+
+  it("切帧后丢弃旧变量编辑的拒绝，不污染新现场错误", async () => {
+    const edit = deferred<{ value: string }>();
+    sceneMock({ edit: () => edit.promise });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await waitForVariables("current");
+
+    const pending = setVariableValue(9, "x", "edited");
+    await selectFrame(12);
+    await waitForVariables("current");
+    edit.reject(new Error("stale edit failed"));
+
+    await expect(pending).resolves.toBeUndefined();
+    expect(getDebugSnapshot().error).toBeNull();
+    expect(getDebugSnapshot().variables[9]?.[0]?.value).toBe("current");
+  });
+
+  it("异常信息响应校验线程身份，切线程后不写入旧线程详情", async () => {
+    const info = deferred<{ exceptionId: string; description: string }>();
+    sceneMock({ exception: () => info.promise });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "exception" });
+    await vi.waitFor(() => expect(mocks.invoke.mock.calls.some((c) => c[0] === "debug_exception_info")).toBe(true));
+
+    await selectThread(8);
+    info.resolve({ exceptionId: "old", description: "thread A" });
+    await flush();
+
+    expect(getDebugSnapshot().threadId).toBe(8);
+    expect(getDebugSnapshot().exception).toBeNull();
+  });
+
+  it("栈读取失败可重试，成功后结束加载", async () => {
+    sceneMock({ stack: () => { throw new Error("stack failed"); } });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await vi.waitFor(() => {
+      expect(getDebugSnapshot().scopeRead).toEqual({ loading: false, loaded: false, error: "stack failed" });
+    });
+
+    mocks.invoke.mockResolvedValueOnce({ stackFrames: [] });
+    await retryVariableContext();
+    expect(getDebugSnapshot().scopeRead).toEqual({ loading: false, loaded: true, error: null });
+    expect(getDebugSnapshot().error).toBeNull();
+  });
+
+  it("作用域读取失败可重试，成功后变为合法空作用域", async () => {
+    __setDebugFrameForTest(7);
+    mocks.invoke.mockRejectedValueOnce(new Error("scopes failed"));
+    await selectFrame(7);
+    expect(getDebugSnapshot().scopeRead).toEqual({ loading: false, loaded: false, error: "scopes failed" });
+
+    mocks.invoke.mockResolvedValueOnce({ scopes: [] });
+    await retryVariableContext();
+    expect(getDebugSnapshot().scopeRead).toEqual({ loading: false, loaded: true, error: null });
+    expect(getDebugSnapshot().scopes).toEqual([]);
+  });
+});
+
 describe("适配器通知（usernotification）", () => {
   // condition / logMessage 是命中时才编译的，运行时报错只从 usernotification 来：
   // 不接就是「莫名停住」或「日志断点没反应」。见 breakpointCondition.ts 注释。
@@ -324,6 +593,34 @@ describe("挂起策略（停住时挂起全部线程）", () => {
 
     expect(getDebugSnapshot().threadId).toBe(7);
     expect(getDebugSnapshot().stopReason).toBe("breakpoint");
+  });
+
+  it("代为 pause 期间重停会终止旧 suspend-all 循环，不再暂停旧线程表后续线程", async () => {
+    threadsMock();
+    const pauseB = deferred<Record<string, unknown>>();
+    mocks.invoke.mockImplementation(async (cmd: string, args: { threadId?: number } = {}) => {
+      if (cmd === "debug_threads") {
+        return { threads: [{ id: 7, name: "main" }, { id: 12, name: "worker" }, { id: 13, name: "worker-2" }] };
+      }
+      if (cmd === "debug_stack_trace") return { stackFrames: [] };
+      if (cmd === "debug_pause" && args.threadId === 12) return pauseB.promise;
+      return {};
+    });
+    __emitDebugEventForTest("stopped", { threadId: 7, reason: "breakpoint" });
+    await vi.waitFor(() => expect(calls("debug_pause").some((c) => (c[1] as { threadId: number }).threadId === 12)).toBe(true));
+
+    // 新现场关闭代为挂起，避免它自己合法地 pause 13，混淆旧循环是否停下的断言。
+    setSuspendAll(false);
+    try {
+      __emitDebugEventForTest("stopped", { threadId: 8, reason: "breakpoint" });
+      pauseB.resolve({});
+      await flush();
+
+      expect(calls("debug_pause").map((c) => (c[1] as { threadId: number }).threadId)).toEqual([12]);
+      expect(getDebugSnapshot()).toMatchObject({ threadId: 8, stopReason: "breakpoint" });
+    } finally {
+      setSuspendAll(true);
+    }
   });
 
   it("continued 时把代为挂起的线程统一放行", async () => {

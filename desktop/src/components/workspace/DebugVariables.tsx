@@ -13,7 +13,7 @@ import { useState } from "react";
 import { Icon } from "../ui/icon";
 import { errorToast } from "../../lib/errorToast";
 import { toast } from "../ui/toast";
-import { expandVariables, retryVariables, setVariableValue, watchField, type DebugVariableRead } from "../../lib/debugSession";
+import { expandVariables, retryVariableContext, retryVariables, setVariableValue, useDebugSnapshot, watchField, type DebugVariableRead } from "../../lib/debugSession";
 import type { DapScope, DapVariable } from "../../lib/debug";
 
 const MAX_DEPTH = 6;
@@ -175,8 +175,21 @@ export function DebugVariables({
   variables: Record<number, DapVariable[]>;
   variableReads?: Record<number, DebugVariableRead>;
 }) {
+  const { scopeRead } = useDebugSnapshot();
   if (!paused) return <div className="dbg-empty">暂停后显示当前帧的变量。</div>;
-  if (scopes.length === 0) return <div className="dbg-empty">读取变量…</div>;
+  if (scopes.length === 0) {
+    if (scopeRead.error) {
+      return (
+        <div className="dbg-error" role="alert">
+          读取失败：{scopeRead.error}{" "}
+          <button type="button" className="dbg-var-more" style={{ display: "inline", padding: 0 }} onClick={() => void retryVariableContext()}>重试</button>
+        </div>
+      );
+    }
+    if (scopeRead.loading) return <div className="dbg-empty" role="status">读取变量…</div>;
+    if (scopeRead.loaded) return <div className="dbg-empty">（没有作用域）</div>;
+    return <div className="dbg-empty" role="status">等待调试上下文…</div>;
+  }
   return (
     <>
       {scopes.map((s) => {

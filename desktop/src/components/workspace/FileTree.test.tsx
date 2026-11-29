@@ -605,8 +605,8 @@ describe("多工程树", () => {
     expect(scope.getAttribute("aria-expanded")).toBe("true");
     expect(other.getAttribute("aria-expanded")).toBe("false");
     // 标题栏说明行：v2 无「当前工程」——共 N 个工程，均可编译 / 查看 SVN
-    expect(container.querySelector(".wb-tree-scope")?.textContent)
-      .toBe("共 2 个工程 · 均可编译 / 查看 SVN");
+    expect(container.querySelector(".wb-tree-scope")?.textContent).toBe("2 个工程");
+    expect(container.querySelector(".wb-tree-scope")?.getAttribute("title")).toContain("均可编译");
 
     // 范围工程已展开，依赖工程默认收起
     expect(rowByExact("modules")).toBeTruthy();

@@ -90,6 +90,11 @@ export const PAGES_BY_KEY: Record<string, PageDef> = Object.fromEntries(
   PAGES.map((p) => [p.key, p]),
 );
 
+/** 代码树和通过 DockRegion 注入的侧栏共享开关。其它页管理自身面板。 */
+export function hasWorkbenchSidebar(tool: string): boolean {
+  return tool === "files" || PAGES_BY_KEY[tool]?.sideTool === true;
+}
+
 /**
  * Ctrl+1~N 的页面 key 序列，按 hotkey 数字升序。
  * 与 PAGES 数组顺序无关，绝不重排（报告 9.7）。

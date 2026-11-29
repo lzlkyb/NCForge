@@ -189,7 +189,7 @@ export function SearchBar({
               type="button"
               onClick={() => toggleMask(mask)}
               aria-pressed={on}
-              className={`h-6 rounded-full border px-2 text-[11px] transition-colors ${
+              className={`search-scope-chip h-6 rounded-full border px-2 text-[11px] transition-colors ${
                 on
                   ? "border-primary/40 bg-primary/10 font-semibold text-primary"
                   : "border-border text-muted-foreground hover:bg-muted"

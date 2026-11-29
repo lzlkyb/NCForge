@@ -1,6 +1,6 @@
 import { listCommands } from "../../lib/commandRegistry";
 import { APP_INFO } from "../../lib/about";
-import { PAGES } from "../../lib/pages";
+import { hasWorkbenchSidebar, PAGES } from "../../lib/pages";
 import { toggleRail, toggleSide, useRailExpanded, useSideOpen } from "../../lib/layoutStore";
 import { openPalette } from "../../lib/paletteStore";
 import { requestSettingsSection } from "../../lib/settingsJump";
@@ -61,7 +61,7 @@ export function LayoutMenu({ activeTool = "files", editorActions, readingActions
         <MenuItem label={layout.locked ? "解除布局锁定" : "锁定当前布局"} icon="lock" active={layout.locked} trailing={check(layout.locked)} onClick={() => { close(); updateWorkbenchLayout({ locked: !layout.locked }); }} />
         <MenuItem label="恢复默认布局" icon="rollback" disabled={restoring} onClick={() => { close(); restoreWorkbenchLayout(); if (activeTool !== "files") navigate("files"); }} />
         <div className="wb-menu-separator" role="separator" />
-        {activeTool !== "logs" && <MenuItem label={activeTool === "settings" ? "设置分类" : "资源侧栏"} icon="panel" active={sideOpen} trailing={check(sideOpen)} onClick={() => { close(); toggleSide(); }} />}
+        {hasWorkbenchSidebar(activeTool) && <MenuItem label={activeTool === "settings" ? "设置分类" : "资源侧栏"} icon="panel" active={sideOpen} trailing={check(sideOpen)} onClick={() => { close(); toggleSide(); }} />}
         <MenuItem label="展开主导航" icon="layoutRows" active={railExpanded} trailing={check(railExpanded)} onClick={() => { close(); toggleRail(); }} />
         <MenuItem label={activeTool === "files" ? "底部面板" : "代码底部面板"} icon="terminal" disabled={restoring} active={panelOpen} trailing={check(panelOpen)} onClick={() => { close(); setSession({ panelOpen: (v) => !v }); if (activeTool !== "files") navigate("files"); }} />
         {!editorActions && <><div className="wb-menu-separator" role="separator" />

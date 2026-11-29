@@ -5,13 +5,13 @@ import { svnStatusLabel } from "../../lib/svn";
 import { openSvnChange } from "../../lib/svnSession";
 import { EditorTabTypeIcon } from "./EditorTabTypeIcon";
 import { ProblemBadge, problemDescription } from "./ProblemBadge";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useTabFocus } from "../../hooks/useTabFocus";
 import { useWorkbenchDock } from "./WorkbenchDock";
 import { ContextMenu } from "./ContextMenu";
 import { tabMenuItems } from "./tabMenu";
 import { AllEditorTabs } from "./AllEditorTabs";
 import { SelectionIndicator } from "../ui/SelectionIndicator";
-import { useTabReflow } from "../../hooks/useTabReflow";
 import { TaskMenu } from "./TaskMenu";
 import { Button } from "../ui/button";
 import { WorkspaceGlyph } from "./WorkspaceGlyph";
@@ -76,71 +76,18 @@ export function TabStrip({
   const pathLabels = tabPathLabels(root, tabs);
   const { paths: marks } = useProblemMarks();
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
-  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-  const stripRef = useRef<HTMLDivElement>(null);
-  const tabSignature = tabs.map(tab => tab.path).join("|");
-  useTabReflow(stripRef, tabSignature);
   /** 正在被拖的标签路径（HTML5 拖放只在 start 时给，dragover 时读不到）。 */
   const dragFrom = useRef<string | null>(null);
   /** 漫游 tabIndex：整组标签只占一个 Tab 停靠点，组内用方向键移动（WAI-ARIA tabs 模式）。 */
   const activeIndex = tabs.findIndex((t) => t.path === activePath);
   const rovingIndex = !dock?.documentOpen && activeIndex >= 0 ? activeIndex : 0;
-
-  // 开得太多时当前标签可能滚到看不见：切换后把它带回可视区，只动标签条自己的 scrollLeft。
-  useEffect(() => {
-    const el = activePath ? tabRefs.current.get(activePath) : null;
-    const strip = el?.closest(".wb-tabs-scroll");
-    if (!el || !strip) return;
-    const reveal = () => {
-      const width = strip.clientWidth;
-      if (!width) return;
-      const tab = el.getBoundingClientRect();
-      const left = tab.left - strip.getBoundingClientRect().left - strip.clientLeft;
-      const right = left + tab.width;
-      // A tab wider than its split can only show one end at a time. Start with the filename's beginning.
-      if (tab.width > width) strip.scrollLeft += left;
-      else if (left < 0) strip.scrollLeft += left - 8;
-      else if (right > width) strip.scrollLeft += right - width + 8;
-    };
-    reveal();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(reveal);
-    observer.observe(strip);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [activePath, tabs.length]);
-
-  const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number, path: string) => {
-    if(e.target!==e.currentTarget || e.nativeEvent.isComposing) return;
-    const last = tabs.length - 1;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onSelect(path);
-      dock?.showCode();
-      return;
-    }
-    if (e.key === "Delete") {
-      e.preventDefault();
-      // 这一格马上会被卸载，焦点直接掉到 body，整条标签条就再也用不了方向键。
-      // 先记下邻居，关完在下一帧把它接住（tabs 要等这一轮渲染后才更新）。
-      const sibling = tabs[i + 1]?.path ?? tabs[i - 1]?.path;
-      const closed = onClose(path);
-      // 关闭被确认框/共享视图拦下时标签还在，焦点必须先留在原处。
-      if (sibling && closed !== false) requestAnimationFrame(() => tabRefs.current.get(sibling)?.focus());
-      return;
-    }
-    let next = -1;
-    if (e.key === "ArrowRight") next = i >= last ? 0 : i + 1;
-    else if (e.key === "ArrowLeft") next = i <= 0 ? last : i - 1;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = last;
-    if (next < 0) return;
-    e.preventDefault();
-    const target = tabs[next];
-    onSelect(target.path);
-    dock?.showCode();
-    tabRefs.current.get(target.path)?.focus({ preventScroll: true });
-  };
+  const { tabRefs, stripRef, closeTab, onTabKey } = useTabFocus({
+    tabs,
+    activePath,
+    onSelect,
+    onClose,
+    showCode: dock?.showCode,
+  });
 
   const closeMany = (want: (t: TabMeta, index: number) => boolean) => {
     const kept = onCloseMany(want);
@@ -185,7 +132,7 @@ export function TabStrip({
   return (
     <div className="wb-tabs" role="tablist" aria-label={groupId ? `${groupId === 'left' ? '左' : '右'}编辑器组文件` : '打开的文件'}>
       <div ref={stripRef} className="wb-tabs-scroll">
-        <SelectionIndicator container={stripRef} variant="tab" value={`${activePath}:${tabSignature}`} revision={marks} selector='.wb-tab[data-active]' />
+        <SelectionIndicator container={stripRef} variant="tab" value={`${activePath}:${tabs.map(tab => tab.path).join("|")}`} revision={marks} selector='.wb-tab[data-active]' />
       {tabs.map((t, i) => {
         const svn = t.virtual ? undefined : svnFiles.get(pathKey(t.path));
         const problem = marks.get(diagnosticPathKey(t.path));
@@ -259,7 +206,7 @@ export function TabStrip({
             title={t.dirty || t.eolChanged ? "关闭（有未保存修改，会先确认）" : `关闭 ${t.name}`}
             onClick={(e) => {
               e.stopPropagation();
-              onClose(t.path);
+              closeTab(t.path, i);
             }}
           >
             {t.dirty || t.eolChanged ? (

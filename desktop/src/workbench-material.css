@@ -36,54 +36,58 @@
 }
 /* Reading, navigation and transient surfaces use the same palette at rest and in Settings. */
 :is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
-  --background: 204 29% 97%; --chrome: 204 29% 97%; --foreground: 204 24% 19%;
-  --card: var(--material-reading-hsl); --card-foreground: var(--foreground); --popover: 195 29% 97%;
-  --popover-foreground: var(--foreground); --secondary: 202 23% 91%; --secondary-foreground: var(--foreground);
-  --muted: 197 26% 95%; --muted-foreground: 206 18% 33%;
-  --accent: 197 26% 95%; --accent-foreground: 160 53% 18%;
+  --background: 36 10% 96%; --chrome: 36 10% 96%; --foreground: 220 9% 18%;
+  --card: var(--material-reading-hsl); --card-foreground: var(--foreground); --popover: 35 13% 97%;
+  --popover-foreground: var(--foreground); --secondary: 35 9% 92%; --secondary-foreground: var(--foreground);
+  --muted: 35 8% 95%; --muted-foreground: 220 7% 34%;
+  --accent: 35 8% 95%; --accent-foreground: 160 53% 18%;
   --primary: 163 48% 27%; --primary-foreground: 0 0% 100%; --ring: var(--focus-border);
-  --border: 203 21% 83%; --input: 203 18% 79%;
+  --border: 35 8% 84%; --input: 35 7% 77%;
   --forge-edge: var(--material-edge); --forge-card-radius: var(--r-card);
   --forge-card-depth: 0 1px 3px rgb(20 28 42 / .045); --forge-float-depth: var(--material-depth);
   --forge-menu-depth: var(--material-depth); --forge-button-depth: 0 1px 2px rgb(20 28 42 / .1);
   --sh-pop: var(--material-depth); --shadow-pop: var(--material-depth);
 }
 :is(html.dark[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"][data-theme="dark"]) {
-  --background: 212 27% 14%; --chrome: 212 22% 17%; --foreground: 208 30% 92%;
-  --popover: 210 22% 20%;
-  --secondary: 210 21% 23%;
-  --muted: 210 21% 18%; --muted-foreground: 208 22% 77%;
-  --accent: 210 21% 18%; --accent-foreground: 154 58% 90%;
+  --background: 220 9% 14%; --chrome: 215 6% 20%; --foreground: 220 10% 93%;
+  --popover: 215 7% 21%;
+  --secondary: 215 6% 25%;
+  --muted: 215 8% 20%; --muted-foreground: 220 8% 78%;
+  --accent: 215 8% 20%; --accent-foreground: 154 58% 90%;
   --primary: 159 50% 70%; --primary-foreground: 156 44% 11%;
-  --border: 208 17% 33%; --input: 208 17% 39%;
+  --border: 215 6% 34%; --input: 215 6% 40%;
   --forge-card-depth: 0 1px 3px rgb(0 0 0 / .12); --forge-button-depth: 0 1px 3px rgb(0 0 0 / .24);
 }
 /* One static light layer for the chrome; only small, transient surfaces sample a blur. */
 :is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
-  --material-reading-hsl: 210 50% 99.2%;
-  --material-shell: hsl(207 24% 91%);
-  --material-shell-light: radial-gradient(ellipse at 18% 0%, hsl(220 33% 98%) 3%, transparent 68%),
-    radial-gradient(ellipse at 99% 0%, hsl(196 22% 83%), transparent 57%);
-  --material-chrome: hsl(206 28% 95% / .52);
-  --material-resource: hsl(203 22% 93%); --material-sidebar: var(--material-resource);
+  --material-reading-hsl: 40 20% 99%;
+  --material-shell: hsl(215 9% 93%);
+  /* The broad feathered light is painted once behind the chrome and resource pane. */
+  --material-shell-light: radial-gradient(ellipse 82% 75% at 0% 0%,
+    hsl(32 66% 94%), hsl(35 40% 96% / .52) 44%, transparent 100%);
+  --material-resource-hsl: 38 12% 95%;
+  --material-resource: hsl(var(--material-resource-hsl));
+  --material-chrome: hsl(var(--material-resource-hsl) / .38);
+  --material-sidebar: var(--material-chrome);
   --material-drawer: var(--material-resource);
-  --material-highlight: hsl(220 33% 98% / .7); --material-seam: hsl(var(--border));
-  --material-header-edge: inset 0 1px var(--material-highlight); --material-rail-edge: var(--material-header-edge);
-  --material-sidebar-edge: var(--material-header-edge), inset -1px 0 var(--material-seam);
-  --material-status: hsl(206 28% 95% / .84); --material-workspace: transparent; --material-layout: var(--material-resource);
+  --material-seam: hsl(220 8% 25% / .11);
+  --material-header-edge: none; --material-rail-edge: none;
+  --material-sidebar-edge: inset -1px 0 var(--material-seam);
+  --material-status: var(--material-chrome); --material-workspace: transparent; --material-layout: transparent;
   --material-search: hsl(var(--secondary) / .86); --material-search-edge: var(--material-header-edge);
   --material-floating: hsl(var(--popover) / .93); --material-blur: blur(14px);
+  --material-action-fill: color-mix(in srgb, hsl(var(--selection-bg)) 76%, hsl(var(--card)));
+  --material-action-hover: color-mix(in srgb, hsl(var(--selection-bg)) 82%, hsl(var(--selection-marker)));
+  --material-action-edge: hsl(var(--selection-marker) / .24);
   --material-edge: hsl(var(--border)); --material-scrim: hsl(204 30% 20% / .12);
 }
 :is(html.dark[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"][data-theme="dark"]) {
-  --material-reading-hsl: 214 23% 13.7%;
-  --material-shell: hsl(212 27% 14%);
-  --material-shell-light: radial-gradient(ellipse at 22% 0%, hsl(205 19% 27%), transparent 68%),
-    radial-gradient(ellipse at 99% 0%, hsl(202 28% 21%), transparent 58%);
-  --material-chrome: hsl(205 19% 19% / .56);
-  --material-resource: hsl(211 23% 18.2%);
-  --material-highlight: hsl(205 29% 83% / .11);
-  --material-status: hsl(205 19% 19% / .75);
+  --material-reading-hsl: 220 9% 13.5%;
+  --material-shell: hsl(220 7% 20%);
+  --material-shell-light: radial-gradient(ellipse 80% 78% at 0% 0%,
+    hsl(220 5% 33%), hsl(220 5% 26% / .6) 46%, transparent 100%);
+  --material-resource-hsl: 220 6% 23%;
+  --material-seam: hsl(220 8% 85% / .12);
   --material-scrim: hsl(219 31% 7% / .25);
 }
 html[data-ui-style] .app-shell {
@@ -94,11 +98,81 @@ html[data-ui-style] .app-shell .app-header { background: var(--material-chrome);
 html[data-ui-style] .app-shell .app-side { background: var(--material-chrome); box-shadow: var(--material-rail-edge); }
 /* 主导航的当前页比正文选区更明确；局部令牌同时供静态按钮与移动指示块使用。 */
 @media (forced-colors: none) {
-  html[data-ui-style] .app-side {
+  html[data-ui-style="classic"] .app-side {
     --selection-bg: var(--primary);
     --selection-fg: var(--primary-foreground);
   }
+  html[data-ui-style="glass"] .app-side {
+    --rail-selection-tint: 160 24% 87%;
+    --selection-bg: var(--rail-selection-tint) / var(--rail-selection-opacity, .64);
+  }
+  html.dark[data-ui-style="glass"] .app-side { --rail-selection-tint: 160 20% 33%; }
+  html[data-ui-style="glass"] .app-side-item[aria-current="page"]::before {
+    content: ""; position: absolute; inset-inline-start: 4px; inset-block-start: 50%;
+    inline-size: 2px; block-size: 14px; transform: translateY(-50%);
+    border-radius: var(--r-control); background: hsl(var(--selection-marker)); pointer-events: none;
+  }
   html[data-ui-style] .app-side-item[aria-current="page"] .app-side-icon { color: inherit; }
+}
+@media (forced-colors: none) {
+  html.forge-controls[data-ui-style="glass"] :is(.ui-button[data-variant="default"], .wb-compile-btn, .sv-btn-primary,
+    .pk-btn-primary, .vc-btn-primary, .dq-btn-primary, .dbg-btn-primary, .dbx-btn.pri:not(.dbx-runsplit > *), .lnk-btn.pri):enabled,
+  html[data-ui-style="glass"] .qp-search-submit:enabled {
+    background: var(--material-action-fill);
+    color: hsl(var(--selection-fg));
+    border-color: var(--material-action-edge);
+    box-shadow: inset 0 0 0 1px var(--material-action-edge);
+  }
+  html.forge-controls[data-ui-style="glass"] :is(.ui-button[data-variant="default"], .wb-compile-btn, .sv-btn-primary,
+    .pk-btn-primary, .vc-btn-primary, .dq-btn-primary, .dbg-btn-primary, .dbx-btn.pri:not(.dbx-runsplit > *), .lnk-btn.pri):enabled:hover,
+  html[data-ui-style="glass"] .qp-search-submit:enabled:hover,
+  html[data-ui-style="glass"] .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-btn.pri:enabled:hover {
+    background: var(--material-action-hover);
+  }
+  html.forge-controls[data-ui-style="glass"] .dbx-console .dbx-execution-primary .dbx-runsplit {
+    background: var(--material-action-fill);
+    box-shadow: inset 0 0 0 1px var(--material-action-edge);
+  }
+  html[data-ui-style="glass"] .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-btn.pri {
+    color: hsl(var(--selection-fg)); background: transparent; box-shadow: none;
+  }
+  html[data-ui-style="glass"] .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-run-menu.pri {
+    border-inline-start-color: var(--material-action-edge);
+  }
+  html[data-ui-style="glass"] .dbx-console .dbx-execution-bar .dbx-runsplit > .dbx-btn.pri:disabled {
+    color: hsl(var(--muted-foreground));
+  }
+}
+/* Mode, scope and toggle state reuse the selection palette instead of the action fill. */
+@media (forced-colors: none) {
+  html[data-ui-style="glass"] :is(.ux-segment, .wb-tree-view-switch, .meta-mode-switch) {
+    background: hsl(var(--muted)); border-color: var(--material-seam);
+  }
+  html[data-ui-style="glass"] :is(
+    .ux-segment button[aria-pressed="true"],
+    .search-scope-chip[aria-pressed="true"],
+    .modal-surface [role="tab"][aria-selected="true"],
+    .wb-start-mark
+  ) {
+    background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg)); border-color: transparent;
+  }
+  html[data-ui-style="glass"] .app-shell .vc-row[data-on]::before {
+    inset-inline-start: 4px; inset-block: auto; inset-block-start: 50%;
+    block-size: 12px; transform: translateY(-50%); background: hsl(var(--selection-marker));
+  }
+  html[data-ui-style="glass"] .sw.on:not(.danger) {
+    background: hsl(var(--selection-bg)); box-shadow: inset 0 0 0 1px hsl(var(--selection-marker) / .55);
+  }
+  html[data-ui-style="glass"] .sw.on:not(.danger) .sw-thumb { background: hsl(var(--selection-marker)); }
+  html[data-ui-style="glass"] .qp-k {
+    --qp-kind-tone: hsl(var(--selection-marker));
+    background: color-mix(in srgb, var(--qp-kind-tone) 15%, hsl(var(--card)));
+    color: hsl(var(--foreground));
+  }
+  html[data-ui-style="glass"] .qp-k[data-k="I"] { --qp-kind-tone: var(--qp-kind-i); }
+  html[data-ui-style="glass"] .qp-k[data-k="E"] { --qp-kind-tone: var(--qp-kind-e); }
+  html[data-ui-style="glass"] .qp-k[data-k="M"] { --qp-kind-tone: var(--qp-kind-m); }
+  html[data-ui-style="glass"] .qp-k[data-k="F"] { --qp-kind-tone: var(--qp-kind-f); }
 }
 html[data-ui-style] .app-shell .wb-status { background: transparent; box-shadow: none; }
 html[data-ui-style] .app-shell .app-body { background: transparent; }
@@ -158,6 +232,9 @@ html[data-ui-style] .app-shell :is(.wb-code-context, .wb-code-tree-title, .wb-tr
 html[data-ui-style] .app-shell :is(.wb-code-context, .lg-head-wrap) { background: var(--material-resource); }
 html[data-ui-style] .app-shell .wb-sidebar-host .vc-chg { background: transparent; }
 html[data-ui-style] .app-shell .lg-list { border-color: transparent; background: var(--material-resource); }
+html[data-ui-style="glass"] .app-shell .lg-head-wrap { background: hsl(var(--background)); }
+html[data-ui-style="glass"] .app-shell .lg-list { background: hsl(var(--card)); }
+html[data-ui-style="glass"] .app-shell .lg-left { border-inline-end-color: var(--material-seam); }
 html[data-ui-style] .app-shell .dw-debug-dock { border-color: transparent; border-radius: 0; box-shadow: none; background: var(--material-resource); }
 /* Native scrolling stays independent of neighbouring panes and the rounded shell's paint. */
 html[data-ui-style] .app-shell :is(.dbx-grid, .dbx-compare-grid, .sc-log-body, .dw-build-raw, .meta-tree, .wb-tree-list, .vc-list, .sr-results, .wb-settings-body, .lg-list) {
@@ -195,6 +272,26 @@ html[data-ui-style] .app-shell :is(.wb-tab, .wb-ptab, .dbx-rtab, .meta-document-
     box-shadow: inset 0 -2px hsl(var(--selection-marker));
   }
   html[data-ui-style="glass"] .app-shell :is(.wb-crumb-row, .wb-panel-tabs) { border-bottom-color: var(--material-seam); }
+  html[data-ui-style="glass"] .app-shell :is(.wb-tab, .wb-ptab, .dbx-rtab, .dbx-doctab, .meta-document-tab, .vc-mode-btn) {
+    border-radius: var(--r-control);
+  }
+  html[data-ui-style="glass"] .app-shell :is(.wb-tab[data-active], .wb-ptab[data-active], .dbx-rtab[data-on],
+    .dbx-doctab[data-active], .meta-document-tab.is-active),
+  html[data-ui-style="glass"] .wb-root[data-tool="svn"] .wb-toolbar-host .vc-mode .vc-mode-btn[data-on],
+  html[data-ui-style="glass"] :is(.dbx-settab[data-on], .dbx-subtabs .t[data-on], .dbx-dlg .tabs button[data-on],
+    .dbx-compare-filters .dbx-btn[aria-pressed="true"], .storage-nav [aria-pressed="true"],
+    .meta-data-tabs button.is-active, .meta-tabs button.is-active, .dbg-target[data-on],
+    .gen-preview-tabs button[aria-pressed="true"]) {
+    background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg));
+    border-radius: var(--r-control); border-bottom-color: transparent; box-shadow: none;
+  }
+  html[data-ui-style="glass"] .app-shell .wb-editor-group-slot:not([data-focused]) .wb-tab[data-active] {
+    background: hsl(var(--selection-inactive)); color: hsl(var(--foreground));
+  }
+  html[data-ui-style="glass"] .ui-selection-tab { display: none; }
+  html[data-ui-style="glass"] :is(.dbx-subtabs .t[data-on], .dbx-dlg .tabs button[data-on])::after,
+  html[data-ui-style="glass"] .dbx-settab[data-on]::after { display: none; }
+
 }
 html[data-ui-style] .app-shell .wb-tab:hover:not([data-active]) { background: hsl(var(--foreground) / .05); }
 html[data-ui-style] :is(.dbx-conn-env, .badge, .header-badge, .title-chip) { border-radius: 999px; }
@@ -211,6 +308,33 @@ html[data-ui-style] .dbx-res {
 }
 /* Keep row counts and timing on the same reading surface as the result grid. */
 html[data-ui-style] .dbx-result-footer { --dbx-command: hsl(var(--card)); }
+/* Opaque data stays legible while controls, headers and inspectors pick up the shell tint. */
+html[data-ui-style="glass"] .dbx-page {
+  --dbx-grid-stripe: color-mix(in srgb, var(--color-card) 86%, var(--color-muted));
+  --dbx-grid-rule: hsl(var(--border-subtle) / .68);
+}
+html[data-ui-style="glass"] .dbx-page :is(.dbx-result-tools,.dbx-compare-topbar,.dbx-compare-controls,.dbx-compare-footer,.dbx-planbar,.dbx-result-view-state,.dbx-related-path,.dbx-detail .hd,.dbx-detail .ft) {
+  background:var(--dbx-command);
+  border-color:var(--dbx-grid-rule);
+}
+html[data-ui-style="glass"] .dbx-page :is(.dbx-plan th,.dbx-compare-heading) { background:var(--dbx-grid-header); }
+html[data-ui-style="glass"] .dbx-page .dbx-planbar { height:var(--h-toolbar); }
+html[data-ui-style="glass"] .dbx-page .dbx-plan th { inset-block-start:var(--h-toolbar); }
+html[data-ui-style="glass"] .dbx-page :is(.dbx-output,.dbx-plan,.dbx-detail) { background:var(--color-card); }
+html[data-ui-style="glass"] .dbx-page .dbx-output > div { line-height:1.65; }
+html[data-ui-style="glass"] .dbx-side :is(.dbx-crow,.dbx-trow):hover { background:hsl(var(--selection-hover)); }
+html[data-ui-style="glass"] .dbx-side :is(.dbx-crow,.dbx-trow)[data-active] { background:hsl(var(--selection-bg));color:hsl(var(--selection-fg)); }
+@media (forced-colors:none) {
+  html[data-ui-style="glass"] .dbx-grid .dbx-gc:not(.rn,[data-frozen]),html[data-ui-style="glass"] .dbx-grid .dbx-gh:not(.rn,[data-frozen]) {
+    border-inline-end-color:transparent;
+  }
+  html[data-ui-style="glass"] .dbx-grid :is(.dbx-gh,.dbx-gc)[data-frozen] { border-inline-end-color:var(--dbx-seam); }
+  html[data-ui-style="glass"] .dbx-grid .dbx-grow:not([data-state]) .dbx-gc[data-cell]:not(.chg,.error,[data-error],[data-editing]) {
+    background:var(--grid-selection-fill);border-color:transparent;
+  }
+  html[data-ui-style="glass"] .dbx-grid .dbx-gc[data-cell][data-frozen] { border-inline-end-color:var(--dbx-seam); }
+  html[data-ui-style="glass"] .dbx-grid .dbx-gc[data-range-edges]:not([data-active-cell],[data-editing])::after { border-width:0; }
+}
 /* Database document controls own their visible pane seams. */
 html[data-ui-style] .app-shell :is(.wb-crumb-row, .wb-panel, .wb-tree-heading, .app-side-foot, .wb-settings-commandbar) { border-color: transparent; }
 html[data-ui-style] :is(.dbx-tool-divider, .wb-header-divider) { background: transparent; }
@@ -245,9 +369,21 @@ html[data-ui-style] .settings-appearance-preview .appearance-preview-tab {
   background: hsl(var(--material-reading-hsl)); color: hsl(var(--foreground));
   box-shadow: inset 0 -2px hsl(var(--selection-marker));
 }
+@media (forced-colors: none) {
+  html[data-ui-style] .settings-appearance-preview[data-material="glass"] .appearance-preview-tab {
+    background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg));
+    border-radius: var(--r-control); box-shadow: none;
+  }
+}
 /* Metadata owns its sidebar inside the document surface, outside the shared shell tree. */
 html[data-ui-style] .app-shell .meta-workbench { background: hsl(var(--card)); }
 html[data-ui-style] .app-shell :is(.meta-resource-panel, .meta-side) { background: var(--material-resource); border-color: transparent; box-shadow: none; }
+/* The metadata tree sits inside an opaque document rather than directly over the shell. */
+html[data-ui-style="glass"] .app-shell .meta-resource-panel:not(.is-drawer) {
+  background: color-mix(in srgb, var(--material-shell) 62%, var(--material-resource));
+  box-shadow: var(--material-sidebar-edge);
+}
+html[data-ui-style="glass"] .app-shell .meta-resource-panel .meta-side { background: transparent; }
 html[data-ui-style] .app-shell :is(.meta-side-head, .meta-side-foot, .meta-main-head, .meta-document-tabs, .meta-document-tools, .meta-editor-toolbar, .meta-document-status) { border-color: transparent; background: transparent; box-shadow: none; }
 html[data-ui-style] .app-shell .meta-search { border-color: transparent; background: hsl(var(--foreground) / .045); border-radius: var(--r-control); box-shadow: none; }
 html[data-ui-style] .app-shell .meta-workbench .meta-search input.input:not([type="checkbox"], [type="radio"], [type="range"]) { border: 0; background: transparent; box-shadow: none; outline: none; }
@@ -268,6 +404,10 @@ html[data-ui-style] .app-shell :is(.wb-settings-search input, .dbx-side-filter, 
 html[data-ui-style] .app-shell .meta-panel.is-drawer { background: hsl(var(--card)); border-radius: var(--r-pane); box-shadow: var(--material-depth); overflow: hidden; }
 html[data-ui-style] .app-shell .meta-panel.is-drawer :is(.meta-side, .meta-drawer-head) { background: hsl(var(--card)); border-color: transparent; }
 /* All transient surfaces share one material; reading surfaces never inherit blur. */
+html[data-ui-style="glass"] .app-shell .meta-resource-panel.is-drawer { background: var(--material-drawer); }
+html[data-ui-style="glass"] .app-shell .meta-resource-panel.is-drawer .meta-drawer-head { background: transparent; }
+
+html[data-ui-style="glass"] .ui-info-popover,
 html[data-ui-style] :is(.modal-surface, .ui-surface[role="menu"], .ui-surface[role="listbox"], .dbx-dd, .wb-ctx, .qp, .toast) {
   background: var(--material-floating); background-image: none; border: 1px solid var(--material-edge);
   border-radius: var(--r-menu); backdrop-filter: var(--material-blur); -webkit-backdrop-filter: var(--material-blur);
@@ -316,7 +456,11 @@ html[data-ui-style] .monaco-editor .monaco-hover .monaco-hover-row { background:
   /* Reserve the outer corner gutters without taking a visible row from the grid. */
   html[data-ui-style] .app-shell .dbx-filterbar[data-expanded="true"] { max-height: min(144px, calc(30dvh - 16px)); }
 }
+@media (max-height: 560px) {
+  html[data-ui-style] .app-shell .dbx-filterbar[data-expanded="true"] { max-height: min(104px, 21dvh); }
+}
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-ui-style="glass"] .app-side { --rail-selection-opacity: 1; }
   :is(html[data-ui-style], .settings-appearance-preview[data-material][data-theme]) {
     --material-shell: hsl(var(--chrome)); --material-shell-light: none;
     --material-chrome: var(--material-shell); --material-sidebar: var(--material-resource);

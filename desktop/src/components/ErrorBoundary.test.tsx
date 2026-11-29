@@ -109,3 +109,17 @@ it("resetKey 变化后清掉崩溃态，不连累别的工作面", () => {
   expect(host.textContent).toContain("编辑器正常");
   expect(host.textContent).not.toContain("应用遇到错误");
 });
+
+it("复制失败时展开可选的堆栈，复制成功后显示回执", async () => {
+  const copy = vi.fn().mockRejectedValueOnce(new Error("拒绝复制")).mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
+  act(() => root.render(<ErrorBoundary><Boom label="组件读取异常" /></ErrorBoundary>));
+  const button = [...host.querySelectorAll("button")].find(item => item.textContent === "复制错误信息")!;
+  await act(async () => button.click());
+  const stack = copy.mock.calls[0][0];
+  expect(stack).toContain("组件读取异常");
+  expect(host.querySelector("pre")?.textContent).toBe(stack);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("手动复制");
+  await act(async () => button.click());
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("已复制错误信息");
+});

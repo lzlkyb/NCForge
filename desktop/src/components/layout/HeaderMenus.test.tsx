@@ -19,7 +19,10 @@ let original: ReturnType<typeof getSession>;
 let wasSideOpen: boolean;
 let events: string[];
 const navigate = (event: Event) => events.push((event as CustomEvent<string>).detail);
-const applyRoot = vi.fn(async () => null);
+const applyRoot = vi.fn(async (path: string | null) => {
+  if (path) setSession({ root: path });
+  return path;
+});
 const picker = vi.hoisted(() => ({ pickFolder: vi.fn() }));
 vi.mock("../../lib/folderPicker", () => ({
   pickFolder: picker.pickFolder,
@@ -93,20 +96,34 @@ describe("一体化标题栏真实入口", () => {
     expect(getSideOpen()).toBe(false);
     expect(document.activeElement).toBe(trigger("工作台布局"));
   });
-  it("打开其他工作区时导航到代码并拉起文件夹选择器", async () => {
+  it("打开其他工作区仅在选中并应用后导航到代码", async () => {
     act(() => root.render(<PickerBridge />));
     act(() => trigger("选择工作区").click());
     act(() => item("打开其他工作区").click());
-    expect(events).toEqual(["files"]);
+    expect(events).toEqual([]);
     await flush();
     expect(picker.pickFolder).toHaveBeenCalledWith({ title: "选择工程目录", defaultPath: "D:\\NC65" });
     expect(applyRoot).toHaveBeenCalledExactlyOnceWith("D:\\NC65-test");
+    expect(getSession().root).toBe("D:\\NC65-test");
+    expect(events).toEqual(["files"]);
   });
-  it("最近工作区交给已有保存与切换流程处理", () => {
+  it("取消工作区选择时不应用也不导航", async () => {
+    picker.pickFolder.mockResolvedValue(null);
+    act(() => root.render(<PickerBridge />));
+    act(() => trigger("选择工作区").click());
+    act(() => item("打开其他工作区").click());
+    await flush();
+    expect(picker.pickFolder).toHaveBeenCalledTimes(1);
+    expect(applyRoot).not.toHaveBeenCalled();
+    expect(getSession().root).toBe("D:\\NC65");
+    expect(events).toEqual([]);
+  });
+  it("最近工作区交给已有保存与切换流程处理", async () => {
     rememberRoot("D:\\NC65-test");
     act(() => root.render(<PickerBridge />));
     act(() => trigger("选择工作区").click());
     act(() => item("NC65-test").click());
+    await flush();
     expect(applyRoot).toHaveBeenCalledExactlyOnceWith("D:\\NC65-test");
     expect(events).toEqual(["files"]);
   });

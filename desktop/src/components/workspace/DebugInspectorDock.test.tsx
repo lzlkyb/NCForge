@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ add: vi.fn(), set: vi.fn(), expand: vi.fn() }));
-vi.mock("../../lib/debugSession", () => ({ MAX_DEBUG_WATCHES: 12, addWatch: mocks.add, removeWatch: vi.fn(), expandVariables: mocks.expand, setVariableValue: mocks.set }));
+vi.mock("../../lib/debugSession", () => ({ MAX_DEBUG_WATCHES: 12, useDebugSnapshot: () => snap, addWatch: mocks.add, removeWatch: vi.fn(), expandVariables: mocks.expand, setVariableValue: mocks.set }));
 import { DebugInspectorContent, DebugInspectorDock } from "./DebugInspectorDock";
 import { updateWorkbenchLayout } from "../../lib/workbenchLayout";
 import type { DebugSnapshot } from "../../lib/debugSession";
@@ -12,6 +12,8 @@ let host: HTMLDivElement, root: Root, resize: ResizeObserverCallback;
 const snap = {
   target: "server", paused: true, frames: [], frameId: null, watches: [],
   scopes: [{ name: "local", variablesReference: 1, expensive: false }],
+  scopeRead: { loading: false, loaded: true, error: null },
+  variableReads: {},
   variables: { 1: [{ name: "vo", value: "Object", variablesReference: 2 }], 2: [{ name: "code", value: "saved", variablesReference: 0 }] },
 } as unknown as DebugSnapshot;
 const typeInto = (input: HTMLInputElement, value: string) => act(async () => {

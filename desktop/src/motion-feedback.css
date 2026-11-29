@@ -36,6 +36,16 @@
 /* Unread state remains visible after a finite attention cue. */
 .notice-pulse::after,.changelog-dot::after {animation-iteration-count:2}
 .ui-loading-blocks {display:flex;flex-direction:column;gap:12px;min-width:0}
+.ui-loading-label {
+  display: block;
+  margin-block-end: var(--gap-control);
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ui-loading-state:not([data-visible]) .ui-loading-label { opacity: 0; }
+.ui-loading-state[data-visible] .ui-loading-label { animation: ui-feedback-in var(--dur-fast) var(--ease); }
 .meta-tool-skeleton:not([data-visible]) :is(.meta-tool-skeleton-head,.meta-tool-skeleton-body) {visibility:hidden}
 .ui-loading-state:not([data-visible]) .ui-loading-blocks {visibility:hidden}
 .ui-loading-state:not([data-visible]) .skeleton,.meta-tool-skeleton:not([data-visible]) .skeleton {animation-play-state:paused}

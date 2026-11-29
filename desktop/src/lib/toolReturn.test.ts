@@ -14,7 +14,18 @@ beforeEach(() => {
   setSession({ panelOpen: true, panelTab: "build", serviceExpanded: false });
   updateWorkbenchLayout({ expanded: null, compact: false }); setSideOpen(false);
 });
-afterEach(() => { window.removeEventListener("ncforge-navigate", navigate); vi.restoreAllMocks(); });
+afterEach(() => { window.removeEventListener("ncforge-navigate", navigate); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+it("宽窗进入日志后缩窄窗口，返回代码直接显示正文", () => {
+  const media = { matches: false };
+  vi.stubGlobal("matchMedia", () => media);
+  setSideOpen(true);
+  recordToolNavigation("logs");
+  media.matches = true;
+  returnFromLogs();
+  expect(getSideOpen()).toBe(false);
+  media.matches = false;
+  expect(getSideOpen()).toBe(true);
+});
 it("从数据库打开服务并返回，恢复来源面板与侧栏而不改写拖动尺寸", () => {
   recordToolNavigation("db");
   const before = { panelTab: getSession().panelTab, side: getSideOpen() };

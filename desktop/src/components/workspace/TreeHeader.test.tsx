@@ -30,14 +30,15 @@ it("名称过滤和文件/包视图可用，全文搜索与切换工程归顶栏
   expect(document.body.textContent).not.toContain("更换工作区目录");
   expect(document.body.textContent).not.toContain("最近工作区");
   // v2 说明行：无「当前工程」身份——编译按焦点文件所属工程走，SVN 按各工程各自 wc 走
-  expect(host.querySelector(".wb-tree-scope")?.textContent).toBe("共 2 个工程 · 均可编译 / 查看 SVN");
+  expect(host.querySelector(".wb-tree-scope")?.textContent).toBe("2 个工程");
+  expect(host.querySelector('[aria-label="导入或管理工程"]')?.textContent).toBe("管理工程");
 });
-it("单工程不报数量，改为指路右上角文件夹图标（这是用户最容易卡住的地方）", () => {
+it("单工程在数量旁直接提供带文字的导入入口", () => {
   act(() => root.render(<TreeHeader root="C:/w" projectCount={1} canCollapse onCollapseAll={collapse}
     onCreateFile={createFile} onCreateDir={createDir} />));
-  expect(host.querySelector(".wb-tree-scope")?.textContent).toBe(
-    "只显示 1 个工程 · 点右上角文件夹图标可显示同工作区的其它工程",
-  );
+  expect(host.querySelector(".wb-code-tree-heading h2")?.textContent).toBe("资源管理器");
+  expect(host.querySelector(".wb-tree-scope")?.textContent).toBe("1 个工程");
+  expect(host.querySelector('[aria-label="导入或管理工程"]')?.textContent).toBe("导入工程");
 });
 it("右上角独立「导入或管理工程」按钮直接打开弹框（不再只藏在「更多」菜单里）", async () => {
   function Probe() {

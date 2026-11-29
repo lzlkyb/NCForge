@@ -37,10 +37,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wb-code-tree-title { height:36px; display:flex; gap:6px; padding:2px 8px; border-bottom:1px solid hsl(var(--border)); }
-.wb-code-tree-heading { display:flex; flex:1; align-items:center; gap:6px; min-width:0; color:hsl(var(--foreground)); font-size:12px; letter-spacing:0; }
-.wb-code-tree-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wb-code-tree-short { display:none; }
+.wb-code-tree-title { height:var(--h-toolbar); gap:var(--gap-control); padding:2px var(--gap-control); border-bottom:1px solid hsl(var(--border-subtle)); }
+.wb-code-tree-heading { display:flex; flex:none; align-items:center; gap:var(--gap-control); min-width:0; min-height:var(--h-toolbar); padding-inline:var(--gap-control); }
+.wb-code-tree-heading h2 { font-size:var(--fs-h2); font-weight:600; color:hsl(var(--foreground)); white-space:nowrap; }
+.wb-project-entry { display:inline-flex; align-items:center; gap:4px; margin-inline-start:auto; padding-inline:4px; min-height:var(--h-icon); border-radius:var(--r-control); font-size:12px; font-weight:500; color:hsl(var(--primary)); white-space:nowrap; }
+.wb-project-entry:hover:enabled { background:hsl(var(--selection-hover)); }
+.wb-project-entry:disabled { opacity:var(--disabled-opacity); }
 .wb-tree-view-switch { display:flex; flex:none; gap:2px; padding:2px; border:1px solid hsl(var(--border)); border-radius:var(--r-control); background:hsl(var(--muted) / .5); }
 .wb-tree-view-switch button { min-height:24px; min-width:29px; padding-inline:5px; border-radius:calc(var(--r-control) - 2px); color:hsl(var(--muted-foreground)); font-size:11px; font-weight:600; }
 .wb-tree-view-switch button:hover { color:hsl(var(--foreground)); }
@@ -257,16 +259,11 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   line-height: 14px;
   letter-spacing: 0.02em;
 }
-/* 树头说明行：v2 无「当前工程」身份——显示集合里每个工程均可编译 / 查看 SVN */
 .wb-tree-scope {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 3px 12px 5px;
   font-size: 11px;
   color: hsl(var(--muted-foreground));
-  border-bottom: 1px solid hsl(var(--border));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- 树内联输入行（新建 / 重命名） ---- */

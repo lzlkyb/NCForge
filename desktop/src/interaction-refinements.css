@@ -32,6 +32,56 @@
 .toast[data-state="closed"] { opacity:0;transform:translateX(8px); }
 .toast[data-exiting] { transition-duration:var(--dur-exit);transition-timing-function:var(--ease-exit);pointer-events:none; }
 .toast-countdown { width:100%;transform-origin:left;animation:toast-progress linear forwards; }
+.ui-toast-message { overflow-wrap: anywhere; white-space: pre-line; }
+.ui-toast-details { margin-block-start: var(--gap-control); color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 400; }
+.ui-toast-details summary { width: fit-content; max-width: 100%; cursor: pointer; }
+.ui-toast-details summary:hover { color: hsl(var(--foreground)); }
+.ui-toast-details pre {
+  margin-block-start: calc(var(--gap-control) / 2);
+  max-height: min(25vh, 10rem);
+  overflow: auto;
+  padding: var(--gap-control);
+  border-radius: var(--r-control);
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ui-toast-tools, .ui-toast-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--gap-control) / 2);
+}
+.ui-toast-tools {
+  align-self: flex-end;
+  justify-content: flex-end;
+  max-width: min(320px, calc(100vw - 2rem));
+  padding: calc(var(--gap-control) / 2);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-control);
+  background: hsl(var(--popover));
+}
+.ui-toast-actions { margin-block-start: calc(var(--gap-control) / 2); }
+.ui-toast-tool {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-icon);
+  padding-inline: var(--gap-control);
+  gap: calc(var(--gap-control) / 2);
+  border-radius: var(--r-control);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  font-weight: 500;
+}
+.ui-toast-tool:hover { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.ui-toast-tool:focus-visible, .ui-toast-details summary:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+.ui-toast-receipt { font-size: 12px; color: hsl(var(--destructive-ink)); }
+.ui-toast-receipt[data-ok="true"] { color: hsl(var(--success-ink)); }
 .ui-collapse { display:grid; grid-template-rows:0fr; opacity:0; transition:opacity var(--dur-fast) var(--ease); }
 .ui-collapse[data-open="true"] { grid-template-rows:1fr; opacity:1; }
 .ui-collapse-inner { min-height:0; overflow:hidden; }

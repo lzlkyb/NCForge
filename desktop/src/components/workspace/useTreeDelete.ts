@@ -36,6 +36,7 @@ export function useTreeDelete({
   setSelected: (value: { path: string; isDir: boolean } | null) => void;
 }) {
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const requestGeneration = useRef(0);
 
   // openPaths 只在弹删除确认时读一次；用 ref 存最新值，免得每次开标签都把整棵树的回调重建一遍
   const openPathsRef = useRef(openPaths);
@@ -43,15 +44,17 @@ export function useTreeDelete({
 
   const askDelete = async (target: { path: string; isDir: boolean }) => {
     if (target.path === root) return;
+    const generation = ++requestGeneration.current;
     let files = 1;
     if (target.isDir) {
       try {
         files = await countFiles(target.path);
       } catch (e) {
-        errorToast("读取文件数", e);
+        if (generation === requestGeneration.current) errorToast("读取文件数", e);
         return;
       }
     }
+    if (generation !== requestGeneration.current) return;
     const lower = target.path.toLowerCase();
     const hit = (p: string) => {
       const pl = p.toLowerCase();
@@ -71,13 +74,16 @@ export function useTreeDelete({
     if (!target.isDir) {
       try {
         const r = await checkReferences(target.path);
+        if (generation !== requestGeneration.current) return;
         refs = r.count;
         refSamples = r.samples;
         if(/\.java$/i.test(target.path))referenceCheck=r.truncated?"incomplete":"text";
       } catch {
+        if (generation !== requestGeneration.current) return;
         referenceCheck="failed";
       }
     }
+    if (generation !== requestGeneration.current) return;
     setPendingDelete({ ...target, files, labels, unsaved, refs, refSamples,referenceCheck });
   };
 
@@ -104,6 +110,7 @@ export function useTreeDelete({
   const confirmDelete = async () => {
     const d = pendingDelete;
     if (!d) return;
+    requestGeneration.current += 1;
     setPendingDelete(null);
     try {
       await deleteEntry(d.path, d.isDir);
@@ -117,5 +124,10 @@ export function useTreeDelete({
     }
   };
 
-  return { pendingDelete, askDelete, confirmDelete, cancelDelete: () => setPendingDelete(null) };
+  const cancelDelete = () => {
+    requestGeneration.current += 1;
+    setPendingDelete(null);
+  };
+
+  return { pendingDelete, askDelete, confirmDelete, cancelDelete };
 }

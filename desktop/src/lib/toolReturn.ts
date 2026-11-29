@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { getSession, setSession } from "./workspaceSession";
 import { getWorkbenchLayout, updateWorkbenchLayout } from "./workbenchLayout";
-import { getSideOpen, setSideOpen } from "./layoutStore";
+import { getSideOpen, isSidebarDrawer, setSideOpen } from "./layoutStore";
 import { PAGES } from "./pages";
 
 function capture() {
   const { panelOpen, panelTab, serviceExpanded } = getSession();
   const { expanded, compact } = getWorkbenchLayout();
-  return { tool: state.activeTool, panelOpen, panelTab, serviceExpanded, expanded, compact, sideOpen: getSideOpen() };
+  return { tool: state.activeTool, panelOpen, panelTab, serviceExpanded, expanded, compact, sideOpen: getSideOpen(), drawer: isSidebarDrawer() };
 }
 type ViewReturn = ReturnType<typeof capture>;
 interface ToolReturnState {
@@ -41,7 +41,7 @@ function restore(view: ViewReturn): void {
   // 只恢复本次动线改变的布局；文件草稿、阅读位置和用户拖动的尺寸由原仓库保留。
   setSession({ panelOpen: view.panelOpen, panelTab: view.panelTab, serviceExpanded: view.serviceExpanded });
   updateWorkbenchLayout({ expanded: view.expanded, compact: view.compact });
-  setSideOpen(view.sideOpen);
+  if (view.drawer === isSidebarDrawer()) setSideOpen(view.sideOpen);
   restoredTool = changingTool ? view.tool : null;
 }
 /** 工作台切页时保留刚恢复的展开态，其余切页仍按原规则收起。 */

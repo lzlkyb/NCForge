@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import "../../palette.css";
 import { Icon } from "../ui/icon";
 import { WorkspaceGlyph } from "./WorkspaceGlyph";
+import { Marked, PaletteScopes } from "./QuickPaletteParts";
 import { fileFormat } from "../../lib/fileFormats";
-import type { PaletteMode } from "../../lib/keymap";
+import { type PaletteMode } from "../../lib/keymap";
 import { requestOpenFile } from "../../lib/openFileRequest";
 import { requestSearchOpen } from "../../lib/searchOpenRequest";
 import { closePalette, openPalette, usePalette, getPalette } from "../../lib/paletteStore";
@@ -11,7 +12,6 @@ import type { Runner } from "../../lib/paletteSources";
 import { usePaletteSearch } from "../../hooks/usePaletteSearch";
 import { getSearchForm, setSearchForm, subscribeSearchForm, loadHistory, cancelWorkspaceSearch, getSearchSelectedKey } from "../../lib/searchStore";
 import { runWorkspaceSearch } from "../../lib/searchRunner";
-import type { Range } from "../../lib/fuzzy";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { useDocumentSymbols } from "../../hooks/useDocumentSymbols";
 import { PaletteSymbolTools } from "./PaletteSymbolTools";
@@ -30,20 +30,6 @@ const PLACEHOLDER: Record<PaletteMode, string> = {
   cmd: "输入命令…",
 };
 
-/** 把命中区间用 <mark> 圈出来。 */
-function Marked({ text, ranges }: { text: string; ranges?: Range[] }) {
-  if (!ranges?.length) return <>{text}</>;
-  const out: ReactNode[] = [];
-  let at = 0;
-  ranges.forEach(([a, b], i) => {
-    if (a > at) out.push(text.slice(at, a));
-    out.push(<mark key={i}>{text.slice(a, b)}</mark>);
-    at = b;
-  });
-  if (at < text.length) out.push(text.slice(at));
-  return <>{out}</>;
-}
-
 /**
  * 文件、工程搜索、类型、符号与命令共用浮层输入及焦点管理。
  *
@@ -53,6 +39,9 @@ export function QuickPalette({ activeTab, onNavigate }: { activeTab: string; onN
   const { open, mode, nonce, query } = usePalette();
   const restore = useRef<{ el: Element | null; on: boolean }>({ el: document.activeElement, on: true });
   const wasOpen = useRef(false);
+  const visitedSearch = useRef(false);
+  if (!open) visitedSearch.current = false;
+  else if (mode === "search") visitedSearch.current = true;
   if (open && !wasOpen.current) restore.current = { el: document.activeElement, on: true };
   wasOpen.current = open;
   useEffect(() => {
@@ -68,11 +57,11 @@ export function QuickPalette({ activeTab, onNavigate }: { activeTab: string; onN
     return () => { window.removeEventListener("keydown", onEscape); if (original.on && original.el instanceof HTMLElement) original.el.focus({ preventScroll: true }); };
   }, [open]);
   if (!open) return null;
-  return <PaletteBody key={nonce} mode={mode} initialQuery={query} activeTab={activeTab} onNavigate={onNavigate}
+  return <PaletteBody key={nonce} mode={mode} initialQuery={query} resumeSearch={visitedSearch.current} activeTab={activeTab} onNavigate={onNavigate}
     onExecute={() => { restore.current.on = false; }} />;
 }
 
-function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: { mode: PaletteMode; initialQuery: string; activeTab: string; onNavigate: (tab: string) => void; onExecute: () => void }) {
+function PaletteBody({ mode, initialQuery, resumeSearch, activeTab, onNavigate, onExecute }: { mode: PaletteMode; initialQuery: string; resumeSearch: boolean; activeTab: string; onNavigate: (tab: string) => void; onExecute: () => void }) {
   const root = useWorkspaceSelector((s) => s.root);
   const activePath = useWorkspaceSelector((s) => s.activePath);
   const tabs = useWorkspaceSelector((s) => s.tabs);
@@ -85,6 +74,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
   const query = engineering ? form.query : navigationQuery;
   const Input = query.includes("\n") ? "textarea" : "input";
   const dialogRef = useRef<HTMLDivElement>(null);
+  const focusQuery = () => dialogRef.current?.querySelector<HTMLElement>(".qp-in input, .qp-in textarea")?.focus();
   useEffect(() => { if (engineering) return () => cancelWorkspaceSearch(); }, [engineering]);
   // 遮罩关闭要求按下与抬起都落在遮罩上：mousedown 在弹窗内、mouseup 在遮罩（或反过来）
   // 时 click 的 target 都是公共祖先遮罩，只判 down 会反方向误关、丢掉已输入的长查询。
@@ -126,10 +116,12 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
     item.run();
     if (!getPalette().open) onExecute();
   };
-  const openFullSearch = () => {
-    setSearchForm({ scope: "all", include: "", regex: false, wholeWord: false, caseSensitive: false });
-    openPalette("search", query);
-    if (query.trim()) void runWorkspaceSearch(root ?? null);
+  const chooseScope = (next: PaletteMode) => {
+    if (next === mode) return focusQuery();
+    // 首次展开完整搜索用全工程字面匹配；同一次导航中来回切方式要留住刚选的筛选条件。
+    if (next === "search" && !resumeSearch) setSearchForm({ scope: "all", include: "", regex: false, wholeWord: false, caseSensitive: false });
+    openPalette(next, query);
+    if (next === "search" && query.trim() && (!resumeSearch || query !== form.query)) void runWorkspaceSearch(root ?? null);
   };
 
   const onChange = (v: string) => {
@@ -184,7 +176,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
     if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-palette])')) return;
     const el = dialogRef.current;
     if (!el) return;
-    const focusables = [...el.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')].filter(node => !node.closest('[hidden], [aria-hidden="true"]'));
+    const focusables = [...el.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')].filter(node => node.tabIndex >= 0 && !node.closest('[hidden], [aria-hidden="true"]'));
     if (focusables.length === 0) return;
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
@@ -212,7 +204,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
     >
       <div ref={dialogRef} className={engineering ? "qp qp-workspace" : "qp"} role="dialog" aria-modal="true" aria-label="快速导航" data-palette onKeyDown={onDialogKeyDown}>
         <div className="qp-in" data-focus-container>
-          <Icon name="search" size={16} />
+          <Icon name={mode === "cmd" ? "terminal" : "search"} size={16} aria-hidden="true" />
           <Input
             autoFocus
             value={query}
@@ -226,22 +218,25 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
             aria-expanded={engineering ? undefined : true}
             aria-controls={engineering ? undefined : "qp-listbox"}
             aria-autocomplete={engineering ? undefined : "list"}
-            aria-activedescendant={!engineering && result.items.length > 0 ? `qp-opt-${sel}` : undefined}
+            aria-activedescendant={!engineering && canExecute && result.items.length > 0 ? `qp-opt-${sel}` : undefined}
             aria-label={engineering ? "搜索工程文件内容" : "快速导航输入"}
           />
-          {mode === "file" && <button type="button" className="qp-more" onClick={openFullSearch} title="按范围、文件类型和匹配规则搜索"><Icon name="sliders" size={16} />完整搜索</button>}
           {engineering && <>
             <datalist id="ncforge-search-history">{loadHistory().map(word => <option key={word} value={word} />)}</datalist>
             <button type="button" className="qp-search-submit" disabled={!query.trim() || form.replacing} onClick={() => void runWorkspaceSearch(root ?? null)}>{form.running ? "重新搜索" : "搜索"}</button>
           </>}
+          <button type="button" className="qp-close" onClick={close} aria-label="关闭快速导航" title="关闭快速导航（Esc）">
+            <Icon name="close" size={16} aria-hidden="true" />
+          </button>
         </div>
+        <PaletteScopes mode={mode} onChoose={chooseScope} />
         {mode === "symbol" && <PaletteSymbolTools path={activePath} methodsOnly={methodsOnly} onMethodsOnly={() => setMethodsOnly(value => !value)} />}
         {engineering ? <Suspense fallback={<div className="qp-sec" role="status">正在准备工程搜索…</div>}>
           <WorkspaceSearch onExecute={() => { onExecute(); closePalette(); goFiles(); }} />
         </Suspense> : <><div
           className={loadState === "error" ? "qp-sec qp-sec-err" : "qp-sec"}
+          data-empty={!items.length || undefined}
           role={loadState === "error" ? "alert" : "status"}
-          aria-live="polite"
         >
           {loadState === "loading" && (
             <span className="qp-busy">
@@ -249,9 +244,10 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
               {result.items.length > 0 ? "更新中…" : "查询中…"}
             </span>
           )}
-          {result.note && loadState !== "loading" && <span className="qp-note" title={result.note}>{result.note}</span>}
+          {!items.length && loadState !== "loading" && <Icon name={loadState === "error" ? "alert" : "search"} size={16} aria-hidden="true" />}
+          {loadState !== "loading" && (result.note || !items.length) && <span className="qp-note">{result.note || "没有匹配的结果"}</span>}
           {loadState === "error" && (
-            <button type="button" className="qp-retry" onClick={retry}>重试</button>
+            <button type="button" className="qp-retry" onClick={() => { focusQuery(); retry(); }}>重试</button>
           )}
         </div>
         <div className="qp-list" id="qp-listbox" ref={listRef} role="listbox" aria-label="候选" aria-busy={loadState === "loading"}>
@@ -260,7 +256,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
             return (
               <div key={it.key} role="presentation">
                 {it.group && (i === 0 || items[i - 1]?.group !== it.group) && <div className="qp-group" aria-hidden="true">{it.group}</div>}
-                <div id={`qp-opt-${i}`} role="option" aria-label={it.group ? `${it.group} · ${it.title}${it.detail ? ` · ${it.detail}` : ""}` : undefined} aria-selected={i === sel} data-sel={i === sel} data-group={it.group} className="qp-li" onMouseMove={() => i !== sel && setSel(i)} onClick={() => runAt(i)}>
+                <div id={`qp-opt-${i}`} role="option" aria-label={it.group ? `${it.group} · ${it.title}${it.detail ? ` · ${it.detail}` : ""}` : undefined} aria-selected={i === sel} aria-disabled={!canExecute || undefined} data-sel={i === sel} data-group={it.group} className="qp-li" onMouseMove={() => i !== sel && setSel(i)} onClick={() => runAt(i)}>
                   {format && <WorkspaceGlyph name={format.icon} tone={format.tone} />}
                   {it.kind && <span className="qp-k" data-k={it.kind}>{it.kind}</span>}
                   {!format && !it.kind && mode === "file" && <Icon name={it.group === "正文" ? "search" : it.group === "命令" ? "terminal" : "file"} size={16} />}
@@ -274,11 +270,10 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
         </div>
         </>}
         <div className="qp-foot">
-          <span>{engineering ? "↓ 进入结果 · ↑↓ 选择" : "↑↓ 选择"}</span>
-          <span>{engineering ? "Enter 搜索 / 打开" : "Enter 打开"}</span>
-          <span>Esc 关闭</span>
-          <span className="qp-sp" />
-          <span>{engineering ? "重开恢复阅读位置" : mode === "file" ? ":行号 跳转" : "退格回到全局搜索"}</span>
+          <span><kbd>↑↓</kbd>{engineering ? "进入或选择结果" : "选择"}</span>
+          <span><kbd>Enter</kbd>{engineering ? "搜索 / 打开" : "打开"}</span>
+          <span><kbd>Esc</kbd>关闭</span>
+          {mode === "file" && <span className="qp-line-help"><kbd>:行号</kbd>跳转</span>}
         </div>
       </div>
     </div>

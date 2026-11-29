@@ -5,9 +5,27 @@ import { navigateRail, pageSideEffect } from "./railNavigation";
 
 let original: boolean;
 beforeEach(() => { original = getSideOpen(); });
-afterEach(() => setSideOpen(original));
+afterEach(() => { vi.unstubAllGlobals(); setSideOpen(original); });
 
 describe("主导航与侧栏偏好", () => {
+  it("窄窗切页先展示正文，抽屉开合不覆盖宽窗停靠偏好", () => {
+    setSideOpen(true);
+    const media = { matches: true };
+    vi.stubGlobal("matchMedia", () => media);
+    expect(getSideOpen()).toBe(false);
+    navigateRail("db", "db", vi.fn());
+    expect(getSideOpen()).toBe(true);
+    pageSideEffect("db", "settings");
+    expect(getSideOpen()).toBe(false);
+    media.matches = false;
+    expect(getSideOpen()).toBe(true);
+  });
+  it("元数据自带组件清单，主导航不改变共享侧栏偏好", () => {
+    setSideOpen(false);
+    pageSideEffect("db", "meta");
+    navigateRail("meta", "meta", vi.fn());
+    expect(getSideOpen()).toBe(false);
+  });
   it.each([true, false])("重复点击日志不改代码侧栏偏好 %s", (open) => {
     setSideOpen(open); const go = vi.fn();
     navigateRail("logs", "logs", go);

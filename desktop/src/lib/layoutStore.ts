@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { BP_SM } from "./layoutBreakpoints";
 
 /**
  * 工作台外壳的开合状态（侧栏）。
@@ -27,6 +28,10 @@ function loadRail(): boolean {
 }
 
 let sideOpen = load();
+// 抽屉只属于这次窄窗操作；拖大窗口要恢复之前停靠的面板。
+let drawerOpen = false;
+let drawerMedia: MediaQueryList | undefined;
+const sideListeners = new Set<() => void>();
 let railExpanded = loadRail();
 const listeners = new Set<() => void>();
 
@@ -37,27 +42,59 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
-export function setSideOpen(open: boolean): void {
-  if (open === sideOpen) return;
-  sideOpen = open;
-  try {
-    localStorage.setItem(KEY, open ? "1" : "0");
-  } catch {
-    /* 隐私模式 / 配额：只是不记住 */
+function sidebarMedia() {
+  return drawerMedia ?? globalThis.matchMedia?.(`(max-width: ${BP_SM}px)`);
+}
+
+export function isSidebarDrawer(): boolean {
+  return sidebarMedia()?.matches ?? false;
+}
+
+function onSidebarBreakpoint() {
+  drawerOpen = false;
+  sideListeners.forEach(notify => notify());
+}
+
+function subscribeSidebar(notify: () => void) {
+  if (!sideListeners.size) {
+    drawerMedia = sidebarMedia();
+    drawerMedia?.addEventListener?.("change", onSidebarBreakpoint);
   }
-  listeners.forEach((l) => l());
+  sideListeners.add(notify);
+  return () => {
+    sideListeners.delete(notify);
+    if (!sideListeners.size) {
+      drawerMedia?.removeEventListener?.("change", onSidebarBreakpoint);
+      drawerMedia = undefined;
+    }
+  };
+}
+
+export function setSideOpen(open: boolean): void {
+  if (open === getSideOpen()) return;
+  if (isSidebarDrawer()) {
+    drawerOpen = open;
+  } else {
+    sideOpen = open;
+    try { localStorage.setItem(KEY, open ? "1" : "0"); } catch { /* 仍可在本次会话切换 */ }
+  }
+  sideListeners.forEach(notify => notify());
 }
 
 export function toggleSide(): void {
-  setSideOpen(!sideOpen);
+  setSideOpen(!getSideOpen());
 }
 
 export function getSideOpen(): boolean {
-  return sideOpen;
+  return isSidebarDrawer() ? drawerOpen : sideOpen;
 }
 
 export function useSideOpen(): boolean {
-  return useSyncExternalStore(subscribe, getSideOpen, getSideOpen);
+  return useSyncExternalStore(subscribeSidebar, getSideOpen, getSideOpen);
+}
+
+export function useSidebarDrawer(): boolean {
+  return useSyncExternalStore(subscribeSidebar, isSidebarDrawer, isSidebarDrawer);
 }
 
 export function setRailExpanded(open: boolean): void {

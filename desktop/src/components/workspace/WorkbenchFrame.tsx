@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WorkbenchDockContext, type DockRegionName, type DockToolTab, type FileSlotName } from "./WorkbenchDock";
 import { ToolTab } from "./ToolTab";
 import { ShowDocumentBridge } from "./ShowDocumentBridge";
 import { WorkspacePageMotion } from "./WorkspacePageMotion";
-import { setSideOpen, useSideOpen } from "../../lib/layoutStore";
+import { setSideOpen, useSideOpen, useSidebarDrawer } from "../../lib/layoutStore";
 import { setSession, useWorkspaceSelector } from "../../lib/workspaceSession";
 import { Icon } from "../ui/icon";
 import { useWorkbenchGeometry } from "../../hooks/useWorkbenchGeometry";
 import { updateWorkbenchLayout } from "../../lib/workbenchLayout";
 import { DebugInspectorDock } from "./DebugInspectorDock";
 import { useWorkbenchAutoLayout } from "../../hooks/useWorkbenchAutoLayout";
-import { PAGES } from "../../lib/pages";
+import { hasWorkbenchSidebar, PAGES } from "../../lib/pages";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
-import { BP_SM } from "../../lib/layoutBreakpoints";
 import { returnFromLogs, takeRestoredTool } from "../../lib/toolReturn";
 
 /** 以下四份清单全部由 `lib/pages.ts` 的单一真源派生，新增页面不再需要改这里。 */
@@ -115,23 +114,24 @@ export function WorkbenchFrame({ activeTool, tool, tree, tabs, editor, output, s
   const hasToolbar = TOOLBAR_TOOLS.includes(activeTool);
   // 日志已有列表/详情两栏，不再占用资源树；元数据页自带组件清单，再摆一份文件树
   // 会变成双左栏、把主区挤窄。两页都保留用户在代码页设置的开合偏好。
-  const sideShown = sideOpen && activeTool !== "logs" && activeTool !== "meta";
+  const sideShown = sideOpen && hasWorkbenchSidebar(activeTool);
   const sideLabel = activeTool === "settings" ? "设置分类" : "资源侧栏";
-  const [narrow, setNarrow] = useState(() => window.matchMedia?.(`(max-width: ${BP_SM}px)`).matches ?? false);
+  const narrow = useSidebarDrawer();
   const sideRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const media = window.matchMedia?.(`(max-width: ${BP_SM}px)`);
-    const update = () => setNarrow(media?.matches ?? false);
-    media?.addEventListener?.("change", update);
-    update();
-    return () => media?.removeEventListener?.("change", update);
-  }, []);
   const drawerOpen = narrow && sideShown;
+  const returnToToggle = useRef(false);
   const closeSide = () => {
+    returnToToggle.current = true;
     setSideOpen(false);
-    // 初始打开或焦点触发元素已消失时，关闭抽屉仍需要一个可用的返回入口。
-    document.querySelector<HTMLElement>('[aria-label="工作台布局"]')?.focus({ preventScroll: true });
   };
+  // 设置的开关位于正文内，须等正文解除 inert 才能把焦点交还给它。
+  useLayoutEffect(() => {
+    if (drawerOpen || !returnToToggle.current) return;
+    returnToToggle.current = false;
+    const selector = activeTool === "settings" ? '.wb-settings-commandbar [aria-controls="wb-settings-categories"]' : '.wb-sidebar-trigger';
+    const button = document.querySelector<HTMLElement>(selector) ?? document.querySelector<HTMLElement>('[aria-label="工作台布局"]');
+    button?.focus({ preventScroll: true });
+  }, [drawerOpen, activeTool]);
   useFocusTrap(sideRef, { enabled: drawerOpen, onEscape: closeSide });
   // 底部面板有没有内容由 FilesTab 决定（它 portal 到宿主）；这里不再用 `output` 断言，
   // 空面板与分隔条靠 workbench-layout.css 的 `:empty` 规则收起。
@@ -143,10 +143,11 @@ export function WorkbenchFrame({ activeTool, tool, tree, tabs, editor, output, s
         <div ref={refs.toolbar} className="wb-toolbar-host" />
         <div ref={refs.actions} className="wb-toolbar-actions" />
       </header>
-      <div className="wb-layout" data-side-open={sideShown} style={{ gridTemplateColumns: `${sideShown ? sideWidth : 0}px 0px minmax(0,1fr)` }}>
+      <div className="wb-layout" data-side-open={sideShown} data-drawer-open={drawerOpen || undefined}
+        style={{ gridTemplateColumns: `${sideShown ? sideWidth : 0}px 0px minmax(0,1fr)` }}>
         {/* 收起时不能用 hidden：display:none 的 aside 不占网格格子，后面的分隔条与主区会各前进一格，主区落进 0px 那一列 */}
         <button type="button" className="wb-side-backdrop" aria-label="收起侧栏" tabIndex={-1} hidden={!sideShown} onClick={closeSide} />
-        <aside ref={sideRef} className="wb-tree" data-closed={!sideShown || undefined} aria-label={sideLabel} style={narrow ? undefined : { width: sideWidth }}>
+        <aside id="wb-workbench-sidebar" ref={sideRef} className="wb-tree" data-closed={!sideShown || undefined} aria-label={sideLabel} style={narrow ? undefined : { width: sideWidth }}>
           <div className="wb-tree-heading"><span>{sideLabel}</span><button type="button" className="wb-tree-close" aria-label={`关闭${sideLabel}`} onClick={closeSide}><Icon name="close" size={16} /></button></div>
           {/* Keep the retained tree at its own width even while another tool owns this sidebar. */}
           <div ref={fileRefs.tree} className="wb-tree-native" data-inactive={hasSide || !sideShown || undefined} aria-hidden={hasSide || !sideShown || undefined}

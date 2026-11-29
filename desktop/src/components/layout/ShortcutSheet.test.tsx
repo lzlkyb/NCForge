@@ -99,12 +99,18 @@ describe("快捷键一览", () => {
     expect(dialog()!.textContent).toContain("切换侧栏");
     expect(dialog()!.textContent).not.toContain("保存当前文件");
     expect(dialog()!.textContent).toContain("匹配 1 项");
+    const clear = dialog()!.querySelector<HTMLButtonElement>('button[aria-label="清除搜索"]')!;
+    expect(clear.classList.contains("[@media(pointer:coarse)]:min-h-10")).toBe(true);
+    expect(clear.classList.contains("[@media(pointer:coarse)]:min-w-10")).toBe(true);
 
     act(() => {
       setter.call(input, "完全不存在");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(dialog()!.textContent).toContain("没有找到");
+    const emptyClear = [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "清除搜索")!;
+    expect(emptyClear.classList.contains("[@media(pointer:coarse)]:min-h-10")).toBe(true);
+    expect(emptyClear.classList.contains("[@media(pointer:coarse)]:min-w-10")).toBe(true);
   });
 
   it("同一个组合键被两个动作占用时标「冲突」", () => {

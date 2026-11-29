@@ -33,7 +33,7 @@ export function ScopeChip({
       aria-expanded={hasPopup ? expanded : undefined}
       aria-haspopup={hasPopup ? "menu" : undefined}
       title={title}
-      className={`h-6 rounded-full border px-2 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`search-scope-chip h-6 rounded-full border px-2 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         on
           ? "border-primary/40 bg-primary/10 font-semibold text-primary"
           : "border-border text-muted-foreground hover:bg-muted"

@@ -8,7 +8,7 @@ import {
 } from "./lib/utils";
 import { transitionPage } from "./lib/pageTransition";
 import { navigateRail, pageSideEffect } from "./lib/railNavigation";
-import { PAGES, PAGES_BY_KEY, HOTKEY_TABS } from "./lib/pages";
+import { hasWorkbenchSidebar, PAGES, PAGES_BY_KEY, HOTKEY_TABS } from "./lib/pages";
 import { requestOpenFile } from "./lib/openFileRequest";
 import { getKeymap, isWorkspaceSearch, layoutKeyOf, paletteModeOf, RAIL_KEY, WORKSPACE_SEARCH_KEY } from "./lib/keymap";
 import { toggleRail, toggleSide, useRailExpanded } from "./lib/layoutStore";
@@ -162,7 +162,7 @@ function AppContent() {
   // ── 页面切换过渡 ──
   const navigate = useCallback((tab: string) => {
     // 三条切页入口（侧栏点击 / ncforge-navigate 事件 / Ctrl+1~N）共用同一套侧栏语义：
-    // 切到别的页时展开资源侧栏；日志页及其返回代码页保留原开合偏好（见 railNavigation）。
+    // 宽窗展开相应的停靠栏，窄窗先显示目标页正文（见 railNavigation）。
     // 同页收侧栏只属于侧栏点击（navigateRail），这里不处理，避免 openSearch 等
     // 「同页带动作」入口把刚展开的侧栏又收回去。
     const currentTool = getToolReturn().activeTool;
@@ -262,7 +262,7 @@ function AppContent() {
         run: () => openLinkedDialog("artifacts"),
       },
       { id: "go.dict", title: "转到：数据字典", hint: "数据库 · 数据字典", run: openDictPage },
-      { id: "view.side", title: "切换侧栏", hint: "Ctrl+B", run: toggleSide },
+      { id: "view.side", title: "切换侧栏", hint: "Ctrl+B", enabled: () => hasWorkbenchSidebar(getToolReturn().activeTool), run: toggleSide },
       { id: "view.rail", title: "展开 / 收起左侧导航栏", hint: RAIL_KEY, run: toggleRail },
       { id: "view.panel", title: "切换底部面板", hint: "Ctrl+J", run: () => setSession({ panelOpen: (v) => !v }) },
       { id: "view.theme", title: "切换深色 / 浅色主题", run: () => toggleTheme() },
@@ -314,7 +314,7 @@ function AppContent() {
         e.preventDefault();
         e.stopPropagation();
         if (pm) openPalette(pm);
-        else if (lk === "side") toggleSide();
+        else if (lk === "side") { if (hasWorkbenchSidebar(getToolReturn().activeTool)) toggleSide(); }
         else if (lk === "rail") toggleRail();
         else setSession({ panelOpen: (v) => !v });
         return;

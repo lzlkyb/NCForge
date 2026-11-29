@@ -1059,6 +1059,16 @@ pre, code, .font-mono { font-variant-ligatures: none; }
   background: hsl(var(--selection-bg));
   color: hsl(var(--selection-fg));
 }
+.ui-empty-description { max-width: min(100%, 38ch); overflow-wrap: anywhere; text-wrap: pretty; }
+.ui-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-control);
+  max-width: 100%;
+  margin-block-start: calc(var(--gap-control) / 2);
+}
 
 /* ═══ 骨架屏 Skeleton（统一加载反馈，替代散落"加载中…"）═══ */
 @keyframes skeleton-shimmer {

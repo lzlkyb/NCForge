@@ -6,6 +6,7 @@
 .app-topbar { height:var(--h-topbar); min-height:var(--h-topbar); border:0; }
 .app-side-item { padding:8px 10px; gap:10px; min-height:var(--h-side-item); font-size:13px; }
 .app-side-nav { padding-top:7px; gap:5px; }
+.app-side-tools { display:grid; gap:var(--gap-control); margin-block-start:var(--gap-control); padding-block-start:var(--gap-control); border-top:1px solid hsl(var(--border-subtle)); }
 .app-header { background:hsl(var(--chrome)); box-shadow:none; }
 .app-shell .wb-root { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; background:hsl(var(--chrome)); }
 .wb-content-frame { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border:1px solid hsl(var(--border)); border-radius:var(--r-card) var(--r-card) 0 0; background:hsl(var(--card)); }
@@ -140,6 +141,8 @@
 /* 窄窗口侧栏脱离网格后，自动排布会把正文前移到零宽列；固定槽位保留正文宽度。 */
 @media(max-width:640px) { .wb-layout > .wb-resize-x { grid-column:2; } .wb-layout > :is(.wb-main,.wb-main-with-inspector) { grid-column:3; } }
 @media(max-width:640px) {
+  /* CSS 切到抽屉布局的第一帧，停靠栏仍可能是上一帧的打开状态。 */
+  .wb-layout:not([data-drawer-open]) > :is(.wb-tree,.wb-side-backdrop) { visibility:hidden; pointer-events:none; }
   .app-shell .wb-tree { display:flex; flex-direction:column; }
   .wb-tree-heading { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:6px 10px; border-bottom:1px solid hsl(var(--border)); font-size:12px; }
   .wb-tree-close { display:flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--r-control); color:hsl(var(--foreground)); }
@@ -218,7 +221,8 @@ html .app-shell { display:flex; flex-direction:column; }
 .app-brand { display:flex; align-items:center; gap:7px; align-self:stretch; flex-shrink:0; user-select:none; }
 .app-brand-logo { width:20px; height:20px; border-radius:6px; }
 .app-brand-name { font-size:13px; font-weight:600; }
-.app-topbar[data-native-caption] { padding-inline-end:var(--gap-control); }
+/* Keep a draggable gutter beside search when the toolbar is crowded. */
+@media(min-width:651px) { .app-topbar .wb-header-search-slot { padding-inline:8px; } }
 .app-topbar .wb-global-search { height:28px; min-height:28px; padding-block:3px; }
 html .app-side[data-collapsed] { width:60px; }
 .app-side[data-collapsed] .app-side-nav { padding:7px 5px 0; gap:5px; }
@@ -233,6 +237,7 @@ html .app-side[data-collapsed] .app-side-label { display:block; max-width:100%; 
 .wb-header-menus { display:flex; align-items:center; gap:5px; min-width:0; }
 .wb-header-icon { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; flex-shrink:0; border:0; border-radius:var(--r-control); color:hsl(var(--muted-foreground)); }
 .wb-header-icon:hover { background:hsl(var(--secondary)); color:hsl(var(--foreground)); }
+.wb-sidebar-trigger[aria-expanded="true"] { color:hsl(var(--foreground)); background:hsl(var(--foreground) / .065); }
 .wb-header-divider { width:1px; height:16px; background:hsl(var(--border)); }
 .wb-workspace-pick { display:flex; align-items:center; gap:6px; height:28px; max-width:200px; min-width:0; padding:0 7px; border-radius:var(--r-control); font-size:12px; }
 .wb-workspace-pick:hover { background:hsl(var(--secondary)); }

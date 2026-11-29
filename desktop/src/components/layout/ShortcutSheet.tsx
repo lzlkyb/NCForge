@@ -157,7 +157,7 @@ export function ShortcutSheet() {
             <button
               type="button"
               aria-label="清除搜索"
-              className="grid h-5 w-5 place-items-center rounded hover:bg-accent"
+              className="grid h-5 w-5 shrink-0 place-items-center rounded hover:bg-accent [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
               onClick={() => setQuery("")}
             >
               <Icon name="close" size={16} aria-hidden="true" />
@@ -173,7 +173,7 @@ export function ShortcutSheet() {
           <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
             <Icon name="search" size={24} aria-hidden="true" />
             <p>没有找到与「{query.trim()}」相关的快捷键</p>
-            <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={() => setQuery("")}>
+            <button type="button" className="rounded border border-border px-2 py-1 text-xs [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10" onClick={() => setQuery("")}>
               清除搜索
             </button>
           </div>

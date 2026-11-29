@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { getSession, setSession, useWorkspaceSelector, type TabMeta } from "../lib/workspaceSession";
+import { getSession, setSession, subscribe, useWorkspaceSelector, type TabMeta } from "../lib/workspaceSession";
 import { readTabSnapshot, saveTabSnapshot } from "../lib/tabPersistence";
 import { mruNeighbor, pruneMru, touchMru } from "../lib/tabMru";
 import { getKeymap, isReopenTabKey, tabKeyAction } from "../lib/keymap";
@@ -34,16 +34,30 @@ export function useTabRestore(
     // 会凭空多出打不开的标签，而且把新工程自己的恢复堵死（tabs 非空 + key 已置位）。
     const epoch = workspaceEpoch();
     let cancelled = false, done = false;
+    let opening: { before: ReturnType<typeof getSession>; changes: number } | null = null;
+    const unsubscribe = subscribe(() => {
+      const current = opening;
+      if (!current) return;
+      const next = getSession();
+      if (next.tabs !== current.before.tabs || next.activePath !== current.before.activePath ||
+        next.splitPath !== current.before.splitPath || next.editorGroups !== current.before.editorGroups) current.changes += 1;
+    });
     void (async () => {
       const opened: string[] = [];
       const priority = [...new Set([snap.activePath, snap.splitPath].filter((path): path is string => !!path))];
       for (const path of priority) {
         if (cancelled) return;
-        if (await openRef.current(path, { silent: true })) opened.push(path);
+        opening = { before: getSession(), changes: 0 };
+        let ok = false;
+        try { ok = await openRef.current(path, { silent: true }); } catch { /* 恢复失败按未打开处理 */ }
+        const changes = opening?.changes ?? 0;
+        opening = null;
+        if (cancelled) return;
+        // 恢复读盘期间用户新开/切换标签会产生第二次会话变更；旧快照不再覆盖用户现场。
+        if (changes > 1 || (!ok && changes > 0)) { done = true; return; }
+        if (ok) opened.push(path);
       }
-      if (cancelled || opened.length === 0) return;
-      // 恢复中途换了工程：epoch 由 `switchWorkspace` 推进，旧快照的路径不能落进新会话
-      if (workspaceEpoch() !== epoch) return;
+      if (cancelled || workspaceEpoch() !== epoch || opened.length === 0) return;
       const shells: TabMeta[] = snap.tabs.filter(path => !opened.includes(path)).map(path => ({
         path, name: path.split(/[\\/]/).pop() ?? path, deferred: true,
         encoding: "UTF-8", hasBom: false, eol: "LF", mtimeMs: 0, dirty: false,
@@ -60,6 +74,7 @@ export function useTabRestore(
     })();
     return () => {
       cancelled = true;
+      unsubscribe();
       // 没走完就被卸载（切页 / 换工程）：放开标记，下次回来还能接着恢复。
       // 一直按「已恢复」记着的话，这一趟运行里剩下的标签永远不会出现。
       if (!done) restoredRoots.delete(key);

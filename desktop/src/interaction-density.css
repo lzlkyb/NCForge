@@ -41,12 +41,27 @@ html[data-ui-density="compact"] .app-shell .wb-settings-nav button { padding-blo
 @media(max-width:650px) {
   .app-shell .app-topbar { gap:4px; }
   .app-shell .wb-header-menus { gap:3px; }
+  .wb-header-menus > .relative:has(.wb-workspace-pick) { min-width:0; }
+  .wb-header-menus .wb-workspace-pick { width:100%; }
+  .app-shell .wb-tool-return { width:var(--h-icon); padding-inline:0; }
+  .wb-tool-return span { display:none; }
   .app-shell .wb-global-search { width:auto; flex:1; }
   .app-shell .wb-status { gap:5px; overflow-x:auto; scrollbar-width:none; }
   .app-shell .wb-status-path { min-width:36px; max-width:70px; }
   .app-shell .wb-status .wb-lang { max-width:110px; }
   /* 编码等次要信息让位于任务与服务；警告和待提交事务仍然可见。 */
   .app-shell .wb-status :is(.wb-status-meta,[data-priority="secondary"]) { display:none; }
+}
+.wb-service-entry .wb-service-symbol { display:none; }
+@media(max-width:480px) {
+  .app-topbar .app-brand, .wb-workspace-pick > span { display:none; }
+  .app-shell .wb-header-menus { flex-shrink:0; }
+  .app-shell .wb-workspace-pick { width:var(--h-icon); padding:0; justify-content:center; }
+  .wb-workspace-pick > svg:last-child { display:none; }
+  .app-topbar .wb-window-button { width:var(--h-icon); }
+  .app-topbar .wb-service-entry { gap:3px; padding-inline:4px; }
+  .wb-service-entry .wb-service-symbol { display:inline; }
+  .wb-service-entry .wb-service-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
 @media(max-width:560px) {
   .app-shell .wb-header-search-slot { min-width:var(--h-icon); }

@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Icon } from "./ui/icon";
 import { Button } from "./ui/button";
 import { recordFrontendError } from "../lib/frontendLog";
+import { copyText } from "../lib/utils";
 
 /**
  * 全局错误边界（P0-4）：捕获子组件渲染异常，显示友好占位页而非白屏。
@@ -21,13 +22,14 @@ interface Props {
 interface State {
   hasError: boolean;
   error?: Error;
+  copied?: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false };
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+    return { hasError: true, error, copied: undefined };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -60,44 +62,45 @@ export class ErrorBoundary extends Component<Props, State> {
 
   /** 错误信息要能发给同事排障：只显示一段 pre 没法选中长堆栈。 */
   handleCopyError = () => {
-    const text = [this.state.error?.message, this.state.error?.stack].filter(Boolean).join("\n");
-    void navigator.clipboard?.writeText(text).catch(() => undefined);
+    const error = this.state.error;
+    if (!error) return;
+    const finish = (copied: boolean) => this.setState(state => state.error === error ? { copied } : null);
+    void copyText(error.stack || error.message, () => finish(true), () => finish(false));
   };
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="eb-mask flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-auto bg-background p-8 text-center">
-          <div className="eb flex flex-col items-center gap-4 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 eb-ico">
-              <Icon name="alertTriangle" size={24} className="text-destructive-ink" />
+        <div className="eb-mask flex h-full min-h-0 flex-col overflow-auto bg-background p-4">
+          <div className="eb m-auto flex w-full max-w-md flex-col items-start gap-3 text-left">
+            <div className="eb-ico rounded-md bg-destructive/10 p-2 text-destructive-ink">
+              <Icon name="alertTriangle" size={24} aria-hidden="true" />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" role="alert">
               <h3 className="text-lg font-semibold text-foreground">应用遇到错误</h3>
-              <p className="max-w-md text-sm text-muted-foreground">
-                页面渲染过程中发生了异常。可以尝试重新加载，如果问题持续请重启应用。
-              </p>
+              <p className="text-sm text-muted-foreground">重新加载当前页面。如仍遇到此错误，可复制详情用于排查。</p>
             </div>
             {this.state.error?.message && (
-              <pre className="max-w-lg overflow-auto rounded-md bg-muted p-3 text-left text-xs text-muted-foreground eb-stack">
-                {this.state.error.message}
+              <pre className="eb-stack max-h-40 w-full select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs text-foreground [overflow-wrap:anywhere]">
+                {this.state.copied === false ? this.state.error.stack || this.state.error.message : this.state.error.message}
               </pre>
             )}
-            <div className="flex items-center gap-2 eb-act">
+            <div className="eb-act flex max-w-full flex-wrap items-center gap-2">
               <Button onClick={this.handleRetry}>
-                <Icon name="refresh" size={16} />
+                <Icon name="refresh" size={16} aria-hidden="true" />
                 重新加载
-              </Button>
-              <Button variant="outline" onClick={this.handleFullReload}>
-                <Icon name="refresh" size={16} />
-                完全刷新
               </Button>
               {this.state.error && (
                 <Button variant="outline" onClick={this.handleCopyError}>
+                  <Icon name="copy" size={16} aria-hidden="true" />
                   复制错误信息
                 </Button>
               )}
+              <Button variant="ghost" onClick={this.handleFullReload} title="重新载入整个工作台">完全刷新</Button>
             </div>
+            {this.state.copied !== undefined && <p role="status" className={this.state.copied ? "text-xs text-success-ink" : "text-xs text-destructive-ink"}>
+              {this.state.copied ? "已复制错误信息" : "剪贴板不可用，可选中上方错误详情手动复制。"}
+            </p>}
           </div>
         </div>
       );

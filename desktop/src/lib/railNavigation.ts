@@ -1,4 +1,5 @@
-import { setSideOpen, toggleSide } from "./layoutStore";
+import { isSidebarDrawer, setSideOpen, toggleSide } from "./layoutStore";
+import { hasWorkbenchSidebar } from "./pages";
 
 /**
  * 切页对侧栏的副作用：App 的 navigate 与侧栏点击共用这一份规则（7.3-2）。
@@ -7,7 +8,11 @@ import { setSideOpen, toggleSide } from "./layoutStore";
  */
 export function pageSideEffect(active: string, target: string): void {
   if (target === active) return;
-  if (target === "logs" || (active === "logs" && target === "files")) return;
+  if (isSidebarDrawer()) {
+    setSideOpen(false);
+    return;
+  }
+  if (!hasWorkbenchSidebar(target) || (active === "logs" && target === "files")) return;
   setSideOpen(true);
 }
 
@@ -18,7 +23,7 @@ export function pageSideEffect(active: string, target: string): void {
  */
 export function navigateRail(active: string, target: string, navigate: (tab: string) => void): void {
   if (target === active) {
-    if (target !== "logs") toggleSide();
+    if (hasWorkbenchSidebar(target)) toggleSide();
     return;
   }
   navigate(target);

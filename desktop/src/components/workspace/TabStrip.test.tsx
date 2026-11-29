@@ -197,6 +197,8 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     const row=container.querySelector<HTMLElement>('[role="tab"]')!;
     act(()=>row.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",isComposing:true,bubbles:true,cancelable:true})));
     expect(onSelect).not.toHaveBeenCalled();
+    act(()=>row.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",keyCode:229,bubbles:true,cancelable:true})));
+    expect(onSelect).not.toHaveBeenCalled();
     act(()=>row.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true})));
     expect(onSelect).toHaveBeenCalledWith("C:\\w\\B.java");
   });
@@ -250,5 +252,58 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     // body 的 textContent 里也有 "C.java"，只看文字会当成通过。
     expect(document.activeElement?.getAttribute("role")).toBe("tab");
     expect(document.activeElement?.textContent).toContain("C.java");
+  });
+
+  it("确认放弃修改后关闭标签也恢复相邻焦点",async()=>{
+    let confirmClose: (() => void) | null = null;
+    function LiveTabs() {
+      const [list, setList] = useState([tab("C:\\w\\A.java", true), tab("C:\\w\\B.java"), tab("C:\\w\\C.java")]);
+      session.state.tabs = list;
+      return (
+        <TreeSvnContext.Provider value={{ files:new Map(), directories:new Map(), summary:null }}>
+        <TabStrip root="C:\\w" tabs={list} activePath="C:\\w\\A.java" splitPath={null} compiling={false} canCompile
+          onSelect={onSelect} onClose={(p)=>{
+            if (!list.some(t=>t.path===p)) return true;
+            confirmClose = () => setList(v=>v.filter(t=>t.path!==p));
+            return false;
+          }} onCloseMany={()=>0}
+          onPin={vi.fn()} onOpenSplit={vi.fn()} onCloseSplit={vi.fn()} onCompile={vi.fn()} />
+        </TreeSvnContext.Provider>
+      );
+    }
+    await act(async()=>root.render(<LiveTabs />));
+    const a=container.querySelector<HTMLElement>('[role="tab"]')!;
+    a.focus();
+    await act(async()=>{
+      a.dispatchEvent(new KeyboardEvent("keydown",{key:"Delete",bubbles:true,cancelable:true}));
+      await frame();
+    });
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(3);
+    await act(async()=>{ confirmClose?.(); await frame(); await frame(); });
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    expect(document.activeElement?.textContent).toContain("B.java");
+  });
+
+  it("独立关闭按钮关掉标签后复用 Delete 的相邻焦点路径",async()=>{
+    function LiveTabs() {
+      const [list, setList] = useState([tab("C:\\w\\A.java"), tab("C:\\w\\B.java"), tab("C:\\w\\C.java")]);
+      session.state.tabs = list;
+      return (
+        <TreeSvnContext.Provider value={{ files:new Map(), directories:new Map(), summary:null }}>
+        <TabStrip root="C:\\w" tabs={list} activePath="C:\\w\\B.java" splitPath={null} compiling={false} canCompile
+          onSelect={onSelect} onClose={(p)=>{ setList(v=>v.filter(t=>t.path!==p)); return true; }} onCloseMany={()=>0}
+          onPin={vi.fn()} onOpenSplit={vi.fn()} onCloseSplit={vi.fn()} onCompile={vi.fn()} />
+        </TreeSvnContext.Provider>
+      );
+    }
+    await act(async()=>root.render(<LiveTabs />));
+    const close=[...container.querySelectorAll<HTMLButtonElement>(".wb-tab-x")][1];
+    close.focus();
+    await act(async()=>{ close.click(); await frame(); await frame(); });
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    expect(document.activeElement?.textContent).toContain("C.java");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

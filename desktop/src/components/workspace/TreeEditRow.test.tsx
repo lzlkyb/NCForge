@@ -13,7 +13,7 @@ afterEach(async () => {
   host.remove();
 });
 
-const render = async (busy: boolean, onCancel: () => void) => {
+const render = async (busy: boolean, onCancel: () => void, onSubmit = vi.fn()) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -26,7 +26,7 @@ const render = async (busy: boolean, onCancel: () => void) => {
         padLeft={0}
         error={null}
         busy={busy}
-        onSubmit={() => {}}
+        onSubmit={onSubmit}
         onCancel={onCancel}
       />,
     ),
@@ -52,5 +52,28 @@ it("新建 / 改名已经发出时不因外部点击收起输入行", async () =
   await render(true, onCancel);
   // 后端没有取消通道：这时收走输入行，写操作的结果就落在用户看不见的地方
   await clickOutside();
+  expect(onCancel).not.toHaveBeenCalled();
+});
+
+it.each(["Enter", "Escape"])("IME 合成期间的 %s 不提交也不取消", async (key) => {
+  const onCancel = vi.fn(), onSubmit = vi.fn();
+  await render(false, onCancel, onSubmit);
+  const input = host.querySelector("input")!;
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, isComposing: true });
+  await act(async () => { input.dispatchEvent(event); });
+  expect(event.defaultPrevented).toBe(false);
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(onCancel).not.toHaveBeenCalled();
+});
+
+it.each(["Enter", "Escape"])("keyCode 229 的 %s 不提交也不取消", async (key) => {
+  const onCancel = vi.fn(), onSubmit = vi.fn();
+  await render(false, onCancel, onSubmit);
+  const input = host.querySelector("input")!;
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  Object.defineProperty(event, "keyCode", { value: 229 });
+  await act(async () => { input.dispatchEvent(event); });
+  expect(event.defaultPrevented).toBe(false);
+  expect(onSubmit).not.toHaveBeenCalled();
   expect(onCancel).not.toHaveBeenCalled();
 });

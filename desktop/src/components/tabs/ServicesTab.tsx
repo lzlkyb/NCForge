@@ -1,7 +1,6 @@
 import { servicePollInterval } from "../../lib/servicePolling";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DockRegion } from "../workspace/WorkbenchDock";
-import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../services.css";
 import "../../service-console.css";
@@ -27,6 +26,7 @@ import { useSelectedLaunchConfig, useMiddlewareLaunch } from "../../hooks/useLau
 import { cancelDevelopmentFlow } from "../../lib/developmentFlowSession";
 import { useServiceCommands } from "../../hooks/useServiceCommands";
 import { useClientService } from "../../hooks/useClientService";
+import { useCommandPreview } from "../../hooks/useCommandPreview";
 import { useAppHidden } from "../../lib/appVisibility";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { errorToast } from "../../lib/errorToast";
@@ -44,8 +44,6 @@ interface PanelUi {
   source: ServiceSource;
   drawer: ServiceDrawer | null;
   confirm: { kind: "stop" | "kill" | "restart"; source: ServiceSource } | null;
-  preview: LaunchPreview | null;
-  previewing: boolean;
   portOpen: boolean;
 }
 /** 服务选择、生命周期操作与日志共享当前对象；其余信息在按需详情中展示。 */
@@ -55,7 +53,8 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   const panelOpen = useWorkspaceSelector(s => s.panelOpen);
   const panelTab = useWorkspaceSelector(s => s.panelTab);
   const svcVisible = panelOpen && panelTab === "svc";
-  const [ui, setUi] = useState<PanelUi>({ source: "middleware", drawer: null, confirm: null, preview: null, previewing: false, portOpen: false });
+  const [ui, setUi] = useState<PanelUi>({ source: "middleware", drawer: null, confirm: null, portOpen: false });
+  const middlewarePreview = useCommandPreview<LaunchPreview>();
   const changeUi = useCallback((patch: Partial<PanelUi>) => setUi(old => ({ ...old, ...patch })), []);
   const [generation, setGeneration] = useState(0);
   const bumpGeneration = useCallback(() => setGeneration(g => g + 1), []);
@@ -127,10 +126,11 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   };
   const showCommandLine = async () => {
     if (ui.source === "client") { await client.showCommandLine(clientOverrides); return; }
-    changeUi({ previewing: true });
-    try { changeUi({ preview: await serverCommandLine(middlewareOverrides) }); }
-    catch (e) { errorToast("生成启动命令行", e); }
-    finally { changeUi({ previewing: false }); }
+    await middlewarePreview.load(() => serverCommandLine(middlewareOverrides), "生成启动命令行");
+  };
+  const selectSource = (source: ServiceSource) => {
+    middlewarePreview.close();
+    changeUi({ source, drawer: null });
   };
   const revealLog = (previous = false) => { void serverRevealLog(previous).catch(e => errorToast("打开日志位置", e)); };
   const requestStop = () => {
@@ -146,7 +146,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     else void (kind === "stop" ? commands.stop() : commands.restart(middlewareOverrides));
   };
   const tools = <ServiceActionsBar configOpen={ui.drawer === "config"} onToggleConfig={() => changeUi({ drawer: "config" })}
-    previewing={ui.source === "client" ? client.previewing : ui.previewing} onCommandLine={() => void showCommandLine()}
+    previewing={ui.source === "client" ? client.previewing : middlewarePreview.previewing} onCommandLine={() => void showCommandLine()}
     onRevealLog={ui.source === "client" ? client.revealLog : revealLog} known={!!selected && !selectedFailed} failed={selectedFailed}
     onRetryStatus={() => void (ui.source === "client" ? client.refetch() : refetch())}
     onDetails={() => changeUi({ drawer: "details" })} onDeploy={() => changeUi({ drawer: "deploy" })} />;
@@ -167,7 +167,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     <DockRegion region="bottom"><div className="sc-panel">
       <ServiceContextBar projectRoot={selected?.projectRoot} ncHome={selected?.ncHome} />
       {/* 保持工具栏与来源按钮挂载，方向键切换后焦点仍留在当前来源。 */}
-      <ServiceRunToolbar {...toolbarProps} source={ui.source} marker={ui.source === "middleware" && status?.state === "running" && hotswap?.stale ? <span className="sc-status-badge" data-tone="warn" title="有改动没能热替换进去；重启服务后清除">代码不是最新</span> : null} navigator={<ServiceNavigator source={ui.source} onSource={source => changeUi({ source, drawer: null })}
+      <ServiceRunToolbar {...toolbarProps} source={ui.source} marker={ui.source === "middleware" && status?.state === "running" && hotswap?.stale ? <span className="sc-status-badge" data-tone="warn" title="有改动没能热替换进去；重启服务后清除">代码不是最新</span> : null} navigator={<ServiceNavigator source={ui.source} onSource={selectSource}
         middleware={{ status: status ?? null, busy: commands.busy, failed: isError }} client={{ status: client.status, busy: client.busy, failed: client.isError }} />} />
       <section className="sc-console" id="sc-service-console" role="tabpanel" aria-labelledby={`sc-service-${ui.source}`}>
         <DevelopmentFlowProgress />
@@ -185,7 +185,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
       </ServiceDrawerPanel>}
     </div></DockRegion>
     <ServiceConfirms confirm={ui.confirm?.kind ?? null} target={ui.confirm?.source} port={status?.port ?? 80} ownerName={status?.portOwner?.name} ownerPid={status?.portOwner?.pid} onCancel={clearConfirm} onConfirmStop={() => confirmAction("stop")} onConfirmRestart={() => confirmAction("restart")} onConfirmKill={() => void commands.killOwner()} />
-    <CommandLineDialog preview={ui.preview} onClose={() => changeUi({ preview: null })} />
+    <CommandLineDialog preview={middlewarePreview.preview} onClose={middlewarePreview.close} />
     <CommandLineDialog preview={client.preview} onClose={client.closePreview} kind="client" />
     <PortDialog open={ui.portOpen} currentPort={status?.port ?? 80} onClose={() => changeUi({ portOpen: false })} onApplied={() => void refetch()} />
   </>;

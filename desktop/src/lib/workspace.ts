@@ -43,6 +43,14 @@ export const listDir = async (path: string) => {
   return items;
 };
 export const readFile = (path: string) => invoke<FileContent>("fs_read_file", { path });
+
+export type FilePreview =
+  | { kind: "text"; content: FileContent }
+  | { kind: "image"; mime: string; data: string; size: number }
+  | { kind: "binary"; size: number; openExternally: boolean }
+  | { kind: "tooLarge"; size: number; limit: number; openExternally: boolean };
+
+export const readFilePreview = (path: string) => invoke<FilePreview>("fs_read_file_preview", { path });
 // 类型断言：WriteArgs 是具名接口，没有索引签名，不能直接赋给 Record<string, unknown>。
 export const writeFile = (args: WriteArgs) =>
   invoke<number>("fs_write_file", args as unknown as Record<string, unknown>);

@@ -49,6 +49,26 @@ it("未读提示使用本版新内容语义，设置和版本按钮分别触发�
   } finally { act(() => root.unmount()); host.remove(); }
 });
 
+it("方向键在模块间移动焦点，确认后才切页", () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host), navigate = vi.fn();
+  try {
+    act(() => root.render(<SideNav activeTab="files" onNavigate={navigate} unreadCount={0} collapsed />));
+    const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("nav button"));
+    const press = (key: string) => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    buttons[0].focus();
+    press("End");
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(buttons[0]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => buttons[1].click());
+    expect(navigate).toHaveBeenCalledWith("svn");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
 // 用户明确要求侧栏不要印快捷键（2026-11-07）：快捷键照旧生效，只是不显示。
 // 用 querySelectorAll("kbd") 守住，别哪天又加回来。
 it("侧栏任何形态都不再显示 Ctrl+N 提示", () => {
