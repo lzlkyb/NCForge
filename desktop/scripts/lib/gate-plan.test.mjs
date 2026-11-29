@@ -122,7 +122,7 @@ test("CI_JOBS 的键就是 workflow 里真实存在的 job", () => {
   }
 });
 
-test("pre-commit 的十项都来自清单、且不含重活", () => {
+test("pre-commit 的十一项都来自清单、且不含重活", () => {
   const ids = PRECOMMIT.map((p) => p.id);
   // 顺序即契约：按耗时从短到长，便宜的先红。
   // boot-path 排第一（2026-11-15 实测 ~150 ms，只读 main.rs 一个文件，比 source-size 还便宜）。
@@ -130,9 +130,11 @@ test("pre-commit 的十项都来自清单、且不含重活", () => {
   // 而这个窗口正好是一次提交的距离，放 pre-push 就晚了。
   // error-contract 排在 bindings 之后（2026-11-17 实测 ~100 ms，只扫 commands/ 签名）：
   // 它挡的是「新命令返 Result<_, String>」，同样是写的时候就该知道的事。
+  // arch（2026-11-28 实测 ~200 ms，纯文件正则）：依赖方向也是写完就定型的事，
+  // 等 push 才发现，那时调用方已经挂上了。
   assert.deepEqual(
     ids,
-    ["boot-path", "bindings", "error-contract", "source-size", "component-size", "rust-tempdir", "tokens", "fmt", "ui-contract", "tsc"],
+    ["boot-path", "bindings", "error-contract", "arch", "source-size", "component-size", "rust-tempdir", "tokens", "fmt", "ui-contract", "tsc"],
     "顺序按「快 → 慢」，别随手调",
   );
   for (const id of ids) assert.ok(stepById(id), `${id} 不在 STEPS 里，pre-commit 会跑空`);
@@ -144,12 +146,12 @@ test("pre-commit 的十项都来自清单、且不含重活", () => {
 
 test("pre-commit 的后缀匹配：改文档不跑，改代码按类型跑", () => {
   const hit = (file) => PRECOMMIT.filter((p) => p.match.test(file)).map((p) => p.id);
-  assert.deepEqual(hit("docs/x.md"), [], "只改文档时十项都不跑");
+  assert.deepEqual(hit("docs/x.md"), [], "只改文档时十一项都不跑");
   assert.deepEqual(hit("CHANGELOG.md"), []);
   // 写组件是最容易踩 300 行红线的地方，必须每次都扫。
-  assert.deepEqual(hit("desktop/src/components/db/X.tsx"), ["component-size", "tokens", "ui-contract", "tsc"]);
-  assert.deepEqual(hit("desktop/src/lib/db.ts"), ["component-size", "tsc"]);
-  assert.deepEqual(hit("desktop/src-tauri/src/lib.rs"), ["boot-path", "bindings", "error-contract", "source-size", "rust-tempdir", "fmt"]);
+  assert.deepEqual(hit("desktop/src/components/db/X.tsx"), ["arch", "component-size", "tokens", "ui-contract", "tsc"]);
+  assert.deepEqual(hit("desktop/src/lib/db.ts"), ["arch", "component-size", "tsc"]);
+  assert.deepEqual(hit("desktop/src-tauri/src/lib.rs"), ["boot-path", "bindings", "error-contract", "arch", "source-size", "rust-tempdir", "fmt"]);
   assert.deepEqual(hit("desktop/src/db-console.css"), ["tokens", "ui-contract"]);
 });
 
@@ -244,7 +246,7 @@ test("重活不许进 PRECOMMIT（钩子超过 30s 就等于没有）", () => {
 
 test("PRECOMMIT 按耗时从短到长排（便宜的先红，才不容易被 --no-verify）", () => {
   const order = PRECOMMIT.map((p) => p.id);
-  const cost = { "boot-path": 0, bindings: 1, "error-contract": 2, "source-size": 3, "component-size": 4, "rust-tempdir": 5, tokens: 6, fmt: 7, "ui-contract": 8, tsc: 9 };
+  const cost = { "boot-path": 0, bindings: 1, "error-contract": 2, arch: 3, "source-size": 4, "component-size": 5, "rust-tempdir": 6, tokens: 7, fmt: 8, "ui-contract": 9, tsc: 10 };
   for (let i = 1; i < order.length; i += 1) {
     assert.ok(cost[order[i - 1]] < cost[order[i]], `顺序反了：${order[i - 1]} 应排在 ${order[i]} 之前`);
   }

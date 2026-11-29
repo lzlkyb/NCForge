@@ -122,6 +122,12 @@ jobs:
       - name: Rust 体量门禁（.rs ≤600 行）
         run: node scripts/gate.mjs --only source-size
         working-directory: desktop
+      # 依赖方向：source-size 只管「文件多大」，管不了「谁不许依赖谁」。
+      # db_*.rs 不得反向依赖 commands/svn/lang；SQL 纯逻辑不得引入 monaco；
+      # commands 里调 raw_call 必须同文件有 spawn_blocking。零基线零豁免。
+      - name: 架构门禁（依赖方向）
+        run: node scripts/gate.mjs --only arch
+        working-directory: desktop
       # 孤立文件 / 依赖：knip 只看 files + dependencies（export/type 存量多，暂不收紧）。
       - name: 孤立文件 / 依赖（knip）
         run: node scripts/gate.mjs --only knip

@@ -57,6 +57,14 @@ export const STEPS = [
     why: "前端有 300 行红线，Rust 侧此前一条都没有：2026-11-12 实测 43 个 .rs 生产段超 600 行、最大 2,939 行。只管新文件 ≤600 + 超限文件个数只许减；纯文件扫描，不需要 Rust 工具链，所以放 frontend job。",
   },
   {
+    id: "arch",
+    name: "架构门禁（依赖方向）",
+    cwd: "desktop",
+    argv: ["node", "scripts/check-arch.mjs"],
+    scopes: ["frontend"],
+    why: "source-size 只管「文件多大」，管不了「谁不许依赖谁」——19 项里唯独缺这一项，分层靠人记。2026-11-28 对标 DBX（它用 core-architecture.test.mjs 在 CI 守依赖方向）后补上：db_*.rs 不得反向依赖 commands/svn/lang，前端 SQL 纯逻辑不得引入 monaco，commands 里调 raw_call 必须同文件有 spawn_blocking。零基线零豁免：依赖方向一旦允许「暂时违反」就永远违反。",
+  },
+  {
     id: "knip",
     name: "knip 孤立文件 / 依赖",
     cwd: "desktop",
@@ -255,6 +263,7 @@ export const PRECOMMIT = [
   { id: "boot-path", match: /\.rs$/ },
   { id: "bindings", match: /\.rs$/ },
   { id: "error-contract", match: /\.rs$/ },
+  { id: "arch", match: /\.(rs|ts|tsx)$/ },
   { id: "source-size", match: /\.rs$/ },
   { id: "component-size", match: /\.(ts|tsx)$/ },
   { id: "rust-tempdir", match: /\.rs$/ },
