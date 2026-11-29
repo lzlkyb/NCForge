@@ -1,0 +1,29 @@
+/* 强制更新遮罩（ForceUpdateGate）。表面与文字色一律走令牌，明暗两套主题共用。 */
+.force-update { padding: 26px 26px 20px; border-radius: var(--r-dialog,12px); background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.force-update.modal-surface { border: 0; box-shadow: var(--shadow-pop); }
+.force-update-head { display: flex; align-items: center; gap: 10px; }
+.force-update-mark {
+  display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0;
+  border-radius: 50%; background: hsl(var(--warning) / .16); color: hsl(var(--warning-ink));
+  font-size: 14px; font-weight: 700; line-height: 1;
+}
+.force-update-head h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.force-update-reason { margin: 12px 0 0; font-size: 13px; line-height: 1.75; color: hsl(var(--foreground)); }
+.force-update-versions {
+  display: flex; gap: 24px; margin: 16px 0 0; padding: 12px 14px;
+  border-radius: var(--r-control,6px); background: hsl(var(--muted));
+}
+.force-update-versions > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.force-update-versions dt { font-size: 11px; color: hsl(var(--muted-foreground)); }
+.force-update-versions dd { margin: 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.force-update-bar { height: 4px; margin-top: 14px; border-radius: 999px; background: hsl(var(--muted)); overflow: hidden; }
+.force-update-bar > span { display: block; height: 100%; border-radius: inherit; background: hsl(var(--primary)); transition: width .2s linear; }
+.force-update-error { margin: 12px 0 0; font-size: 12px; line-height: 1.7; color: hsl(var(--destructive-ink)); }
+.force-update-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.force-update-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid hsl(var(--border-subtle));
+  font-size: 11px; color: hsl(var(--muted-foreground));
+}
+.force-update-foot button { font-size: 11px; color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 2px; }
+.force-update-foot button:disabled { color: hsl(var(--muted-foreground)); text-decoration: none; }

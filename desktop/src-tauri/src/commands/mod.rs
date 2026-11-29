@@ -70,6 +70,7 @@ mod svn_history_cmds;
 mod system;
 mod type_search_cmds;
 mod update;
+mod update_policy;
 mod upm_cmds;
 mod vo_map_cmds;
 mod workspace_allowlist;
@@ -136,6 +137,7 @@ pub use svn_history_cmds::*;
 pub use system::*;
 pub use type_search_cmds::*;
 pub use update::*;
+pub use update_policy::*;
 pub use upm_cmds::*;
 pub use vo_map_cmds::*;
 pub use workspace_cmds::*;
@@ -180,6 +182,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::start_update,
         $crate::commands::install_update,
         $crate::commands::check_update,
+        $crate::commands::check_update_policy,
         $crate::commands::resources_status,
         $crate::commands::resources_ensure,
         $crate::commands::pick_folder,

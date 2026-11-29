@@ -2688,6 +2688,7 @@ name = "nc-forge"
 version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "embed-resource",
  "encoding_rs",
  "env_logger",

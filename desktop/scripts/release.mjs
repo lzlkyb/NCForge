@@ -12,6 +12,17 @@
  *   npm run release -- --patch --yes --summary "一句话更新摘要"
  *                                         # 非交互但自己写摘要（更新弹窗顶部那句）
  *   npm run release -- --patch --skip-tests  # 跳 cargo test（前端门禁仍跑，不推荐）
+ *   npm run release -- --patch --wait        # 推完 tag 后停下来等 CI 出包并自动镜像 Gitee
+ *                                            # （默认不等：打印命令即退出，见第 9 步）
+ *
+ * 强制更新（默认关闭，见 desktop/release-policy.json）：
+ *   npm run release -- --patch --force                 # 强制：min = 本次版本，缓冲 1 天
+ *   npm run release -- --patch --force --min 0.6.0     # 强制：只锁 < 0.6.0
+ *   npm run release -- --patch --force --grace 0       # 缓冲 0 天（发布即刻可锁）
+ *   npm run release -- --patch --force --message "…"   # 强制遮罩上显示的原因
+ *
+ *   不带 --force 时，脚本**每次都会把** release-policy.json 重写为 { enforced: false }，
+ *   所以「上次发过强制、这次忘了关」不可能发生。撤销强制也是同一个动作：再发一版即可。
  *
  * 流程（自动）：
  *   1. 计算新版本号 → 只改 Cargo.toml（唯一真源）
@@ -22,14 +33,16 @@
  *   6. gate.mjs 门禁（不过不提交）。全量 15 项；--skip-tests 时只跑前端 scope + cargo check
  *   7. git add 相关文件 → commit → push origin main → tag vX.Y.Z → push tag
  *   8. 打印两条后续命令（都不在 CI 里做）：要 mac 包怎么触发
- *   9. Gitee 镜像自动做：轮询等 GitHub CI 出完 Release（最长 45 分钟），先把
- *      「门禁绿/红」与「产物齐/缺」分开报（第 9 步的核对），再自动跑
- *      mirror-gitee.mjs（token 从环境变量或 .gitee-token 读）。--no-mirror 跳过。
+ *   9. Gitee 镜像：**默认不在前台等**（2026-11-29 改）。推完 tag 就退出，打印
+ *      「看 CI / 补镜像」两条命令；产物齐了随手跑 mirror-gitee.mjs 约 2 分钟（幂等）。
+ *      加 --wait 恢复旧行为：轮询等 Release（最长 45 分钟）+「门禁绿/红」与
+ *      「产物齐/缺」分开核对 + 自动镜像；--no-mirror 只打印提醒。
  *      产物没出全会中止镜像；门禁红不挡（tag 构建本来就不让门禁阻断出包）。
  *
- * Gitee 镜像也是本地做的：CI 的境外 runner 到 Gitee 只有 ~50KB/s（推 13 分钟被断连），
+ * Gitee 镜像仍必须在本地做：CI 的境外 runner 到 Gitee 只有 ~50KB/s（推 13 分钟被断连），
  * 本地直连 2.2MB/s。以前靠人肉记得跑（发版脚本只打印提醒），v0.2.0 就忘了，导致
- * 老版本用户走 Gitee 兜底源收不到更新——所以现在第 9 步默认自动跑，别再 --no-mirror。
+ * 老版本用户走 Gitee 兜底源收不到更新。现在的折中是：不再让人等，但把命令打在
+ * 最后一行，且有一小时一次的对账兜底。
  *
  * 另有兜底：.github/workflows/gitee-mirror-check.yml 每小时对账 GitHub latest 与
  * Gitee raw 的版本号，落后就开 issue 报警（镜像补齐后自动关闭）。
@@ -76,6 +89,35 @@ const YES = hasFlag("--yes");
 const SUMMARY = getOpt("--summary");
 const SKIP_TESTS = hasFlag("--skip-tests");
 const NO_MIRROR = hasFlag("--no-mirror");
+// 第 9 步默认**不再前台等**：推完 tag 就退出，把「看 CI」「补镜像」两条命令打出来。
+// 理由：等 CI 出包（最长 45m）+ 上传 Gitee（40–60m）全由发版人坐在屏幕前承担，
+// 而这两件事都不需要人在场。`--wait` 恢复旧行为（等齐 + 自动镜像）。
+// 忘记补镜像的风险由 .github/workflows/gitee-mirror-check.yml 每小时对账兜住。
+const WAIT_MIRROR = hasFlag("--wait");
+// ── 强制更新（默认关闭）──
+// 不带 --force 时，每次发版都会把 release-policy.json 重写为 { enforced: false }，
+// 所以「上一次发过强制、这一次忘了关」不可能发生——默认值由脚本保证，不靠人记。
+const FORCE = hasFlag("--force");
+const FORCE_MIN = getOpt("--min");
+const FORCE_GRACE = getOpt("--grace");
+const FORCE_MESSAGE = getOpt("--message");
+// 这几个参数只在强制发版时有意义。静默忽略会让「我明明写了 --min」变成一次
+// 不生效的强制发布，所以直接中止。
+if (!FORCE && (FORCE_MIN || FORCE_GRACE !== undefined || FORCE_MESSAGE)) {
+  console.error(
+    "\x1b[31m[RELEASE ERROR]\x1b[0m --min / --grace / --message 只用于强制发版，请同时加 --force。",
+  );
+  process.exit(1);
+}
+const GRACE_DAYS = FORCE_GRACE === undefined ? 1 : Number(FORCE_GRACE);
+if (!Number.isFinite(GRACE_DAYS) || GRACE_DAYS < 0) {
+  console.error("\x1b[31m[RELEASE ERROR]\x1b[0m --grace 必须是不小于 0 的天数。");
+  process.exit(1);
+}
+if (FORCE_MIN && !/^v?\d+\.\d+\.\d+$/.test(FORCE_MIN.trim())) {
+  console.error("\x1b[31m[RELEASE ERROR]\x1b[0m --min 只接受 x.y.z。");
+  process.exit(1);
+}
 let bumpType = null;
 let explicitVersion = getOpt("--version");
 if (hasFlag("--patch")) bumpType = "patch";
@@ -173,6 +215,20 @@ async function main() {
     );
     process.exit(1);
   }
+  // --min 高于本次版本 = 要求用户升到一个还没发布的版本：会把所有人锁死，
+  // 且「更新到最新」也解除不了。与 generate-update-policy.mjs 的构建期校验同口径，
+  // 但这里更早——避免跑完 12 分钟门禁才红。
+  if (FORCE_MIN) {
+    const minT = semverTuple(FORCE_MIN.trim().replace(/^v/, ""));
+    const over = !minT || minT[0] - nextT[0] || minT[1] - nextT[1] || minT[2] - nextT[2];
+    if (over > 0) {
+      console.error(
+        `\x1b[31m[RELEASE ERROR]\x1b[0m --min (${FORCE_MIN}) 高于本次版本 (${next})：` +
+          "这会让所有用户被锁死且更新也解除不了。",
+      );
+      process.exit(1);
+    }
+  }
 
   console.log(`\x1b[32m发版计划：\x1b[0m ${current} → ${next}`);
   const tagName = `v${next}`; // dry-run 输出与第 8 步 tag 预检共用
@@ -187,11 +243,18 @@ async function main() {
     console.log(`  4. CHANGELOG.md 顶部插入 ## [${next}] - ${todayISO()} 段`);
     console.log("  5. README.md 版本历史表插入行");
     console.log("  6. node scripts/gen-changelog.mjs（重新生成 changelog.generated.ts）");
-    console.log(`  7. semver/tag 预检 → git add 版本文件+CHANGELOG+README+generated.ts → commit → push → tag ${tagName} → push tag`);
+    console.log(
+      FORCE
+        ? `  6b. release-policy.json：强制更新 min=${(FORCE_MIN || next).replace(/^v/, "")}（缓冲 ${GRACE_DAYS} 天）`
+        : "  6b. release-policy.json：不强制更新（默认）",
+    );
+    console.log(`  7. semver/tag 预检 → git add 版本文件+CHANGELOG+README+generated.ts+policy → commit → push → tag ${tagName} → push tag`);
     console.log(
       NO_MIRROR
         ? `  9. [--no-mirror] 跳过 Gitee 镜像（记得手动跑：npm run mirror:gitee -- ${tagName}）`
-        : "  9. 等 GitHub CI 出完 Release（最长 45 分钟）→ 自动跑 Gitee 镜像",
+        : WAIT_MIRROR
+          ? "  9. [--wait] 等 GitHub CI 出完 Release（最长 45 分钟）→ 自动跑 Gitee 镜像"
+          : "  9. 推完即退出，打印「看 CI / 补镜像」两条命令（要等就加 --wait）",
     );
     return;
   }
@@ -404,6 +467,27 @@ async function main() {
   fs.writeFileSync(README_PATH, readme, "utf-8");
   console.log(`\x1b[32m[6/8]\x1b[0m README.md 插入版本行`);
 
+  // 6b. 强制更新策略：**每次发版都重写**，默认 { enforced: false }。
+  // 🔴 这是「默认不强制」的唯一保证点：上一次选择过强制的文件不会遗留到这一版，
+  //    也不依赖发版人记得手动改回来。CI 的 generate-update-policy.mjs 只读这份文件。
+  const policyPath = path.join(DESKTOP, "release-policy.json");
+  const releasePolicy = FORCE
+    ? {
+        enforced: true,
+        minSupportedVersion: (FORCE_MIN || next).replace(/^v/, ""),
+        graceDays: GRACE_DAYS,
+        ...(FORCE_MESSAGE ? { message: FORCE_MESSAGE } : {}),
+      }
+    : { enforced: false };
+  fs.writeFileSync(policyPath, `${JSON.stringify(releasePolicy, null, 2)}\n`, "utf-8");
+  console.log(
+    `\x1b[32m[6b/8]\x1b[0m release-policy.json：${
+      FORCE
+        ? `强制更新 min=${releasePolicy.minSupportedVersion}（缓冲 ${GRACE_DAYS} 天）`
+        : "不强制更新（默认）"
+    }`,
+  );
+
   // 7. 重新生成 changelog.generated.ts
   run(`node ${path.join(__dirname, "gen-changelog.mjs")}`, DESKTOP);
   console.log(`\x1b[32m[7/8]\x1b[0m 已重新生成 changelog.generated.ts`);
@@ -449,6 +533,7 @@ async function main() {
     "CHANGELOG.md",
     "README.md",
     "desktop/src/lib/changelog.generated.ts",
+    "desktop/release-policy.json",
   ];
   run(`git add ${files.map((f) => `"${f}"`).join(" ")}`);
   // 防漏纳：确认 7 个发版文件都已进入暂存区（CHANGELOG 写入异常时 git add 会静默跳过）。
@@ -492,13 +577,28 @@ async function main() {
     console.log(`   NO_PROXY=gitee.com npm run mirror:gitee -- ${tagName}`);
     return;
   }
+  if (!WAIT_MIRROR) {
+    // 默认路径：到此为止。等 CI + 上传镜像都不需要人在场，发版人这时可以走开。
+    console.log(`\x1b[36m[9] 不在前台等 CI（加 --wait 可恢复「等齐并自动镜像」）。接下来两件事：\x1b[0m`);
+    console.log(`   ① 看构建：gh run list -R ${resolveGithubRepo()} -L 1   或直接  gh run watch`);
+    console.log(`   ② 产物出齐后补镜像（约 2 分钟，幂等，重复跑会跳过已传附件）：`);
+    console.log(`      NO_PROXY=gitee.com npm run mirror:gitee -- ${tagName}`);
+    console.log(`   漏补的话 .github/workflows/gitee-mirror-check.yml 每小时会报一次对账差异。`);
+    return;
+  }
   await autoMirror(tagName);
 }
 
-// ── 第 9 步：等 Release 出来，自动跑 Gitee 镜像 ──────────────────────────────
+// ── 第 9 步：镜像 Gitee（默认不前台等，见 WAIT_MIRROR）─────────────────────
 // 背景：更新器端点 Gitee 是国内用户的首选源（2026-11-19 实测 gh-proxy ~0.25MB/s 比 Gitee
 // ~1.76MB/s 慢约 7 倍，故 Gitee 提为第一顺位、删 gh-pages 404 死端点、GitHub 回退）。
-// 镜像没补的话 Gitee 优先会拿到旧清单报「无更新」（比旧 GitHub 优先更隐蔽），所以默认自动跑。
+// 镜像没补的话 Gitee 优先会拿到旧清单报「无更新」（比旧 GitHub 优先更隐蔽）。
+//
+// 🔴 2026-11-29 改：默认不再「等 45 分钟 + 前台传 40–60 分钟」。实测发版人全程
+// 1–2 小时基本都是在这两段里空坐着，而它们在语义上都不需要人在场：
+//   · 等 CI 出包 —— 进度用 `gh run watch` 看，比轮询脚本更清楚；
+//   · 传 Gitee —— 一条命令 2 分钟，产物齐了随手跑即可（幂等）。
+// 要旧行为加 `--wait`。漏补镜像由 gitee-mirror-check.yml 每小时对账兜底。
 
 function resolveGithubRepo() {
   const url = execSync("git remote get-url origin", { cwd: ROOT, stdio: "pipe" }).toString().trim();

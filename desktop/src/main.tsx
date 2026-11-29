@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
 import { UpdateProvider } from "./contexts/UpdateContext";
+import { ForceUpdateGate } from "./components/update/ForceUpdateGate";
 import { ResourceProvider } from "./contexts/ResourceContext";
 // ToastProvider 必须挂载：`toast()` 是模块级单例，靠它的 effect 注入实现；
 // 不挂就是彻底的空操作——所有成功/失败提示都静默消失（曾经就是这样，
@@ -72,6 +73,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <ErrorBoundary>
               <App />
             </ErrorBoundary>
+            {/* 强制更新遮罩挂在边界之外：App 渲染失败时它仍要能盖住界面 ——
+                否则一次白屏就能绕过「必须更新」。它只依赖 UpdateProvider。 */}
+            <ForceUpdateGate />
           </ToastProvider>
         </ResourceProvider>
       </UpdateProvider>

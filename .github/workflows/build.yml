@@ -53,6 +53,33 @@ env:
   RUSTC_WRAPPER: "sccache"
 
 jobs:
+  # ── 发版前置检查（30 秒，不占 runner 编译时间）────────────────────────────
+  # 为什么放在构建之前且让构建 job 依赖它：tag 一推上去 build-windows 就开始
+  # 冷编 release，版本号只改了两处、CHANGELOG 没这个版本这类错，半小时后才发现，
+  # 代价是一整轮 runner 时间加一次 tag 重推。这里在 30 秒内挡掉。
+  #
+  # 与 frontend / test 那些门禁不同，这里的检查是**确定性**的：同样输入永远同样
+  # 结论，不会偶发红，所以可以放心让构建依赖它——不存在"一个抖动就出不了包"。
+  preflight:
+    name: Preflight (tag ↔ 版本号 ↔ CHANGELOG)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.release_tag || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      # 脚本零依赖，不用 npm ci。校验 src-tauri/tauri.conf.json、
+      # src-tauri/Cargo.toml、package.json 三处版本号与 tag 一致，
+      # 且 CHANGELOG.md 有 ## [x.y.z] 段。
+      - name: 校验 tag / 版本号 / CHANGELOG
+        run: node scripts/preflight-release.mjs
+        working-directory: desktop
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+
   # 前端门禁。为何需要它：CI 若只跑 Rust，前端的类型错误 / lint / 单元测试
   # 只存在于开发者本机，而本机钩子可以 --no-verify 绕过。壳子的 UI 资产
   # （设计 token、30+ ui 组件、动效回归）恰恰是复制即用的核心，必须有门禁。
@@ -204,6 +231,57 @@ jobs:
         run: node scripts/gate.mjs --only rust-test
         working-directory: desktop
 
+  # ── release 编译预热（只跑 main）────────────────────────────────────────
+  # 为什么需要：tag 发版时 build-windows 要冷编整个 release 依赖树（tauri / wry /
+  # sqlx / image…），实测 30–40 分钟；而 main 上的 push 只跑 debug 的 `cargo test`，
+  # 从不产出 target/release，于是**每一次 tag 都是冷编译**。
+  #
+  # 这里在 main 上把 release 依赖编一遍交给 rust-cache 存下，tag 时直接复用。
+  # 验收判据不是「这个 job 快」，而是「tag run 里 build-windows 日志出现 cache hit、
+  # 时长明显下降，且连续两次 run 收敛」。
+  #
+  # 🔴 三个必须对齐的点，错一个预热就白跑：
+  #   ① shared-key 必须与 build-windows / build-macos 完全相同 —— rust-cache 默认
+  #      拿 job 名当 key，不同 job 之间永远不共享。
+  #   ② RUSTC_WRAPPER 会进 key 的环境哈希。这里**不能**在 rust-cache 之前改它，
+  #      否则与 build-windows 在 rust-cache 时刻的 env（sccache）对不上。
+  #   ③ tauri-build 在 build.rs 阶段校验 frontendDist 存在，缺 dist 直接 panic
+  #      ⇒ 必须先产出前端产物。
+  warm-release:
+    name: Warm release cache (Windows)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Sccache Setup
+        uses: mozilla/sccache-action@v0.0.10
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          shared-key: nc-forge-release
+          # 预热失败也要留下缓存：编到一半的依赖对下次仍有价值。
+          cache-on-failure: true
+      - name: Install frontend deps
+        run: npm ci
+        working-directory: desktop
+      - name: 生成前端产物（build.rs 要求 dist 存在）
+        run: npm run prebuild && npm run vite:build
+        working-directory: desktop
+      # 与 build-windows 完全同口径：release profile、--no-default-features、
+      # 关 sccache（Windows 命令行 32767 上限，见 build-windows 的长注释）。
+      # --no-run 让测试目标也一起编出来，build-windows 的 cargo test 直接复用。
+      - name: 编译 release 与测试目标
+        env:
+          RUSTC_WRAPPER: ""
+        run: cargo test --release --no-default-features --no-run
+        working-directory: desktop/src-tauri
+
   # macOS 编译门禁。为何需要它：多数桌面项目主力平台是 Windows、开发机也是
   # Windows，而平台差异（平台专属 crate feature、缺失的 cfg(not(windows)) 分支）
   # **只会在 mac 编译时暴露**。没有这道门禁，Windows 侧的改动会静默破坏 mac 支持。
@@ -248,6 +326,9 @@ jobs:
   # 手动触发：gh workflow run build.yml --ref v0.1.2 -f with_macos=true
   build-macos:
     name: Build macOS app (arm64)
+    # preflight 失败时 mac 也不该跑（版本号都不对，产出的包没法发）。
+    # 这里没有 always()，needs 失败即 skip——正是想要的行为。
+    needs: [preflight]
     # 两种入口：在 tag 上手动触发；或从分支（通常是 main 上的 CI 修复）触发并
     # 用 release_tag 指定要重建的 tag——代码按 tag 检出，工作流定义按分支执行。
     if: github.event.inputs.with_macos == 'true' && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
@@ -288,6 +369,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
+          # 与 warm-release / build-windows 同一个 shared-key：rust-cache 默认用
+          # job 名做 key，不这样写的话 mac 自己也永远命中不了历史缓存。
+          # 平台维度已在 key 里（os + arch），与 Windows 不会互撞。
+          shared-key: nc-forge-release
+          cache-on-failure: true
 
       - name: Install frontend deps
         run: |
@@ -420,11 +506,18 @@ jobs:
     name: Build Windows exe + installer
     # needs 使它在 mac 之后跑——因为它要合并 mac 的平台片段。两条前提：
     #   · mac 默认被 `if` 关掉时，needs 立即满足，Windows 立刻起跑（不白等）；
-    #   · `always()` 保证 **mac job 失败时 Windows 仍能发**（Windows 是主平台，
-    #     不应被 mac 拖累）；此时下载片段会被跳过，generate 脚本对缺失的
-    #     UPDATER_MERGE_INTO 只 warn，于是降级为只发 Windows 条目。
-    needs: [build-macos]
-    if: always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
+    #   · mac job 失败时 Windows 仍要能发（Windows 是主平台，不应被 mac 拖累）；
+    #     此时下载片段会被跳过，generate 脚本对缺失的 UPDATER_MERGE_INTO 只 warn，
+    #     于是降级为只发 Windows 条目。
+    #
+    # 🔴 原来这里用 `always()` 表达第二条，现在 preflight 也进了 needs，继续用
+    # always() 会让「版本号不一致」也照跑 Windows，等于把前置检查废掉。改成显式：
+    # preflight 必须 success（确定性检查，不会偶发红）；mac 只要不是 cancelled 就继续。
+    needs: [preflight, build-macos]
+    if: >
+      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag) &&
+      needs.preflight.result == 'success' &&
+      needs.build-macos.result != 'cancelled'
     runs-on: windows-latest
     permissions:
       contents: write   # 创建 GitHub Release 需要写权限（默认 token 只读）
@@ -475,6 +568,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
+          # 与 warm-release 完全一致（见该 job 的三条对齐说明）。这里是消费方：
+          # main 上预热出的 target/release 只有在 key 相同时才会被 tag run 命中。
+          shared-key: nc-forge-release
+          cache-on-failure: true
 
       - name: Install frontend deps
         run: npm ci
@@ -579,6 +676,28 @@ jobs:
           # 注意：updater.json 的 url 为单值、无二进制级兜底，故 ghproxy 域名需稳定；若失效改此 env + config 即可。
           UPDATER_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
 
+      - name: 生成 update-policy.json（强制更新策略）
+        shell: pwsh
+        run: |
+          # 策略必须签名：未签名的文件客户端一律判无效（fail-open），强制会静默失效，
+          # 而且没有任何报错。宁可在 CI 红。
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_KEY_FILE)) {
+            Write-Error "缺少签名密钥（TAURI_KEY_FILE 为空），无法签署 update-policy.json。"
+            exit 1
+          }
+          if (-not (Test-Path release-policy.json)) {
+            Write-Error "缺少 desktop/release-policy.json：发版脚本每次都会写入它（默认 enforced:false）。"
+            exit 1
+          }
+          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_KEY_FILE
+          $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+          npm run policy:generate
+          if (-not (Test-Path dist\update-policy.json)) {
+            Write-Error "策略文件生成后未找到 dist/update-policy.json"
+            exit 1
+          }
+        working-directory: desktop
+
       - name: 校验 updater.json 签名非空
         shell: pwsh
         run: |
@@ -636,6 +755,13 @@ jobs:
           Copy-Item desktop\src-tauri\target\release\bundle\nsis\*.exe dist-out\ -ErrorAction SilentlyContinue
           Copy-Item desktop\src-tauri\target\release\bundle\nsis\*.exe.sig dist-out\ -ErrorAction SilentlyContinue
           Copy-Item desktop\dist\updater.json dist-out\ -ErrorAction SilentlyContinue
+          # 策略文件缺失不会有任何报错：客户端拿不到就按「不强制」放行，强制形同虚设。
+          # 生成步骤已校验过存在，这里仍显式检查一次，避免路径写错时静默漏发。
+          if (-not (Test-Path desktop\dist\update-policy.json)) {
+            Write-Error "update-policy.json 未进入产物：客户端将永远读不到强制策略。"
+            exit 1
+          }
+          Copy-Item desktop\dist\update-policy.json dist-out\
           Copy-Item nc-forge_*.zip dist-out\ -ErrorAction SilentlyContinue
           # 资源包（方案 B）：三个 zip + 客户端首启读的 resources.json。
           # 漏了 zip 的后果不是报错而是静默：resources.json 在 Release 上，

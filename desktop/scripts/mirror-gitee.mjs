@@ -136,7 +136,7 @@ fs.mkdirSync(MANIFESTS, { recursive: true });
 info(`工作目录 ${WORK}${FORCE ? "（--force：附件全部重传）" : ""}`);
 
 // ── 1. 只下清单，先算出到底需要哪些文件 ───────────────────────────────────────
-step("1/6 下载清单（updater.json / resources.json）");
+step("1/6 下载清单（updater.json / resources.json / update-policy.json）");
 
 function ghDownload(names) {
   // 新版 gh 的 `release download` 只接受一个位置参数（tag），文件名必须走
@@ -153,7 +153,16 @@ function ghDownload(names) {
 // 构建的 updater.json（签名属于旧包），生成的 updater-gitee.json 与重新上传的
 // 安装包**验签必然不匹配**，客户端每次都要「下载到 100% → 验签失败 → 换源重下」。
 // 更隐蔽的是验收只比 `version`（两次都是 0.4.0），全程绿灯。
-ghDownload(["updater.json", "resources.json"]);
+// 强制更新策略（update-policy.json）同样每次重下：它决定「谁能继续用旧版」，
+// 拿上一次的会沿用已撤销的强制范围。
+const releaseAssets = remoteSizes();
+const manifestNames = ["updater.json", "resources.json"];
+// 旧版本 Release 上没有这个文件。缺失时只提示、不失败：策略是可选能力，
+// 客户端拉不到就是「不强制」（fail-open），不能因此挡住镜像。
+const hasPolicy = releaseAssets.has("update-policy.json");
+if (hasPolicy) manifestNames.push("update-policy.json");
+else info("Release 上没有 update-policy.json（该版本未发策略），跳过策略镜像");
+ghDownload(manifestNames);
 
 /**
  * GitHub Release 上每个附件的真实字节数。
@@ -344,10 +353,13 @@ git(["checkout", "--orphan", "releases"], { cwd: MIRROR });
 git(["reset", "--hard"], { cwd: MIRROR });
 
 fs.mkdirSync(path.join(MIRROR, "latest"), { recursive: true });
-for (const [src, dst] of [
+const mirrorFiles = [
   [UPDATER_JSON, "updater-gitee.json"],
   [RES_JSON, "resources-gitee.json"],
-]) {
+];
+// 策略文件原样镜像：它不指向任何下载 URL（只有 payload + 签名），不需要 Gitee 变体。
+if (hasPolicy) mirrorFiles.push([path.join(ASSETS, "update-policy.json"), "update-policy.json"]);
+for (const [src, dst] of mirrorFiles) {
   fs.copyFileSync(src, path.join(MIRROR, "latest", dst));
 }
 git(["add", "latest"], { cwd: MIRROR });

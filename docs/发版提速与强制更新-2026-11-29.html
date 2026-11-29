@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>发版提速与强制更新方案 · 2026-11-29</title>
+<style>
+  :root{
+    --ink:#29313a; --muted:#636d77; --faint:#8b949f;
+    --bg:#f6f7f8; --card:#fff; --line:#e6e8ea; --line-soft:#eef0f1;
+    --primary:#24766e; --primary-soft:#eef5f4;
+    --mac:#7c9cc4; --win:#5dc9a8; --pub:#24766e; --gitee:#a9b1bc;
+    --warn:#9a6a1e; --warn-soft:#fbf4e8;
+    --mono:"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:940px;margin:0 auto;padding:56px 32px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:12px}
+  .eyebrow{font-size:12px;letter-spacing:.12em;color:var(--primary);font-weight:600;margin:0 0 12px}
+  h1{font-size:30px;line-height:1.3;margin:0 0 14px;font-weight:650;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:15px;margin:0;max-width:720px}
+  .meta{margin-top:18px;font-size:12.5px;color:var(--faint);display:flex;flex-wrap:wrap;gap:6px 18px}
+  .meta code{font-family:var(--mono);color:var(--muted);font-size:12px}
+  h2{font-size:20px;margin:56px 0 6px;font-weight:650;letter-spacing:-.005em}
+  h2 .num{color:var(--primary);font-family:var(--mono);font-size:15px;margin-right:10px;font-weight:500}
+  h3{font-size:15.5px;margin:32px 0 8px;font-weight:650}
+  p{margin:10px 0}
+  .lead{color:var(--muted);margin:2px 0 22px}
+  strong{font-weight:650}
+  code{font-family:var(--mono);font-size:12.5px;background:#eef1f2;padding:1.5px 5px;border-radius:4px;color:#38424d}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:18px 0}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0 8px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .lab{font-size:12px;color:var(--muted);margin:0 0 6px}
+  .kpi .val{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+  .kpi .val small{font-size:13px;font-weight:500;color:var(--muted);margin-left:3px}
+  .kpi.bad .val{color:#a8443a}
+  .kpi.good .val{color:var(--primary)}
+  .kpi .note{font-size:11.5px;color:var(--faint);margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);white-space:nowrap}
+  td.mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  table.boxed{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  /* 首列是短标签（层 / 问题 / 字段）时不要被挤压成一字一行。 */
+  table.boxed.lead-col td:first-child,table.boxed.lead-col th:first-child{white-space:nowrap}
+  .chart{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px 12px;margin:20px 0}
+  .chart h4{margin:0 0 2px;font-size:13.5px;font-weight:650}
+  .chart .cap{font-size:12px;color:var(--faint);margin:0 0 16px}
+  .lane{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:center;margin:7px 0}
+  .lane .nm{font-size:12px;color:var(--muted);text-align:right;line-height:1.3}
+  .track{position:relative;height:22px;border-bottom:1px solid var(--line-soft)}
+  .bar{position:absolute;top:0;height:22px;border-radius:3px;font-size:11px;line-height:22px;color:#fff;
+       padding-left:7px;white-space:nowrap;overflow:hidden}
+  .bar.mac{background:var(--mac)}
+  .bar.win{background:var(--win);color:#12463a}
+  .bar.pub{background:var(--pub)}
+  .bar.mirror{background:transparent;border:1px dashed var(--gitee);color:var(--muted)}
+  .bar.wait{background:repeating-linear-gradient(45deg,#f2e4e1 0 5px,#faf5f4 5px 10px);
+            border:1px solid #e8cfcb;color:#a8443a}
+  .axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--faint);
+        margin:12px 0 0 128px;border-top:1px solid var(--line-soft);padding-top:6px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0 0 128px;font-size:11.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:1px}
+  ul,ol{margin:10px 0 10px;padding-left:22px}
+  li{margin:6px 0}
+  li::marker{color:var(--faint)}
+  .quote{border-left:2px solid var(--primary);padding:2px 0 2px 16px;margin:18px 0;color:var(--muted);font-size:14px}
+  .callout{background:var(--warn-soft);border:1px solid #efe0c6;border-radius:10px;padding:16px 18px;margin:18px 0}
+  .callout .t{font-weight:650;color:#7a5316;margin:0 0 6px;font-size:13.5px}
+  .callout p{color:#6b5227;margin:6px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .pill{display:inline-block;font-size:11px;font-family:var(--mono);padding:1px 7px;border-radius:999px;
+        border:1px solid var(--line);color:var(--muted);background:#fafbfb}
+  .p0{background:var(--primary-soft);border-color:#cfe3e0;color:#1d5e57}
+  .done{background:#e9f3ec;border-color:#cfe3d7;color:#2b6a45}
+  .hold{background:#f6efe2;border-color:#e8dbc4;color:#7a5316}
+  .foot{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint)}
+  .foot code{font-size:11.5px}
+  @media (max-width:760px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid2{grid-template-columns:1fr}
+    .lanes .lane{grid-template-columns:88px 1fr}
+    .axis,.legend{margin-left:98px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">方案 · 发版链路</p>
+  <h1>发版提速与强制更新</h1>
+  <p class="sub">拿 cc-bridge 的实测流水线做对照：它的双平台发版 26 分钟、14 分钟可下载、Gitee 11 分钟且不阻塞；我们同一次动作 68 分钟，其中 38 分钟纯粹在等。强制更新我们一条都没有，但对方那套是完整的、可以直接搬。</p>
+  <div class="meta">
+    <span>2026-11-29</span>
+    <span>数据取自 <code>gh run view</code> 真实 job 时间线</span>
+    <span>对照仓 <code>D:/AItool/winapp/cc-bridge</code></span>
+    <span><strong>落地：P0-2 / P0-3 / P1-1 / P1-3 / 强制更新已完成 · P0-1 暂缓</strong></span>
+  </div>
+</header>
+
+<div class="kpis">
+  <div class="kpi bad">
+    <p class="lab">我们 · 双平台发版</p>
+    <p class="val">68<small>min</small></p>
+    <p class="note">run 44339271066（v0.6.0）</p>
+  </div>
+  <div class="kpi bad">
+    <p class="lab">其中纯等待</p>
+    <p class="val">38<small>min</small></p>
+    <p class="note">Windows 等 mac 收工才起跑</p>
+  </div>
+  <div class="kpi good">
+    <p class="lab">cc-bridge · 双平台发版</p>
+    <p class="val">26<small>min</small></p>
+    <p class="note">run 46229412116（v3.4.2）</p>
+  </div>
+  <div class="kpi good">
+    <p class="lab">其中用户可下载</p>
+    <p class="val">+14<small>min</small></p>
+    <p class="note">Gitee 镜像在其后，不挡路</p>
+  </div>
+</div>
+
+<h2><span class="num">01</span>把两边的账摊开</h2>
+<p class="lead">不看流程描述，只看 job 什么时候起跑、什么时候收工。同一台 GitHub runner 池、同一套 Tauri、同一个 Windows NSIS 打包，差别全在编排。</p>
+
+<div class="chart">
+  <h4>现状 · v0.6.0 双平台（run 44339271066，68 分钟）</h4>
+  <p class="cap">mac 38 分钟跑完之后，Windows 才开始 —— 它自己只要 30 分钟</p>
+  <div class="lanes">
+    <div class="lane"><div class="nm">前端 / 测试</div><div class="track"><div class="bar mac" style="left:0;width:8.6%;background:#c9d2db;color:#3c4854">0–6m</div></div></div>
+    <div class="lane"><div class="nm">Build macOS</div><div class="track"><div class="bar mac" style="left:0;width:54.3%">0–38m</div></div></div>
+    <div class="lane"><div class="nm">Build Windows</div><div class="track">
+      <div class="bar wait" style="left:0;width:54.3%">等 mac 的 38 分钟 →</div>
+      <div class="bar win" style="left:54.3%;width:42.9%">编译 + 发布 30m</div>
+    </div></div>
+    <div class="lane"><div class="nm">Gitee 镜像</div><div class="track"><div class="bar mirror" style="left:86%;width:13%">本地手工</div></div></div>
+  </div>
+  <div class="axis"><span>0</span><span>14</span><span>28</span><span>42</span><span>56</span><span>70m</span></div>
+  <div class="legend"><span><i style="background:var(--mac)"></i>mac 构建</span><span><i style="background:var(--win)"></i>Windows 构建 + 发布</span><span><i style="background:#c9d2db"></i>校验 job</span><span><i style="background:#f2e4e1;border:1px solid #e8cfcb"></i>空等</span></div>
+</div>
+
+<div class="chart">
+  <h4>cc-bridge · v3.4.2 双平台（run 46229412116，26 分钟）</h4>
+  <p class="cap">五个校验/构建任务全部从 +0m 同时起跑；publish 只等最慢的那个</p>
+  <div class="lanes">
+    <div class="lane"><div class="nm">preflight</div><div class="track"><div class="bar" style="left:0;width:1.2%;background:#c9d2db"></div></div></div>
+    <div class="lane"><div class="nm">前端 / 测试</div><div class="track"><div class="bar" style="left:0;width:15.4%;background:#c9d2db;color:#3c4854">0–4m</div></div></div>
+    <div class="lane"><div class="nm">Build macOS</div><div class="track"><div class="bar mac" style="left:0;width:15.4%">4m</div></div></div>
+    <div class="lane"><div class="nm">Build Windows</div><div class="track"><div class="bar win" style="left:0;width:26.9%">7m</div></div></div>
+    <div class="lane"><div class="nm">publish</div><div class="track"><div class="bar pub" style="left:26.9%;width:26.9%">7m（+7→14m 可下载）</div></div></div>
+    <div class="lane"><div class="nm">Gitee 镜像</div><div class="track"><div class="bar mirror" style="left:57%;width:41%">11m，不阻塞</div></div></div>
+  </div>
+  <div class="axis"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>26m</span></div>
+  <div class="legend"><span><i style="background:var(--mac)"></i>mac</span><span><i style="background:var(--win)"></i>Windows</span><span><i style="background:#c9d2db"></i>校验</span><span><i style="background:var(--pub)"></i>发布</span><span><i style="background:transparent;border:1px dashed var(--gitee)"></i>国内镜像</span></div>
+</div>
+
+<p>两条时间线并排看，结论不需要推理：<strong>我们不是慢在编译，是慢在排队。</strong>把 68 分钟拆开——mac 的 38 分钟里，有 38 分钟 Windows 的 runner 是空着的；而 Windows 的 30 分钟里，前 38 分钟本可以并行。</p>
+
+<table class="boxed">
+  <tr><th>job</th><th>我们（68m）</th><th>cc-bridge（26m）</th><th>差值说明</th></tr>
+  <tr><td>前端 tsc + vitest + build</td><td class="mono">0–5m</td><td class="mono">0–3m</td><td>都并行，不占关键路径</td></tr>
+  <tr><td>Rust 测试</td><td class="mono">0–6m</td><td class="mono">0–4m</td><td>同上</td></tr>
+  <tr><td>Build macOS</td><td class="mono">0–38m</td><td class="mono">0–4m</td><td><strong>缓存</strong>：他们 main 上预热过 release</td></tr>
+  <tr><td>Build Windows</td><td class="mono">38–68m</td><td class="mono">0–7m</td><td><strong>串行</strong> + <strong>缓存</strong>，两条都差</td></tr>
+  <tr><td>发布（Release / updater 清单）</td><td class="mono">嵌在 Windows 里</td><td class="mono">7–14m 独立 job</td><td>抽出去才可能并行</td></tr>
+  <tr><td>Gitee 镜像</td><td class="mono">本地人肉，2–60m</td><td class="mono">15–26m CI job</td><td>移出关键路径</td></tr>
+</table>
+
+<h2><span class="num">02</span>cc-bridge 做对的四件事</h2>
+<p class="lead">它的 build.yml 有 1601 行，但提速只来自四处编排放手，其余都是校验和烟测。四处都能整块搬。</p>
+
+<h3>一、把「发布」从构建里拆出来，两个平台才可能并行</h3>
+<p>他们 2026-11-28 的 commit 注释把话说得很直白：</p>
+<p class="quote">过去它 <code>needs: [build-macos]</code>，两个平台串行 ≈ 49 分钟；而 Windows 的编译与测试其实不依赖 mac 的任何产物，唯一依赖的是「mac 的安装包 + 签名」——那是 mac job 的最后一步。把清单生成 / 建 Release / 推 Gitee 整段抽到 publish job 之后，两个构建 job 完全并行：总时长 = max(mac, windows) + publish。</p>
+<p>我们卡在同一个地方，且原因一模一样：<code>build-windows</code> 带 <code>needs: [build-macos]</code>，因为它要下载 mac 产物去合并 <code>updater.json</code> 的 <code>darwin-aarch64</code> 片段，并且自己在 <code>contents: write</code> 权限下建 Release。</p>
+
+<h3>二、在 main 上预热 release 缓存</h3>
+<p>他们有个 <code>warm-release</code> job，只在 <code>push → main</code> 时跑，内容是 <code>cargo build --release</code> + <code>vite:build</code>，关键是 <code>Swatinem/rust-cache</code> 的 <code>shared-key</code> 与 build job 用同一个值。注释里点破了默认行为：</p>
+<p class="quote">rust-cache 默认拿 job 名当 key，那样 main 上的 warm-release 和 tag 上的 build-* / publish 永远对不上，预热等于白跑。</p>
+<p>我们的 <code>build-windows</code> 用的是裸的 <code>Swatinem/rust-cache@v2</code>，没有 <code>shared-key</code>；main 上的 push 只跑 debug 的 <code>cargo test</code>，从不产出 <code>target/release</code>。所以每个 tag 都是冷编译——这就是 30 分钟和 7 分钟的全部差距。</p>
+
+<h3>三、Gitee 移出关键路径</h3>
+<p>他们的 <code>gitee-mirror</code> 是 <code>needs: publish</code> 的独立 job。GitHub 一旦可下载，用户的更新检查就通了；镜像在后面慢慢传，失败只标红不撤回。我们的镜像跑在 <code>release.mjs</code> 里：先 <code>waitForReleaseAssets</code> 轮询最多 45 分钟，再本地下载 116MB、上传、验签。</p>
+
+<h3>四、preflight 先失败，再决定要不要烧 runner</h3>
+<p>他们第一个 job 只做三件事：版本号三处一致、CHANGELOG 有对应段落、tag 归属正确。全在 ubuntu 上 0 分钟跑完。我们这类检查散在 <code>release.mjs</code> 里（发版前），但 tag 被重推、手工打 tag、CI 重跑这三条路径上没有任何东西挡——v0.6.0 就因为 clippy 1.100 的新规则在 tag 上白烧了 22 分钟（run 44296367428）。</p>
+
+<h2><span class="num">03</span>我们要改什么</h2>
+<p class="lead">四批，按收益 / 风险排序，每批独立可验收。P0-2 / P0-3 / P1-1 / P1-3 与强制更新已于 2026-11-29 落地；P0-1 复核后暂缓（见该节）。</p>
+
+<h3><span class="pill p0">P0-1</span> 抽出 publish job，去掉 build-windows 的 needs <span class="pill hold">暂缓</span></h3>
+<ul>
+  <li><strong>改哪</strong>：<code>.github/workflows/build.yml</code> —— 新增 <code>publish</code> job（<code>needs: [build-macos, build-windows]</code>），把现在 <code>build-windows</code> 里从「下载 mac 产物 / 生成 updater.json / 校验签名 / Attach Release」整段搬过去；<code>build-windows</code> 的 <code>needs</code> 改成不需要 mac，<code>contents: write</code> 收掉（按最小权限只读）。</li>
+  <li><strong>保留两个语义</strong>：① mac 惯例不发（<code>if</code> 关掉），此时 Windows 必须从 <code>+0m</code> 直接起跑——这是<strong>例行路径，不是降级路径</strong>；② mac 失败时 Windows 仍能发（<code>always()</code> + publish 里对缺失片段只 warn）。这两条原注释写得对，搬家时要一起搬，且第①条要按主路径对待、写进验收判据。</li>
+  <li><strong>省</strong>：68 → <strong>约 40 分钟</strong>（38 分钟的空等归零）。这是本轮最大的一笔，改动量约 80 行、零产品风险。</li>
+</ul>
+<div class="callout">
+  <p class="t">2026-11-29 复核：这条的收益前提已经不成立，改为暂缓</p>
+  <p>原判断是「双平台发版是常态，所以 Windows 在等 mac」。但 mac 已定为默认不发，例行 tag run 里 <code>build-macos</code> 是 <code>skipped</code>，<strong>GitHub 对 skipped 的 needs 立即视为满足</strong>，Windows 本来就从 <code>+0m</code> 起跑 —— 那 38 分钟的空等只存在于「手动带 mac」的那一次。</p>
+  <p>也就是说这条现在只能把<strong>偶发</strong>的双平台发版从 68 分钟降到 ~40，却要动整条发布链路（updater.json 与 resources.json 两份清单的合并点、Release 附件归属权）。在有一次可实测的 tag run 之前动它，风险大于收益；等 R-2 的缓存效果收敛后再做。</p>
+</div>
+
+<h3><span class="pill p0">P0-2</span> warm-release + shared-key <span class="pill done">已落地</span></h3>
+<ul>
+  <li><strong>改哪</strong>：新增 <code>warm-release</code> job（<code>if: push &amp;&amp; refs/heads/main</code>），跑 <code>cargo build --release</code> 与 <code>vite:build</code>；给 <code>build-windows</code> / <code>build-macos</code> / <code>warm-release</code> 三处 <code>rust-cache</code> 加同一个 <code>shared-key</code>，并开 <code>cache-on-failure: true</code>。</li>
+  <li><strong>注意</strong>：<code>RUSTC_WRAPPER</code> 这类环境变量会进 rust-cache 的 key 哈希，开关 sccache 的步骤必须放在 <code>rust-cache</code> <em>之前</em>，否则 key 对不上（他们踩过，注释里写了）。</li>
+  <li><strong>省</strong>：Windows 30–40 → <strong>7–12 分钟</strong>，mac 38 → <strong>12–18 分钟</strong>。首个 tag run 仍是冷缓存，会慢一次，之后稳定。</li>
+  <li><strong>已落地（2026-11-29）</strong>：新增 <code>warm-release</code>（仅 <code>main</code> push），<code>warm-release</code> / <code>build-windows</code> / <code>build-macos</code> 三处统一 <code>shared-key: nc-forge-release</code> 并开 <code>cache-on-failure</code>。三条对齐点写进了注释：shared-key 必须相同、<code>RUSTC_WRAPPER</code> 不能在 rust-cache 之前改、<code>build.rs</code> 要求 dist 存在。</li>
+</ul>
+
+<h3><span class="pill p0">P0-3</span> Gitee 镜像移出关键路径 <span class="pill done">已落地（只做不等）</span></h3>
+<ul>
+  <li><strong>改哪</strong>（实际落地的版本）：<code>release.mjs</code> 第 9 步拆出 <code>--wait</code> 开关。默认路径推完 tag 就退出，打印「看 CI（<code>gh run watch</code>）/ 补镜像（<code>mirror:gitee</code>，约 2 分钟、幂等）」；<code>--wait</code> 保留原来的「轮询等 Release（最长 45 分钟）+ 门禁/产物分开核对 + 自动镜像」。<code>reship --mirror-only</code> 仍是事后补救入口。</li>
+  <li><strong>省</strong>：发版人坐在屏幕前的时长从 <strong>1–2 小时 → 约 3 分钟</strong>（输完 <code>--summary</code> 到拿到提示）。之前的 45 分钟轮询与 40–60 分钟上传全部由人承担，而这两件事在语义上都不需要人在场。</li>
+  <li><strong>没做</strong>：原方案里的 <code>gitee-mirror</code> job 与「CI 里自动删最旧镜像」都没做 —— 见下方复核，CI 到 Gitee 的带宽撑不住我们这个体积。</li>
+</ul>
+<div class="callout">
+  <p class="t">2026-11-29 复核：只做了「不等」，<strong>没有</strong>搬进 CI —— 原方案这一半是错的</p>
+  <p>本仓 <code>build.yml</code> 文件头有 2026-11-05 的实测记录：GitHub 的境外 runner 到 Gitee 只有 <strong>~50 KB/s</strong>，85MB 传 13 分钟后被 <code>send-pack: unexpected disconnect</code> 断连；本机直连是 2.2 MB/s、72 秒完成。所以「镜像进 CI」对我们这个体积不成立，cc-bridge 能做是因为它的资产小得多（它的 job 时间线里那一段 11 分钟）。</p>
+  <p>实际落地的是另一半：<code>release.mjs</code> 第 9 步<strong>默认不再前台等</strong> 45 分钟 CI、也不再前台传 40–60 分钟，推完 tag 就退出并打印「看 CI / 补镜像」两条命令；产物出齐后跑一次 <code>mirror:gitee</code>（约 2 分钟、幂等）。旧行为保留为 <code>--wait</code>。漏补由 <code>gitee-mirror-check.yml</code> 每小时对账兜底。</p>
+</div>
+
+<h3><span class="pill">P1-1</span> preflight：tag 与版本号先对齐 <span class="pill done">已落地</span></h3>
+<p>tag 触发时先校验 <code>Cargo.toml</code> / <code>tauri.conf.json</code> / <code>package.json</code> / <code>CHANGELOG.md</code> 与 tag 名一致，不一致在 30 秒内失败。防止「版本号改了一半被中断」这类事故白烧半小时。</p>
+<p><strong>已落地（2026-11-29）</strong>：新增 <code>preflight</code> job（ubuntu、零依赖、不装 Rust）与 <code>desktop/scripts/preflight-release.mjs</code>，纯函数 <code>checkRelease</code> 带 8 条单测；<code>build-macos</code> 与 <code>build-windows</code> 都 <code>needs: [preflight]</code>。原来 <code>build-windows</code> 用 <code>always()</code> 表达「mac 失败也要出 Windows」，现在 preflight 也进了 needs，继续用 <code>always()</code> 会让「版本号不一致」照跑 —— 已换成显式条件：preflight 必须 success，mac 只要不是 cancelled 就继续。</p>
+
+<h3><span class="pill">P1-2</span> mac 不进例行 tag run（已定）</h3>
+<p><strong>结论：mac 默认不发。</strong>例行 tag run 只出 Windows；需要 mac 时由发版人显式 <code>workflow_dispatch</code> 并带 <code>with_macos=true</code>，两条路各自独立计时，互不影响。</p>
+<p>这不是计费取舍，而是把「每版必过」和「偶尔要过」分开：Windows 是主平台，任何一版都必须出包，它没有理由为 mac 的构建时间让路；mac 只在明确要发时单独跑，跑的时候同样与 Windows 并行，不再串行。<code>build-macos</code> 现有的 <code>if: with_macos == 'true'</code> 因此<strong>保持原样不动</strong>，P0-1 的 publish job 用 <code>always()</code> + 缺片段只 warn 来兜住「mac 本来就没跑」这个常态。</p>
+<p>预期：例行发版（仅 Windows）<strong>10–15 分钟</strong>出包；带 mac 的那次 <strong>22–30 分钟</strong>。</p>
+<div class="callout">
+  <p class="t">实施时必须先确认一件事：updater.json 是重写还是合并</p>
+  <p>Windows-only 发版会让 publish 只拿到 <code>windows-x86_64</code> 一个片段。如果清单是<strong>每次重写</strong>，那么 mac 发布后紧接着的一次 Windows-only 发版，会把 <code>darwin-aarch64</code> 那一条抹掉——已装 mac 版的客户端从此拿不到更新（轻则静默无更新，重则签名串校验失败）。</p>
+  <p>落地时要么在 publish 里从上一个 Release 读回旧清单做合并，要么明确写「mac 版在下次 mac 发布前停止自动更新」并记进发版 SOP。这一条不确认清楚，前面省下的时间会以线上事故的形式还回来。</p>
+</div>
+
+<h3><span class="pill">P1-3</span> mac 缺席时客户端不许报「检查更新失败」 <span class="pill done">已落地</span></h3>
+<p>这是「mac 默认不发」的直接副作用，原方案里没有：Windows-only 的 <code>updater.json</code> 没有 <code>darwin-aarch64</code> 键，<code>tauri-plugin-updater</code> 返回 <code>TargetNotFound</code>，而 <code>check_update</code> 把它当普通错误发 <code>update:error</code> —— <strong>每发一次版，mac 用户点「检查更新」就会看到一次报错</strong>。以前 mac 每次陪跑，这条路径几乎碰不到，所以一直没暴露。</p>
+<p><strong>已落地（2026-11-29）</strong>：<code>update.rs</code> 新增 <code>is_platform_absent()</code>，只认 <code>TargetNotFound</code> / <code>TargetsNotFound</code>（<code>ReleaseNotFound</code> 仍按失败报 —— 那是镜像没同步，必须回退下一个源），命中即视为「本平台这一版没出包」，记日志后继续问下一个源；全部如此则发 <code>uptodate</code>。<code>start_update</code> 同口径处理（孪生函数只改一个，这个仓已经踩过）。两条单测钉住边界：平台缺失判真且不重试，ReleaseNotFound 判假。</p>
+<p class="quote">顺带确认了一件事：不要在 publish 里「保留上一次的 darwin 片段」来续命。清单的 <code>version</code> 是顶层单值，混进旧包会让 mac 客户端反复「更新」到旧版 —— <code>generate-updater-json.mjs</code> 里的 Y11 闸（合并基线版本与当前版本不一致就 fail）正是为拦这个，别绕它。</p>
+
+<h3><span class="pill">P2</span> 本地 pre-push 的 vitest</h3>
+<p>本地门禁实测 10 分 52 秒（14 项），其中 vitest <strong>9 分 38 秒</strong>、650 个文件 4885 个用例，占 88%。pre-push 可以改成 <code>vitest related &lt;暂存文件&gt;</code> 只跑受影响的测试，CI 仍全量。预计 10 → 2–3 分钟。</p>
+<p class="quote">这一条要谨慎：它把「push 前知道红了」降级成「push 前知道相关模块红了」。<code>gate-plan.mjs</code> 里 <code>PRECOMMIT_FORBIDDEN</code> 已经拦过「别把 vitest 塞进 10 秒钩子」的思路，这里做的是另一件事（相关子集），但同样有漏网风险。建议先只对 <code>feat/</code> 类分支开，<code>main</code> 与 tag 保持全量。</p>
+
+<div class="card">
+  <h3 style="margin-top:0">合计</h3>
+  <table style="margin:6px 0 0">
+    <tr><th>阶段</th><th>现在</th><th>改完（目标）</th></tr>
+    <tr><td>本地门禁（发版前）</td><td class="mono">10–12m</td><td class="mono">10–12m（不动，它是唯一真把关）</td></tr>
+    <tr><td>CI 出包 · 例行（仅 Windows）</td><td class="mono">40m</td><td class="mono"><strong>10–15m</strong></td></tr>
+    <tr><td>CI 出包 · 需要 mac 时（手动）</td><td class="mono">68m</td><td class="mono">22–30m</td></tr>
+    <tr><td>用户可下载 · 例行</td><td class="mono">+40m</td><td class="mono"><strong>+12–17m</strong></td></tr>
+    <tr><td>Gitee 就绪</td><td class="mono">+2～60m（人肉等）</td><td class="mono">+35m 内（后台）</td></tr>
+    <tr><td><strong>发版人全程占用</strong></td><td class="mono">1–2h</td><td class="mono"><strong>约 15m</strong></td></tr>
+  </table>
+</div>
+
+<h2><span class="num">04</span>强制更新：我们原来一条都没有</h2>
+<p class="lead">这一块不是提速，是能力缺口。cc-bridge 在 2026-11-26 做完了，文档、脚本、Rust 判定、前端遮罩、演练记录齐全，且踩过的坑都写在注释里。2026-11-29 已按同样的口径在 NCForge 落地，形状见 4.4 / 4.5。</p>
+
+<h3>4.1 核心口径（五条，直接照抄）</h3>
+<table class="boxed lead-col">
+  <tr><th>问题</th><th>答案</th></tr>
+  <tr><td>怎么加锁</td><td>发版命令加 <code>--force</code>。<strong>不加就一定写成 <code>{enforced:false}</code></strong>——脚本每次发版都重写策略文件，「上次忘了关」不可能发生</td></tr>
+  <tr><td>锁的是谁</td><td>只有 <code>当前版本 &lt; minSupportedVersion</code> 的客户端。<code>--min</code> 不写 = 本次版本</td></tr>
+  <tr><td>什么时候开始锁</td><td><code>--grace</code> 天之后，默认 1 天（发布当天不锁，第二天起锁）；要立刻生效写 <code>--grace 0</code></td></tr>
+  <tr><td>谁来签</td><td>只能 CI 签，私钥在 <code>secrets.TAURI_SIGNING_PRIVATE_KEY</code>。本地缺私钥直接失败 ⇒ 不存在「不发新版只补一条加锁」的路径</td></tr>
+  <tr><td>怎么撤</td><td>再发一版不带 <code>--force</code>；离线用户最长等缓存 7 天过期放行</td></tr>
+</table>
+
+<h3>4.2 策略文件</h3>
+<p>独立于安装包，与 updater 清单同目录（GitHub <code>latest/download/update-policy.json</code>、Gitee <code>latest/update-policy.json</code>）。外层是 <code>{payload, signature}</code>，用与安装包同一把公钥验签，所以别人伪造不出更狠的锁。</p>
+<table class="boxed">
+  <tr><th>字段</th><th>含义</th></tr>
+  <tr><td class="mono">schema</td><td>不认识的 schema 一律 fail-open</td></tr>
+  <tr><td class="mono">minSupportedVersion</td><td>低于它的客户端被锁</td></tr>
+  <tr><td class="mono">enforced</td><td>总开关；false 时其余字段忽略</td></tr>
+  <tr><td class="mono">graceUntil / expiresAt</td><td>缓冲期结束时间 / 策略有效期（默认到缓冲结束后 7 天）</td></tr>
+  <tr><td class="mono">message</td><td>遮罩上给用户看的原因，一句话</td></tr>
+</table>
+
+<h3>4.3 判定放在 Rust 侧，四条硬规矩</h3>
+<ul>
+  <li><strong>多源并发</strong>：默认同查 Gitee raw / gh-proxy / GitHub，单源 4 秒、整体 8 秒；有效策略按发布时间取新，时间相同按源优先级。<strong>国内用户的第一判定源必须是 Gitee</strong>——这是他们的教训，我们本来就首发 Gitee，天然对齐。</li>
+  <li><strong>缓存 7 天硬 TTL</strong>：他们修过一个真 bug——原实现丢掉 <code>fetchedAt</code>，缓存等于永久有效；发布方撤销强制后，拉不到源的离线用户会被<strong>永久锁死</strong>，而「立即更新」走的是同一条网络，救不回来。我们照搬 TTL，并且时间戳落在未来也按无缓存处理。</li>
+  <li><strong>fail-open</strong>：schema 不认识 / 版本非法 / <code>min &gt; latest</code> / 时间解析失败 → 一律不强制。判断错方向的代价不对称：误锁=全体无法使用，误放=用户多用一天旧版。</li>
+  <li><strong>逃生开关</strong>：<code>APP_SKIP_FORCE_UPDATE=1</code> 只跳过本次判定并写日志，用于「用户电脑上真的装不上新版」的救场（与既有的 <code>APP_UPDATE_ENDPOINT</code>、<code>APP_GITEE_REPOSITORY</code> 同一前缀）。</li>
+</ul>
+
+<div class="callout">
+  <p class="t">它不是 DRM，定位要写进文档</p>
+  <p>断网、改 hosts、换旧安装包都能绕过。签名只保证「没人能伪造一条更狠的锁」，挡不住「让你拿不到策略」。它的作用范围是「正常网络下无法忽略」，这一点必须写在用户可见的文档里，否则以后会有人把它当安全机制依赖。</p>
+</div>
+
+<h3>4.4 前端：一块关不掉的遮罩</h3>
+<ul>
+  <li>启动拉一次策略，之后每 5 分钟复检、窗口重新可见且距上次 ≥60 秒也复检。<strong>只查一次不够</strong>：<code>graceUntil</code> 到点、发布方撤销强制，都会在软件开着的时候发生。</li>
+  <li><code>ForceUpdateGate</code> 挂在 <code>ErrorBoundary</code> <strong>之外</strong>（<code>main.tsx</code> 里与边界同级）：App 渲染崩了遮罩仍要能盖住界面，否则一次白屏就能绕过「必须更新」。</li>
+  <li>遮罩 <code>zIndex=1200</code>（高于更新弹框的 1000）：Esc 无效、点遮罩无效、没有关闭按钮 —— 做法就是把 <code>onClose</code> 传空函数、<code>closeOnOverlay={false}</code>，其余全部复用现有 <code>Modal</code> 原语，不另写一套焦点陷阱。</li>
+  <li>「退出应用（不保存）」走 <code>app_quit</code>：置放行位后关窗，仍会跑完整 <code>Exit</code> 清理（jdtls / 数据库桥）。<strong>它会丢未保存修改</strong>，所以按钮文案与 <code>title</code> 都写明了——不能把用户关在一个既不能用也关不掉的窗口里。</li>
+  <li>不自动预下载：没拿到版本信息时自动触发一次检查，按钮在 <code>update</code> 到位前禁用；下载与安装完全走现有 <code>start_update</code> / <code>restart</code>，不新建下载通道。</li>
+  <li><strong>我们没有托盘</strong>（点 X 即退出），所以他们那套「托盘菜单收敛 + 事件层二次拦截」整个不用写——比他们少一块逻辑。</li>
+</ul>
+
+<h3>4.5 落地清单（文件级，已完成）</h3>
+<table class="boxed lead-col">
+  <tr><th>层</th><th>文件</th><th>验证</th></tr>
+  <tr><td>纯函数</td><td><code>scripts/lib/update-policy.mjs</code> + <code>update-policy.test.mjs</code></td><td>11 条：min&gt;latest 拒绝、字符串 "true" 不算强制、缓冲期边界、签名为空抛错</td></tr>
+  <tr><td>脚本</td><td><code>scripts/generate-update-policy.mjs</code>、<code>release-policy.json</code>、<code>package.json</code> 的 <code>policy:generate</code></td><td>CI 中调用；签不出私钥直接失败（未签名策略等于静默失效）</td></tr>
+  <tr><td>发版</td><td><code>release.mjs</code> 加 <code>--force/--min/--grace/--message</code>，每次重写 <code>release-policy.json</code> 并提交</td><td>四条负向参数实测：无 <code>--force</code> 用 <code>--min</code>、min 高于新版本、负 grace 都 exit 1</td></tr>
+  <tr><td>Rust</td><td><code>commands/update_policy.rs</code>：<code>check_update_policy</code>（多源并发 / 缓存 TTL / minisign 验签 / fail-open）</td><td>13 条单测，含「撤销版赢过旧镜像」「未来时间戳的缓存作废」</td></tr>
+  <tr><td>命令接入</td><td><code>#[tauri::command]</code> → <code>commands/mod.rs</code> → <code>nc_forge_commands!</code>，返 <code>Result&lt;ForceUpdateVerdict, AppError&gt;</code>（本命令永不返回 Err，只为满足错误契约）</td><td>命令契约 324 条生成通过；error-contract 门禁无新增</td></tr>
+  <tr><td>前端</td><td><code>hooks/useForceUpdate.ts</code> + <code>components/update/ForceUpdateGate.tsx</code> + <code>force-update.css</code></td><td>11 条 jsdom 测试：Esc/点遮罩不关、退出走 app_quit、进度条、重试</td></tr>
+  <tr><td>CI</td><td><code>build.yml</code> 生成步骤（缺密钥/缺文件即红）+ <code>Collect artifacts</code> 显式检查后拷进产物；<code>mirror-gitee.mjs</code> 一并把策略推到 Gitee <code>latest/</code></td><td>YAML 解析通过；策略缺失败即 exit 1；镜像侧缺文件时只提示不阻断（旧 Release 没有该文件）</td></tr>
+</table>
+<p>总改动约 900 行（含测试），<strong>一个工作日</strong>。关键的验收项不是「能锁定」，而是三条反向路径：签名坏 → 放行、策略过期 → 放行、撤销版 → 恢复普通界面。前两条在后端单测里，第三条靠判定层的「有效策略优先于缓存」保证。</p>
+<div class="callout">
+  <p class="t">尚未做：假服务器端到端演练</p>
+  <p>我们已有 <code>fake-update-server.mjs</code>，还差一个 policy 端点。判定与遮罩两层已分别被单测覆盖，但「真机上下发一次强制」只在第一次真正发版时才验证——那天要先发一版 <code>--force --grace 0</code> 到内部机器上试。</p>
+</div>
+
+<h2><span class="num">05</span>实施顺序</h2>
+<table class="boxed">
+  <tr><th>批次</th><th>内容</th><th>验收判据</th><th>状态</th></tr>
+  <tr><td>1</td><td>P0-2 warm-release + shared-key</td><td>tag run 的 <code>build-windows</code> ≤12m，日志里能看到缓存命中；连续两次 run 时长收敛</td><td><span class="pill done">已落地</span> 待一次 tag run 实测</td></tr>
+  <tr><td>2</td><td>P1-1 preflight + P1-3 平台缺席语义</td><td>故意打错版本 tag，30 秒内失败且不起 build runner；mac 客户端在 Windows-only 清单上报「已是最新」而非错误</td><td><span class="pill done">已落地</span> 单测已过（8 + 2 条）</td></tr>
+  <tr><td>3</td><td>P0-3 镜像移出关键路径</td><td><code>release.mjs</code> 推完 tag 即退出（≤3m 拿到提示）；<code>mirror:gitee</code> 事后补镜像 ≤3m</td><td><span class="pill done">已落地</span></td></tr>
+  <tr><td>—</td><td>P0-1 抽 publish job</td><td>「手动带 mac」那一次总时长 68 → ~40m</td><td><span class="pill hold">暂缓</span> 收益前提已消失，见 P0-1 的复核</td></tr>
+  <tr><td>4</td><td>强制更新全链路</td><td>遮罩出现 / Esc 与点遮罩无效 / 退出可用，由 jsdom 测试覆盖；签名坏、策略过期、撤销版三条反向路径由 Rust 单测覆盖。剩余：假服务器端到端演练</td><td><span class="pill done">已落地</span> 26 条测试（13 Rust + 11 前端）</td></tr>
+</table>
+
+<h2><span class="num">06</span>不做什么</h2>
+<ul>
+  <li><strong>不给 build 加 <code>needs: [frontend, test]</code></strong>。一个 lint 就让发版不出包，代价大于补一个补丁版。他们也是刻意并行、只在 publish 前要求全绿。我们现有的「产物齐 ≠ 门禁绿、两者分开报」是对的，保留。</li>
+  <li><strong>不在 Windows 上恢复 sccache</strong>。<code>nc_forge</code> 的 release 命令行实测 41888 字符，超 Windows 32767 上限，2026-11-18 连续两次 tag 死在这。冷编译代价交给 rust-cache，这条已经写在 build.yml 注释里，别翻案。</li>
+  <li><strong>不缩短签名与验签</strong>。发版慢一点可以忍，清单和安装包验不过等于所有客户端更新失败。</li>
+  <li><strong>不做灰度 / 分渠道发布</strong>。我们用户量级不需要，加锁粒度用 <code>minSupportedVersion</code> 一档就够；多一档就多一处能配错的地方。</li>
+</ul>
+
+<div class="foot">
+  <p><strong>数据来源</strong>（都可复核）：</p>
+  <p><code>gh run view 44339271066</code> 我们 v0.6.0 双平台 68 分钟 · <code>gh run view 44310659422</code> 我们 Windows 单平台 40 分钟 · <code>gh run view 46229412116</code> cc-bridge v3.4.2 双平台 26 分钟（对照仓 <code>/d/AItool/winapp/cc-bridge</code>，<code>gh</code> 需切到该目录）</p>
+  <p>cc-bridge 侧的依据：<code>.github/workflows/build.yml</code> 的 <code>warm-release</code> / <code>publish</code> / <code>gitee-mirror</code> 三处及其中文注释；<code>docs/强制更新-2026-11-26.md</code> 的「速查」五条与「已知取舍」。</p>
+</div>
+
+</div>
+</body>
+</html>

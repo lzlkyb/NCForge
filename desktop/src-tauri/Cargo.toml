@@ -42,6 +42,9 @@ sha2 = "0.10"
 md-5 = "0.11"
 base64 = "0.22"
 minisign-verify = "0.2.5"
+# 强制更新策略（commands/update_policy.rs）解析 graceUntil / expiresAt / 缓存 TTL。
+# 已在依赖树里（见 Cargo.lock），提成直接依赖不增加实际编译量。
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 semver = "1"
 tauri-plugin-process = "2"
 tauri-plugin-notification = { version = "2", optional = true }

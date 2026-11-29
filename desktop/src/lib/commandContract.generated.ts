@@ -48,6 +48,7 @@ export const TAURI_COMMANDS = [
   "change_shelf_plan",
   "check_artifacts",
   "check_update",
+  "check_update_policy",
   "client_clear_log",
   "client_command_line",
   "client_heap_set",

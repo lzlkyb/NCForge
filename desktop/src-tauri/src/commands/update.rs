@@ -249,6 +249,25 @@ fn error_class(err: &tauri_plugin_updater::Error) -> ErrorClass {
     }
 }
 
+/// 「清单里没有当前平台的条目」。
+///
+/// 为什么需要单独判：mac 版默认不再随每次发版发布（2026-11-29 决定），于是
+/// Windows-only 的 `updater.json` 里没有 `darwin-aarch64` 键。tauri 插件对此返回
+/// `TargetNotFound`，但它的语义是**本平台这一版没有出包**，不是链路故障——
+/// 源是通的、清单是合法的。当成错误报给用户，mac 用户每发一次版就会看到一次
+/// 「检查更新失败」。
+///
+/// 🔴 只认这两个变体，**不要**把整个 `Manifest` 类都当无更新：
+/// `ReleaseNotFound` 表示源上压根没有 Release（Gitee 镜像没同步、路径写错），
+/// 那是真的发布/配置问题，必须报出来并继续问下一个源。
+fn is_platform_absent(err: &tauri_plugin_updater::Error) -> bool {
+    matches!(
+        err,
+        tauri_plugin_updater::Error::TargetNotFound(_)
+            | tauri_plugin_updater::Error::TargetsNotFound(_)
+    )
+}
+
 /// 判断「检查更新」的错误是否值得重试。
 ///
 /// `Manifest` 与 `Config` 两类都是**确定性**结论 —— 源上压根没有可用 manifest
@@ -436,6 +455,17 @@ pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
                 .await
                 {
                     Ok(r) => r,
+                    // 同 check_update：本平台无条目不算失败，继续问后续源。
+                    // 若所有源都如此，stale 已置位，循环外发 stale（用户点了下载
+                    // 却确实没有可下之物，这时如实说「没有可下载的更新」是对的）。
+                    Err(e) if is_platform_absent(&e) => {
+                        log::info!(
+                            "[Update] 候选源 {} 的清单无当前平台条目，本平台这一版未发布",
+                            idx + 1
+                        );
+                        stale = true;
+                        continue;
+                    }
                     Err(e) => {
                         last_code = classify_update_error(&e);
                         last_message = Some(format!("检查更新失败: {e}"));
@@ -709,6 +739,16 @@ pub fn check_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
                     log::info!("[Update] 候选源 {}/{} 报告已是最新", idx + 1, total_groups);
                     continue;
                 }
+                // 本平台这一版没出包（如 mac 默认不发时的 darwin 条目缺失）：
+                // 不是故障，记录后继续问后续源；全部源都这样就在循环外发 uptodate。
+                Err(e) if is_platform_absent(&e) => {
+                    log::info!(
+                        "[Update] 候选源 {}/{} 的清单无当前平台条目，本平台这一版未发布",
+                        idx + 1,
+                        total_groups
+                    );
+                    continue;
+                }
                 Err(e) => {
                     last_code = classify_update_error(&e);
                     last_message = Some(format!("检查更新失败: {e}"));
@@ -745,6 +785,32 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use tauri_plugin_updater::Error as UpdaterError;
+
+    #[test]
+    fn platform_absent_means_no_update_for_this_platform() {
+        // 背景：mac 默认不随每次发版发布（2026-11-29），Windows-only 的清单里
+        // 没有 darwin 键，插件返回 TargetNotFound。它必须是「本平台本版未发布」，
+        // 而不是「检查更新失败」——否则 mac 用户每发一次版就看到一次报错。
+        for target in ["darwin-aarch64", "darwin-x86_64"] {
+            let err = UpdaterError::TargetNotFound(target.to_string());
+            assert!(is_platform_absent(&err), "{target} 应被判为本平台无条目");
+            // 确定性结论：不该重试。重试只会让用户白等一轮退避。
+            assert!(!is_retryable_check_error(&err));
+        }
+        assert!(is_platform_absent(&UpdaterError::TargetsNotFound(vec![
+            "darwin-aarch64".to_string()
+        ])));
+    }
+
+    #[test]
+    fn release_not_found_stays_an_error() {
+        // ReleaseNotFound = 源上压根没有 Release（Gitee 镜像没同步、路径写错）。
+        // 这是真的发布/配置问题，必须报出来并让调用方回退下一个源，
+        // 不能被「本平台无条目」这条规则顺手吞掉。
+        let err = UpdaterError::ReleaseNotFound;
+        assert!(!is_platform_absent(&err));
+        assert!(!is_retryable_check_error(&err));
+    }
 
     #[test]
     fn verifies_cached_package_against_manifest_signature() {
