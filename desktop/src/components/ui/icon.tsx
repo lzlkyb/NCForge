@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 
 /**
  * 内联 SVG 图标集（lucide 风格），取自已批准的设计稿。
+ * 唯一例外是 5 个 Java 语言符号，用的是字母徽章 —— 为什么见 javaClass 上方那段。
  * WHY 不用 lucide-react：设计稿已用内联 SVG 达标，避免新增依赖撑大二进制（3.4MB 是核心卖点）。
  *
  * 故意不写 `Record<string, string>` 注解：那会把键宽化成 `string`，`IconName`
@@ -16,12 +17,19 @@ const paths = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z",
   log: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
   project: "M3 6h18v15H3zM8 6V3h8v3M3 11h18M10 11v3h4v-3",
-  javaClass: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM15 8.5a4.6 4.6 0 1 0 0 7",
-  javaInterface: "M12 1.8 22.2 12 12 22.2 1.8 12zM9.5 8h5M12 8v8M9.5 16h5",
-  javaEnum: "M4 3h16v18H4zM8 8h8M8 12h6M8 16h8",
+  /* —— Java 语言符号：字母徽章（2026-11-29） ——
+     本文件里唯一刻意「自绘」的一组，理由不是省事：语言符号没有行业统一的图形，
+     VS Code 的 class 是 C+齿轮、IDEA 是字母 C、Eclipse 是方块+字母，三家三种画法。
+     唯一通用的是字母本身，而字母在 12px 下仍认得出，图形早就糊成斑块了。
+     字形按 24 栅格的比例摆位（大写占 y 4.6–19.4，圆形略放大到直径 14.4 补偿视觉面积，
+     I 因字形瘦收窄到 x 8.9–15.1），不是任何字体的轮廓，无授权负担。
+     单线字母比同笔画图形轻，笔画见下面的 STROKE_TUNED。 */
+  javaClass: "M17.35 7.18A7.2 7.2 0 1 0 17.35 16.82",
+  javaInterface: "M12 4.6V19.4M8.9 4.6H15.1M8.9 19.4H15.1",
+  javaEnum: "M17.5 4.6H6.5V19.4H17.5M6.5 12H14.5",
   javaAnnotation: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0v2a2 2 0 0 0 4 0v-2a8 8 0 1 0-4 7",
-  symbolField: "M5 5h14v14H5zM9 16V8h6M9 12h5",
-  javaRecord: "M4 3h16l2 9-2 9H4l-2-9zM9 17V7h4a2.5 2.5 0 0 1 0 5H9M13 12l3 5",
+  symbolField: "M11 19.4V9.4A4.4 4.4 0 0 1 15.4 5M5.6 12H16.4",
+  javaRecord: "M6.6 19.4V4.6H13.2A4 4 0 0 1 13.2 12.6H6.6M12.2 12.6L16.8 19.4",
   xmlFile: "M13 2H5v20h14V8zM13 2v6h6M10 11l-3 3 3 3M14 11l3 3-3 3",
   metaFile: "M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5",
   archiveFile: "M3 7h18v14H3zM2 3h20v4H2zM10 11h4",
@@ -154,6 +162,25 @@ const paths = {
 export type IconName = keyof typeof paths;
 
 /**
+ * 光学补偿：这几个图标的笔画要单独调，否则视觉重量和邻居不齐。
+ *
+ * 5 个字母徽章是单线，2.4 才与 lucide 图形的 2 看起来一样重（12px 下都落在约
+ * 1.2 个设备像素）。实测过 2.1 / 2.4 / 2.7：2.1 偏细，2.7 时 C 的开口快闭合。
+ *
+ * 不能改成「按尺寸全局加粗」：实测 table / database 提到 3 时内部线条互相挤压，
+ * 比 2 更糊；而 key 这种密集图形在 12px 下多粗都塞不下。只能逐个校。
+ *
+ * 调用方显式传 `strokeWidth` 仍可覆盖——`{...props}` 在组件里最后展开。
+ */
+const STROKE_TUNED: Partial<Record<IconName, number>> = {
+  javaClass: 2.4,
+  javaInterface: 2.4,
+  javaEnum: 2.4,
+  symbolField: 2.4,
+  javaRecord: 2.4,
+};
+
+/**
  * 图标语义色档位。**不是「颜色选择器」**——只能从这里取，因为每个档位绑定了固定的
  * 语义（见 `lib/iconTone.ts` 的映射表与 DESIGN.md R4.1）。
  *
@@ -176,7 +203,7 @@ export function Icon({
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={STROKE_TUNED[name] ?? 2}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={`ui-icon ${className}`}
