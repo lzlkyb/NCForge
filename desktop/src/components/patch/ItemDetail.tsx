@@ -44,7 +44,7 @@ export function ItemDetail({
           {item.blocked ? "阻断" : `${item.problems.length} 项问题`}
         </span>}
         {override !== null && <span className="pk-detail-override" title={`手动指定为${override === "hy" ? "hyext" : "标准层"}`}>手动改判</span>}
-        <span className="pk-detail-disclosure">详情<Icon name="chevronDown" size={13} /></span>
+        <span className="pk-detail-disclosure">详情<Icon name="chevronDown" size={16} /></span>
       </summary>
 
       <dl className="pk-map">
@@ -68,7 +68,7 @@ export function ItemDetail({
         <div className="pk-problems">
           {item.problems.map((p, i) => (
             <div key={i} className="pk-problem" data-level={p.level}>
-              <Icon name={p.level === "error" ? "alert" : "alertTriangle"} size={11} />
+              <Icon name={p.level === "error" ? "alert" : "alertTriangle"} size={16} />
               {p.text}
             </div>
           ))}
@@ -77,7 +77,7 @@ export function ItemDetail({
 
       {canForce && (
         <div className="pk-note">
-          <Icon name="info" size={12} />
+          <Icon name="info" size={16} />
           <span>层判错就打不到正确位置。改判会重扫一遍并用于出包：</span>
           <span className="pk-sp" />
           {(
@@ -104,7 +104,7 @@ export function ItemDetail({
           不过滤就会渲染出一句空的「层判定：。」 */}
       {item.layer && item.layer.why && (
         <div className="pk-note">
-          <Icon name="info" size={12} />
+          <Icon name="info" size={16} />
           <span>
             层判定：{item.layer.why}。ic / pu / so / arap 四个默认模块一律 hyext、不查 jar；
             其余模块只查该模块的 hyext jar，命中才升 hyext。

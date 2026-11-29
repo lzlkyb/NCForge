@@ -29,7 +29,7 @@ export function SourceView({ tab }: { tab: TableTab }) {
   }, [tab.id,tab.connId, tab.table,revision]);
 
   if (err) return <div className="dbx-err">{err}<button type="button" className="dbx-btn" onClick={()=>setRevision(v=>v+1)}>重新读取</button></div>;
-  if (!lines) return <div className="dbx-empty"><Icon name="spinner" size={18} />读取中…</div>;
+  if (!lines) return <div className="dbx-empty"><Icon name="spinner" size={20} />读取中…</div>;
   if (lines.length === 0) {
     return <div className="dbx-empty">这个对象没有源码（序列、同义词这类只有定义），切到「DDL」看它的定义</div>;
   }

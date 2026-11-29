@@ -135,16 +135,16 @@ export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState
   return <div className={`meta-canvas-view ${linked ? "is-linked" : ""}`}>
     <div className="meta-canvas-bar"><span className="meta-note m-0">{detail.entities.length} 实体 · {detail.relations.length} 关系</span>
       <div className="meta-canvas-tools">
-        <button type="button" className="meta-link" disabled={locked || !detail.entities.length} onClick={() => { const source = current?.id ?? detail.entities[0]?.id; if (source) link(source); }}><Icon name="plus" size={12} />关系</button>
-        <button type="button" className="meta-icon-button" aria-label="缩小模型" onClick={() => zoomTo(view.zoom - 0.1)}><Icon name="minimize" size={12} /></button>
+        <button type="button" className="meta-link" disabled={locked || !detail.entities.length} onClick={() => { const source = current?.id ?? detail.entities[0]?.id; if (source) link(source); }}><Icon name="plus" size={16} />关系</button>
+        <button type="button" className="meta-icon-button" aria-label="缩小模型" onClick={() => zoomTo(view.zoom - 0.1)}><Icon name="minimize" size={16} /></button>
         <button type="button" className="meta-link meta-zoom-value" onClick={() => zoomTo(1)} aria-label="恢复 100% 缩放">{Math.round(view.zoom * 100)}%</button>
-        <button type="button" className="meta-icon-button" aria-label="放大模型" onClick={() => zoomTo(view.zoom + 0.1)}><Icon name="plus" size={12} /></button>
+        <button type="button" className="meta-icon-button" aria-label="放大模型" onClick={() => zoomTo(view.zoom + 0.1)}><Icon name="plus" size={16} /></button>
         <button type="button" className="meta-link" onClick={() => {
           const node = wrapRef.current;
           if (node) { zoomTo(Math.min(node.clientWidth / width, node.clientHeight / height, 1)); node.scrollTop = 0; node.scrollLeft = 0; remember({ top: 0, left: 0 }, false); }
         }}>适配</button>
         <button type="button" className="meta-link" onClick={locate} disabled={!selectedId}>定位</button>
-        <button type="button" className="meta-link" onClick={() => remember({ moved: {} })} disabled={!Object.keys(view.moved).length}><Icon name="refresh" size={12} />重排</button>
+        <button type="button" className="meta-link" onClick={() => remember({ moved: {} })} disabled={!Object.keys(view.moved).length}><Icon name="refresh" size={16} />重排</button>
       </div>
     </div>
     <div className="meta-canvas-wrap" ref={wrapRef} onScroll={(e) => remember({ left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }, objects.length > 100)}>

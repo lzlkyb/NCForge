@@ -30,7 +30,7 @@ export function SqlExecutionFeedback({ tabId, executionId, previousAt }: { tabId
       : operation.state === "failed" ? script ? "脚本执行有失败" : "执行失败"
         : script ? "脚本执行完成" : "执行完成";
   return <span className="dbx-query-status" data-state={operation.state} title={operation.detail ?? (text + (active && old ? " · 上次结果" : ""))}>
-    {active ? <span className="op-wait-dot" data-live={operation.visible && operation.state === "running" || undefined} aria-hidden="true" /> : <Icon name={operation.state === "success" ? "check" : operation.state === "failed" ? "alert" : "stop"} size={12} />}
+    {active ? <span className="op-wait-dot" data-live={operation.visible && operation.state === "running" || undefined} aria-hidden="true" /> : <Icon name={operation.state === "success" ? "check" : operation.state === "failed" ? "alert" : "stop"} size={16} />}
     <span className="dbx-query-status-text" role="status">{text}
       {active && old && " · 上次结果"}
       {!active && script && progress && ` · 已处理 ${thousands(progress.done)} / ${thousands(progress.total ?? 0)} 条`}

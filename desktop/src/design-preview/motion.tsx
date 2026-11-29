@@ -53,7 +53,7 @@ function MotionPreview() {
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-4 text-sm font-semibold">操作与反馈</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <Button data-testid="save" className="gap-1.5" isLoading={busy} loadingText="保存中…" onClick={save}>{!busy && <><Icon name="check" size={14} />保存设置</>}</Button>
+          <Button data-testid="save" className="gap-1.5" isLoading={busy} loadingText="保存中…" onClick={save}>{!busy && <><Icon name="check" size={16} />保存设置</>}</Button>
           <Button data-testid="neighbor" variant="outline">取消</Button>
           <Button disabled>不可用</Button>
           <Switch checked={checked} onChange={setChecked} ariaLabel="显示说明" />

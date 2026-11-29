@@ -126,11 +126,11 @@ export function MetaTab() {
     </MetaPanel>
     {!resourceDrawer && <MetaSplitter label="调整资源栏宽度" value={layout.widths.resource} min={190} max={320} onChange={(resource) => layout.setWidths((s) => ({ ...s, resource }))} onReset={() => layout.setWidths((s) => ({ ...s, resource: 224 }))} />}
     <section className="meta-main">
-      {!doc ? <EmptyState icon="layers" iconSize={28} description={emptyDescription} className="meta-empty-state" action={resourceDrawer
+      {!doc ? <EmptyState icon="layers" iconSize={24} description={emptyDescription} className="meta-empty-state" action={resourceDrawer
         ? <Button size="sm" onClick={() => setPanels((s) => ({ ...s, resources: true }))}>打开元数据资源</Button>
         : !idx.loading && (emptyIndex || !idx.data) ? <>
-          {emptyIndex && <Button size="sm" onClick={() => setPanels((s) => ({ ...s, new: true }))}><Icon name="filePlus" size={14} aria-hidden="true" />新建组件</Button>}
-          <Button size="sm" variant={emptyIndex ? "ghost" : "default"} onClick={() => void scan(true)}><Icon name="refresh" size={14} aria-hidden="true" />重新索引</Button>
+          {emptyIndex && <Button size="sm" onClick={() => setPanels((s) => ({ ...s, new: true }))}><Icon name="filePlus" size={16} aria-hidden="true" />新建组件</Button>}
+          <Button size="sm" variant={emptyIndex ? "ghost" : "default"} onClick={() => void scan(true)}><Icon name="refresh" size={16} aria-hidden="true" />重新索引</Button>
         </> : undefined} /> : <>
         <MetaDocumentTabs documents={docs.documents} active={doc.key} locked={locked} onSelect={(item) => docs.open(item.entry)} onClose={closeDocument} />
         <div className="meta-document-tools"><MetaHead entry={doc.entry} counts={severityCounts(issues)} busy={doc.busy} editing={locked}

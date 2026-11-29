@@ -89,22 +89,22 @@ function Sql() {
     <aside className="wd-sidebar">
       <div className="wd-side-title"><strong>数据库连接</strong><span className="wd-quiet"><Icon name="plug" size={16} /></span></div>
       <button type="button" className="wd-connection" aria-expanded={connectionOpen} onClick={() => setConnectionOpen(v => !v)}>
-        <Icon name="database" size={18} /><span><strong>NC 测试库</strong><small>Oracle · AIEDEV</small></span><Pill tone="ok">已连接</Pill>
+        <Icon name="database" size={20} /><span><strong>NC 测试库</strong><small>Oracle · AIEDEV</small></span><Pill tone="ok">已连接</Pill>
       </button>
       {connectionOpen && <div className="wd-tree">
-        <div><Icon name="chevronDown" size={13} /><Icon name="folder" size={15} />表 <span className="wd-tree-count">3</span></div>
-        <div className="wd-tree-child wd-selected"><Icon name="layoutRows" size={15} />PO_ORDER</div>
-        <div className="wd-tree-child"><Icon name="layoutRows" size={15} />PO_ORDER_B</div>
-        <div className="wd-tree-child"><Icon name="layoutRows" size={15} />BD_SUPPLIER</div>
+        <div><Icon name="chevronDown" size={16} /><Icon name="folder" size={16} />表 <span className="wd-tree-count">3</span></div>
+        <div className="wd-tree-child wd-selected"><Icon name="layoutRows" size={16} />PO_ORDER</div>
+        <div className="wd-tree-child"><Icon name="layoutRows" size={16} />PO_ORDER_B</div>
+        <div className="wd-tree-child"><Icon name="layoutRows" size={16} />BD_SUPPLIER</div>
       </div>}
-      <div className="wd-side-foot"><Icon name="lock" size={14} />只读查询</div>
+      <div className="wd-side-foot"><Icon name="lock" size={16} />只读查询</div>
     </aside>
     <section className="wd-document" aria-label="SQL 工作区">
-      <div className="wd-tabs"><span className="wd-tab current"><Icon name="terminal" size={15} />采购订单.sql</span><span className="wd-tab-context">NC 测试库 / AIEDEV</span></div>
+      <div className="wd-tabs"><span className="wd-tab current"><Icon name="terminal" size={16} />采购订单.sql</span><span className="wd-tab-context">NC 测试库 / AIEDEV</span></div>
       <div className="wd-toolbar" role="group" aria-label="SQL 工具栏">
         <div className="wd-split">
           <Tool icon="play" label="执行查询 · Ctrl+Enter" primary disabled={running} onClick={() => run()} />
-          <Menu align="left" trigger={(open, toggle) => <button type="button" className="wd-tool wd-split-menu" aria-label="执行方式" aria-haspopup="menu" aria-expanded={open} disabled={running} onClick={toggle}><Icon name="chevronDown" size={14} /></button>}>
+          <Menu align="left" trigger={(open, toggle) => <button type="button" className="wd-tool wd-split-menu" aria-label="执行方式" aria-haspopup="menu" aria-expanded={open} disabled={running} onClick={toggle}><Icon name="chevronDown" size={16} /></button>}>
             {close => <><MenuItem icon="play" label="执行当前 SQL" onClick={() => { close(); run(); }} /><MenuItem icon="queryPlan" label="查看执行计划" onClick={() => { close(); run("执行计划"); }} /></>}
           </Menu>
         </div>
@@ -123,8 +123,8 @@ function Sql() {
         <SourceEditor value={sql} change={setSql} label="编辑 SQL" />
       </div>
       <section className="wd-results" aria-label="查询结果">
-        <header className="wd-result-head"><strong>{queryKind}</strong><span role="status"><Icon name={running ? "clock" : "check"} size={14} />{status}</span></header>
-        {filterOpen && <div className="wd-result-filter"><label><Icon name="search" size={15} /><input placeholder="搜索结果" aria-label="搜索结果" value={filter} onChange={e => setFilter(e.target.value)} /></label></div>}
+        <header className="wd-result-head"><strong>{queryKind}</strong><span role="status"><Icon name={running ? "clock" : "check"} size={16} />{status}</span></header>
+        {filterOpen && <div className="wd-result-filter"><label><Icon name="search" size={16} /><input placeholder="搜索结果" aria-label="搜索结果" value={filter} onChange={e => setFilter(e.target.value)} /></label></div>}
         <div className="wd-result-body" aria-busy={running}>
           {running ? <div className="wd-running"><span /><span /><span /><span /><p>正在读取结果</p></div> : queryKind === "执行计划" ? <div className="wd-plan"><strong>SELECT STATEMENT</strong><p>TABLE ACCESS BY INDEX ROWID · PO_ORDER</p><p>INDEX RANGE SCAN · IDX_PO_ORDER_DATE</p></div> :
           <table className="wd-grid"><thead><tr>{["#", "ORDER_NO", "CUSTOMER_NAME", "AMOUNT", "STATUS", "CREATED_AT"].map(name => <th key={name}>{name}</th>)}</tr></thead>
@@ -154,16 +154,16 @@ function Code() {
   }, [build]);
   return <div className="wd-layout">
     <aside className="wd-sidebar"><div className="wd-side-title"><strong>项目资源</strong><Icon name="folder" size={16} /></div>
-      <div className="wd-project"><Icon name="project" size={18} /><span><strong>采购管理</strong><small>nc-purchase</small></span></div>
-      <div className="wd-tree"><div><Icon name="chevronDown" size={13} /><Icon name="folder" size={15} />src / nc / impl / po</div>
-        {files.map(name => <button key={name} type="button" className={`wd-tree-child${file === name ? " wd-selected" : ""}`} aria-current={file === name || undefined} onClick={() => setFile(name)}><Icon name="javaClass" size={15} />{name}</button>)}</div>
-      <div className="wd-side-foot"><Icon name="gitBranch" size={15} />main <Pill>工作区</Pill></div>
+      <div className="wd-project"><Icon name="project" size={20} /><span><strong>采购管理</strong><small>nc-purchase</small></span></div>
+      <div className="wd-tree"><div><Icon name="chevronDown" size={16} /><Icon name="folder" size={16} />src / nc / impl / po</div>
+        {files.map(name => <button key={name} type="button" className={`wd-tree-child${file === name ? " wd-selected" : ""}`} aria-current={file === name || undefined} onClick={() => setFile(name)}><Icon name="javaClass" size={16} />{name}</button>)}</div>
+      <div className="wd-side-foot"><Icon name="gitBranch" size={16} />main <Pill>工作区</Pill></div>
     </aside>
     <section className="wd-document" aria-label="代码工作区">
-      <div className="wd-tabs">{files.map(name => <button key={name} type="button" className={`wd-tab${file === name ? " current" : ""}`} aria-pressed={file === name} onClick={() => setFile(name)}><Icon name="javaClass" size={15} />{name}</button>)}</div>
+      <div className="wd-tabs">{files.map(name => <button key={name} type="button" className={`wd-tab${file === name ? " current" : ""}`} aria-pressed={file === name} onClick={() => setFile(name)}><Icon name="javaClass" size={16} />{name}</button>)}</div>
       <div className="wd-toolbar"><span className="wd-breadcrumb">src / nc / {file === files[2] ? "vo" : "impl"} / po</span><span className="wd-toolbar-end" />
         <Tool icon="panel" label="显示或隐藏构建面板" pressed={panel} onClick={() => setPanel(v => !v)} />
-        <Action onClick={() => { setPanel(true); setBuild("编译中…"); }} primary disabled={build === "编译中…"}><Icon name="hammer" size={15} />{build === "编译中…" ? "编译中…" : "编译模块"}</Action>
+        <Action onClick={() => { setPanel(true); setBuild("编译中…"); }} primary disabled={build === "编译中…"}><Icon name="hammer" size={16} />{build === "编译中…" ? "编译中…" : "编译模块"}</Action>
       </div>
       <div className="wd-code-editor"><SourceEditor key={file} value={sources[file]} change={file === files[0] ? setJava : undefined} label={file} /></div>
       {panel && <section className="wd-build"><header className="wd-result-head"><strong>构建</strong><span role="status">{build}</span></header><pre>{build === "编译中…" ? "正在编译 nc-purchase…" : build.startsWith("编译成功") ? "✓ nc-purchase 编译完成\n  3 个文件 · 0 个错误" : "模块 nc-purchase 已就绪"}</pre></section>}
@@ -184,7 +184,7 @@ function Settings({ dark, setDark, comfort, setComfort }: { dark: boolean; setDa
       <div className="wd-settings-inner"><h1>{section}</h1>
         {section === "外观与常规" ? <div className="wd-card">
           <h2>工作台外观</h2>
-          <div className="wd-setting-row"><div><strong>颜色主题</strong><p>调整编辑区、控件和浮层的明暗。</p></div><div className="wd-segments" role="group" aria-label="颜色主题"><button type="button" aria-pressed={!dark} onClick={() => setDark(false)}><Icon name="sun" size={15} />浅色</button><button type="button" aria-pressed={dark} onClick={() => setDark(true)}><Icon name="moon" size={15} />深色</button></div></div>
+          <div className="wd-setting-row"><div><strong>颜色主题</strong><p>调整编辑区、控件和浮层的明暗。</p></div><div className="wd-segments" role="group" aria-label="颜色主题"><button type="button" aria-pressed={!dark} onClick={() => setDark(false)}><Icon name="sun" size={16} />浅色</button><button type="button" aria-pressed={dark} onClick={() => setDark(true)}><Icon name="moon" size={16} />深色</button></div></div>
           <div className="wd-setting-row"><div><strong>界面密度</strong><p>舒适模式增加控件间距和点击面积。</p></div><div className="wd-segments" role="group" aria-label="界面密度"><button type="button" aria-pressed={!comfort} onClick={() => setComfort(false)}>标准</button><button type="button" aria-pressed={comfort} onClick={() => setComfort(true)}>舒适</button></div></div>
         </div> : <div className="wd-card">
           <h2>软件更新</h2><div className="wd-setting-row"><div><strong>后台下载更新</strong><p>更新准备好后，由你选择安装时间。</p></div><Switch checked={automatic} onChange={setAutomatic} ariaLabel="后台下载更新" /></div>
@@ -217,14 +217,14 @@ function Preview() {
   return <main className="wd-shell" data-comfort={comfort || undefined} data-targets={targets || undefined}>
     <header className="wd-topbar">
       <div className="wd-brand"><img src="/icon.png" width="22" height="22" alt="" /><strong>NCForge</strong></div>
-      <nav className="wd-page-switch" aria-label="设计稿页面">{pages.map(item => <button type="button" key={item.id} aria-current={page === item.id ? "page" : undefined} onClick={() => setPage(item.id)}><Icon name={item.icon} size={15} />{item.name}</button>)}</nav>
+      <nav className="wd-page-switch" aria-label="设计稿页面">{pages.map(item => <button type="button" key={item.id} aria-current={page === item.id ? "page" : undefined} onClick={() => setPage(item.id)}><Icon name={item.icon} size={16} />{item.name}</button>)}</nav>
       <div className="wd-preview-tools"><span>交互设计稿</span><Tool icon="target" label="显示点击区域" pressed={targets} onClick={() => setTargets(v => !v)} /><Tool icon={dark ? "sun" : "moon"} label={dark ? "切换浅色" : "切换深色"} onClick={() => setDark(v => !v)} /></div>
     </header>
     <div className="wd-main">
       <nav className="wd-rail" aria-label="工作区导航">{pages.map(item => <button type="button" key={item.id} title={item.name} aria-label={item.name} aria-current={page === item.id ? "page" : undefined} onClick={() => setPage(item.id)}><Icon name={item.icon} size={20} /><span>{item.id === "sql" ? "数据库" : item.id === "code" ? "代码" : "设置"}</span></button>)}</nav>
       <div className="wd-view">{page === "sql" ? <Sql /> : page === "code" ? <Code /> : <Settings dark={dark} setDark={setDark} comfort={comfort} setComfort={setComfort} />}</div>
     </div>
-    <footer className="wd-status"><span><Icon name="folder" size={14} />采购管理</span><span>示例工作区</span><span className="wd-status-end"><Icon name="server" size={14} />本地设计预览</span></footer>
+    <footer className="wd-status"><span><Icon name="folder" size={16} />采购管理</span><span>示例工作区</span><span className="wd-status-end"><Icon name="server" size={16} />本地设计预览</span></footer>
   </main>;
 }
 

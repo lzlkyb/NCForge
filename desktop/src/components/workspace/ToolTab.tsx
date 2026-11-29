@@ -35,10 +35,10 @@ export function ToolTab() {
           }
         }}
       >
-        <Icon name={tab.icon} size={13} />
+        <Icon name={tab.icon} size={16} />
         <span className="wb-tab-name">{tab.label}</span>
         {tab.onClose && <button type="button" className="wb-tab-x" aria-label={`关闭${tab.label}`}
-          onClick={(e) => { e.stopPropagation(); tab.onClose?.(); }}><Icon name="close" size={12} /></button>}
+          onClick={(e) => { e.stopPropagation(); tab.onClose?.(); }}><Icon name="close" size={16} /></button>}
       </div>
     </div>
   );

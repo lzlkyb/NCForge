@@ -194,7 +194,7 @@ export function OutlinePanel({ open, onClose, path, mtimeMs, onJump, pinned = fa
         {!remote && local.length > 0 && <span>本地解析</span>}
       </div>}
       <div className="wb-outline-list">
-        {canAsk && request.loading && !local.length && <div className="wb-outline-note" role="status"><Icon name="spinner" size={13} className="animate-spin"/> 正在读取文件结构…</div>}
+        {canAsk && request.loading && !local.length && <div className="wb-outline-note" role="status"><Icon name="spinner" size={16} className="animate-spin"/> 正在读取文件结构…</div>}
         {canAsk && request.error && !local.length && <div className="wb-outline-note" role="alert">读取结构失败：{request.error}<button type="button" className="wb-outline-btn" onClick={()=>setRequest(v=>({...v,revision:v.revision+1}))}>重新读取</button></div>}
         {rows.length === 0 && (!canAsk || (!request.loading && !request.error) || local.length > 0) &&
           <div className="wb-outline-note">{query || (javaPath && methodsOnly) ? "没有匹配的符号"

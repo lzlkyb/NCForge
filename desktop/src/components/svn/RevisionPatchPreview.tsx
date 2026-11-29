@@ -24,7 +24,7 @@ export function RevisionPatchPreview({ root, repositoryPath, entry, onClose }: {
     } catch { toast("复制失败，请检查剪贴板权限","error"); }
   };
   return <aside className="vc-remote-confirm vc-revision-patch" aria-label="NC 补丁预览">
-    <div className="vc-bar"><Icon name="package" size={14}/><b>NC 补丁预览</b><span className="vc-sp"/><button type="button" className="vc-btn vc-btn-icon" aria-label="关闭补丁预览" onClick={onClose}><Icon name="close" size={14}/></button></div>
+    <div className="vc-bar"><Icon name="package" size={16}/><b>NC 补丁预览</b><span className="vc-sp"/><button type="button" className="vc-btn vc-btn-icon" aria-label="关闭补丁预览" onClick={onClose}><Icon name="close" size={16}/></button></div>
     <div className="vc-revision-patch-list">
       <p><b>r{entry.revision}</b> · {rows.length} 个仓库改动路径</p>
       <p className="vc-hint">清单来自此 SVN 版本。生成安装补丁需要对应源码及编译产物。</p>
@@ -33,7 +33,7 @@ export function RevisionPatchPreview({ root, repositoryPath, entry, onClose }: {
     </div>
     <div className="vc-commit-foot">
       {!!mixed.length && <label><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)}/> 已核对混改</label>}
-      <button type="button" className="vc-btn vc-btn-primary" disabled={!rows.length || (!!mixed.length && !checked)} onClick={() => void copy()}><Icon name="copy" size={13} aria-hidden="true" />复制版本清单</button>
+      <button type="button" className="vc-btn vc-btn-primary" disabled={!rows.length || (!!mixed.length && !checked)} onClick={() => void copy()}><Icon name="copy" size={16} aria-hidden="true" />复制版本清单</button>
     </div>
   </aside>;
 }

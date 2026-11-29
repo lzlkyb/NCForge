@@ -131,12 +131,12 @@ export function PortDialog({
       ariaLabel="改监听端口"
     >
       <div className="flex items-center gap-2">
-        <Icon name="settings" size={15} />
+        <Icon name="settings" size={16} />
         <h2 className="text-sm font-semibold">改监听端口</h2>
         <span className="text-xs text-muted-foreground">当前 {currentPort}</span>
         <span className="flex-1" />
         <button type="button" className="sv-icon-btn" disabled={applying} onClick={onClose} title="关闭">
-          <Icon name="close" size={14} />
+          <Icon name="close" size={16} />
         </button>
       </div>
 
@@ -169,7 +169,7 @@ export function PortDialog({
         </div>
       </div>
 
-      {previewing && <p className="sv-port-hint flex items-center gap-2" role="status"><Icon name="spinner" size={13} className="animate-spin" />正在检查端口与配置文件…</p>}
+      {previewing && <p className="sv-port-hint flex items-center gap-2" role="status"><Icon name="spinner" size={16} className="animate-spin" />正在检查端口与配置文件…</p>}
       {error && <p className="sv-port-err" role="alert">{error}</p>}
 
       {plan && fresh && (
@@ -205,7 +205,7 @@ export function PortDialog({
 
           {plan.blocked && (
             <p className="sv-port-blocked">
-              <Icon name="alert" size={13} />
+              <Icon name="alert" size={16} />
               {plan.blocked}
             </p>
           )}
@@ -243,7 +243,7 @@ export function PortDialog({
           disabled={!canApply}
           onClick={() => void apply()}
         >
-          {applying && <Icon name="spinner" size={13} className="animate-spin" />}
+          {applying && <Icon name="spinner" size={16} className="animate-spin" />}
           {applying ? "写入中…" : "应用"}
         </button>
       </div>

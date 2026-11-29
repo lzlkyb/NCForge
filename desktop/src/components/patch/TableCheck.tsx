@@ -73,7 +73,7 @@ export function TableCheck({
             disabled={syncing}
             onClick={() => void sync()}
           >
-            <Icon name="refresh" size={13} className={syncing ? "animate-spin" : undefined} />
+            <Icon name="refresh" size={16} className={syncing ? "animate-spin" : undefined} />
             {syncing ? "正在拉取…" : "连库并拉表结构"}
           </button>
           <p className="dq-empty-hint">
@@ -82,7 +82,7 @@ export function TableCheck({
           {error && (
             <div className="dq-errbox">
               <div className="k">
-                <Icon name="alert" size={12} />
+                <Icon name="alert" size={16} />
                 拉取失败
               </div>
               <div className="msg">{error}</div>
@@ -127,7 +127,7 @@ export function TableCheck({
           </span>
         )}
         <button type="button" className="dq-btn" disabled={syncing} onClick={() => void sync()}>
-          <Icon name="refresh" size={12} className={syncing ? "animate-spin" : undefined} />
+          <Icon name="refresh" size={16} className={syncing ? "animate-spin" : undefined} />
           {syncing ? "拉取中…" : "刷新缓存"}
         </button>
         <button
@@ -136,7 +136,7 @@ export function TableCheck({
           disabled={running || files.length === 0}
           onClick={() => void run()}
         >
-          <Icon name="check" size={13} />
+          <Icon name="check" size={16} />
           {running ? "核对中…" : result ? "重新核对" : "开始核对"}
         </button>
       </div>
@@ -144,7 +144,7 @@ export function TableCheck({
       {error && (
         <div className="dq-errbox">
           <div className="k">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             核对失败
           </div>
           <div className="msg">{error}</div>
@@ -181,7 +181,7 @@ export function TableCheck({
           {result.missingTables > 0 && (
             <>
               <div className="dq-check-sec" data-tone="bad">
-                <Icon name="alert" size={13} />
+                <Icon name="alert" size={16} />
                 表在库里找不到
                 <span className="cnt">{result.missingTables}</span>
                 <span className="pk-sp" />
@@ -198,7 +198,7 @@ export function TableCheck({
           {result.missingColumns > 0 && (
             <>
               <div className="dq-check-sec" data-tone="warn">
-                <Icon name="alertTriangle" size={13} />
+                <Icon name="alertTriangle" size={16} />
                 字段在表里找不到
                 <span className="cnt">{result.missingColumns}</span>
                 <span className="pk-sp" />
@@ -214,7 +214,7 @@ export function TableCheck({
 
           {tables > 0 && (
             <div className="dq-check-sec" data-tone="ok">
-              <Icon name="check" size={13} />
+              <Icon name="check" size={16} />
               其余 {tables} 张表都没问题
             </div>
           )}
@@ -226,7 +226,7 @@ export function TableCheck({
         <span className="pk-sp" />
         {result && (
           <button type="button" className="dq-btn" onClick={() => void copyReport(result)}>
-            <Icon name="file" size={12} />
+            <Icon name="file" size={16} />
             复制清单
           </button>
         )}

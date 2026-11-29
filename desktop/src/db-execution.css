@@ -115,11 +115,11 @@
 .dbx-console .dbx-execution-primary .dbx-runsplit {
   gap:0; border-radius:var(--r-control);
 }
-.dbx-execution-primary .dbx-run-action svg { width:15px; height:15px; fill:currentColor; stroke-width:1.25; }
+.dbx-execution-primary .dbx-run-action svg { width:16px; height:16px; fill:currentColor; stroke-width:1.25; }
 .dbx-console .dbx-execution-primary .dbx-stop-action[data-running] {
   color:hsl(var(--destructive-ink)); background:hsl(var(--destructive) / .10);
 }
-.dbx-execution-primary .dbx-stop-action:not([aria-busy="true"]) svg { fill:currentColor; stroke-width:0; width:14px; height:14px; }
+.dbx-execution-primary .dbx-stop-action:not([aria-busy="true"]) svg { fill:currentColor; stroke-width:0; width:16px; height:16px; }
 .dbx-console .dbx-execution-primary .dbx-stop-action[data-running]:hover:not(:disabled) { background:hsl(var(--destructive) / .18); }
 .dbx-console .dbx-execution-bar .dbx-btn[aria-pressed="true"],
 .dbx-console .dbx-execution-bar .dbx-btn[data-on="true"],

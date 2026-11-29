@@ -52,14 +52,14 @@ export function AuthDialog({
         }}
       >
         <h3>
-          <Icon name="key" size={14} /> SVN 账号
+          <Icon name="key" size={16} /> SVN 账号
         </h3>
         <div className="vc-hint">
           这台机器的 SVN 缓存里没有 <b>{host || "服务器"}</b> 的口令，输一次就记住（Windows DPAPI 加密）。
         </div>
         {error && (
           <div className="vc-alert" data-tone="bad">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span>{error}</span>
           </div>
         )}

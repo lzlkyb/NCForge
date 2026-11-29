@@ -80,7 +80,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
       <div className="bd one">
         <div className="dbx-sr-pick">
           <button type="button" className="dbx-btn" disabled={running} onClick={() => fileRef.current?.click()}>
-            <Icon name="folder" size={12} />
+            <Icon name="folder" size={16} />
             选择 .sql 文件
           </button>
           <input
@@ -108,7 +108,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
 
         {state.phase === "idle" && state.error && (
           <div className="dbx-sr-alert" data-tone="bad">
-            <Icon name="alertTriangle" size={14} />
+            <Icon name="alertTriangle" size={16} />
             <span>{state.error}</span>
           </div>
         )}
@@ -132,7 +132,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
 
         {file && conn?.env === "prod" && writes > 0 && (
           <div className="dbx-sr-alert" data-tone="warn">
-            <Icon name="alert" size={14} />
+            <Icon name="alert" size={16} />
             <span>
               生产库：脚本里有 <b>{writes}</b> 条会改数据或结构的语句。执行时每条写语句会要求确认
               （确认框里可以勾选「10 分钟内不再提醒」）。
@@ -163,13 +163,13 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
         {prog && (
           <div className="dbx-sr-prog" role="status">
             <div className="dbx-sr-progtext">
-              <Icon name="spinner" size={12} />
+              <Icon name="spinner" size={16} />
               <span>
                 {prog.done}/{prog.total} 条 · 正在执行第 {prog.line} 行
               </span>
               <span className="dbx-sp" />
               <button type="button" className="dbx-btn bad" onClick={cancel}>
-                <Icon name="stop" size={12} />
+                <Icon name="stop" size={16} />
                 停止
               </button>
             </div>
@@ -183,7 +183,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
         {outcome && file && (
           <div className="dbx-sr-result">
             <div className="dbx-sr-sum">
-              <Icon name={outcome.failures.length ? "alertTriangle" : "check"} size={14} />
+              <Icon name={outcome.failures.length ? "alertTriangle" : "check"} size={16} />
               <span>
                 执行了 <b>{outcome.done}</b>/{file.stmts.length} 条，成功{" "}
                 <b>{outcome.done - outcome.failures.length}</b> 条
@@ -196,14 +196,14 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
               <span className="dbx-sp" />
               {outcome.failures.length > 0 && (
                 <button type="button" className="dbx-btn ghost" onClick={exportFailures}>
-                  <Icon name="download" size={12} />
+                  <Icon name="download" size={16} />
                   导出失败语句
                 </button>
               )}
             </div>
             {outcome.stoppedByUser && (
               <div className="dbx-sr-alert" data-tone="warn">
-                <Icon name="alert" size={14} />
+                <Icon name="alert" size={16} />
                 <span>生产库确认被取消，后面的语句没有执行。</span>
               </div>
             )}
@@ -257,7 +257,7 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
           disabled={running || !file || hasParameters}
           onClick={() => void run()}
         >
-          <Icon name="play" size={12} />
+          <Icon name="play" size={16} />
           {state.phase === "done" ? "再跑一次" : running ? "执行中…" : "开始回放"}
         </button>
         {singleQuery && conn && !running && <>

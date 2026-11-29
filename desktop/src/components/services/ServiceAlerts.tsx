@@ -58,7 +58,7 @@ export function ServiceAlerts({
     <>
       {stale && (
         <div className="sv-alert" data-tone={stale.state === "failed" ? undefined : "warn"}>
-          <Icon name={stale.state === "failed" ? "alertTriangle" : "info"} size={14} />
+          <Icon name={stale.state === "failed" ? "alertTriangle" : "info"} size={16} />
           <span className="sv-alert-text">
             {stale.state === "failed" ? (
               <>
@@ -85,7 +85,7 @@ export function ServiceAlerts({
       )}
       {conflict && owner && (
         <div className="sv-alert">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           <span className="sv-alert-text">
             端口 {status?.port} 被 <b>{owner.name}</b>（PID {owner.pid}）占用
             {ownerIsJava
@@ -109,7 +109,7 @@ export function ServiceAlerts({
 
       {!isClientPage && status && !status.projectRoot && (
         <div className="sv-alert" data-tone="warn">
-          <Icon name="info" size={14} />
+          <Icon name="info" size={16} />
           <span className="sv-alert-text">
             还没选工程目录：服务能起来，但你改的代码<b>不会生效</b>（用的全是 NC home 里的 jar）。
           </span>

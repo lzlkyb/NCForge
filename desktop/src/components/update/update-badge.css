@@ -27,7 +27,9 @@ html[data-ui-style="glass"] .app-side .update-slot .header-badge-downloading cir
    状态直接写进 11px 文字：42% / 安装 / 重试。
    tone 只染图标：`.app-side-item:hover` 会把按钮 color 翻成前景色，挂按钮上会被 hover
    冲掉，状态色会随鼠标闪烁。 */
-.app-side-update-icon { position:relative;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px; }
+/* 槽位跟随图标档位：尺寸收口到 16/20/24 后，折叠侧栏的这一行是 20 档（原 19px 是给
+   已删除的 19px 图标留的），槽位必须同宽，否则光晕与相邻导航项差 1px。 */
+.app-side-update-icon { position:relative;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px; }
 .app-side-update[data-tone="primary"] .app-side-update-icon { color:hsl(var(--primary)); }
 .app-side-update[data-tone="success"] .app-side-update-icon { color:hsl(var(--success-ink)); }
 .app-side-update[data-tone="danger"]  .app-side-update-icon { color:hsl(var(--destructive-ink)); }

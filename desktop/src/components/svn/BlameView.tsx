@@ -17,7 +17,7 @@ export function BlameView({ title, snapshot, loading, retrying, error, onShowDif
   }, [snapshot]);
   const visible = rows.filter(row => !author || row.info.author === author);
   return <section className="vc-main vc-blame-view">
-    <div className="vc-bar"><Icon name="user" size={14} /><b>逐行追溯</b><span className="vc-path" title={title}>{title}</span><span className="vc-sp" /><button className="vc-btn" onClick={onShowDiff}>返回差异</button><button className="vc-btn" disabled={retrying} onClick={onRetry}><Icon name="refresh" size={12} className={retrying ? "animate-spin" : undefined} />重新读取</button></div>
+    <div className="vc-bar"><Icon name="user" size={16} /><b>逐行追溯</b><span className="vc-path" title={title}>{title}</span><span className="vc-sp" /><button className="vc-btn" onClick={onShowDiff}>返回差异</button><button className="vc-btn" disabled={retrying} onClick={onRetry}><Icon name="refresh" size={16} className={retrying ? "animate-spin" : undefined} />重新读取</button></div>
     {snapshot && !loading && !error && <div className="vc-blame-strip"><b>正文与作者：r{snapshot.sourceRevision}</b><span>{snapshot.encoding}</span><span>{rows.length} 行</span><select aria-label="追溯作者" value={author} onChange={event => setAuthor(event.target.value)}><option value="">所有作者</option>{[...new Set(snapshot.lines.map(line => line.author))].map(name => <option key={name} value={name}>{name || "无作者"}</option>)}</select><span className="vc-hint">点击版本号查看对应提交</span></div>}
     <div className="vc-log">
       {loading && <div className="vc-empty"><Icon name="spinner" className="animate-spin" /><span>正在读取同版本正文与逐行归属…</span></div>}

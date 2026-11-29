@@ -49,7 +49,7 @@ export function ArtifactCheck({
           onClick={onRun}
           title={disabledReason ?? "要扫整个工程树，通常 10~20 秒"}
         >
-          <Icon name="refresh" size={12} />
+          <Icon name="refresh" size={16} />
           {running ? "检查中…（约 10~20 秒）" : "检查产物"}
         </button>
       </h3>
@@ -58,7 +58,7 @@ export function ArtifactCheck({
 
       {error && (
         <div className="lnk-error">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           <span>检查失败：{error}</span>
         </div>
       )}

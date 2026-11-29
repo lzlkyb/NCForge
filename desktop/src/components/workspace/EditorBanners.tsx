@@ -46,7 +46,7 @@ export function EditorBanners({
     <>
       {active?.readOnlyReason === "mixed" && (
         <div className="wb-banner">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           混合换行：编辑器里显示的是行尾归一化成 LF 之后的内容（磁盘原文没动），
           保存会把整个文件统一成你选的那种行尾——SVN 里就是整文件 diff
           <div className="wb-banner-actions">
@@ -61,13 +61,13 @@ export function EditorBanners({
       )}
       {active?.readOnlyReason === "lossy" && (
         <div className="wb-banner" data-tone="bad">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           文件含无法无损往返的字节，保存会破坏原文件，已设为只读
         </div>
       )}
       {encodingIssue !== null && encodingIssue.path === activePath && (
         <div className="wb-banner" data-tone="bad">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           {encodingIssue.message}
           <div className="wb-banner-actions">
             <Button size="sm" variant="outline" isLoading={saveBusy} loadingText="保存中" disabled={reloadBusy} onClick={() => onSaveUtf8(encodingIssue.path)}>
@@ -78,7 +78,7 @@ export function EditorBanners({
       )}
       {conflictPath !== null && conflictPath === activePath && (
         <div className="wb-banner" data-tone="bad">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           文件在磁盘上已被其他程序修改（如 AI 或 Eclipse），未保存
           <div className="wb-banner-actions">
             <Button size="sm" variant="outline" isLoading={reloadBusy} loadingText="重新加载中" disabled={saveBusy} onClick={() => onReload(conflictPath)}>

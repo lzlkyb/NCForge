@@ -56,7 +56,7 @@ export function BlockStrip(p: BlockStripProps) {
   const reason = last?.reason ? <span className="vc-strip-reason" title={last.reason}>原因：{last.reason}</span> : null;
   const guess = info.origin.fileLevel && info.origin.touches.length > 0 ? <span className="vc-strip-dim" title="变更日志里的备份不全，没能逐行归属，按整个文件的改动记录推断">按文件推断</span> : null;
   const toggle = <button type="button" className="vc-btn vc-btn-sm vc-strip-check" data-on={info.reviewed || undefined} disabled={p.disabled} onClick={p.onToggle}
-    title={info.reviewed ? "取消这一块的已审" : "把这一块标为已审"}><Icon name="check" size={11} /><span>{info.reviewed ? "已审 · 取消" : "审过"}</span></button>;
+    title={info.reviewed ? "取消这一块的已审" : "把这一块标为已审"}><Icon name="check" size={16} /><span>{info.reviewed ? "已审 · 取消" : "审过"}</span></button>;
   const mini = p.miniOpen && <MiniDiff info={info} />;
   const reqLabel = !p.ctxReq || p.ctxReq === "-" ? info.reqs.map(p.reqName).join("、") : "";
 
@@ -66,7 +66,7 @@ export function BlockStrip(p: BlockStripProps) {
   if (state === "other") {
     const other = info.reqs.find((id) => id !== p.ctxReq) ?? info.reqs[0];
     return <div className="vc-strip" data-state="other">
-      <span className="vc-strip-main"><Icon name="alert" size={12} /><b>属于需求「{info.reqs.map(p.reqName).join("」「")}」</b>
+      <span className="vc-strip-main"><Icon name="alert" size={16} /><b>属于需求「{info.reqs.map(p.reqName).join("」「")}」</b>
         <span className="vc-strip-dim">出本需求的补丁会把这块一起带上线（NC 补丁整类替换）</span>{reason}</span>
       {other && <button type="button" className="vc-btn vc-btn-sm" onClick={() => p.onJumpReq(other)}>跳到那个需求</button>}
     </div>;

@@ -50,7 +50,7 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
   return (
     <div className="dbx-drawer">
       <div className="hd">
-        <Icon name="history" size={14} />
+        <Icon name="history" size={16} />
         执行历史
         <span className="dbx-cnt">{total}</span>
         <span className="dbx-sp" />
@@ -61,10 +61,10 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
           disabled={here.length === 0}
           aria-label="清空当前连接历史" onClick={() => setClearTarget(connId)}
         >
-          <Icon name="trash" size={13} />
+          <Icon name="trash" size={16} />
         </button>
         <button type="button" className="dbx-ibtn" aria-label="关闭历史" onClick={onClose}>
-          <Icon name="close" size={13} />
+          <Icon name="close" size={16} />
         </button>
       </div>
       <div className="flt">

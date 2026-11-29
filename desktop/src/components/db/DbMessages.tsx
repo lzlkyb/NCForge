@@ -33,7 +33,7 @@ export function DbMessages() {
     <div className="dbx-messages-heading">
       <strong>连接提醒</strong><span className="dbx-messages-count">{count} 项待处理</span>
       <button type="button" className="dbx-ibtn" aria-label={collapsed ? "展开数据库消息" : "收起数据库消息"} aria-expanded={!collapsed} aria-controls="dbx-message-list" onClick={() => setCollapsed(!collapsed)}>
-        <Icon name="chevronDown" size={14} className={collapsed ? "" : "dbx-message-chevron-open"} />
+        <Icon name="chevronDown" size={16} className={collapsed ? "" : "dbx-message-chevron-open"} />
       </button>
     </div>
     <div id="dbx-message-list" className="dbx-message-list" hidden={collapsed}>
@@ -61,11 +61,11 @@ function Message({ source, title, help, error, settingsFirst, retry, edit }: {
     finally { setBusy(false); }
   };
   const retryButton = <button type="button" className={`dbx-btn ${settingsFirst && edit ? "ghost" : "pri"}`} disabled={busy} onClick={() => void again()}>
-    <Icon name="refresh" size={13} />{busy ? "正在尝试…" : edit ? "重新连接" : "重试读取"}
+    <Icon name="refresh" size={16} />{busy ? "正在尝试…" : edit ? "重新连接" : "重试读取"}
   </button>;
   const editButton = edit && <button type="button" className={`dbx-btn ${settingsFirst ? "pri" : "ghost"}`} disabled={busy} onClick={edit}>连接设置</button>;
   return <article className="dbx-message">
-    <div className="dbx-message-symbol" aria-hidden="true"><Icon name={settingsFirst ? "key" : "plug"} size={19} /></div>
+    <div className="dbx-message-symbol" aria-hidden="true"><Icon name={settingsFirst ? "key" : "plug"} size={20} /></div>
     <div className="dbx-message-content">
       <div className="dbx-message-row">
         <div className="dbx-message-text" role="status">
@@ -77,7 +77,7 @@ function Message({ source, title, help, error, settingsFirst, retry, edit }: {
       <details className="dbx-message-details">
         <summary>诊断详情</summary>
         <div className="dbx-message-diagnostic">
-          <div className="dbx-message-diagnostic-heading"><span>连接返回的信息</span><button type="button" className="dbx-btn ghost" onClick={() => void copyText(error, () => setFeedback("诊断信息已复制"), () => setFeedback("复制未完成，可选中下方文字手动复制。"))}><Icon name="copy" size={12} />复制详情</button></div>
+          <div className="dbx-message-diagnostic-heading"><span>连接返回的信息</span><button type="button" className="dbx-btn ghost" onClick={() => void copyText(error, () => setFeedback("诊断信息已复制"), () => setFeedback("复制未完成，可选中下方文字手动复制。"))}><Icon name="copy" size={16} />复制详情</button></div>
           <p>{error}</p>
         </div>
       </details>

@@ -130,9 +130,9 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
             </>
           )}
         </div>
-        {binary && <button type="button" className="dbx-ibtn" aria-label={expanded ? "退回侧栏" : "放大"} title={expanded ? "退回侧栏 · Esc" : "放大阅读"} onClick={() => setExpanded(!expanded)}><Icon name={expanded ? "collapse" : "expand"} size={14} /></button>}
+        {binary && <button type="button" className="dbx-ibtn" aria-label={expanded ? "退回侧栏" : "放大"} title={expanded ? "退回侧栏 · Esc" : "放大阅读"} onClick={() => setExpanded(!expanded)}><Icon name={expanded ? "collapse" : "expand"} size={16} /></button>}
         <button type="button" className="dbx-ibtn" aria-label="关闭详情" title="关闭详情 · Esc" onClick={onClose}>
-          <Icon name="close" size={13} />
+          <Icon name="close" size={16} />
         </button>
       </div>
       {view!=="raw" && view!=="decoded" && <div className="dbx-detail-note" role="status">{view==="json" ? "JSON 仅格式化展示" : "· 空格　⇥ 制表符　␍ 回车　↵ 换行"}；“复制原值”保留数据库内容，“复制展示内容”只复制当前视图。</div>}
@@ -163,12 +163,12 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
 
       <div className="ft">
         <button type="button" className="dbx-btn ghost" disabled={empty || value === null} onClick={() => void copyText(text, () => toast("已复制原值", "success"), (e) => toast(`复制失败：${e}`, "error"))}>
-          <Icon name="copy" size={12} />
+          <Icon name="copy" size={16} />
           {binary && (preview && !full || full?.truncated) ? "复制原始预览" : "复制原值"}
         </button>
         {decoded && view==="decoded" && (
           <button type="button" className="dbx-btn ghost" data-on onClick={() => void copyText(decoded.text, () => toast("已复制解码结果", "success"), (e) => toast(`复制失败：${e}`, "error"))}>
-            <Icon name="copy" size={12} />
+            <Icon name="copy" size={16} />
             {decoded.complete && !full?.truncated ? "复制解码后" : "复制文本预览"}
           </button>
         )}
@@ -176,7 +176,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
           <button type="button" className="dbx-btn ghost" data-on={full ? true : undefined} disabled={loading || !!full}
             title={full?.truncated ? "已达读取上限" : "按当前结果定位这一行，取回完整值"}
             onClick={() => void loadFull()}>
-            <Icon name="download" size={12} />
+            <Icon name="download" size={16} />
             {loading ? "加载中…" : full ? (full.truncated ? "已加载（达上限）" : "已加载完整值") : "加载完整值"}
           </button>
         )}
@@ -189,7 +189,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
           <button type="button" className="dbx-btn ghost" data-on={view==="decoded" || undefined} aria-pressed={view==="decoded"}
             title={`${describeDecoded(decoded)} · 只影响这一屏，原值与复制都不变`}
             onClick={() => setView(view==="decoded" ? "raw" : "decoded")}>
-            <Icon name="code" size={12} />
+            <Icon name="code" size={16} />
             {binary ? view==="decoded" ? "Hex" : "文本" : view==="decoded" ? "看原始编码" : "解码显示"}
           </button>
         )}
@@ -200,7 +200,7 @@ export function CellDetail({ column, zh, row, value, empty, lob, sql, onClose }:
         <button type="button" className="dbx-btn ghost" data-on={expanded || undefined} aria-pressed={expanded}
           title={expanded ? "退回侧栏（Esc）" : "在大窗口里查看，读长文本更舒服"}
           onClick={() => setExpanded(!expanded)}>
-          <Icon name={expanded ? "collapse" : "expand"} size={12} />
+          <Icon name={expanded ? "collapse" : "expand"} size={16} />
           {expanded ? "退回侧栏" : "放大"}
         </button></>}
       </div>

@@ -29,8 +29,9 @@
 }
 
 .forge-controls .ui-icon { flex-shrink: 0; vertical-align: middle; }
-.forge-controls .ui-icon:is([data-icon-size="12"], [data-icon-size="13"], [data-icon-size="14"]) { stroke-width: 2.15; }
-.forge-controls .ui-icon:is([data-icon-size="18"], [data-icon-size="19"], [data-icon-size="20"]) { stroke-width: 1.85; }
+/* 旧的两条「小尺寸补粗」规则（12/13/14 → 2.15、18/19/20 → 1.85）随 2026-11-29 尺寸
+   收口删除：全站只剩 16/20/24，笔画恒为 1.33/1.67/2.0，正是 24 栅格 stroke=2 的等比
+   结果；再按档位补粗反而只有 forge 这一套比别处重，档位之间也不齐。 */
 .forge-controls .dbx-execution-primary .dbx-run-action svg { stroke-width: 1.25; }
 .forge-controls .dbx-execution-primary .dbx-stop-action:not([aria-busy="true"]) svg { stroke-width: 0; }
 

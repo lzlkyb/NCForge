@@ -73,7 +73,7 @@ export function SearchBar({
         <div className="relative flex min-w-0 flex-1 items-center rounded-md border border-input bg-background" data-focus-container>
           <Icon
             name="search"
-            size={15}
+            size={16}
             className="pointer-events-none absolute left-2.5 text-muted-foreground"
           />
           <Input
@@ -108,7 +108,7 @@ export function SearchBar({
               onClick={() => update({ query: "" })}
               className="absolute right-2 grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-secondary"
             >
-              <Icon name="close" size={12} />
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>
@@ -207,7 +207,7 @@ export function SearchBar({
       {/* 正则语法错之类就地报出来，不弹 toast（要一直看得见才改得对） */}
       {form.error && (
         <div className="qp-search-error mt-2 flex items-start gap-1.5 text-[11.5px] text-destructive-ink">
-          <Icon name="alertTriangle" size={13} className="mt-px flex-shrink-0" />
+          <Icon name="alertTriangle" size={16} className="mt-px flex-shrink-0" />
           <span className="break-all">{form.error}</span>
         </div>
       )}

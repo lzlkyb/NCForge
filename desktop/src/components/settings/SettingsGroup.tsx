@@ -37,7 +37,7 @@ export function SettingsGroup({
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="settings-group-head">
-        <Icon name="chevronRight" size={12} className="settings-group-chevron" />
+        <Icon name="chevronRight" size={16} className="settings-group-chevron" />
         <span className="settings-group-title">{title}</span>
         <span className="settings-group-sum" title={summary}>
           {summary}

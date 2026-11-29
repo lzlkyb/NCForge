@@ -170,7 +170,7 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
         onSessions={() => (sessOpen ? closeSessionPanel() : openSessionPanel(tab.connId))}
       />
       {tab.review && <div className={`dbx-review-target${reviewMismatch ? " mismatch" : ""}`} role="status">
-        <Icon name="querySource" size={14} />
+        <Icon name="querySource" size={16} />
         <span>{reviewMismatch ? "请核对复查目标" : "复查目标"} · {reviewTargetLabel(tab.review.target)}</span>
         <button type="button" className="dbx-btn ghost" onClick={() => setChangeReviewTarget(true)}>更换复查目标</button>
       </div>}

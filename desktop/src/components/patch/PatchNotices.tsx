@@ -19,13 +19,13 @@ export function PatchNotices({
     <>
       {error ? (
         <div className="pk-banner" data-tone="bad">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           <span>{String(error)}</span>
         </div>
       ) : null}
       {problems.length > 0 && (
         <div className="pk-banner" data-tone="warn">
-          <Icon name="alertTriangle" size={13} />
+          <Icon name="alertTriangle" size={16} />
           <span>{problems.map((p) => p.text).join("；")}</span>
         </div>
       )}

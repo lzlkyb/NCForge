@@ -174,7 +174,7 @@ export function LogTab() {
 
       {sourcesQ.data && !sourcesQ.data.fromConfig && (
         <div className="lg-note">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           没读到 {sourcesQ.data.configPath}，下面的文件名是按目录猜的。换版本后建议核对一下。
         </div>
       )}

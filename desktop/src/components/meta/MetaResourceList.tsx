@@ -75,7 +75,7 @@ export function MetaResourceList({ entries, projects, root, selected, search, lo
       {visible.map((row) => row.kind === "group" ? <button type="button" key={row.key} className="meta-group-head" style={{ top: row.top, height: row.height }} title={row.path ? `${row.path}\n${row.name} 工程下的 BMF 组件` : row.name}
         aria-expanded={!!search.trim() || !collapsed.has(row.key)} disabled={!!search.trim() || locked}
         onClick={() => setCollapsed((prev) => { const next = new Set(prev); if (next.has(row.key)) next.delete(row.key); else next.add(row.key); return next; })}>
-        <Icon name={collapsed.has(row.key) && !search.trim() ? "chevronRight" : "chevronDown"} size={12} /><span className="meta-group-name">{row.name}</span>
+        <Icon name={collapsed.has(row.key) && !search.trim() ? "chevronRight" : "chevronDown"} size={16} /><span className="meta-group-name">{row.name}</span>
         {row.badge && <span className="wb-project-badge" data-tone={row.badge.tone}>{row.badge.text}</span>}
         <span className="meta-group-count">{row.count}</span>
       </button> : <button type="button" key={row.entry.path} style={{ top: row.top, height: row.height }} disabled={locked}

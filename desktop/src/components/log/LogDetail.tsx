@@ -65,15 +65,15 @@ export function LogDetail({
     <div className="lg-detail">
       <div className="lg-detail-head">
         <span className="lg-detail-icon" data-sev={verdict?.severity}>
-          {meta ? <Icon name={meta.icon} size={14} /> : <Icon name="info" size={14} />}
+          {meta ? <Icon name={meta.icon} size={16} /> : <Icon name="info" size={16} />}
         </span>
         <strong>{entryTitle(entry)}</strong>
         <span className="lg-sp" />
         {entry.callId && <button type="button" className="lg-btn" disabled={tracing} aria-busy={tracing}
-          onClick={() => onTrace(entry.callId!)}><Icon name="activity" size={13} />{tracing ? "正在追踪…" : "追踪请求"}</button>}
+          onClick={() => onTrace(entry.callId!)}><Icon name="activity" size={16} />{tracing ? "正在追踪…" : "追踪请求"}</button>}
         {jump && (
           <button type="button" className="lg-btn" onClick={() => void runJump(verdict!.jump!)}>
-            <Icon name="external" size={13} />
+            <Icon name="external" size={16} />
             {jump}
           </button>
         )}
@@ -84,7 +84,7 @@ export function LogDetail({
             onClick={() => void openSqlInDb(entry.msg)}
             title="把这条 SQL 送进数据库页的新控制台"
           >
-            <Icon name="database" size={13} />
+            <Icon name="database" size={16} />
             复制到 SQL 窗口
           </button>
         )}
@@ -95,7 +95,7 @@ export function LogDetail({
           title="复制这条记录的消息"
           aria-label="复制这条记录的消息"
         >
-          <Icon name="copy" size={13} />
+          <Icon name="copy" size={16} />
         </button>
       </div>
 
@@ -145,14 +145,14 @@ export function LogDetail({
       {currentTrace && (
         <div className="lg-trace">
           <div className="lg-trace-head">
-            <Icon name="activity" size={13} />
+            <Icon name="activity" size={16} />
             <strong>同一次请求</strong>
             <span className="lg-sub">
               callid {currentTrace.callId} · {currentTrace.entries.length} 条 · {currentTrace.elapsedMs}ms
             </span>
             <span className="lg-sp" />
             <button type="button" className="lg-btn" aria-label="清除请求追踪" onClick={onClearTrace}>
-              <Icon name="close" size={12} />
+              <Icon name="close" size={16} />
             </button>
           </div>
           {currentTrace.entries.length === 0 ? (

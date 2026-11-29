@@ -171,12 +171,12 @@ export const LinkedProjectsPanel = forwardRef<
           onClick={() => void reload(true)}
           title="重新读盘解析（改过 .classpath 或覆盖表之后）"
         >
-          <Icon name="refresh" size={12} />
+          <Icon name="refresh" size={16} />
           {loading ? "读取中…" : "重新读取"}
         </button>
         {onClose && (
           <button type="button" className="lnk-ibtn" title="关闭（Esc）" aria-label="关闭" onClick={onClose}>
-            <Icon name="close" size={14} />
+            <Icon name="close" size={16} />
           </button>
         )}
       </header>
@@ -192,7 +192,7 @@ export const LinkedProjectsPanel = forwardRef<
       <div className="lnk-body" ref={bodyRef}>
         {error && (
           <div className="lnk-error">
-            <Icon name="alertTriangle" size={14} />
+            <Icon name="alertTriangle" size={16} />
             <span>{error}</span>
             <button type="button" className="lnk-btn" onClick={() => void reload(true)}>
               重试
@@ -216,7 +216,7 @@ export const LinkedProjectsPanel = forwardRef<
         <div className="lnk-anchor" ref={overridesRef}>
           {ovError && (
             <div className="lnk-error">
-              <Icon name="alertTriangle" size={14} />
+              <Icon name="alertTriangle" size={16} />
               <span>读取覆盖表失败：{ovError}（此时保存会用空白草稿覆盖现有配置，已拦住）</span>
               <button type="button" className="lnk-btn" onClick={() => void loadOverrides()}>
                 重试

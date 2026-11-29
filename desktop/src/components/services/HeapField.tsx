@@ -112,10 +112,10 @@ export function HeapField({
           ))}
         </div>
         <button type="button" className="sv-icon-btn" disabled={saving} aria-busy={saving} title="保存" onClick={submit}>
-          <Icon name={saving ? "spinner" : "check"} size={14} className={saving ? "animate-spin" : undefined} />
+          <Icon name={saving ? "spinner" : "check"} size={16} className={saving ? "animate-spin" : undefined} />
         </button>
         <button type="button" className="sv-icon-btn" disabled={saving} title="取消" onClick={() => setEditing(false)}>
-          <Icon name="close" size={14} />
+          <Icon name="close" size={16} />
         </button>
       </div>
     );

@@ -21,9 +21,9 @@ export function DevelopmentFlowProgress({ onChanged }: { onChanged?: () => void 
         cancelling={snapshot.state === "cancelling"} cancelLabel="取消流程" onCancel={() => void flow.cancel().catch(() => {})} />
     </ViewActivityContext.Provider>
     {!flow.running && <>
-      <Icon name={snapshot.state === "failed" ? "alertTriangle" : snapshot.state === "success" ? "check" : "info"} size={14} aria-hidden="true" />
+      <Icon name={snapshot.state === "failed" ? "alertTriangle" : snapshot.state === "success" ? "check" : "info"} size={16} aria-hidden="true" />
       <span className="development-phase" role="status">{snapshot.detail || snapshot.phase}</span>
-      <button type="button" className="sv-icon-btn" aria-label="关闭开发流程结果" onClick={flow.dismiss}><Icon name="close" size={13} /></button>
+      <button type="button" className="sv-icon-btn" aria-label="关闭开发流程结果" onClick={flow.dismiss}><Icon name="close" size={16} /></button>
     </>}
   </div>;
 }

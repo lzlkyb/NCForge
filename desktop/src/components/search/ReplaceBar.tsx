@@ -144,7 +144,7 @@ export function ReplaceBar({
             title="查看上次替换的结果"
             className="flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning-ink hover:bg-warning/25"
           >
-            <Icon name="alertTriangle" size={12} />
+            <Icon name="alertTriangle" size={16} />
             上次替换改写了 {form.replaceOutcome.filesChanged} 个文件 · 搜索结果已过期
           </button>
         )}
@@ -159,7 +159,7 @@ export function ReplaceBar({
         }}
       >
         <div className="flex items-center gap-2">
-          <Icon name="alertTriangle" size={17} className="text-destructive-ink" />
+          <Icon name="alertTriangle" size={20} className="text-destructive-ink" />
           <h3 className="text-base font-semibold">全部替换</h3>
         </div>
 
@@ -214,7 +214,7 @@ export function ReplaceBar({
               <div className="mt-3 max-h-32 overflow-auto rounded-lg border border-border px-3 py-2 text-[12px]">
                 {plan.top.map((f) => (
                   <div key={`${f.project ?? ""}\u0000${f.path}`} className="flex items-center gap-2 py-0.5">
-                    <Icon name="file" size={12} className="flex-shrink-0 text-primary" />
+                    <Icon name="file" size={16} className="flex-shrink-0 text-primary" />
                     <span className="truncate font-mono">{f.path}</span>
                     {f.project && (
                       <span className="flex-shrink-0 rounded bg-muted px-1 text-[11px] text-muted-foreground">{f.project}</span>
@@ -244,7 +244,7 @@ export function ReplaceBar({
 
             {error && (
               <div className="mt-3 flex items-start gap-1.5 text-[12px] text-destructive-ink">
-                <Icon name="alertTriangle" size={13} className="mt-0.5 flex-shrink-0" />
+                <Icon name="alertTriangle" size={16} className="mt-0.5 flex-shrink-0" />
                 <span className="break-all">{error}</span>
               </div>
             )}

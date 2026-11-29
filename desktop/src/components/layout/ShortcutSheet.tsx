@@ -144,7 +144,7 @@ export function ShortcutSheet() {
           </button>
         </div>
         <div className="flex items-center gap-2 rounded-md border border-border bg-card px-2 text-muted-foreground focus-within:border-ring">
-          <Icon name="search" size={14} aria-hidden="true" />
+          <Icon name="search" size={16} aria-hidden="true" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -160,7 +160,7 @@ export function ShortcutSheet() {
               className="grid h-5 w-5 place-items-center rounded hover:bg-accent"
               onClick={() => setQuery("")}
             >
-              <Icon name="close" size={13} aria-hidden="true" />
+              <Icon name="close" size={16} aria-hidden="true" />
             </button>
           )}
         </div>

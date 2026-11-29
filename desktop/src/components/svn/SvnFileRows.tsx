@@ -48,7 +48,7 @@ const SvnFileRow = memo(function SvnFileRow({ it, isSelected, isTabStop, done, i
           <span className="vc-fn">{name}</span>
           {rowExtra?.(it)}
           {!done && isOutdated && <span className="vc-commit-review" data-outdated>需重审</span>}
-          {done && !rowExtra && <span className="vc-reviewed-mark" title="已审查" aria-label="已审查"><Icon name="check" size={12} /></span>}
+          {done && !rowExtra && <span className="vc-reviewed-mark" title="已审查" aria-label="已审查"><Icon name="check" size={16} /></span>}
           <span className="vc-badge vc-badge-label" data-st={letterTone(it.letter)} title={`SVN ${it.letter} · ${svnStatusLabel[it.letter]}`}>{svnStatusLabel[it.letter]}</span>
         </span>
         {(dir || sort === "mtime") && <span className="vc-file-line">
@@ -94,7 +94,7 @@ export function SvnFileRows({ group, closed, onToggleGroup, selected, tabStop, r
   return <div className="vc-file-group">
     <div className="vc-group-head">
       <SvnCheckbox label={`选择${title ? "需求" : "模块"} ${label}`} checked={eligible.length > 0 && count === eligible.length} mixed={count > 0 && count < eligible.length} disabled={busy || !eligible.length} onChange={toggleGroup} />
-      <button type="button" className="vc-grp" data-closed={closed || undefined} aria-expanded={!closed} onClick={onToggleGroup}><Icon name="chevronDown" size={12} /><span className="vc-grp-name" data-muted={muted || undefined} title={label}>{label}</span>{headExtra && <span className="vc-grp-tags">{headExtra}</span>}<span className="n">{group.items.length}</span></button>
+      <button type="button" className="vc-grp" data-closed={closed || undefined} aria-expanded={!closed} onClick={onToggleGroup}><Icon name="chevronDown" size={16} /><span className="vc-grp-name" data-muted={muted || undefined} title={label}>{label}</span>{headExtra && <span className="vc-grp-tags">{headExtra}</span>}<span className="n">{group.items.length}</span></button>
       {headAction}
     </div>
     {!closed && group.items.map(it => {

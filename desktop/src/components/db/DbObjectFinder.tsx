@@ -89,7 +89,7 @@ export function DbObjectFinder({ connId, onClose }: { connId:string|null; onClos
     }} />
     <p className="dbx-muted">{connOf(scope)?.name} · {rt.tables ? `${names.length} 个已加载对象` : "仅搜索本机缓存，清单可能不完整"} · 显示前 80 项</p>
     <button type="button" className="dbx-btn" disabled={loading || !scope} onClick={() => void load()}>{loading ? "加载中…" : "加载此连接对象"}</button>
-    {objectState.loading && <p role="status"><Icon name="spinner" size={12} />读取对象清单；已缓存的表仍可使用…</p>}
+    {objectState.loading && <p role="status"><Icon name="spinner" size={16} />读取对象清单；已缓存的表仍可使用…</p>}
     {objectState.error && <div className="dbx-err" role="alert">对象清单读取失败：{objectState.error}<button type="button" className="dbx-btn" onClick={()=>setObjects(v=>({...v,revision:v.revision+1}))}>重新读取</button></div>}
     <div id="dbx-object-options" className="dbx-object-options" role="listbox" aria-label="数据库对象结果">{hits.map((t,i) => <button key={`${t.kind}:${t.name}`} id={`dbx-object-${i}`} role="option" type="button" aria-selected={chosen?.name === t.name && chosen?.kind === t.kind} onClick={() => setIndex(i)} onDoubleClick={() => void pick("data",t)}><strong>{t.name.toLowerCase()}</strong><span>{t.zh}</span><small>{[conn?.name, schema ?? conn?.user, conn && ENV_LABEL[conn.env], t.kind, t.reason].filter(Boolean).join(" · ")}</small></button>)}</div>
     {!hits.length && !objectState.loading && !objectState.error && <p>没有匹配对象，可加载当前连接或换一个关键词。</p>}

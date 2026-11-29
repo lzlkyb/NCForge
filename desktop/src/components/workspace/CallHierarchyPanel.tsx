@@ -59,7 +59,7 @@ function Section({
           title={`${it.path ?? "jar 内"} : ${it.line}`}
           onClick={() => openCallItem(it)}
         >
-          <Icon name="gitBranch" size={14} className="wb-prow-info" />
+          <Icon name="gitBranch" size={16} className="wb-prow-info" />
           <span className="wb-prow-msg">
             {it.name}
             {it.detail && <span className="wb-diag-path"> {it.detail}</span>}

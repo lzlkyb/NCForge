@@ -159,7 +159,7 @@ export function GenerateDialog({ open, onClose }: Props) {
       className="w-full max-w-lg rounded-[var(--r-card)] modal-surface p-5"
     >
       <h4 className="mb-1 flex items-center gap-2 text-base font-semibold">
-        <Icon name="sparkles" size={18} className="text-muted-foreground" />
+        <Icon name="sparkles" size={20} className="text-muted-foreground" />
         生成代码
       </h4>
       <p className="mb-3 text-sm text-muted-foreground">

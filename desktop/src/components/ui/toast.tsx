@@ -252,7 +252,7 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
       <span
         className={`grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg ${variantIconBoxes[item.variant]}`}
       >
-        <Icon name={variantIcons[item.variant]} size={15} />
+        <Icon name={variantIcons[item.variant]} size={16} />
       </span>
       <span className="min-w-0 flex-1 break-words py-1 leading-snug">{item.message}</span>
       {item.action && (
@@ -276,7 +276,7 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
         className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         aria-label="关闭"
       >
-        <Icon name="close" size={12} />
+        <Icon name="close" size={16} />
       </button>
       {/* CSS 与 JS 共用暂停条件，剩余时间不会在阅读通知时悄悄流逝。
           错误常驻、没有计时，也就不画这条进度线（否则它停满格会骗人）。 */}

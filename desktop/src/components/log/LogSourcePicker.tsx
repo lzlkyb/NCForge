@@ -42,7 +42,7 @@ export function LogSourcePicker({ groups, loggers, onToggle, onClear }: {
       <Menu portal align="left" width="w-72 max-w-[calc(100vw-8px)]"
         trigger={(open, toggle) => <button type="button" className="lg-chip" aria-haspopup="menu"
           aria-expanded={open} onClick={toggle}>
-          更多来源<Icon name="chevronDown" size={12} />
+          更多来源<Icon name="chevronDown" size={16} />
         </button>}>
         {(close) => <>
           <div className="p-1">
@@ -53,7 +53,7 @@ export function LogSourcePicker({ groups, loggers, onToggle, onClear }: {
           <p className="px-2.5 py-1 text-xs text-muted-foreground">可多选；已选 {loggers.length} 个</p>
           {matching.length ? matching.map((group) => <MenuItem key={group.name} active={loggers.includes(group.name)} checked={loggers.includes(group.name)}
             label={<span className="min-w-0 truncate">{group.name}{loggers.includes(group.name) && <span className="sr-only">，已选择</span>}</span>}
-            trailing={loggers.includes(group.name) ? <Icon name="check" size={13} /> : <span className="text-xs text-muted-foreground">{group.files.length} 文件</span>}
+            trailing={loggers.includes(group.name) ? <Icon name="check" size={16} /> : <span className="text-xs text-muted-foreground">{group.files.length} 文件</span>}
             onClick={() => onToggle(group.name)} />)
             : <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">没有匹配的日志来源</p>}
           <MenuItem label="完成" onClick={close} />

@@ -97,7 +97,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           title={`继续运行到下一个断点（${keys.resume}）`}
           onClick={() => void resumeDebug()}
         >
-          <Icon name="play" size={12} />
+          <Icon name="play" size={16} />
           继续
           <kbd>{keys.resume}</kbd>
         </button>
@@ -108,7 +108,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           title={`步过：执行完当前行（${keys.over}）`}
           onClick={() => void stepDebug("over")}
         >
-          <Icon name="stepOver" size={12} />
+          <Icon name="stepOver" size={16} />
           步过
           <kbd>{keys.over}</kbd>
         </button>
@@ -119,7 +119,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           title={`步入：进入被调用方法（${keys.into}）`}
           onClick={() => void stepDebug("into")}
         >
-          <Icon name="stepInto" size={12} />
+          <Icon name="stepInto" size={16} />
           步入
           <kbd>{keys.into}</kbd>
         </button>
@@ -130,7 +130,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           title={`步出：执行完当前方法（${keys.out}）`}
           onClick={() => void stepDebug("out")}
         >
-          <Icon name="stepOut" size={12} />
+          <Icon name="stepOut" size={16} />
           步出
           <kbd>{keys.out}</kbd>
         </button>
@@ -147,7 +147,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           }
           onClick={() => void pauseDebug()}
         >
-          <Icon name="pause" size={12} />
+          <Icon name="pause" size={16} />
           暂停
         </button>
         <button
@@ -158,7 +158,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
           title={attached ? "调试控制台：对当前暂停帧试算表达式" : "附加调试器后可用"}
           onClick={() => setConsoleOpen((v) => !v)}
         >
-          <Icon name="terminal" size={12} />
+          <Icon name="terminal" size={16} />
           控制台
           {snap.console.length > 0 ? <span className="dbg-btn-count">{snap.console.length}</span> : null}
         </button>
@@ -174,7 +174,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
             title={`断开${debugTargetLabel(snap.target)}调试适配器（进程继续运行）`}
             onClick={detach}
           >
-            {snap.busy === "detach" ? <Icon name="spinner" size={12} className="animate-spin" /> : null}
+            {snap.busy === "detach" ? <Icon name="spinner" size={16} className="animate-spin" /> : null}
             断开
           </button>
         ) : showLocalAttach ? (
@@ -185,7 +185,7 @@ export function DebugPanel({ onOpenAt }: { onOpenAt: (path: string, line: number
             title={`要求${debugTargetLabel(snap.target)}以「调试模式」启动，且代码智能已就绪`}
             onClick={attach}
           >
-            {snap.busy === "attach" ? <Icon name="spinner" size={12} className="animate-spin" /> : <Icon name="bug" size={12} />}
+            {snap.busy === "attach" ? <Icon name="spinner" size={16} className="animate-spin" /> : <Icon name="bug" size={16} />}
             {snap.busy === "attach" ? "附加中…" : "附加调试器"}
           </button>
         ) : null}

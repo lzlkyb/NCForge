@@ -92,7 +92,7 @@ export function ServiceConfig({
     <>
       {probe.error && (
         <div className="sv-alert" data-tone="warn">
-          <Icon name="info" size={14} />
+          <Icon name="info" size={16} />
           <span className="sv-alert-text">
             找不到 NC 安装目录：{String(probe.error)}（到设置 → 开发 →「NC 环境」里配置，可自动探测）
           </span>

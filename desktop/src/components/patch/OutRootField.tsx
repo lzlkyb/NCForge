@@ -80,7 +80,7 @@ export function OutRootField({
         ariaLabel="指定编译产物根"
       >
         <div className="flex items-center gap-2">
-          <Icon name="package" size={15} />
+          <Icon name="package" size={16} />
           <h2 className="text-sm font-semibold">指定编译产物根</h2>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">

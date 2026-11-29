@@ -28,7 +28,7 @@ const TableTabGlyph = memo(function TableTabGlyph({ tab }: { tab: TableTab }) {
   const name = tab.table.toUpperCase();
   const kind = tables?.find(table => table.name.toUpperCase() === name)?.kind ?? "TABLE";
   const { icon, tone } = tab.otype ? objectSpec(tab.otype) : tableSpec(kind);
-  return <Icon name={icon} tone={tone} size={13} aria-hidden="true" />;
+  return <Icon name={icon} tone={tone} size={16} aria-hidden="true" />;
 });
 
 /**
@@ -190,7 +190,7 @@ export function DbDocTabs() {
                   onDragEnd={endDrag}
                 >
                 {c && <span className={`dbx-tab-env e-${c.env}`} aria-hidden="true" />}
-                {t.kind === "table" ? <TableTabGlyph tab={t} /> : <Icon name={icon} size={13} />}
+                {t.kind === "table" ? <TableTabGlyph tab={t} /> : <Icon name={icon} size={16} />}
                 {dirty > 0 && <span className="dbx-dirty-dot" role="img" aria-label={`有 ${dirty} 处未写回的改动`} title={`有 ${dirty} 处未写回的改动`} />}
                 <span className="wb-tab-name">
                   {label}
@@ -209,14 +209,14 @@ export function DbDocTabs() {
                     void close(t.id);
                   }}
                 >
-                  <Icon name="close" size={12} />
+                  <Icon name="close" size={16} />
                 </button>
               </div>
             );
           })}
           {db.tabs.length === 0 && (
             <div id="dbx-tab-empty" role="tab" tabIndex={0} aria-selected={docOpen} aria-controls="dbx-panel-empty" className="wb-tab" data-active={docOpen || undefined} onClick={() => dock?.showDocument()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dock?.showDocument(); } }}>
-              <Icon name="database" size={13} />
+              <Icon name="database" size={16} />
               <span className="wb-tab-name">数据库</span>
             </div>
           )}
@@ -237,7 +237,7 @@ export function DbDocTabs() {
             dock?.showDocument();
           }}
         >
-          <Icon name="plus" size={14} />
+          <Icon name="plus" size={16} />
         </button>
       </div>
     </DockRegion>

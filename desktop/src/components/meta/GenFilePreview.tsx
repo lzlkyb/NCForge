@@ -32,9 +32,9 @@ export function GenFilePreview({ active, plan, prefs, status, snapshot, detail, 
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); toast("已复制", "success"); } catch { toast("复制失败，剪贴板不可用", "error"); } };
   const scrollKey = `${active.id}:${prefs.pane}`;
   return <section className="gen-preview" aria-label="产物预览">
-    <header className="gen-preview-head"><Icon name={active.kind === "ddl" ? "database" : "file"} size={15} /><strong>{active.name}</strong>
+    <header className="gen-preview-head"><Icon name={active.kind === "ddl" ? "database" : "file"} size={16} /><strong>{active.name}</strong>
       <span className={`gen-file-status is-${status?.status ?? "unknown"}`}>{GENERATION_STATUSES[status?.status ?? ""] ?? "待检查"}</span>
-      <small>{active.encoding} · {active.eol}</small><Button size="sm" variant="ghost" onClick={() => void copy(active.text)}><Icon name="copy" size={13} />复制内容</Button></header>
+      <small>{active.encoding} · {active.eol}</small><Button size="sm" variant="ghost" onClick={() => void copy(active.text)}><Icon name="copy" size={16} />复制内容</Button></header>
     <button className="gen-preview-path" type="button" title={`复制完整路径：${fullPath}`} onClick={() => void copy(fullPath)}>{fullPath}</button>
     <nav className="gen-preview-tabs" aria-label="预览内容">{([['content', '生成内容'], ['diff', '与现有文件比较'], ['sources', '来源与依赖']] as const).map(([pane, label]) =>
       <button type="button" key={pane} disabled={disabled} aria-pressed={prefs.pane === pane} onClick={() => onPreferences({ pane })}>{label}</button>)}</nav>
@@ -45,7 +45,7 @@ export function GenFilePreview({ active, plan, prefs, status, snapshot, detail, 
       })} />覆盖这个文件并备份</label>}</div>}
     {prefs.pane === "sources" ? <div className="gen-sources">
       <h3>来自当前 BMF</h3>{active.sourceRefs.length ? active.sourceRefs.map((id) => { const source = generationSource(detail, id); return <div key={id}>
-        {source && onLocate ? <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onLocate(source.selection)}><Icon name="layers" size={13} />{source.label}</Button> : <code>{source?.label || id}</code>}</div>; }) : <p>此产物由组件整体生成。</p>}
+        {source && onLocate ? <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onLocate(source.selection)}><Icon name="layers" size={16} />{source.label}</Button> : <code>{source?.label || id}</code>}</div>; }) : <p>此产物由组件整体生成。</p>}
       <h3>依赖产物</h3>{active.dependsOn.length ? active.dependsOn.map((id) => { const dep = plan.artifacts.find((a) => a.id === id); const chosen = prefs.selected?.includes(id); return <div key={id} className="gen-dependency"><span>{dep?.name || id}</span><small>{chosen ? "已选中" : "未选中，请核对目标工程"}</small>
         {dep && !chosen && <Button size="sm" variant="outline" disabled={disabled} onClick={() => onPreferences({ selected: [...(prefs.selected ?? []), id] })}>同时选择</Button>}</div>; }) : <p>没有声明产物依赖。</p>}
       {active.kind === "registry" && <p className="gen-protection">这是注册建议清单。菜单和模板等注册操作由后续发布流程处理。</p>}

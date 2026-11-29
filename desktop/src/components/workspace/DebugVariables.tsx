@@ -86,7 +86,7 @@ function VarRow({
           onClick={toggle}
         >
           <span className="dbg-var-chev">
-            {canExpand ? <Icon name={open ? "chevronDown" : "chevronRight"} size={12} /> : null}
+            {canExpand ? <Icon name={open ? "chevronDown" : "chevronRight"} size={16} /> : null}
           </span>
           <span className="dbg-var-name">{v.name}</span>
           <span className="dbg-var-eq">=</span>
@@ -94,7 +94,7 @@ function VarRow({
           {v.type && <span className="dbg-var-type">{v.type}</span>}
         </button>
         <button type="button" className="dbg-icon-btn dbg-var-edit" title="改写这个变量的值" onClick={beginEdit}>
-          <Icon name="edit" size={10} />
+          <Icon name="edit" size={16} />
         </button>
         {canWatch && (
           <button
@@ -103,7 +103,7 @@ function VarRow({
             title={`观察字段 ${v.name} 的读写：被访问或改写时停下`}
             onClick={watch}
           >
-            <Icon name="eye" size={10} />
+            <Icon name="eye" size={16} />
           </button>
         )}
       </div>

@@ -108,7 +108,7 @@ export function DebugWatchpoints() {
             toast(`已清除 ${n} 个观察点`, "success");
           }}
         >
-          <Icon name="trash" size={12} />
+          <Icon name="trash" size={16} />
         </button>
       </div>
 
@@ -163,7 +163,7 @@ export function DebugWatchpoints() {
                   title="编辑条件 / 命中次数"
                   onClick={() => setEditing(editing === w.dataId ? null : w.dataId)}
                 >
-                  <Icon name="edit" size={11} />
+                  <Icon name="edit" size={16} />
                 </button>
                 <button
                   type="button"
@@ -174,7 +174,7 @@ export function DebugWatchpoints() {
                     if (editing === w.dataId) setEditing(null);
                   }}
                 >
-                  <Icon name="close" size={11} />
+                  <Icon name="close" size={16} />
                 </button>
               </div>
               {editing === w.dataId && (

@@ -32,13 +32,13 @@ export function MetaInspector({ detail, sourceSha = detail.sha256, selection, is
   });
   const deleteButton = id && (!relation || relationEditable) ? <fieldset disabled={locked} className="meta-edit-fields"><MetaDeleteButton path={detail.path} sha={detail.sha256} id={id} what={`${label.slice(0, 2)} ${name}`} onDone={onEdited} onReload={onReload ?? onEdited} onStage={onStage} /></fieldset> : null;
   return <div className="meta-property-inspector">
-    <header><div><span>{label}</span><h3>{name}</h3></div><Icon name={attr ? "symbolField" : relation ? "arrowRight" : en ? "javaEnum" : "layers"} size={19} /></header>
+    <header><div><span>{label}</span><h3>{name}</h3></div><Icon name={attr ? "symbolField" : relation ? "arrowRight" : en ? "javaEnum" : "layers"} size={20} /></header>
     <div className="meta-inspector-actions">
-      {attr && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("field")}><Icon name="edit" size={13} />编辑字段</button>}
-      {selection.kind === "entity" && <><button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("entity")}><Icon name="edit" size={13} />编辑实体</button>
+      {attr && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("field")}><Icon name="edit" size={16} />编辑字段</button>}
+      {selection.kind === "entity" && <><button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("entity")}><Icon name="edit" size={16} />编辑实体</button>
         <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("copy")}>复制实体</button></>}
-      {en && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("enum")}><Icon name="edit" size={13} />编辑枚举</button>}
-      {relationEditable && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("relation")}><Icon name="edit" size={13} />编辑关系</button>}
+      {en && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("enum")}><Icon name="edit" size={16} />编辑枚举</button>}
+      {relationEditable && <button type="button" className="meta-link" disabled={locked} onClick={() => onEdit("relation")}><Icon name="edit" size={16} />编辑关系</button>}
       {deleteButton}
     </div>
     {attr ? <>
@@ -56,7 +56,7 @@ export function MetaInspector({ detail, sourceSha = detail.sha256, selection, is
             if (target) onSelect(field ? { kind: "attr", entityId: target.id, attrId: field.id } : { kind: "entity", entityId: target.id });
             else if (reference) onSelect({ kind: "reference", referenceId: reference.id });
             else if (itf) onSelect({ kind: "interface", interfaceId: itf.id });
-          }}>{target?.displayName || target?.name || reference?.displayName || reference?.name || itf?.displayName || itf?.name || end.id}{field ? ` / ${field.name}` : ""}<Icon name="arrowRight" size={12} /></button></div>;
+          }}>{target?.displayName || target?.name || reference?.displayName || reference?.name || itf?.displayName || itf?.name || end.id}{field ? ` / ${field.name}` : ""}<Icon name="arrowRight" size={16} /></button></div>;
         })}<KV label="来源多重性" value={relation.sourceConstraint} /><KV label="目标多重性" value={relation.targetConstraint} /><KV label="接口实现类" value={relation.implementationClass} /></Group>
         {!relationEditable && <p className="meta-note">此关系类型的写入语义尚未验证，保留原文只读。</p>}
     </> : en ? <><Group title="枚举定义"><KV label="技术名" value={en.name} mono /><KV label="类型" value={en.typeName} /><KV label="类名" value={en.fullClass} mono /></Group><Group title={`枚举值 · ${en.items.length}`}>{en.items.map((item) => <KV key={item.id} label={item.value} value={item.display} />)}</Group></>

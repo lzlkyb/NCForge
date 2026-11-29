@@ -17,7 +17,7 @@ export function TreeQuickFilter({ root, onNavigate }: { root: string; onNavigate
   }, [state.open]);
   if (!state.open) return null;
   return <div className="wb-tree-quick-filter">
-    <div data-focus-container><Icon name="filter" size={14} /><input ref={input} aria-label="过滤资源树" placeholder="文件名或包名" value={state.text}
+    <div data-focus-container><Icon name="filter" size={16} /><input ref={input} aria-label="过滤资源树" placeholder="文件名或包名" value={state.text}
       onChange={event => store.set({ text: event.target.value })}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;

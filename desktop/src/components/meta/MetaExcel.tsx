@@ -139,7 +139,7 @@ export function MetaExcel({
       <section className="meta-excel-card">
         <div className="meta-excel-head">
           <h4 className="meta-section-title">
-            <Icon name="download" size={13} /> 导出字段模板
+            <Icon name="download" size={16} /> 导出字段模板
           </h4>
           <span className="meta-excel-kind">自有模板 · 非官方 PDM</span>
         </div>
@@ -175,7 +175,7 @@ export function MetaExcel({
       <section className="meta-excel-card">
         <div className="meta-excel-head">
           <h4 className="meta-section-title">
-            <Icon name="upload" size={13} /> 导入预览
+            <Icon name="upload" size={16} /> 导入预览
           </h4>
           <span className="meta-excel-kind">逐条 diff 后才写入</span>
         </div>

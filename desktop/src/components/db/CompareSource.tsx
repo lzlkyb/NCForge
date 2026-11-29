@@ -19,7 +19,7 @@ export function CompareSource({ snapshot, side, expanded=false }: { snapshot:Res
 export function CompareSourceDialog({ before, after, open, onClose }: { before?:ResultSnapshot|null; after?:ResultSnapshot; open:boolean; onClose:()=>void }) {
   const title=after ? "比较来源" : "对照来源";
   return <Modal open={open} onClose={onClose} ariaLabel={title} className="modal-surface dbx-compare-source-dialog">
-    <div className="dbx-compare-source-heading"><h2>{title}</h2><button type="button" className="dbx-ibtn" aria-label="关闭来源" onClick={onClose}><Icon name="close" size={14} /></button></div>
+    <div className="dbx-compare-source-heading"><h2>{title}</h2><button type="button" className="dbx-ibtn" aria-label="关闭来源" onClick={onClose}><Icon name="close" size={16} /></button></div>
     {before && <CompareSource snapshot={before} side="A" expanded />}
     {after && <CompareSource snapshot={after} side="B" expanded />}
     <p>固定和比对均使用全部已加载数据，包含隐藏列；对照仅保留在本次工作台。</p>

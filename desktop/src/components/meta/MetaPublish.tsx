@@ -57,10 +57,10 @@ export function MetaPublish({ component, module, path }: { component: string; mo
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => void run()} disabled={busy} isLoading={busy} loadingText="探测中…">
-            <Icon name="refresh" size={13} /> 重新探测
+            <Icon name="refresh" size={16} /> 重新探测
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void copy(probe?.manual ?? "", "操作手册")} disabled={!probe}>
-            <Icon name="copy" size={13} /> 复制手册
+            <Icon name="copy" size={16} /> 复制手册
           </Button>
         </div>
       </div>

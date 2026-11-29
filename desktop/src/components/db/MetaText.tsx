@@ -47,10 +47,10 @@ export function MetaText({ tab }: { tab: TableTab }) {
   const refresh = () => { dropDdl(key); setRequest(v=>({...v,ddl:null,err:null,revision:v.revision+1})); };
   if (err) return <div className="dbx-err">{err}<button type="button" className="dbx-btn" onClick={()=>setRequest(v=>({...v,revision:v.revision+1}))}>重新读取</button></div>;
   if (tab.sub === "ddl") {
-    if (ddl === null) return <div className="dbx-empty"><Icon name="spinner" size={18} />读取中…</div>;
+    if (ddl === null) return <div className="dbx-empty"><Icon name="spinner" size={20} />读取中…</div>;
     return <SqlCodeViewer key={`${tab.id}:${tab.table}`} text={ddl} connId={tab.connId} label="对象定义" source="DBMS_METADATA.GET_DDL · 已去掉存储参数，复制保留返回原文" onRefresh={refresh} />;
   }
-  if (!idx) return <div className="dbx-empty"><Icon name="spinner" size={18} />读取中…</div>;
+  if (!idx) return <div className="dbx-empty"><Icon name="spinner" size={20} />读取中…</div>;
   return (
     <div className="dbx-meta">
       {selectedIndex && <section className="dbx-index-detail" aria-label="索引详情"><strong>{selectedIndex}</strong><ol>{idx.find(item=>item.name===selectedIndex)?.columns.split(",").map((column,index)=><li key={index}>{column.trim()}</li>)}</ol><button type="button" className="dbx-btn" onClick={()=>void copyText(idx.find(item=>item.name===selectedIndex)?.columns ?? "",()=>toast("已复制索引字段","success"),()=>toast("复制失败","error"))}>复制字段列表</button> <button type="button" className="dbx-btn" onClick={()=>patchTab(tab.id,{sub:"struct"})}>查看表结构</button> <button type="button" className="dbx-btn" disabled={indexLoading} onClick={()=>void readIndex(selectedIndex)}>{indexLoading ? "读取中…" : "查看索引定义"}</button>{indexDdl?.name === selectedIndex && <CodePreview text={indexDdl.text} label="索引定义" connId={tab.connId}/>}</section>}

@@ -179,7 +179,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
         title="跨连接收藏：点击收起 / 展开"
         onClick={toggleOpen}
       >
-        <Icon name={expanded ? "chevronDown" : "chevronRight"} size={11} />
+        <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
         收藏
         <span className="dbx-cnt">{q ? shown.length : visible.length}</span>
       </button>
@@ -213,7 +213,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
                 setMenu({ x: r.left + 12, y: r.bottom, items: menuItems(f) });
               }}
             >
-              <Icon name={spec.icon} tone={spec.tone} size={12} />
+              <Icon name={spec.icon} tone={spec.tone} size={16} />
               <span className="nm">{label}</span>
               <span className="dbx-fav-conn">
                 <EnvDot env={conn.env} />

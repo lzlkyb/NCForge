@@ -10,7 +10,7 @@ export function ServiceDrawerPanel({ title, onClose, children }: { title: string
     return () => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); };
   }, []);
   return <aside className="sc-drawer" aria-label={title} onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-modal="true"]')) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-    <div className="sc-drawer-head"><strong>{title}</strong><button type="button" ref={closeRef} className="sv-icon-btn" aria-label="关闭服务详情" onClick={onClose}><Icon name="close" size={15} /></button></div>
+    <div className="sc-drawer-head"><strong>{title}</strong><button type="button" ref={closeRef} className="sv-icon-btn" aria-label="关闭服务详情" onClick={onClose}><Icon name="close" size={16} /></button></div>
     <div className="sc-drawer-body">{children}</div>
   </aside>;
 }

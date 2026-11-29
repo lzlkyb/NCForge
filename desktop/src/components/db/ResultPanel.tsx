@@ -72,7 +72,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
       const kindLabel = r.kind === "rows" ? `查询 ${r.index}` : `语句 ${r.index}`;
       return { id: r.id, title: r.sql, label: <>
         {dirty > 0 && <span className="dbx-dirty-dot" role="img" aria-label={`有 ${dirty} 处未写回的改动`} title={`有 ${dirty} 处未写回的改动`} />}
-        <Icon name={r.cancelled ? "stop" : r.kind === "error" ? "alert" : r.kind === "rows" ? "database" : "check"} size={13} />
+        <Icon name={r.cancelled ? "stop" : r.kind === "error" ? "alert" : r.kind === "rows" ? "database" : "check"} size={16} />
         {r.pinned && <span className="dbx-cnt">已固定</span>}
         {name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{kindLabel}</span></> : kindLabel}
         {table && <span className="dbx-result-tab-table">{table}</span>}
@@ -82,10 +82,10 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
     }),
     ...pending.map(r => {
       const name = statementTitle(r.sql);
-      return { id: r.id, title: r.sql, label: <><Icon name={r.state === "running" ? "spinner" : r.state === "skipped" ? "stop" : "clock"} size={13} />{name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{`查询 ${r.index}`}</span></> : `查询 ${r.index}`}<span className="dbx-cnt">{r.state === "running" ? "执行中" : r.state === "skipped" ? "未执行" : "等待"}</span></> };
+      return { id: r.id, title: r.sql, label: <><Icon name={r.state === "running" ? "spinner" : r.state === "skipped" ? "stop" : "clock"} size={16} />{name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{`查询 ${r.index}`}</span></> : `查询 ${r.index}`}<span className="dbx-cnt">{r.state === "running" ? "执行中" : r.state === "skipped" ? "未执行" : "等待"}</span></> };
     }),
-    ...(tab.plan ? [{ id: "plan", label: <><Icon name="activity" size={13} />执行计划</> }] : []),
-    { id: "output", label: <><Icon name="terminal" size={13} />输出{tab.output.length > 0 && <span className="dbx-cnt">{tab.output.length}</span>}</> },
+    ...(tab.plan ? [{ id: "plan", label: <><Icon name="activity" size={16} />执行计划</> }] : []),
+    { id: "output", label: <><Icon name="terminal" size={16} />输出{tab.output.length > 0 && <span className="dbx-cnt">{tab.output.length}</span>}</> },
   ];
   const release = async () => {
     const count = pendingForTab(tab.id);
@@ -117,15 +117,15 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
           title={pendingResultEdits(tab.id, cur.id) ? "写回或撤销改动后可固定结果" : cur.pinned ? "取消固定结果" : "固定已读取的查询结果"}
           disabled={isRunning(tab) || cur.loadingMore || pendingResultEdits(tab.id, cur.id) > 0}
           onClick={() => patchTab<SqlTab>(tab.id, { results: tab.results.map(result => result.id === cur.id ? { ...result, pinned: !result.pinned } : result) })}>
-          <Icon name="pin" size={14} /></button>}
+          <Icon name="pin" size={16} /></button>}
         {layout === "tabs" && selectedResult && onLocate && <button type="button" className="dbx-ibtn"
           aria-label={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`} title={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`}
-          onClick={() => onLocate(selectedResult.startLine ?? 1)}><Icon name="locateSql" size={14} /></button>}
+          onClick={() => onLocate(selectedResult.startLine ?? 1)}><Icon name="locateSql" size={16} /></button>}
         {options.length > 1 && <div className="dbx-result-layout" role="group" aria-label="结果布局">{(["tabs", "dual"] as const).map(mode => {
           const label = mode === "tabs" ? "标签" : "双栏";
-          return <button key={mode} type="button" aria-label={label} title={label} aria-pressed={layout === mode} onClick={() => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] })}><Icon name={mode === "tabs" ? "panel" : "columns"} size={13} /></button>;
+          return <button key={mode} type="button" aria-label={label} title={label} aria-pressed={layout === mode} onClick={() => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] })}><Icon name={mode === "tabs" ? "panel" : "columns"} size={16} /></button>;
         })}</div>}
-        {tab.results.length > 0 && <button type="button" className="dbx-ibtn" disabled={isRunning(tab)} aria-label="释放查询结果" title="释放已读取结果，保留 SQL 和事务" onClick={() => void release()}><Icon name="close" size={14}/></button>}
+        {tab.results.length > 0 && <button type="button" className="dbx-ibtn" disabled={isRunning(tab)} aria-label="释放查询结果" title="释放已读取结果，保留 SQL 和事务" onClick={() => void release()}><Icon name="close" size={16}/></button>}
       </div>
       <div className="dbx-result-view" id={`${prefix}-panel`} role="tabpanel" tabIndex={0} aria-labelledby={resultTabId(prefix, view)}>
       <ViewActivityContext.Provider value={active}>
@@ -186,7 +186,7 @@ function StatsLine({ stats }: { stats: ResultEntry["stats"] }) {
   if (!text) return null;
   return (
     <span className="dbx-stats" title={statsTitle(stats) ?? undefined}>
-      <Icon name="activity" size={12} />
+      <Icon name="activity" size={16} />
       实际执行统计 · {text}
     </span>
   );

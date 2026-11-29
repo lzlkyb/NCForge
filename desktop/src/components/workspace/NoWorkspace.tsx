@@ -62,7 +62,7 @@ export function NoWorkspace({
     <div className="wb-start">
       <div className="wb-start-content">
         <section className="wb-start-panel" aria-label="打开工作区">
-          <span className="wb-start-mark" aria-hidden="true"><Icon name="folder" size={26} /></span>
+          <span className="wb-start-mark" aria-hidden="true"><Icon name="folder" size={24} /></span>
           <h2>打开工作区</h2>
           <p>选择 NC 二开工程的根目录，开始浏览代码和项目资源。</p>
           <div className="wb-start-actions">
@@ -72,14 +72,14 @@ export function NoWorkspace({
               loadingText="切换中"
               onClick={() => void choose()}
             >
-              <Icon name="folder" size={15} />
+              <Icon name="folder" size={16} />
               选择工程目录…
             </Button>
             <Button variant="outline" disabled={switching} onClick={() => {
               requestSettingsSection("NC 安装与检测");
               window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "settings" }));
             }}>
-              <Icon name="sliders" size={14} />配置 NC 环境
+              <Icon name="sliders" size={16} />配置 NC 环境
             </Button>
           </div>
           {error && <div id="wb-root-error" role="alert" className="wb-root-error">{error}</div>}
@@ -90,12 +90,12 @@ export function NoWorkspace({
             {recents.map((p) => (
               <button key={p} type="button" className="wb-root-recent-item" title={p}
                 disabled={switching} onClick={() => void run(p)}>
-                <Icon name="folder" size={17} aria-hidden="true" />
+                <Icon name="folder" size={20} aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="wb-root-recent-name">{baseName(p)}</span>
                   <span className="wb-root-recent-path">{p}</span>
                 </span>
-                <Icon name="chevronRight" size={14} aria-hidden="true" />
+                <Icon name="chevronRight" size={16} aria-hidden="true" />
               </button>
             ))}
           </section>

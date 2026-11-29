@@ -31,7 +31,7 @@ export function WorkspaceProjectsCard({ variant = "card" }: { variant?: "card" |
   if (variant === "strip") {
     return (
       <div className="wsp-strip" role="group" aria-label="工作区工程">
-        <Icon name="folderPlus" size={13} className="text-muted-foreground" />
+        <Icon name="folderPlus" size={16} className="text-muted-foreground" />
         <span className="wsp-strip-label">工作区工程</span>
         <span className="wsp-strip-count">{loading && !count ? "…" : count}</span>
         <button type="button" className="wsp-strip-manage" onClick={openImportDialog}>管理…</button>
@@ -53,7 +53,7 @@ export function WorkspaceProjectsCard({ variant = "card" }: { variant?: "card" |
           <div className="wsp-head">
             <span className="wsp-count">{loading && !count ? "…" : `${count} 个工程`}</span>
             <Button size="sm" variant="outline" onClick={openImportDialog}>
-              <Icon name="folderPlus" size={13} />管理…
+              <Icon name="folderPlus" size={16} />管理…
             </Button>
           </div>
           {error

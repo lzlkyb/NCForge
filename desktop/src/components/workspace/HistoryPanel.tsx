@@ -94,10 +94,10 @@ export function HistoryPanel({ open, onClose, path, dirty, onRestored, embedded 
   return (
     <div ref={panelRef} className="wb-hist" data-embedded={embedded || undefined} role={embedded ? "region" : "dialog"} aria-label="本地历史">
     <div className="wb-hist-head">
-        <Icon name="clock" size={13} />
+        <Icon name="clock" size={16} />
         <span>本地历史</span>
         <span className="wb-hist-count">{versions ? `${versions.length} 版` : ""}</span>
-        {embedded && <button type="button" className="wb-hist-x" aria-label="刷新本地版本" title="重新读取版本列表和磁盘基准" disabled={busy} onClick={() => setRevision(value => value + 1)}><Icon name="refresh" size={12} /></button>}
+        {embedded && <button type="button" className="wb-hist-x" aria-label="刷新本地版本" title="重新读取版本列表和磁盘基准" disabled={busy} onClick={() => setRevision(value => value + 1)}><Icon name="refresh" size={16} /></button>}
         {!embedded && <button
           type="button"
           className="wb-hist-x"
@@ -106,7 +106,7 @@ export function HistoryPanel({ open, onClose, path, dirty, onRestored, embedded 
           disabled={busy}
           onClick={onClose}
         >
-          <Icon name="close" size={12} />
+          <Icon name="close" size={16} />
         </button>}
       </div>
 

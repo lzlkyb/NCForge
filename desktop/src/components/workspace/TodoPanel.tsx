@@ -69,7 +69,7 @@ export function TodoPanel({
           title={`${t.path}:${t.line}`}
           onClick={() => onOpenAt(`${root}\\${t.path.replace(/\//g, "\\")}`, t.line)}
         >
-          <Icon name="check" size={14} className="wb-prow-info" />
+          <Icon name="check" size={16} className="wb-prow-info" />
           <span className="wb-prow-msg">
             <span className="wb-prow-warn">{t.tag}</span> {t.text}
           </span>

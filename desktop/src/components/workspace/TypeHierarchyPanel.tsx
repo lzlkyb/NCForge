@@ -68,7 +68,7 @@ function Section({
 function Row({ it, icon }: { it: TypeEntry; icon: "arrowUp" | "chevronDown" }) {
   const label = (
     <>
-      <Icon name={icon} size={14} className="wb-prow-info" />
+      <Icon name={icon} size={16} className="wb-prow-info" />
       <span className="wb-prow-msg">
         {it.name}
         <span className="wb-diag-path">

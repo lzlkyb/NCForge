@@ -18,9 +18,9 @@ export function FileReadFeedback({root,onOpen}:{root:string;onOpen:(path:string)
   const failed=item?.state==="failed";
   if(!item || (dismissed?.id===item.id && dismissed.failed===failed)) return null;
   return <div className="wb-read-feedback" role={failed?"alert":"status"}>
-    {failed ? <Icon name="alertTriangle" size={13}/> : <span className="op-wait-dot" aria-hidden="true"/>}
+    {failed ? <Icon name="alertTriangle" size={16}/> : <span className="op-wait-dot" aria-hidden="true"/>}
     <span className="wb-read-label" title={item.label}>{failed?`${item.label}失败，请重试或查看运行任务`:`${item.label}…`}</span>
     {failed && <Button size="sm" variant="ghost" onClick={()=>void onOpen((item.path??item.scope)!)}>重新读取</Button>}
-    <Button size="icon" variant="ghost" aria-label="关闭读取提示" onClick={()=>setDismissed({id:item.id,failed})}><Icon name="close" size={12}/></Button>
+    <Button size="icon" variant="ghost" aria-label="关闭读取提示" onClick={()=>setDismissed({id:item.id,failed})}><Icon name="close" size={16}/></Button>
   </div>;
 }

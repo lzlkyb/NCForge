@@ -67,7 +67,7 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
           });
         }}
       >
-        {requesting && <Icon name="spinner" size={11} className="animate-spin" />}
+        {requesting && <Icon name="spinner" size={16} className="animate-spin" />}
         <span className="wb-lang-dot" />
         <span className="wb-lang-text">代码智能：状态未知 · 重试</span>
       </button>
@@ -85,7 +85,7 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
         aria-busy={requesting}
         onClick={() => startLangNow(activePath)}
       >
-        {requesting && <Icon name="spinner" size={11} className="animate-spin" />}
+        {requesting && <Icon name="spinner" size={16} className="animate-spin" />}
         <span className="wb-lang-text">{requesting ? "正在启动代码智能" : "启动代码智能"}</span>
       </button>
     );
@@ -116,7 +116,7 @@ export function LangBadge({ activePath }: { activePath: string | null }) {
         aria-busy={requesting}
         onClick={() => missing ? requestResourceDownload("jdtls") : activePath && void restartLang(activePath).catch(e => toast(`重启代码智能失败：${e}`, "error"))}
       >
-        {requesting && <Icon name="spinner" size={11} className="animate-spin" />}
+        {requesting && <Icon name="spinner" size={16} className="animate-spin" />}
         <span className="wb-lang-text">{requesting ? "正在重启代码智能" : missing ? "代码智能缺少组件 · 下载" : "代码智能不可用 · 重试"}</span>
       </button>
     );

@@ -62,8 +62,8 @@ export function JavaRunPanel() {
       <button type="button" className="wb-status-btn" disabled={snap.running || busy} onClick={() => void configureRunFromEditor("test", true)}>使用光标所在测试方法</button>
       <button type="button" className="wb-status-btn" disabled={snap.running || busy || !(config.path || activePath)} onClick={() => void discover()}>{busy ? "查找中…" : "查找当前模块测试"}</button>
       <span className="wb-status-sp" />
-      {snap.running ? <button type="button" className="wb-status-btn" onClick={() => void cancelJavaRun().catch(error => errorToast("停止运行", error))}><Icon name="stop" size={12} />停止运行</button> : <>
-        <button type="button" className="wb-status-btn" disabled={busy || !config.classes.trim()} onClick={() => void runJava(config)}><Icon name="play" size={12} />{config.mode === "test" ? "运行测试" : "运行"}</button>
+      {snap.running ? <button type="button" className="wb-status-btn" onClick={() => void cancelJavaRun().catch(error => errorToast("停止运行", error))}><Icon name="stop" size={16} />停止运行</button> : <>
+        <button type="button" className="wb-status-btn" disabled={busy || !config.classes.trim()} onClick={() => void runJava(config)}><Icon name="play" size={16} />{config.mode === "test" ? "运行测试" : "运行"}</button>
         <button type="button" className="wb-status-btn" disabled={busy || !config.classes.trim()} onClick={() => void runJava(config, true)}>调试</button>
         <button type="button" className="wb-status-btn" disabled={busy || !config.classes.trim()} onClick={() => void runJava(config, false, true)}>覆盖率</button>
       </>}

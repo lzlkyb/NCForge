@@ -58,11 +58,11 @@ export function MetaGenerate({ path, component, detail, preferences, onPreferenc
     onChange={(profile) => gen.setPreferences({ profile })} onRoot={gen.setRoot} onPick={() => void gen.pick()} onCheck={() => void gen.check()} onGenerate={() => void gen.generate()} /> :
     <p className="gen-note">{gen.busy ? "正在载入 BMF 配置…" : "请更新产物，载入生成配置"}</p>;
   return <div className="gen-workbench" ref={layout.ref} data-layout={layout.mode} data-active={viewActive || undefined} data-busy={gen.busy || working || undefined}>
-    <header className="gen-workbench-head"><Button size="sm" variant="ghost" disabled={working} onClick={() => onBack?.()}><Icon name="chevronLeft" size={14} />返回元数据</Button>
+    <header className="gen-workbench-head"><Button size="sm" variant="ghost" disabled={working} onClick={() => onBack?.()}><Icon name="chevronLeft" size={16} />返回元数据</Button>
       <div className="gen-context"><strong>{detail?.component.displayName || name} · 整套生成</strong><small title={path}>{name}.bmf · 已保存</small></div>
       <ol className="gen-steps" aria-label="生成步骤"><li className={gen.dirty ? "is-current" : ""}>配置</li><li className={!gen.dirty && !gen.result && !gen.applying ? "is-current" : ""}>产物与差异</li><li className={gen.applying || panels.review ? "is-current" : ""}>写入</li><li className={gen.result ? "is-current" : ""}>结果</li></ol>
-      {layout.mode !== "wide" && <Button size="sm" variant="outline" disabled={working} onClick={() => setPanels({ config: true })}><Icon name="settings" size={14} />配置</Button>}
-      <Button size="sm" variant="ghost" disabled={gen.busy || working} aria-busy={gen.busy} onClick={() => void gen.generate()} title="重新读取 BMF 并更新产物">{gen.busy ? <BusyIndicator /> : <Icon name="refresh" size={14} />}<span className="gen-refresh-label">更新产物</span></Button>
+      {layout.mode !== "wide" && <Button size="sm" variant="outline" disabled={working} onClick={() => setPanels({ config: true })}><Icon name="settings" size={16} />配置</Button>}
+      <Button size="sm" variant="ghost" disabled={gen.busy || working} aria-busy={gen.busy} onClick={() => void gen.generate()} title="重新读取 BMF 并更新产物">{gen.busy ? <BusyIndicator /> : <Icon name="refresh" size={16} />}<span className="gen-refresh-label">更新产物</span></Button>
     </header>
     {gen.err && <p className="gen-error" role="alert">{gen.err}</p>}
     {gen.dirty && !gen.busy && <p className="gen-state-note gen-warning" role="status">配置已修改。当前显示上次预览，更新产物后可写入。</p>}
@@ -75,7 +75,7 @@ export function MetaGenerate({ path, component, detail, preferences, onPreferenc
       {gen.plan ? <>
         {(layout.mode !== "narrow" || panels.list) && <GenArtifacts plan={gen.plan} statuses={gen.statuses} prefs={gen.prefs} disabled={working} onPreferences={changePrefs} onOpenOld={(relative) => open(generationPath(gen.root, relative))} />}
         {(layout.mode !== "narrow" || !panels.list) && <GenFilePreview active={active} plan={gen.plan} prefs={gen.prefs} snapshot={gen.snapshot} status={active ? gen.statuses[active.id] : undefined} detail={detail} disabled={working} onPreferences={changePrefs} onLocate={onLocate} />}
-      </> : <div className="gen-empty"><Icon name="layers" size={28} /><strong>{gen.busy ? "准备当前 BMF 的整套产物" : "生成预览尚未就绪"}</strong><span>{gen.busy ? "完成后可查看代码、脚本和来源" : "确认源文件可读后重新更新产物"}</span></div>}
+      </> : <div className="gen-empty"><Icon name="layers" size={24} /><strong>{gen.busy ? "准备当前 BMF 的整套产物" : "生成预览尚未就绪"}</strong><span>{gen.busy ? "完成后可查看代码、脚本和来源" : "确认源文件可读后重新更新产物"}</span></div>}
       {layout.mode === "wide" && <aside className="gen-config-aside"><h3>生成配置</h3>{config}
         {gen.issues && <div className={`gen-validation ${errors ? "gen-warning" : "gen-ok"}`}>规则校验：{errors} 错误 · {warnings} 警告{(errors > 0 || warnings > 0) && <button type="button" disabled={working} onClick={() => onBack?.(true)}>查看问题</button>}</div>}
         <details className="gen-diagnostics"><summary>生成说明与诊断{gen.plan?.warnings.length ? ` · ${gen.plan.warnings.length} 项提示` : ""}</summary>
@@ -89,7 +89,7 @@ export function MetaGenerate({ path, component, detail, preferences, onPreferenc
       {gen.result && <Button size="sm" variant="outline" onClick={() => setPanels({ result: true })}>查看写入结果</Button>}
       {active?.kind === "ddl" && gen.result && <Button size="sm" variant="outline" disabled={working || gen.dirty || gen.busy} onClick={() => setPanels({ ddl: { text: active.text, component: name, dialect: gen.plan!.profile.dialect } })}>测试库执行…</Button>}
       <Button size="sm" disabled={working || gen.busy || (!!gen.blockedReason && !gen.dirty)} onClick={() => { if (gen.dirty) void gen.generate(); else if (gen.snapshot) setPanels({ review: { snapshot: gen.snapshot, selected: [...(gen.prefs.selected ?? [])], overrides: [...gen.prefs.overrides] } }); }}>
-        <Icon name="download" size={14} />{gen.applying ? "写入中…" : gen.dirty ? "更新产物" : "检查并确认写入"}</Button>
+        <Icon name="download" size={16} />{gen.applying ? "写入中…" : gen.dirty ? "更新产物" : "检查并确认写入"}</Button>
     </footer>
     <Modal open={layout.mode !== "wide" && panels.config} onClose={() => setPanels({ config: false })} ariaLabel="生成配置" className="gen-config-modal modal-surface"><header className="gen-modal-head"><h3>生成配置</h3><Button size="sm" variant="ghost" onClick={() => setPanels({ config: false })} aria-label="关闭生成配置"><Icon name="close" size={16} /></Button></header>{config}
       {gen.issues && <p className="gen-validation">规则校验：{errors} 错误 · {warnings} 警告</p>}{gen.plan?.warnings.map((w, i) => <p key={i} className="gen-note">{w}</p>)}

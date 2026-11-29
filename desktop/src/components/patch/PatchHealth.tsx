@@ -77,7 +77,7 @@ export function PatchHealth() {
         >
           <span className="pk-health-dot" aria-hidden="true" />
           <span className="pk-health-label">{summary}</span>
-          <Icon name="chevronDown" size={12} aria-hidden="true" />
+          <Icon name="chevronDown" size={16} aria-hidden="true" />
         </button>
       )}>
         {(close) => (

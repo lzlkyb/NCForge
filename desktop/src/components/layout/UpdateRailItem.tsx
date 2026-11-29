@@ -58,8 +58,8 @@ export function UpdateRailItem() {
     >
       <span className="app-side-update-icon">
         {downloading ? <ProgressRing progress={pct} indeterminate={progressIndeterminate} />
-          : status === "installing" ? <Spinner size={17} />
-          : <Icon name={iconFor(status)} size={19} />}
+          : status === "installing" ? <Spinner size={20} />
+          : <Icon name={iconFor(status)} size={20} />}
       </span>
       <span className="app-side-label">{label}</span>
     </button>

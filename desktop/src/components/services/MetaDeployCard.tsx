@@ -113,7 +113,7 @@ export function MetaDeployCard({ defaultOpen = false }: { defaultOpen?: boolean 
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          <Icon name={open ? "chevronDown" : "chevronRight"} size={13} />
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
           元数据投送
         </button>
         <span className="sv-deploy-sub">
@@ -153,7 +153,7 @@ export function MetaDeployCard({ defaultOpen = false }: { defaultOpen?: boolean 
         <div className="sv-deploy-body">
           {status.isError && (
             <div className="sv-alert" data-tone="warn">
-              <Icon name="info" size={14} />
+              <Icon name="info" size={16} />
               <span className="sv-alert-text">读取投送状态失败：{String(status.error)}</span>
             </div>
           )}

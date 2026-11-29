@@ -110,7 +110,7 @@ export function NcEnvSettings() {
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); reset(); }
             if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void (edit.checked ? save() : check()); }
           }} />
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void browse()}><Icon name="folder" size={14} />浏览…</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void browse()}><Icon name="folder" size={16} />浏览…</Button>
         </div>
         <div className="settings-form-actions">
           <Button size="sm" variant="outline" disabled={busy} isLoading={edit.checking} loadingText="检测中…" onClick={() => void check()}>检测目录</Button>
@@ -119,7 +119,7 @@ export function NcEnvSettings() {
         </div>
         <p className="settings-help" role="status">{edit.saved ?? (edit.checked ? "检测通过，确认后保存并使用。" : "请先检测目录，再保存。")}</p>
         {edit.checked && <div className="settings-ncenv-detection" aria-label="目录检测结果">
-          <p><Icon name="check" size={14} />目录识别通过 · {edit.checked.moduleCount} 个模块</p>
+          <p><Icon name="check" size={16} />目录识别通过 · {edit.checked.moduleCount} 个模块</p>
           <p>Java：<code>{edit.checked.java}</code></p>
           <p>启动文件：{edit.checked.hasNcStarter ? "startup.bat 已找到" : "无 startup.bat，部分启动方式可能不可用"}</p>
           <p>中间件端口：{edit.checked.httpPort ?? "未读到配置，服务将按默认端口处理"}</p>

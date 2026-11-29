@@ -212,7 +212,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
     >
       <div ref={dialogRef} className={engineering ? "qp qp-workspace" : "qp"} role="dialog" aria-modal="true" aria-label="快速导航" data-palette onKeyDown={onDialogKeyDown}>
         <div className="qp-in" data-focus-container>
-          <Icon name="search" size={15} />
+          <Icon name="search" size={16} />
           <Input
             autoFocus
             value={query}
@@ -229,7 +229,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
             aria-activedescendant={!engineering && result.items.length > 0 ? `qp-opt-${sel}` : undefined}
             aria-label={engineering ? "搜索工程文件内容" : "快速导航输入"}
           />
-          {mode === "file" && <button type="button" className="qp-more" onClick={openFullSearch} title="按范围、文件类型和匹配规则搜索"><Icon name="sliders" size={13} />完整搜索</button>}
+          {mode === "file" && <button type="button" className="qp-more" onClick={openFullSearch} title="按范围、文件类型和匹配规则搜索"><Icon name="sliders" size={16} />完整搜索</button>}
           {engineering && <>
             <datalist id="ncforge-search-history">{loadHistory().map(word => <option key={word} value={word} />)}</datalist>
             <button type="button" className="qp-search-submit" disabled={!query.trim() || form.replacing} onClick={() => void runWorkspaceSearch(root ?? null)}>{form.running ? "重新搜索" : "搜索"}</button>
@@ -245,7 +245,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
         >
           {loadState === "loading" && (
             <span className="qp-busy">
-              <Icon name="spinner" size={12} className="animate-spin" aria-hidden="true" />
+              <Icon name="spinner" size={16} className="animate-spin" aria-hidden="true" />
               {result.items.length > 0 ? "更新中…" : "查询中…"}
             </span>
           )}
@@ -263,7 +263,7 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
                 <div id={`qp-opt-${i}`} role="option" aria-label={it.group ? `${it.group} · ${it.title}${it.detail ? ` · ${it.detail}` : ""}` : undefined} aria-selected={i === sel} data-sel={i === sel} data-group={it.group} className="qp-li" onMouseMove={() => i !== sel && setSel(i)} onClick={() => runAt(i)}>
                   {format && <WorkspaceGlyph name={format.icon} tone={format.tone} />}
                   {it.kind && <span className="qp-k" data-k={it.kind}>{it.kind}</span>}
-                  {!format && !it.kind && mode === "file" && <Icon name={it.group === "正文" ? "search" : it.group === "命令" ? "terminal" : "file"} size={14} />}
+                  {!format && !it.kind && mode === "file" && <Icon name={it.group === "正文" ? "search" : it.group === "命令" ? "terminal" : "file"} size={16} />}
                   <span className="qp-title" title={it.title}><Marked text={it.title} ranges={it.ranges} /></span>
                   {it.badge && <span className="qp-badge">{it.badge}</span>}
                   {it.hint ? <kbd className="qp-h">{it.hint}</kbd> : <span className="qp-h" title={it.detail}>{it.detail}</span>}

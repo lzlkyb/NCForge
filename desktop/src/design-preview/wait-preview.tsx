@@ -81,8 +81,8 @@ function QueryStage({ run, onCancel }: { run: Run | null; onCancel: () => void }
       <TaskFeedback active={active} compact label={run?.phase || "正在查询"} startedAt={run?.startedAt} operationKey={run?.startedAt}
         cancelling={run?.state === "cancelling"} onCancel={onCancel}
         detail={<span className="wp-inline">{run?.detail ?? "结果区保留上次数据"}<EtaTag seconds={run?.eta} usually={run?.usually} /></span>} />
-      {run?.state === "success" && <span className="dbx-query-status" data-state="success"><Icon name="check" size={12} />执行完成 · 18.0s · 500 行</span>}
-      {run?.state === "cancelled" && <span className="dbx-query-status" data-state="cancelled"><Icon name="stop" size={12} />执行已停止</span>}
+      {run?.state === "success" && <span className="dbx-query-status" data-state="success"><Icon name="check" size={16} />执行完成 · 18.0s · 500 行</span>}
+      {run?.state === "cancelled" && <span className="dbx-query-status" data-state="cancelled"><Icon name="stop" size={16} />执行已停止</span>}
     </div>
     <div className="wp-grid" ref={setHost}>
       <div className="wp-grid-head"><span>VBILLCODE</span><span>CROWNO</span><span>NNUM</span><span>DBILLDATE</span></div>
@@ -125,12 +125,12 @@ function ConnectStage({ run, onCancel }: { run: Run | null; onCancel: () => void
       {run?.phases && <PhaseStepper phases={run.phases} />}
       <TaskFeedback active={active} compact label={run?.phase || "正在连接"} startedAt={run?.startedAt} operationKey={run?.startedAt}
         cancelling={run?.state === "cancelling"} onCancel={onCancel} detail="连接建立后即可浏览其他页面" />
-      {run?.state === "success" && <span className="dbx-query-status" data-state="success"><Icon name="check" size={12} />数据库已就绪 · 智能浏览可用</span>}
+      {run?.state === "success" && <span className="dbx-query-status" data-state="success"><Icon name="check" size={16} />数据库已就绪 · 智能浏览可用</span>}
     </div>
     <div className="wp-connect-body">
       <div className="wp-tree-col">
         {!ready ? <SkeletonTree /> : <div className="wp-tree wp-tree-real">{REAL_TREE.map(t =>
-          <div className="wp-tree-row" key={t}><Icon name="database" size={14} /><span>{t}</span></div>)}</div>}
+          <div className="wp-tree-row" key={t}><Icon name="database" size={16} /><span>{t}</span></div>)}</div>}
       </div>
       <div className="wp-connect-note">{ready ? "表树已加载（骨架与真实行 1:1，替换经双 rAF 重量，零跳动）。" : "骨架屏占位：结构与真实表树一致，内容到达即替换。"}</div>
     </div>

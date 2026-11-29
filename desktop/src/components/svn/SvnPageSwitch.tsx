@@ -27,11 +27,11 @@ export function SvnPageSwitch({ page }: { page: SvnPage }) {
           data-on={localPage === it.key || undefined}
           onClick={() => open(it.key)}
         >
-          <Icon name={it.icon} size={12} />
+          <Icon name={it.icon} size={16} />
           <span>{it.label}</span>
         </button>
       ))}
-      <Menu portal width="w-44" trigger={(expanded,toggle) => <button type="button" className="vc-mode-btn" aria-label="需求审查与补丁" aria-haspopup="menu" aria-expanded={expanded} onClick={toggle}><Icon name="chevronDown" size={13}/></button>}>
+      <Menu portal width="w-44" trigger={(expanded,toggle) => <button type="button" className="vc-mode-btn" aria-label="需求审查与补丁" aria-haspopup="menu" aria-expanded={expanded} onClick={toggle}><Icon name="chevronDown" size={16}/></button>}>
         {close => <>
           <MenuItem label="按需求审查" icon="check" checked={page === "req"} onClick={() => { close(); open("req"); }}/>
           <MenuItem label="打包补丁" icon="package" checked={page === "patch"} onClick={() => { close(); open("patch"); }}/>

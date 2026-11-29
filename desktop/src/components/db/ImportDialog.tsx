@@ -87,7 +87,7 @@ export function ImportDialog({ connId, table, cols, onClose, tabId, reopen = 0 }
             style={busy ? { opacity: 0.5, pointerEvents: "none" } : undefined}
             aria-disabled={!!busy}
           >
-            <Icon name="upload" size={12} />
+            <Icon name="upload" size={16} />
             选择文件
             <input
               type="file"
@@ -101,7 +101,7 @@ export function ImportDialog({ connId, table, cols, onClose, tabId, reopen = 0 }
               }}
             />
           </label>
-          {src.reading && <span role="status"><Icon name="spinner" size={12} />读取文件中…</span>}
+          {src.reading && <span role="status"><Icon name="spinner" size={16} />读取文件中…</span>}
           {src.name && (
             <span className="dbx-mono dbx-muted">
               {src.name}
@@ -170,7 +170,7 @@ export function ImportDialog({ connId, table, cols, onClose, tabId, reopen = 0 }
           </button>
         )}
         <button type="button" className="dbx-btn" disabled={!canRun} title={out ? "这次导入已结束；要再导一遍请重新选择文件" : undefined} onClick={() => void run()}>
-          <Icon name={busy ? "spinner" : "upload"} size={12} />
+          <Icon name={busy ? "spinner" : "upload"} size={16} />
           {busy ? "导入中…" : "开始导入"}
         </button>
       </div>

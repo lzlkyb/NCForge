@@ -31,12 +31,12 @@ export function TreeFilterBar({
         color: "var(--muted-foreground)",
       }}
     >
-      <Icon name="search" size={12} />
+      <Icon name="search" size={16} />
       <span style={{ flex: 1 }}>
         筛选：{filter}（{count} 项）
       </span>
       <button type="button" className="wb-icon-btn" title="清除筛选（Esc）" onClick={onClear}>
-        <Icon name="close" size={12} />
+        <Icon name="close" size={16} />
       </button>
     </div>
   );
@@ -59,11 +59,11 @@ export function TreeFilterNotice({
 }) {
   return (
     <div className="wb-tree-notice" role="status">
-      <Icon name="filter" size={12} />
+      <Icon name="filter" size={16} />
       <span className="wb-tree-notice-text" title={path}>筛选隐藏了 {baseName(path)}</span>
       <button type="button" className="wb-tree-notice-action" onClick={onLocate}>清除筛选并定位</button>
       <button type="button" className="wb-icon-btn" aria-label="忽略定位提示" title="忽略" onClick={onDismiss}>
-        <Icon name="close" size={12} />
+        <Icon name="close" size={16} />
       </button>
     </div>
   );
@@ -76,11 +76,11 @@ export function TreeViewFilters({ mode, onToggle }: {
   return <div className="wb-tree-problem-tools">
     <button type="button" className="wb-status-btn" aria-pressed={mode === "problems"}
       title="只显示有错误或警告的文件及所在目录" onClick={() => onToggle("problems")}>
-      <Icon name="alertTriangle" size={13} />只看问题
+      <Icon name="alertTriangle" size={16} />只看问题
     </button>
     <button type="button" className="wb-status-btn" aria-pressed={mode === "changes"}
       title="只显示有 SVN 改动的文件及所在目录" onClick={() => onToggle("changes")}>
-      <Icon name="gitBranch" size={13} />只看改动
+      <Icon name="gitBranch" size={16} />只看改动
     </button>
   </div>;
 }
@@ -106,7 +106,7 @@ export function TreeDeleteConfirm({
       onConfirm={onConfirm}
     >
       <div className="wb-danger-note">
-        <Icon name="alertTriangle" size={13} />
+        <Icon name="alertTriangle" size={16} />
         直接删除，不进回收站，无法撤销
       </div>
     </ConfirmDialog>

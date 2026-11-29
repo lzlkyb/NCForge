@@ -25,19 +25,19 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
   const title = !flow.root ? "先打开工程" : flow.running ? flow.snapshot.phase : locked ? "等待当前操作完成" : "按配置编译、投送并启动服务；已运行的服务按当前参数复用";
   return <div className="development-control">
     <button type="button" className="sv-btn development-start" disabled={locked} title={title} onClick={() => void flow.start()}>
-      <Icon name={flow.running ? "spinner" : "play"} size={13} className={flow.running ? "animate-spin" : ""} />
+      <Icon name={flow.running ? "spinner" : "play"} size={16} className={flow.running ? "animate-spin" : ""} />
       {flow.running ? flow.snapshot.state === "cancelling" ? "取消中…" : "开发中…" : "开始开发"}
     </button>
     {locked && !flow.running && <span className="text-xs text-muted-foreground">{title}</span>}
-    <button type="button" className="sv-icon-btn" aria-label="配置开始开发流程" title="配置开始开发流程" disabled={!flow.root || flow.running} onClick={edit}><Icon name="settings" size={14} /></button>
+    <button type="button" className="sv-icon-btn" aria-label="配置开始开发流程" title="配置开始开发流程" disabled={!flow.root || flow.running} onClick={edit}><Icon name="settings" size={16} /></button>
     <Dialog open={open} onClose={() => setOpen(false)} ariaLabel="开始开发流程设置">
       <DialogHeader><DialogTitle>开始开发</DialogTitle><button type="button" className="sv-icon-btn" aria-label="关闭开发流程设置" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button></DialogHeader>
       <p className="development-note">按顺序完成准备与启动，失败或取消时停止后续步骤。</p>
       <div className="development-steps">
         <label><input type="checkbox" checked={draft.compile} onChange={(e) => change("compile", e.target.checked)} /><span>编译工程</span><small>可选 · 读取磁盘版本</small></label>
         <label><input type="checkbox" checked={draft.deploy} onChange={(e) => change("deploy", e.target.checked)} /><span>投送元数据</span><small>可选 · 本流程只投送一次</small></label>
-        <div><Icon name="server" size={14} /><span>启动或复用中间件</span></div>
-        {draft.client && <div><Icon name="plug" size={14} /><span>等待客户端实际连接目标可达</span></div>}
+        <div><Icon name="server" size={16} /><span>启动或复用中间件</span></div>
+        {draft.client && <div><Icon name="plug" size={16} /><span>等待客户端实际连接目标可达</span></div>}
         <label><input type="checkbox" checked={draft.client} onChange={(e) => change("client", e.target.checked)} /><span>启动客户端</span></label>
       </div>
       <label className="development-option"><input type="checkbox" checked={draft.debug} onChange={(e) => change("debug", e.target.checked)} /><span>下次启动带调试</span></label>
@@ -45,7 +45,7 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
       <label className="development-option"><input type="checkbox" checked={draft.autoAttach} disabled={!draft.debug} onChange={(e) => change("autoAttach", e.target.checked)} /><span>启动完成后自动附加调试器</span></label>
       <p className="development-note">已运行的服务保留当前参数。取消会停止本流程尚未完成的新启动，原有运行服务保留。编译前请先保存文件。</p>
       {error && <p className="development-error" role="alert">{error}</p>}
-      <div className="development-dialog-actions"><button type="button" className="sv-btn" onClick={() => save(false)}>保存设置</button><button type="button" className="sv-btn sv-btn-primary" disabled={locked} onClick={() => save(true)}><Icon name="play" size={13} />保存并开始</button></div>
+      <div className="development-dialog-actions"><button type="button" className="sv-btn" onClick={() => save(false)}>保存设置</button><button type="button" className="sv-btn sv-btn-primary" disabled={locked} onClick={() => save(true)}><Icon name="play" size={16} />保存并开始</button></div>
     </Dialog>
   </div>;
 }

@@ -49,7 +49,7 @@ export function UpdateProcess({ process }: { process: UpdateDialogProcess }) {
     <div className="update-process-heading">
       {waiting ? <TaskFeedback active compact className="update-task" label={message}
         operationKey={preparing ? "prepare" : restarting ? "restart" : status} /> : <h3 role="status" aria-live="polite">
-        <Icon name={failed ? "alertTriangle" : status === "ready" ? "check" : "refresh"} size={15} aria-hidden="true" />
+        <Icon name={failed ? "alertTriangle" : status === "ready" ? "check" : "refresh"} size={16} aria-hidden="true" />
         {message}
       </h3>}
       {status === "downloading" && <strong>{process.progressIndeterminate ? "下载中" : `${pct}%`}</strong>}
@@ -75,16 +75,16 @@ export function UpdateActions({ process, onClose, onDownload, onDismiss, onResta
   const blocked = preparing || restarting || status === "installing";
   const closeLabel = status === "downloading" ? "收起到后台" : status === "ready" ? "稍后" : status === "uptodate" || status === "idle" ? "完成" : "稍后提醒";
   return <footer className="update-dialog-footer">
-    <p className="update-restart-note"><Icon name={status === "ready" ? "refresh" : "info"} size={14} aria-hidden="true" /><span>{status === "ready" ? "安装并重启前，会再次核对未保存文件、数据库事务和运行任务。" : "先后台下载并校验更新包，安装并重启由你确认。"}</span></p>
+    <p className="update-restart-note"><Icon name={status === "ready" ? "refresh" : "info"} size={16} aria-hidden="true" /><span>{status === "ready" ? "安装并重启前，会再次核对未保存文件、数据库事务和运行任务。" : "先后台下载并校验更新包，安装并重启由你确认。"}</span></p>
     <div className="update-dialog-actions">
       {status === "available" && <button key="ignore" type="button" disabled={blocked} className="interactive update-ignore" onClick={() => { onDismiss(); onClose(); }}>忽略此版本</button>}
       <Button key="close" variant="outline" disabled={blocked} onClick={onClose}>{closeLabel}</Button>
-      {status === "available" && <Button key="primary" disabled={blocked} onClick={onDownload}><Icon name="download" size={15} aria-hidden="true" />{preparing ? "检查当前工作…" : "下载更新"}</Button>}
-      {status === "downloading" && <Button key="primary" disabled><Icon name="download" size={15} aria-hidden="true" />{!process.progressIndeterminate && process.progress >= 100 ? "正在校验" : "正在下载"}</Button>}
+      {status === "available" && <Button key="primary" disabled={blocked} onClick={onDownload}><Icon name="download" size={16} aria-hidden="true" />{preparing ? "检查当前工作…" : "下载更新"}</Button>}
+      {status === "downloading" && <Button key="primary" disabled><Icon name="download" size={16} aria-hidden="true" />{!process.progressIndeterminate && process.progress >= 100 ? "正在校验" : "正在下载"}</Button>}
       {status === "checking" && <Button key="primary" disabled>检查中…</Button>}
-      {status === "error" && <Button key="primary" disabled={blocked || !onRetry} onClick={onRetry}><Icon name="refresh" size={15} aria-hidden="true" />{updateRetryLabel(process.failureStage, process.errorCode)}</Button>}
-      {status === "ready" && <Button key="primary" disabled={blocked || !onRestart} onClick={onRestart}><Icon name="refresh" size={15} aria-hidden="true" />{preparing ? "检查当前工作…" : process.installBlock ? "继续安装" : process.error ? "重试安装" : "安装并重启"}</Button>}
-      {status === "installing" && <Button key="primary" disabled><Icon name="refresh" size={15} aria-hidden="true" />正在安装…</Button>}
+      {status === "error" && <Button key="primary" disabled={blocked || !onRetry} onClick={onRetry}><Icon name="refresh" size={16} aria-hidden="true" />{updateRetryLabel(process.failureStage, process.errorCode)}</Button>}
+      {status === "ready" && <Button key="primary" disabled={blocked || !onRestart} onClick={onRestart}><Icon name="refresh" size={16} aria-hidden="true" />{preparing ? "检查当前工作…" : process.installBlock ? "继续安装" : process.error ? "重试安装" : "安装并重启"}</Button>}
+      {status === "installing" && <Button key="primary" disabled><Icon name="refresh" size={16} aria-hidden="true" />正在安装…</Button>}
     </div>
   </footer>;
 }

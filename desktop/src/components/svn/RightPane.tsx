@@ -114,7 +114,7 @@ export function RightPane({
     return (
       <section className="vc-main">
         <div className="vc-empty">
-          <Icon name="gitBranch" size={26} />
+          <Icon name="gitBranch" size={24} />
           <div>
             从左边选一个文件开始审查
             <br />
@@ -134,7 +134,7 @@ export function RightPane({
         <b title={file.rel}>{file.rel.split("/").pop()}</b>
         <span title={`SVN ${file.letter}`}>{file.letter === "A" ? "已加入 SVN · 待提交" : "本地新增 · 未加入 SVN"}</span>
         <span className="vc-sp" />
-        {data && isMarkable(file) && <button type="button" className="vc-btn vc-btn-sm vc-btn-primary vc-review-next" aria-keyshortcuts="Alt+ArrowDown" title="标记已审并查看下一项 · Alt+↓" disabled={disabled || newFile.isFetching} onClick={onMarkAndNext}><Icon name="check" size={12} /><span>已审并看下一项</span></button>}
+        {data && isMarkable(file) && <button type="button" className="vc-btn vc-btn-sm vc-btn-primary vc-review-next" aria-keyshortcuts="Alt+ArrowDown" title="标记已审并查看下一项 · Alt+↓" disabled={disabled || newFile.isFetching} onClick={onMarkAndNext}><Icon name="check" size={16} /><span>已审并看下一项</span></button>}
         {data && <button type="button" className="vc-btn vc-btn-sm" aria-pressed={reviewed} disabled={disabled || newFile.isFetching} onClick={onToggleReviewed}>{reviewed ? "取消已审" : "标记已审"}</button>}
         {onPrepareNew && <button type="button" className="vc-btn vc-btn-sm" disabled={disabled} onClick={onPrepareNew}>准备提交</button>}
         <button type="button" className="vc-btn vc-btn-sm" onClick={() => onOpenFile(file.path)}>{file.isDir ? "打开目录" : "打开编辑器"}</button>
@@ -183,7 +183,7 @@ export function RightPane({
           </button>
         </div>
         <div className="vc-empty">
-          <Icon name="folder" size={22} />
+          <Icon name="folder" size={24} />
           <div>
             目录级的改动（新增 / 未跟踪 / 属性变更）
             <br />
@@ -210,7 +210,7 @@ export function RightPane({
           </button>
         </div>
         <div className="vc-empty">
-          <Icon name="trash" size={22} />
+          <Icon name="trash" size={24} />
           <div>
             {file.letter === "D" ? "这个文件已在本地删除，没有可对比的内容" : "这个文件不在盘上了（SVN 标记为缺失）"}
             <br />
@@ -264,7 +264,7 @@ export function RightPane({
         </div>
         <div style={{ padding: 12 }}>
           <div className="vc-alert" data-tone="warn">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span style={{ flex: 1 }}>{diff.error ? friendlySvnError(diff.error) : "拿不到这个文件的内容"}</span>
             {/* 失败多半是 svn 瞬时错（锁 / 网络 / 服务器忙）：留一个原地重试，
                 否则用户只能去顶栏点「刷新」，把整份改动清单重扫一遍 */}

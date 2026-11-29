@@ -149,14 +149,14 @@ export function SchemaChip({ connId }: { connId: string | null }) {
         }
         onClick={() => { setUi(v => ({ ...v, highlighted: null, open: !v.open })); }}
       >
-        <Icon name="database" size={12} />
+        <Icon name="database" size={16} />
         <span className="dbx-schema-name">{ui.busy ? "切换中…" : current || (connected ? "登录账号" : "—")}</span>
-        <Icon name="chevronDown" size={10} />
+        <Icon name="chevronDown" size={16} />
       </button>
       {ui.open && (
         <div className="dbx-schema-pop">
           <div className="dbx-schema-filter" data-focus-container>
-            <Icon name="search" size={12} />
+            <Icon name="search" size={16} />
             <input
               autoFocus
               value={ui.q}
@@ -167,7 +167,7 @@ export function SchemaChip({ connId }: { connId: string | null }) {
               onKeyDown={onFilterKey}
               onChange={(e) => { setUi(v => ({ ...v, q: e.target.value, highlighted: null })); }}
             />
-            <button type="button" className="dbx-schema-clear" disabled={!ui.q} aria-label="清除 schema 筛选" onClick={()=>{setUi(v=>({...v,q:"",highlighted:null}));box.current?.querySelector<HTMLInputElement>(".dbx-schema-filter input")?.focus();}}><Icon name="close" size={12}/></button>
+            <button type="button" className="dbx-schema-clear" disabled={!ui.q} aria-label="清除 schema 筛选" onClick={()=>{setUi(v=>({...v,q:"",highlighted:null}));box.current?.querySelector<HTMLInputElement>(".dbx-schema-filter input")?.focus();}}><Icon name="close" size={16}/></button>
           </div>
           <div className="dbx-schema-list" id={listId} role="listbox" aria-label="选择默认 schema">
             {list.length === 0 ? (
@@ -187,7 +187,7 @@ export function SchemaChip({ connId }: { connId: string | null }) {
                   onClick={() => void pick(s)}
                 >
                   <span>{s}</span>
-                  {s === current && <Icon name="check" size={12} />}
+                  {s === current && <Icon name="check" size={16} />}
                 </button>
               ))
             )}

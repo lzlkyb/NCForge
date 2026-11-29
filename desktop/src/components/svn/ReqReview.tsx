@@ -87,8 +87,8 @@ function ReqReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   const openReqs = reqs.view.reqs.filter((r) => r.status === "open");
   return <>
     <DockRegion region="toolbar"><div className="vc-rq-tools">
-      <button type="button" className="vc-btn" disabled={status.isFetching} onClick={() => void refresh().catch((e) => toast(friendlySvnError(e), "error"))}><Icon name={status.isFetching ? "spinner" : "refresh"} size={13} className={status.isFetching ? "animate-spin" : undefined} /><span>刷新</span></button>
-      <button type="button" className="vc-btn" onClick={() => void createRequirement().then((id) => { if (id) svnSession.set({ reqId: id }); })}><Icon name="plus" size={13} /><span>新建需求</span></button>
+      <button type="button" className="vc-btn" disabled={status.isFetching} onClick={() => void refresh().catch((e) => toast(friendlySvnError(e), "error"))}><Icon name={status.isFetching ? "spinner" : "refresh"} size={16} className={status.isFetching ? "animate-spin" : undefined} /><span>刷新</span></button>
+      <button type="button" className="vc-btn" onClick={() => void createRequirement().then((id) => { if (id) svnSession.set({ reqId: id }); })}><Icon name="plus" size={16} /><span>新建需求</span></button>
     </div></DockRegion>
     <DockRegion region="sidebar"><ReqReviewSidebar grouping={grouping} view={reqs.view} selected={selectedId} blocks={blocks} reviewed={reviewed} onSelect={(id) => svnSession.set({ reqId: id })} /></DockRegion>
     <DockRegion region="document"><div className="vc-rq-doc">
@@ -101,10 +101,10 @@ function ReqReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
         {!!active?.mixed.size && <label className="vc-rq-toggle" title="只显示也被别的需求改过的文件（出包会把别的需求的改动一起带上）"><input type="checkbox" checked={mixedOnly} onChange={(e) => setMixedOnly(e.target.checked)} />只看混改</label>}
         <label className="vc-rq-toggle" title="已审的改动块与审完的文件不再显示；审完后又被改过的会重新出现"><input type="checkbox" checked={onlyNew} onChange={(e) => setSvnDiffPrefs(root, { onlyNew: e.target.checked })} />只看新改动</label>
         {active && <>
-          <button type="button" className="vc-btn vc-btn-sm" title={!committable.length ? "这个需求没有可提交文件" : "用需求文件替换当前勾选，可在提交区撤销"} disabled={status.isFetching || !!status.error || !!write || !!draft.unknown || !committable.length} onClick={prepareCommit}><Icon name="upload" size={12}/>准备提交 {committable.length}</button>
-          <button type="button" className="vc-btn vc-btn-sm vc-btn-primary" onClick={() => void packRequirement(root, active.req, active.items)}><Icon name="package" size={12} /><span>出包…</span></button>
+          <button type="button" className="vc-btn vc-btn-sm" title={!committable.length ? "这个需求没有可提交文件" : "用需求文件替换当前勾选，可在提交区撤销"} disabled={status.isFetching || !!status.error || !!write || !!draft.unknown || !committable.length} onClick={prepareCommit}><Icon name="upload" size={16}/>准备提交 {committable.length}</button>
+          <button type="button" className="vc-btn vc-btn-sm vc-btn-primary" onClick={() => void packRequirement(root, active.req, active.items)}><Icon name="package" size={16} /><span>出包…</span></button>
         </>}
-        <Menu portal width="w-64" trigger={(isOpen, toggle) => <button type="button" className="vc-btn vc-btn-sm" aria-label={active ? "需求操作" : "归入需求"} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}><Icon name="more" size={14} /></button>}>
+        <Menu portal width="w-64" trigger={(isOpen, toggle) => <button type="button" className="vc-btn vc-btn-sm" aria-label={active ? "需求操作" : "归入需求"} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}><Icon name="more" size={16} /></button>}>
           {close => active ? <>
             <MenuItem label="改名…" hint="如补上清单号" onClick={() => { close(); void renameRequirement(active.req); }} />
             {active.req.mergeHint && <MenuItem label={`并入「${reqName(reqs.view, active.req.mergeHint)}」`} hint="名字很像" onClick={() => { close(); if (active.req.mergeHint) void mergeRequirement(active.req, active.req.mergeHint); }} />}
@@ -120,7 +120,7 @@ function ReqReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
       </div>}
       {shown.length > 1 && <div className="vc-rq-chips"><span>跳到：</span>{shown.map((it) => {
         const fb = blocks.get(keyOf(it.path)), done = isDone(it), s = fb && statsIn(fb.infos, ctxReq);
-        return <button key={it.path} type="button" className="vc-chip" data-done={done || undefined} onClick={() => jump(it)}>{done && <Icon name="check" size={11} />}{active?.mixed.has(keyOf(it.path)) && <span className="vc-tag" data-tone="mix">混</span>}{it.rel.split("/").pop()}{s && !done ? ` · ${s.done}/${s.total}` : ""}</button>;
+        return <button key={it.path} type="button" className="vc-chip" data-done={done || undefined} onClick={() => jump(it)}>{done && <Icon name="check" size={16} />}{active?.mixed.has(keyOf(it.path)) && <span className="vc-tag" data-tone="mix">混</span>}{it.rel.split("/").pop()}{s && !done ? ` · ${s.done}/${s.total}` : ""}</button>;
       })}</div>}
       {(onlyNew || mixedOnly) && files.length > 0 && !shown.length && <div className="vc-empty"><Icon name="check" size={24} /><div>{mixedOnly ? "当前筛选没有匹配的混改文件" : "这个需求的改动都审完了"}</div><button type="button" className="vc-btn" onClick={() => { setMixedOnly(false); setSvnDiffPrefs(root,{onlyNew:false}); }}>显示全部文件</button></div>}
       <div className="vc-rq-stack">

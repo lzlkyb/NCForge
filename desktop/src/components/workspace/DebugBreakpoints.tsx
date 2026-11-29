@@ -116,7 +116,7 @@ export function DebugBreakpoints({
           title={muted ? "取消静音：恢复全部断点" : "静音断点（Mute）：临时全部失效，清单保留"}
           onClick={() => setMuted(!muted)}
         >
-          <Icon name="eyeOff" size={12} />
+          <Icon name="eyeOff" size={16} />
         </button>
         <button
           type="button"
@@ -125,7 +125,7 @@ export function DebugBreakpoints({
           title="异常断点：在抛异常的位置停下"
           onClick={() => setFiltersOpen((v) => !v)}
         >
-          <Icon name="alertTriangle" size={12} />
+          <Icon name="alertTriangle" size={16} />
         </button>
         <button
           type="button"
@@ -138,7 +138,7 @@ export function DebugBreakpoints({
             toast(`已清除 ${n} 个断点`, "success");
           }}
         >
-          <Icon name="trash" size={12} />
+          <Icon name="trash" size={16} />
         </button>
       </div>
 
@@ -167,7 +167,7 @@ export function DebugBreakpoints({
 
       {muted && (
         <div className="dbg-bp-muted">
-          <Icon name="eyeOff" size={11} />
+          <Icon name="eyeOff" size={16} />
           已静音：{breakpoints.length} 个断点临时全部失效
           <button type="button" className="dbg-bp-muted-act" onClick={() => setMuted(false)}>
             取消静音
@@ -226,7 +226,7 @@ export function DebugBreakpoints({
                       title="编辑条件 / 命中次数 / 日志消息 / 分组"
                       onClick={() => openEditor(bp)}
                     >
-                      <Icon name="edit" size={11} />
+                      <Icon name="edit" size={16} />
                     </button>
                     <button
                       type="button"
@@ -234,7 +234,7 @@ export function DebugBreakpoints({
                       title="删除断点"
                       onClick={() => removeBreakpointAt(bp.path, bp.line)}
                     >
-                      <Icon name="close" size={11} />
+                      <Icon name="close" size={16} />
                     </button>
                   </div>
                   {draft?.key === key && (

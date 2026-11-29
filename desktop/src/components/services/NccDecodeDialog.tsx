@@ -83,12 +83,12 @@ export function NccDecodeDialog({ open, onClose }: { open: boolean; onClose: () 
       className="modal-surface w-[var(--w-modal-xl)] p-5"
     >
       <div className="flex items-center gap-2">
-        <Icon name="key" size={15} />
+        <Icon name="key" size={16} />
         <h2 className="text-sm font-semibold">NCC / BIP 报文解密</h2>
         <span className="min-w-0 truncate text-xs text-muted-foreground">{flagText}</span>
         <span className="flex-1" />
         <button type="button" className="sv-btn" disabled={!result} onClick={copy}>
-          <Icon name="copy" size={13} />
+          <Icon name="copy" size={16} />
           复制结果
         </button>
       </div>
@@ -141,7 +141,7 @@ export function NccDecodeDialog({ open, onClose }: { open: boolean; onClose: () 
         </label>
         <span className="flex-1" />
         <button type="button" className="sv-btn" onClick={() => setAdvanced((v) => !v)}>
-          <Icon name={advanced ? "chevronDown" : "chevronRight"} size={12} />
+          <Icon name={advanced ? "chevronDown" : "chevronRight"} size={16} />
           cowboy 换算
         </button>
         <button
@@ -150,7 +150,7 @@ export function NccDecodeDialog({ open, onClose }: { open: boolean; onClose: () 
           disabled={busy || input.trim() === ""}
           onClick={() => void run()}
         >
-          {busy && <Icon name="spinner" size={13} className="animate-spin" />}
+          {busy && <Icon name="spinner" size={16} className="animate-spin" />}
           {busy ? "解密中…" : "解密"}
         </button>
       </div>

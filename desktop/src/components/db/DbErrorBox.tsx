@@ -66,7 +66,7 @@ export function DbErrorBox({ error, sql, knownTables, index, connId, tabId, slot
     // 执行失败是异步替换进来的状态：焦点还在编辑器里，不给 role 读屏用户什么都听不到。
     <div className="dbx-err dbx-feedback" role="alert">
       <div className="dbx-feedback-heading">
-        <Icon name="alert" size={13} />
+        <Icon name="alert" size={16} />
         {index ? `第 ${index} 条${cancelled ? "已停止" : "执行失败"}` : cancelled ? "执行已停止" : "执行失败"}
         {ora && <span className="dbx-mono">{ora}</span>}
       </div>

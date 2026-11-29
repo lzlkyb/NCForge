@@ -69,7 +69,7 @@ export function PlanView({ plan, connId }: {
         </span>
         <span className="dbx-sp" />
         <button type="button" className="dbx-btn ghost" onClick={save} title="把当前计划存为对照（同一连接、同一条 SQL 只留最后一次）">
-          <Icon name="check" size={12} />
+          <Icon name="check" size={16} />
           保存为对照
         </button>
         <button
@@ -80,7 +80,7 @@ export function PlanView({ plan, connId }: {
           title={saved ? "显示与保存的那次计划的差异" : "还没有对照：先「保存为对照」"}
           onClick={() => setCompare(!compare)}
         >
-          <Icon name="activity" size={12} />
+          <Icon name="activity" size={16} />
           与上次对比
         </button>
       </div>
@@ -112,7 +112,7 @@ export function PlanView({ plan, connId }: {
                 title={full ? "大表全表扫描：看看条件列上有没有索引" : undefined}
               >
                 <td className="op" style={{ paddingLeft: 8 + n.depth * 18 }}>
-                  {n.children.length ? <button type="button" className="dbx-plan-toggle" aria-expanded={!!needle || !collapsed.has(r)} aria-label={`${collapsed.has(r) ? "展开" : "收起"} ${r.operation}`} disabled={!!needle} onClick={()=>setCollapsed(before=>{const next=new Set(before);if(next.has(r))next.delete(r);else next.add(r);return next;})}><Icon name={collapsed.has(r) && !needle ? "chevronRight" : "chevronDown"} size={12}/>{r.operation}</button> : r.operation}
+                  {n.children.length ? <button type="button" className="dbx-plan-toggle" aria-expanded={!!needle || !collapsed.has(r)} aria-label={`${collapsed.has(r) ? "展开" : "收起"} ${r.operation}`} disabled={!!needle} onClick={()=>setCollapsed(before=>{const next=new Set(before);if(next.has(r))next.delete(r);else next.add(r);return next;})}><Icon name={collapsed.has(r) && !needle ? "chevronRight" : "chevronDown"} size={16}/>{r.operation}</button> : r.operation}
                   {tag === "new" && <span className="dbx-planbadge">新增</span>}
                   {tag === "gone" && <span className="dbx-planbadge gone">消失</span>}
                 </td>

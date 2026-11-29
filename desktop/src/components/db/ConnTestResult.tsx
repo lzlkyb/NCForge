@@ -23,7 +23,7 @@ export function ConnTestResult({ test, needHome, onUseRust }: {
     <>
       {test.ok && (
         <div className="dbx-okline" role="status">
-          <Icon name="check" size={13} />
+          <Icon name="check" size={16} />
           连接成功 · {test.ok.product} {test.ok.version} · {test.ok.ms} ms
           {test.ok.tables !== null && (
             <>
@@ -34,19 +34,19 @@ export function ConnTestResult({ test, needHome, onUseRust }: {
       )}
       {test.ok?.schemaWarning && (
         <div className="dbx-badline">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           <span>默认 schema 没生效，当前用的是登录账号：{test.ok.schemaWarning}</span>
         </div>
       )}
       {test.ok?.engineNote && (
         <div className="dbx-badline">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           <span>{test.ok.engineNote}</span>
         </div>
       )}
       {error && (
         <div className="dbx-badline" role="alert">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           <div>
             {test.saved && <strong>配置已保存，连接未建立。 </strong>}
             {error.code === "need-password" ? "请输入密码后重试。"

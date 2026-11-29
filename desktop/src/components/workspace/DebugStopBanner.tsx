@@ -43,7 +43,7 @@ export function DebugStopBanner({
   return (
     <div className="dbg-stop" data-exc={isException || undefined}>
       <span className="dbg-stop-tag">
-        {isException ? <Icon name="alertTriangle" size={12} /> : <Icon name="pause" size={11} />}
+        {isException ? <Icon name="alertTriangle" size={16} /> : <Icon name="pause" size={16} />}
         {label}
       </span>
       <div className="dbg-stop-body">
@@ -62,7 +62,7 @@ export function DebugStopBanner({
         title="复制暂停原因"
         onClick={() => void copyText(summary, () => toast("已复制暂停原因", "success"))}
       >
-        <Icon name="copy" size={11} />
+        <Icon name="copy" size={16} />
       </button>
     </div>
   );

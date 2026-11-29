@@ -99,13 +99,13 @@ export function HousekeepingDialog({
     <>
       <Modal keepMountedWhenInactive open={open} onClose={onClose} ariaLabel="维护" className="vc-dialog vc-dialog-hk">
         <h3>
-          <Icon name="shield" size={14} /> 维护
+          <Icon name="shield" size={16} /> 维护
           <span className="vc-hk-sub">撤销备份与审查标记</span>
         </h3>
 
         {info.error && (
           <div className="vc-alert" data-tone="warn">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span style={{ flex: 1 }}>{friendlySvnError(info.error)}</span>
             <button type="button" className="vc-btn vc-btn-sm" onClick={() => void info.refetch()}>
               重试
@@ -150,7 +150,7 @@ export function HousekeepingDialog({
                     disabled={busy !== null}
                     onClick={() => setPending({ mode: "one", name: b.name })}
                   >
-                    <Icon name="trash" size={12} />
+                    <Icon name="trash" size={16} />
                   </button>
                 </div>
               ))}

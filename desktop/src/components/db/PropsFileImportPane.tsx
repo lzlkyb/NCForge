@@ -56,7 +56,7 @@ export function PropsFileImportPane({ selectedFile }: { selectedFile?: File | nu
         <label>文件</label>
         <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <button type="button" className="dbx-btn" onClick={() => fileRef.current?.click()}>
-            <Icon name="folder" size={12} />
+            <Icon name="folder" size={16} />
             选择文件…
           </button>
           <span className="dbx-mono dbx-muted">{selected?.name ?? "未选择"}</span>
@@ -79,7 +79,7 @@ export function PropsFileImportPane({ selectedFile }: { selectedFile?: File | nu
         </>}
         {err && (
           <div className="dbx-badline">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span>{err}</span>
           </div>
         )}

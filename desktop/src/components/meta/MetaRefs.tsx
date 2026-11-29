@@ -35,7 +35,7 @@ export function MetaRefs({ path, onOpen }: { path: string; onOpen?: (path: strin
           引用关系来自其他组件字段的 <code>typeName</code> / <code>refModelName</code>；按类全名匹配。
         </p>
         <Button size="sm" variant="outline" onClick={() => void run()} disabled={busy} isLoading={busy} loadingText="扫描中…">
-          <Icon name="gitBranch" size={13} /> 扫描引用
+          <Icon name="gitBranch" size={16} /> 扫描引用
         </Button>
       </div>
 

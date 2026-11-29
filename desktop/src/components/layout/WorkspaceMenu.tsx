@@ -17,7 +17,7 @@ export function WorkspaceMenu() {
   return <Menu align="left" width="w-80" portal
     trigger={(open, toggle) => <button type="button" className="wb-workspace-pick" aria-label="选择工作区" aria-haspopup="menu" aria-expanded={open}
       title={root || "选择工作区"} onClick={toggle}>
-      <Icon name="folder" size={14} /><span>{root ? baseName(root) || root : "选择工作区"}</span><Icon name="chevronDown" size={12} />
+      <Icon name="folder" size={16} /><span>{root ? baseName(root) || root : "选择工作区"}</span><Icon name="chevronDown" size={16} />
     </button>}>
     {(close) => <>
       <MenuItem label="打开其他工作区…" icon="folder" onClick={() => { close(); choose(); }} />

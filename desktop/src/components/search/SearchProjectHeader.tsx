@@ -20,7 +20,7 @@ export function SearchProjectHeader({
 }) {
   return (
     <div className="sr-project flex items-center gap-1.5 border-b border-border bg-muted/40 px-3 py-1">
-      <Icon name="folder" size={13} className="flex-shrink-0 text-muted-foreground" />
+      <Icon name="folder" size={16} className="flex-shrink-0 text-muted-foreground" />
       <span className="truncate text-[12px] font-semibold">{project}</span>
       {root && (
         <span className="truncate text-[11px] text-muted-foreground" title={root}>

@@ -96,7 +96,7 @@ export function SrcNoteResults({
   return (
     <section className="flex-shrink-0 border-b border-border" aria-label="依赖 jar 内的源码注释">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-muted/40 px-3 py-1 text-[12px]">
-        <Icon name="package" size={13} className="flex-shrink-0 text-muted-foreground" />
+        <Icon name="package" size={16} className="flex-shrink-0 text-muted-foreground" />
         <span className="font-semibold">jar 内源码注释</span>
         {loading ? (
           <span className="text-muted-foreground">搜索中…</span>

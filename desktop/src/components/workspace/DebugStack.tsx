@@ -44,7 +44,7 @@ export function DebugStack({
           title="刷新线程列表"
           onClick={() => void refreshThreadsNow()}
         >
-          <Icon name="refresh" size={12} />
+          <Icon name="refresh" size={16} />
         </button>
       </div>
       <div className="dbg-thread-list">
@@ -98,7 +98,7 @@ export function DebugStack({
                 void dropFrame(f.id);
               }}
             >
-              <Icon name="rollback" size={11} />
+              <Icon name="rollback" size={16} />
             </button>
             <button
               type="button"
@@ -111,7 +111,7 @@ export function DebugStack({
                 );
               }}
             >
-              <Icon name="copy" size={11} />
+              <Icon name="copy" size={16} />
             </button>
           </div>
         ))}

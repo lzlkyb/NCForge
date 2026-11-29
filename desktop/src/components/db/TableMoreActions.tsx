@@ -37,7 +37,7 @@ export function TableMoreActions({
         title="导出 INSERT 脚本"
         onClick={onExport}
       >
-        <Icon name="download" size={12} />
+        <Icon name="download" size={16} />
         导出
       </button>
       {onImport && <button
@@ -47,7 +47,7 @@ export function TableMoreActions({
         title="从 CSV / JSON / XLSX 文件导入数据"
         onClick={onImport}
       >
-        <Icon name="upload" size={12} />
+        <Icon name="upload" size={16} />
         导入
       </button>}
       <button
@@ -75,7 +75,7 @@ export function TableMoreActions({
           });
         }}
       >
-        <Icon name="more" size={15} />
+        <Icon name="more" size={16} />
         更多
       </button>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

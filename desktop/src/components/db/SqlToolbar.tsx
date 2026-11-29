@@ -130,20 +130,20 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
                 { label: "执行当前语句", icon: "play", hint: [cursorRange, `${modifier}+Shift+Enter`].filter(Boolean).join(" · "), disabled: !cursorTarget, onSelect: () => onRun("current") },
                 { label: "执行整个脚本", icon: "terminal", hint: scriptCount ? `${scriptCount} 条语句 · Alt+X` : "Alt+X", disabled: scriptCount === 0, onSelect: () => onRun("script") },
                 { label: "执行当前语句并采集统计", icon: "activity", hint: cursorRange, disabled: !cursorTarget, onSelect: () => onRun("current", true) },
-              ])}><Icon name="chevronDown" size={12} /></button>
+              ])}><Icon name="chevronDown" size={16} /></button>
           </div>
           <span className="dbx-stop-slot">{running && <button type="button" className="dbx-btn ghost dbx-stop-action" data-running
             disabled={!running || stopping || (rt.caps ? !rt.caps.cancel : false)} onClick={onStop}
             aria-label={stopping ? "等待数据库停止确认" : "停止"} aria-busy={stopping}
             title={stopping ? "正在等待数据库停止确认" : rt.caps && !rt.caps.cancel ? "当前连接不支持中断语句" : "停止当前执行，等待数据库确认"}>
-            <Icon name={stopping ? "spinner" : "stop"} size={15} />
+            <Icon name={stopping ? "spinner" : "stop"} size={16} />
           </button>}</span>
         </div>
         <span id={scopeId} className="dbx-scope" aria-live="polite">{range}{disabledReason && <span className="dbx-run-reason"> · {disabledReason}</span>}</span>
       </div>
       <div className="dbx-execution-aux">
         <button type="button" className="dbx-btn ghost" aria-label="格式化 SQL" title={`格式化${currentScope?.selected ? "选中 SQL" : "整个编辑器"} · ${formatPrefs.layout === "reading" ? "阅读优先" : "结构展开"} · ${modifier}+Shift+F`} onClick={() => onFormat()}><Icon name="sqlFormat" size={16} /></button>
-        <button type="button" className="dbx-btn ghost dbx-format-menu" aria-label="格式化选项" title="选择排版方式与格式化范围" aria-haspopup="menu" onClick={event => popup(event.currentTarget, formatItems)}><Icon name="chevronDown" size={12} /></button>
+        <button type="button" className="dbx-btn ghost dbx-format-menu" aria-label="格式化选项" title="选择排版方式与格式化范围" aria-haspopup="menu" onClick={event => popup(event.currentTarget, formatItems)}><Icon name="chevronDown" size={16} /></button>
         <button type="button" className="dbx-btn ghost" aria-label="更多数据库操作" title="SQL 工具"
           aria-haspopup="menu" data-on={historyOpen || snipsOpen || memoryOpen || sessionsOpen || undefined}
           onClick={event => popup(event.currentTarget, moreItems)}><Icon name="more" size={16} /></button>

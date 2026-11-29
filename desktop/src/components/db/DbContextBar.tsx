@@ -35,7 +35,7 @@ export function DbContextBar({ connId, independent = false, connectionControl, t
     <ConnectionStatus status={rt.status} />
     <span className="dbx-context-session">{connected ? sessionControl ?? `${independent ? "独立会话" : "共享会话"} · ${readOnly ? "只读查询" : transactionMode ?? "状态待确认"}` : "连接不可用 · 会话状态未知"}</span>
     <button type="button" className="dbx-btn ghost dbx-connection-readonly" disabled={busy || !connected || readOnly === null} aria-pressed={connected && (readOnly ?? false)} aria-label={`连接只读：${!connected ? "不可用" : readOnly ? "开启" : "关闭"}（此连接全部会话）`} title={!connected ? "连接不可用，无法确认或切换只读状态" : readOnlyState.error ? `无法确认只读状态：${readOnlyState.error}` : `连接只读：${readOnly ? "开启" : "关闭"} · 应用于此连接全部会话`} onClick={() => void toggle()}>
-      <Icon name={busy ? "spinner" : "lock"} size={12} />
+      <Icon name={busy ? "spinner" : "lock"} size={16} />
       <span hidden={compact}>连接只读：{busy ? "切换中…" : !connected ? "不可用" : readOnly === null ? "待验证" : readOnly ? "开启" : "关闭"}<small>此连接全部会话</small></span>
     </button>
     {connected && readOnlyState.error && (
@@ -44,7 +44,7 @@ export function DbContextBar({ connId, independent = false, connectionControl, t
       </button>
     )}
     {conn && rt.status === "connected" && <details className="dbx-connection-detail">
-      <summary aria-label="连接详情" title="账号、地址和连接设置"><Icon name="info" size={14} /></summary>
+      <summary aria-label="连接详情" title="账号、地址和连接设置"><Icon name="info" size={16} /></summary>
       <div className="dbx-connection-detail-body">
         <span>账号 · {conn.user}</span>
         <span>地址 · {conn.url}</span>

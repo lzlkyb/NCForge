@@ -33,11 +33,11 @@ export function SqlCodeViewer({ text, connId, label, source, sections = [], onRe
     <div className="dbx-rtool dbx-code-toolbar">
       {sections.length > 1 ? <select aria-label="源码段" value={section} onChange={event=>setSection(Number(event.target.value))}>{sections.map((item,index)=><option key={item.label} value={index}>{item.label}</option>)}</select> : <span className="meta" title={source}>{label} · SQL · 只读</span>}
       <span className="dbx-sp" />
-      {onRefresh && <button type="button" className="dbx-btn ghost" aria-label="重新读取" title="重新从数据库读取（丢弃缓存）" onClick={onRefresh}><Icon name="refresh" size={14}/></button>}
-      <button type="button" className="dbx-btn ghost" aria-label="查找代码" title="查找 · Ctrl / ⌘ + F" onClick={()=>api.current?.find()}><Icon name="search" size={14}/></button>
-      <button type="button" className="dbx-btn ghost" aria-label="自动换行" aria-pressed={wrap} title="自动换行" onClick={()=>setWrap(value=>!value)}><Icon name="sqlFormat" size={14}/></button>
-      <button type="button" className="dbx-btn ghost" title={sections.length > 1 ? "复制全部源码，保留原文" : "复制完整原文"} onClick={()=>void copyText(text,()=>toast("已复制完整原文","success"),error=>toast(`复制失败：${error}`,"error"))}><Icon name="copy" size={14}/><span>{sections.length > 1 ? "复制全文" : "复制"}</span></button>
-      {connId && <button type="button" className="dbx-btn ghost" aria-label="打开到 SQL 控制台" title="复制当前内容到新 SQL 控制台，不自动执行" disabled={opening} onClick={()=>void open()}><Icon name="terminal" size={14}/><span className="dbx-code-open-label">打开到 SQL 控制台</span></button>}
+      {onRefresh && <button type="button" className="dbx-btn ghost" aria-label="重新读取" title="重新从数据库读取（丢弃缓存）" onClick={onRefresh}><Icon name="refresh" size={16}/></button>}
+      <button type="button" className="dbx-btn ghost" aria-label="查找代码" title="查找 · Ctrl / ⌘ + F" onClick={()=>api.current?.find()}><Icon name="search" size={16}/></button>
+      <button type="button" className="dbx-btn ghost" aria-label="自动换行" aria-pressed={wrap} title="自动换行" onClick={()=>setWrap(value=>!value)}><Icon name="sqlFormat" size={16}/></button>
+      <button type="button" className="dbx-btn ghost" title={sections.length > 1 ? "复制全部源码，保留原文" : "复制完整原文"} onClick={()=>void copyText(text,()=>toast("已复制完整原文","success"),error=>toast(`复制失败：${error}`,"error"))}><Icon name="copy" size={16}/><span>{sections.length > 1 ? "复制全文" : "复制"}</span></button>
+      {connId && <button type="button" className="dbx-btn ghost" aria-label="打开到 SQL 控制台" title="复制当前内容到新 SQL 控制台，不自动执行" disabled={opening} onClick={()=>void open()}><Icon name="terminal" size={16}/><span className="dbx-code-open-label">打开到 SQL 控制台</span></button>}
     </div>
     <Suspense fallback={<pre className="dbx-code-fallback" tabIndex={0} aria-label={`${currentLabel}（正在加载语法高亮）`}>{shown}</pre>}>
       <ViewerEditor text={shown} label={currentLabel} wrap={wrap} apiRef={api} dialect={dialect}/>

@@ -1,9 +1,9 @@
 import { useDelayedBusy } from "../../hooks/useDelayedBusy";
-import { Icon } from "./icon";
+import { Icon, type IconSize } from "./icon";
 
 /** Stable icon slot; short operations never flash a spinner. Label the owner. */
-export function BusyIndicator({ active = true, size = 14, className = "", operationKey }: {
-  active?: boolean; size?: number; className?: string; operationKey?: string | number;
+export function BusyIndicator({ active = true, size = 16, className = "", operationKey }: {
+  active?: boolean; size?: IconSize; className?: string; operationKey?: string | number;
 }) {
   const visible = useDelayedBusy(active, operationKey);
   return active ? <span className={`ui-busy-indicator ${className}`} data-visible={visible || undefined}

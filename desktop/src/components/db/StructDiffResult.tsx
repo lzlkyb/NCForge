@@ -31,7 +31,7 @@ export function StructDiffResult({ diff }: { diff: StructDiff }) {
 
       {diff.pkChanged && (
         <div className="dbx-diff-note" data-tone="warn">
-          <Icon name="key" size={12} /> 主键不同：左 {diff.left.pk.length ? diff.left.pk.join(", ") : "（无）"} / 右{" "}
+          <Icon name="key" size={16} /> 主键不同：左 {diff.left.pk.length ? diff.left.pk.join(", ") : "（无）"} / 右{" "}
           {diff.right.pk.length ? diff.right.pk.join(", ") : "（无）"}
         </div>
       )}
@@ -85,7 +85,7 @@ export function StructDiffResult({ diff }: { diff: StructDiff }) {
         <div className="dbx-diff-idx">
           {changedIndexes.map((ix) => (
             <div key={`${ix.status}:${ix.name}`} className="dbx-diff-note" data-tone={ix.status === "same" ? "info" : "warn"}>
-              <Icon name="layers" size={12} />
+              <Icon name="layers" size={16} />
               {ix.status === "same"
                 ? `索引同名同列但名字不同：左 ${ix.leftName} / 右 ${ix.rightName}（不改）`
                 : ix.status === "onlyLeft"

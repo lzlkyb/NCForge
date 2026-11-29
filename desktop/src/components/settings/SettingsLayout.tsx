@@ -147,7 +147,7 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
             <div className="wb-settings-nav-heading">{group}</div>
             {sections.filter((s) => (s.group ?? "设置") === group).map((section) => <button key={section.label} type="button" value={section.label}
               aria-current={!searching && selected === section.label ? "page" : undefined} onClick={() => navigate(section.label)}>
-              {section.icon && <Icon name={section.icon} size={14} className="shrink-0" aria-hidden="true" />}
+              {section.icon && <Icon name={section.icon} size={16} className="shrink-0" aria-hidden="true" />}
               <span>{section.label}</span>
             </button>)}
           </div>)}
@@ -156,9 +156,9 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
     </DockRegion>
     <div className="wb-settings-content">
       <div className="wb-settings-commandbar">
-        <Button variant="outline" size="sm" onClick={() => setSideOpen(true)}><Icon name="settings" size={14} />分类</Button>
+        <Button variant="outline" size="sm" onClick={() => setSideOpen(true)}><Icon name="settings" size={16} />分类</Button>
         <div className="wb-settings-search" data-focus-container>
-          <Icon name="search" size={14} aria-hidden="true" />
+          <Icon name="search" size={16} aria-hidden="true" />
           <input ref={search} value={query} onChange={(e) => {
             if (!searching && body.current) positions.current.set(selected, body.current.scrollTop);
             setQuery(e.target.value);
@@ -168,7 +168,7 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
               if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); clearSearch(); }
               if (e.key === "Enter" && hits[0]) { e.preventDefault(); navigate(hits[0].section, hits[0].id ?? undefined); }
             }} />
-          {query && <button type="button" className="wb-settings-clear" aria-label="清除搜索" onClick={clearSearch}><Icon name="close" size={13} aria-hidden="true" /></button>}
+          {query && <button type="button" className="wb-settings-clear" aria-label="清除搜索" onClick={clearSearch}><Icon name="close" size={16} aria-hidden="true" /></button>}
         </div>
         {!searching && lastSearch.current.query && <Button variant="ghost" size="sm" onClick={() => { setQuery(lastSearch.current.query); search.current?.focus(); }}>返回搜索结果</Button>}
         <span className="settings-save-note">开关自动保存 · 输入确认保存</span>
@@ -180,8 +180,8 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
         <header className="wb-settings-page-header"><h1>搜索结果</h1><p role="status">找到 {hits.length} 项与「{query.trim()}」相关的设置</p></header>
         {hits.length ? <div className="wb-settings-result-list">{hits.map((hit) => <button type="button" className="wb-settings-result" key={`${hit.section}:${hit.id}`} onClick={() => navigate(hit.section, hit.id ?? undefined)}>
           <span className="wb-settings-result-main"><strong>{hit.label}</strong><span>{hit.description}</span><small>{[hit.group, hit.section].filter(Boolean).join(" / ")}</small></span>
-          <span className="wb-settings-result-value" title={hit.value}>{hit.value || "查看设置"}</span><Icon name="chevronRight" size={14} aria-hidden="true" />
-        </button>)}</div> : <div className="wb-settings-empty"><Icon name="search" size={28} aria-hidden="true" /><p>没有找到相关设置，试试「字体」「密度」或「内存」</p><button type="button" onClick={clearSearch}>清除搜索</button></div>}
+          <span className="wb-settings-result-value" title={hit.value}>{hit.value || "查看设置"}</span><Icon name="chevronRight" size={16} aria-hidden="true" />
+        </button>)}</div> : <div className="wb-settings-empty"><Icon name="search" size={24} aria-hidden="true" /><p>没有找到相关设置，试试「字体」「密度」或「内存」</p><button type="button" onClick={clearSearch}>清除搜索</button></div>}
       </section>}
       <div ref={pages} className="wb-settings-pages">
         {sections.map((section) => <section key={section.label} data-settings-section={section.label} data-settings-group={section.group} data-settings-description={section.description} data-settings-keywords={section.keywords?.join(" ")}

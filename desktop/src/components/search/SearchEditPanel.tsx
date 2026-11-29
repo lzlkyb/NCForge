@@ -193,7 +193,7 @@ export function SearchEditPanel({
         {groups.map(([key, list]) => (
           <div key={key} className="border-b border-border">
             <div className="flex items-center gap-1.5 bg-secondary/40 px-3 py-1">
-              <Icon name="file" size={13} className="text-primary" />
+              <Icon name="file" size={16} className="text-primary" />
               <span className="text-[12px] font-semibold">{list[0].path}</span>
               {list[0].project && (
                 <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">{list[0].project}</span>

@@ -57,7 +57,7 @@ export function TaskMenu({ root, compiling, compile }: { root: string; compiling
   return compile ? <div className="wb-compile-split">
     <button type="button" className="wb-compile-primary" disabled={compiling || running || !!compile.reason}
       title={compile.reason ?? `编译 ${compile.module} 模块，未保存修改会先提示确认`} onClick={compile.run}>
-      <Icon name={compiling ? "spinner" : "hammer"} size={14} className={compiling ? "animate-spin" : undefined} />
+      <Icon name={compiling ? "spinner" : "hammer"} size={16} className={compiling ? "animate-spin" : undefined} />
       <span>{compiling ? "编译中…" : compile.module ? `编译 ${compile.module} 模块` : "编译当前模块"}</span>
     </button>{menu}
   </div> : menu;

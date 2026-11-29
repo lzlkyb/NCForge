@@ -41,12 +41,12 @@ export function ResultFile({
       >
         <Icon
           name="chevronDown"
-          size={13}
+          size={16}
           className={`flex-shrink-0 text-muted-foreground transition-transform ${
             collapsed ? "-rotate-90" : ""
           }`}
         />
-        <Icon name="file" size={14} className="flex-shrink-0 text-primary" />
+        <Icon name="file" size={16} className="flex-shrink-0 text-primary" />
         <span className="min-w-0 truncate text-[12.5px] font-semibold">{name}</span>
         <span className="min-w-0 truncate text-[11px] text-muted-foreground">{dir}</span>
         <span className="ml-auto grid h-4 min-w-[18px] flex-shrink-0 place-items-center rounded-full bg-muted px-1.5 text-[10.5px] font-bold text-muted-foreground">
@@ -79,7 +79,7 @@ export function ResultFile({
                 </span>
               )}
             </button>
-            {onPreview && <button type="button" className="wb-icon-btn dw-preview-button" aria-label={`预览 ${name} 第 ${hit.line} 行上下文`} title="预览上下文" onClick={() => onPreview(hit)}><Icon name="eye" size={13} /></button>}
+            {onPreview && <button type="button" className="wb-icon-btn dw-preview-button" aria-label={`预览 ${name} 第 ${hit.line} 行上下文`} title="预览上下文" onClick={() => onPreview(hit)}><Icon name="eye" size={16} /></button>}
             </div>
           );
         })}

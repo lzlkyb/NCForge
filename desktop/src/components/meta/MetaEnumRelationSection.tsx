@@ -66,7 +66,7 @@ export function MetaEnumRelationSection({
               </span>
               <span className="meta-row-actions">
                 <button type="button" className="meta-link" onClick={() => setEnumTarget({ en })}>
-                  <Icon name="edit" size={12} /> 编辑
+                  <Icon name="edit" size={16} /> 编辑
                 </button>
                 <MetaDeleteButton
                   path={detail.path}

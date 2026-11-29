@@ -134,7 +134,7 @@ function ChainRow({
           onClick={onToggleRow}
           title={p.root ?? "`.classpath` 里写了，但磁盘上找不到这个工程"}
         >
-          <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} />
+          <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
           {p.name}
         </button>
         <span className="lnk-badge" data-kind={p.origin}>

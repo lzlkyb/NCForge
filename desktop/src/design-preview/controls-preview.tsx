@@ -42,14 +42,14 @@ function Sample({ upgraded }: { upgraded: boolean }) {
   return <section className={upgraded ? "forge-controls controls-sample" : "controls-sample controls-baseline"}>
     <h2>{upgraded ? "升级后" : "升级前"}</h2>
     <div className="controls-frame">
-      <header className="controls-frame-head"><Icon name="server" size={18} /><strong>数据库工作台</strong><Badge variant="secondary">测试</Badge></header>
+      <header className="controls-frame-head"><Icon name="server" size={20} /><strong>数据库工作台</strong><Badge variant="secondary">测试</Badge></header>
       <div className="dbx-console controls-console">
         <div className="controls-toolbar dbx-execution-primary" aria-label="SQL 工具栏" role="toolbar">
           <div className="dbx-runsplit">
             <button type="button" className="dbx-btn dbx-run-action" title="执行查询" aria-label="执行查询" disabled={pending !== null} onClick={() => setPending("query")}><Icon name="play" size={16} /></button>
-            <button type="button" className="dbx-btn dbx-run-menu" title="重新执行" aria-label="重新执行" disabled={!completed || pending !== null} onClick={() => setPending("query")}><Icon name="chevronDown" size={13} /></button>
+            <button type="button" className="dbx-btn dbx-run-menu" title="重新执行" aria-label="重新执行" disabled={!completed || pending !== null} onClick={() => setPending("query")}><Icon name="chevronDown" size={16} /></button>
           </div>
-          <button type="button" className="dbx-ibtn dbx-stop-action" aria-label="停止查询" title="停止查询" data-running={running || undefined} disabled={!running} onClick={() => setPending(null)}><Icon name="stop" size={14} /></button>
+          <button type="button" className="dbx-ibtn dbx-stop-action" aria-label="停止查询" title="停止查询" data-running={running || undefined} disabled={!running} onClick={() => setPending(null)}><Icon name="stop" size={16} /></button>
           <button type="button" className="dbx-ibtn" aria-label="只看启用行" title="只看启用行" aria-pressed={filter} data-on={filter || undefined} onClick={() => setFilter(value => !value)}><Icon name="filter" size={16} /></button>
           <span className="controls-query-status" role="status">{running ? "执行中…" : completed ? "查询完成" : "待执行"}</span>
         </div>
@@ -65,8 +65,8 @@ function Sample({ upgraded }: { upgraded: boolean }) {
       <label className="controls-field">连接名称<input className="input" value={name} onChange={event => setName(event.target.value)} /></label>
       <div className="controls-option"><span>只读连接</span><Switch checked={readOnly} onChange={setReadOnly} ariaLabel="只读连接" /></div>
       <div className="controls-actions">
-        <Button type="button" disabled={!name.trim() || running} isLoading={pending === "connection"} loadingText="检查中…" onClick={() => setPending("connection")}><Icon name="plug" size={15} />测试连接</Button>
-        <Menu trigger={(open, toggle) => <Button type="button" variant="outline" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>更多<Icon name="chevronDown" size={13} /></Button>}>
+        <Button type="button" disabled={!name.trim() || running} isLoading={pending === "connection"} loadingText="检查中…" onClick={() => setPending("connection")}><Icon name="plug" size={16} />测试连接</Button>
+        <Menu trigger={(open, toggle) => <Button type="button" variant="outline" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>更多<Icon name="chevronDown" size={16} /></Button>}>
           {close => <MenuItem label="重置连接" icon="refresh" onClick={() => {
             setName("NC 测试库");
             setConnected(false);

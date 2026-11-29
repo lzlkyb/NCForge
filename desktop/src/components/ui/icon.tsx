@@ -184,10 +184,30 @@ const STROKE_TUNED: Partial<Record<IconName, number>> = {
  * 图标语义色档位。**不是「颜色选择器」**——只能从这里取，因为每个档位绑定了固定的
  * 语义（见 `lib/iconTone.ts` 的映射表与 DESIGN.md R4.1）。
  *
- * 缺省不传 = `currentColor`，也就是维持 842 处调用现有的单色行为。
+ * 缺省不传 = `currentColor`，也就是维持全站调用现有的单色行为（本提交 921 处，已全部归到 16/20/24 三档）。
  * 染色必须由调用方显式决定：工具栏 / 按钮 / 菜单**一律不传**，只有「对象类型图标」才传。
  */
 export type IconTone = "blue" | "sky" | "teal" | "green" | "amber" | "violet" | "rose" | "slate";
+
+/**
+ * 尺寸只有三档，**不接受其它数字**（2026-11-29 收口）。
+ *
+ * 之前散着 9/10/11/12/13/14/15/17/18/19/22/26/28/30 共 17 种，同一屏里 12、13、14
+ * 混排：差 1px 肉眼分不出，但笔画落在设备像素上的位置全不一样，125% 缩放下有的实、
+ * 有的糊。收成 16 / 20 / 24 后笔画恒为 2×n/24 = 1.33 / 1.67 / 2.0。
+ *
+ * 档位语义（别按「看起来大一点」挑）：
+ *   16 —— 全部工具区：工具栏、按钮、菜单项、树行、列表行、页签、内联文字图标（默认）
+ *   20 —— 独立对象符号：面板空态、卡片头、侧栏导航（未折叠）、对话框主图
+ *   24 —— 空状态 / 错误页 / 首屏引导这类「一屏只有一个」的主图
+ *
+ * 为什么不是 12/14：`<path>` 是 24 栅格画的，缩小到 12 时笔画只剩 1px，圆环与杆之间
+ * 的缝被抗锯齿抹平（钥匙糊成「C」是实测结论，见 docs/小尺寸图标与主键标记-行业取证）。
+ * 行业同款底线也是 16：JetBrains 工具区 16×16、VS Code codicon 16×16，12 只留给 gutter。
+ *
+ * 类型即门禁：写 `size={13}` 直接编译不过，不靠人记。
+ */
+export type IconSize = 16 | 20 | 24;
 
 export function Icon({
   name,
@@ -195,7 +215,7 @@ export function Icon({
   tone,
   className = "",
   ...props
-}: { name: IconName; size?: number; tone?: IconTone } & SVGProps<SVGSVGElement>) {
+}: { name: IconName; size?: IconSize; tone?: IconTone } & SVGProps<SVGSVGElement>) {
   return (
     <svg
       viewBox="0 0 24 24"

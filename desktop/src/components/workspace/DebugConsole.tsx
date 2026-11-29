@@ -40,7 +40,7 @@ export function DebugConsole({
           title="清空控制台历史"
           onClick={clearConsole}
         >
-          <Icon name="trash" size={11} />
+          <Icon name="trash" size={16} />
         </button>
       </div>
       <div className="dbg-console-log">
@@ -64,7 +64,7 @@ export function DebugConsole({
                   void copyText(e.error ?? e.result ?? "", () => toast("已复制结果", "success"))
                 }
               >
-                <Icon name="copy" size={10} />
+                <Icon name="copy" size={16} />
               </button>
             </div>
             {e.pending ? (
@@ -99,7 +99,7 @@ export function DebugConsole({
           title="求值"
           onClick={submit}
         >
-          <Icon name="play" size={12} />
+          <Icon name="play" size={16} />
         </button>
       </div>
     </div>

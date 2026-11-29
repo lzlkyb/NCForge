@@ -24,7 +24,7 @@ export function ResultGridHeader({columns,sort,zh,order,visible,viewport,bounds,
   const headerTabStop=viewport.some(c=>c.column===headerCol) ? headerCol : viewport[0]?.column;
   return <div className="dbx-ghead" style={{ width: total }} role="row" aria-rowindex={1}>
     <div className="dbx-gh rn" style={{ width: rnW }} role="columnheader" aria-colindex={1}>
-      <button type="button" className="dbx-select-all" aria-label="全选结果" aria-keyshortcuts="Control+A Meta+A" title="全选当前筛选后已加载的数据 · Ctrl+A" disabled={!order.length || !visible.length} aria-pressed={!!bounds && bounds.rowStart === 0 && bounds.rowEnd === order.length - 1 && bounds.colStart === 0 && bounds.colEnd === visible.length - 1} onClick={navigation.selectAll}><Icon name="maximize" size={14} /></button>
+      <button type="button" className="dbx-select-all" aria-label="全选结果" aria-keyshortcuts="Control+A Meta+A" title="全选当前筛选后已加载的数据 · Ctrl+A" disabled={!order.length || !visible.length} aria-pressed={!!bounds && bounds.rowStart === 0 && bounds.rowEnd === order.length - 1 && bounds.colStart === 0 && bounds.colEnd === visible.length - 1} onClick={navigation.selectAll}><Icon name="maximize" size={16} /></button>
     </div>
     {viewport.map(({column:k,index:vi}) => { const c=columns[k]; return (
       <div
@@ -61,7 +61,7 @@ export function ResultGridHeader({columns,sort,zh,order,visible,viewport,bounds,
               而类型只在 hover 的 title 里，摸不到。宽度不够时 CSS 会省略类型。 */}
           <span className="t">{zh?.[c.name.toLowerCase()] ? `${zh[c.name.toLowerCase()]} · ${c.type}` : c.type}</span>
         </button>
-        {onHeaderMenu && <button type="button" className="dbx-header-menu" tabIndex={-1} aria-label={`${c.name} 列菜单`} aria-haspopup="menu" title="列菜单 · Shift+F10" onClick={()=>focusHeader(k,true)}><Icon name="more" size={13} /></button>}
+        {onHeaderMenu && <button type="button" className="dbx-header-menu" tabIndex={-1} aria-label={`${c.name} 列菜单`} aria-haspopup="menu" title="列菜单 · Shift+F10" onClick={()=>focusHeader(k,true)}><Icon name="more" size={16} /></button>}
         <span className="rz" title="拖动调整列宽 · 双击自适应" onClick={(e) => e.stopPropagation()} onDoubleClick={() => fit(k)} onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); resize(k, e.clientX); }} />
       </div>
     );})}

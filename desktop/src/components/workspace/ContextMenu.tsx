@@ -166,9 +166,9 @@ export function ContextMenu({
             }}
           >
             {item.checked
-              ? <Icon name="check" size={13} className="wb-ctx-icon" />
+              ? <Icon name="check" size={16} className="wb-ctx-icon" />
               : item.icon
-                ? <Icon name={item.icon} size={13} className="wb-ctx-icon" />
+                ? <Icon name={item.icon} size={16} className="wb-ctx-icon" />
                 : hasCheckable && <span className="wb-ctx-slot" aria-hidden="true" />}
             <span className="wb-ctx-label">{item.label}</span>
             {item.hint && <span className="wb-ctx-hint">{item.hint}</span>}

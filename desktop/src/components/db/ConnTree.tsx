@@ -118,10 +118,10 @@ export const ConnTree = memo(function ConnTree() {
         <span className="min-w-0 truncate" title="数据库连接">数据库连接</span>
         <span className="dbx-sp" />
         <button type="button" className="dbx-ibtn" title="查找数据库对象 · Ctrl+Alt+O" aria-label="查找数据库对象" onClick={() => showObjectFinder()}>
-          <Icon name="search" size={14} />
+          <Icon name="search" size={16} />
         </button>
         <button type="button" className="dbx-ibtn" title="新建连接" aria-label="新建连接" onClick={() => openConnDialog(null)}>
-          <Icon name="plus" size={14} />
+          <Icon name="plus" size={16} />
         </button>
         <button
           type="button"
@@ -148,7 +148,7 @@ export const ConnTree = memo(function ConnTree() {
             });
           }}
         >
-          <Icon name="more" size={14} />
+          <Icon name="more" size={16} />
         </button>
       </div>
       <input
@@ -171,10 +171,10 @@ export const ConnTree = memo(function ConnTree() {
             icon="database"
             description="还没有数据库连接。可从 NC prop.xml 导入，或手动填写。"
             className="py-8"
-            iconSize={22}
+            iconSize={24}
             action={
               <button type="button" className="dbx-btn" onClick={() => openConnDialog(null)}>
-                <Icon name="plus" size={12} />
+                <Icon name="plus" size={16} />
                 新建连接
               </button>
             }
@@ -194,7 +194,7 @@ export const ConnTree = memo(function ConnTree() {
                   title={collapsed ? `展开分组「${g.name}」` : `收起分组「${g.name}」`}
                   onClick={() => setClosedGroups((prev) => ({ ...prev, [g.name]: !prev[g.name] }))}
                 >
-                  <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={11} />
+                  <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
                   <span className="dbx-cgroup-name">{g.name}</span>
                   <span className="dbx-cgroup-count">{g.conns.length}</span>
                 </button>
@@ -236,8 +236,8 @@ export const ConnTree = memo(function ConnTree() {
                         connMenu(c, e.clientX, e.clientY);
                       }}
                     >
-                      <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} />
-                      <Icon name={DB_CONN.icon} tone={DB_CONN.tone} size={13} />
+                      <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
+                      <Icon name={DB_CONN.icon} tone={DB_CONN.tone} size={16} />
                       <span className="dbx-conn-label"><b>{c.name}</b><span className="u">{c.user}@{dbNameOf(c.url)}</span></span>
                       <span className="dbx-conn-env" data-prod={c.env === "prod" || undefined}>{ENV_LABEL[c.env]}</span>
                       <ConnectionStatus status={rt.status} />

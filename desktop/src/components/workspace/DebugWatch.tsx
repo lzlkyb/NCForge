@@ -39,7 +39,7 @@ export function DebugWatch({ paused, watches }: { paused: boolean; watches: Watc
           }}
         />
         <button type="button" className="dbg-icon-btn" disabled={!canAdd} title="添加监视" onClick={submit}>
-          <Icon name="plus" size={13} />
+          <Icon name="plus" size={16} />
         </button>
       </div>
       {watches.length === 0 ? (
@@ -66,7 +66,7 @@ export function DebugWatch({ paused, watches }: { paused: boolean; watches: Watc
                 title="移除监视"
                 onClick={() => removeWatch(w.expression)}
               >
-                <Icon name="close" size={11} />
+                <Icon name="close" size={16} />
               </button>
             </div>
           ))}

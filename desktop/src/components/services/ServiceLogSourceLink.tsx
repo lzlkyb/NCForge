@@ -29,10 +29,10 @@ export function ServiceLogSourceLink({ text, children }: { text: string; childre
   };
   return <>
     <button type="button" className="sc-log-source" aria-busy={busy || undefined} disabled={busy} onClick={() => void find()} title={`定位 ${location.className} · ${location.file}:${location.line}`}>
-      {busy && <BusyIndicator size={11} />}{children ?? `${location.file}:${location.line}`}
+      {busy && <BusyIndicator size={16} />}{children ?? `${location.file}:${location.line}`}
     </button>
     <Modal open={choices !== null} onClose={() => setChoices(null)} ariaLabel="选择堆栈源码" className="modal-surface sc-log-dialog">
-      <div className="sc-log-dialog-head"><strong>选择源码位置</strong><button className="sc-log-icon" type="button" aria-label="关闭源码选择" onClick={() => setChoices(null)}><Icon name="close" size={15} /></button></div>
+      <div className="sc-log-dialog-head"><strong>选择源码位置</strong><button className="sc-log-icon" type="button" aria-label="关闭源码选择" onClick={() => setChoices(null)}><Icon name="close" size={16} /></button></div>
       <p>找到多个同名类型，请选择当前运行使用的模块。</p>
       <div className="sc-log-source-choices">{choices?.hits.map(hit => <button key={`${hit.file}:${hit.jar}`} type="button" onClick={() => {
         setChoices(null);

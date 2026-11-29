@@ -17,7 +17,7 @@ export function MetaPanel({ children, side, label, drawer, open, onClose }: {
       hidden={drawer && !visible} role={visible ? "dialog" : "region"}
       aria-modal={visible || undefined} aria-label={label}>
       {drawer && <div className="meta-drawer-head"><strong>{label}</strong>
-        <button type="button" className="meta-icon-button" onClick={onClose} aria-label={`收起${label}`}><Icon name="close" size={15} /></button>
+        <button type="button" className="meta-icon-button" onClick={onClose} aria-label={`收起${label}`}><Icon name="close" size={16} /></button>
       </div>}
       {children}
     </div>

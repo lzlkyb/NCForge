@@ -29,7 +29,7 @@ export function BookmarkPanel({
       )}
       {items.map((b) => (
         <div key={`${b.path}#${b.line}`} className="wb-prow" style={{ cursor: "default" }}>
-          <Icon name="copy" size={14} className="wb-prow-info" />
+          <Icon name="copy" size={16} className="wb-prow-info" />
           <button
             type="button"
             className="wb-prow-msg"
@@ -48,7 +48,7 @@ export function BookmarkPanel({
             title="删除这条书签"
             onClick={() => removeBookmark(b.path, b.line)}
           >
-            <Icon name="close" size={12} />
+            <Icon name="close" size={16} />
           </button>
         </div>
       ))}

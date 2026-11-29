@@ -64,9 +64,9 @@ export function ConfirmDialog({
               以前中性确认也顶 alertTriangle（只换色）——每个确认框都顶警告图标
               等于没有警告，用户对真正危险的操作失去视觉警觉。 */}
           {variant === "destructive" ? (
-            <Icon name="alertTriangle" size={18} />
+            <Icon name="alertTriangle" size={20} />
           ) : (
-            <Icon name="info" size={18} className="text-muted-foreground" />
+            <Icon name="info" size={20} className="text-muted-foreground" />
           )}
           {title}
         </h4>

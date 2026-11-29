@@ -12,7 +12,7 @@ export function FileStatusMenu({ active }: { active: TabMeta }) {
   const language = getModel(active.path)?.getLanguageId() ?? (active.virtual ? "java" : languageOf(active.path));
   const details = `${language} · ${active.encoding}${active.hasBom ? " BOM" : ""} · ${active.eol} · 第 ${cursor.line} 行，第 ${cursor.column} 列`;
   return <Menu portal width="w-72" trigger={(open, toggle) => <button type="button" className="wb-status-btn wb-file-status" aria-label="当前文件状态" title={details} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
-    <span className="wb-file-status-details">{active.encoding} · {cursor.line}:{cursor.column}</span><span className="wb-file-status-short">文件状态</span><Icon name="chevronDown" size={11} />
+    <span className="wb-file-status-details">{active.encoding} · {cursor.line}:{cursor.column}</span><span className="wb-file-status-short">文件状态</span><Icon name="chevronDown" size={16} />
   </button>}>
     {close => <>
       <dl className="wb-file-status-list"><div><dt>语言</dt><dd>{language}</dd></div><div><dt>编码</dt><dd>{active.encoding}{active.hasBom ? " BOM" : ""}</dd></div><div><dt>行尾</dt><dd>{active.eol}{active.eolChanged ? " · 已修改" : ""}</dd></div><div><dt>光标</dt><dd>第 {cursor.line} 行，第 {cursor.column} 列</dd></div><div><dt>文件</dt><dd>{active.readOnly ? "只读" : active.dirty || active.eolChanged ? "未保存" : "已保存"}</dd></div></dl>

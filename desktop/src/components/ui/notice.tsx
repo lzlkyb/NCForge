@@ -225,7 +225,7 @@ export function ActionCard({
               !resolved ? "notice-pulse" : ""
             }`}
           >
-            <Icon name={icon} size={15} />
+            <Icon name={icon} size={16} />
           </span>
           <span className="min-w-0 flex-1">
             <span className={`flex items-center gap-2 text-[13px] font-semibold ${ts.title}`}>
@@ -251,13 +251,13 @@ export function ActionCard({
                   : "border-warning/45 bg-warning/[0.09] text-warning-ink hover:border-warning"
               } ${copied ? "animate-scale-in" : ""}`}
             >
-              <Icon name={copied || resolved ? "check" : "copy"} size={12} />
+              <Icon name={copied || resolved ? "check" : "copy"} size={16} />
               {copied ? "已复制" : copyLabel}
             </button>
           )}
           <Icon
             name="chevronDown"
-            size={14}
+            size={16}
             className={`shrink-0 text-muted-foreground transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
           />
           {onDismiss && (
@@ -271,7 +271,7 @@ export function ActionCard({
               title="本次会话忽略此提示"
               className="pointer-events-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <Icon name="close" size={13} />
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>

@@ -46,7 +46,7 @@ function TableConnectionPrompt({ connId, runtime }: { connId: string; runtime: C
       description={runtime.error || (name ? `连接「${name}」后即可查看当前对象。` : "请在连接列表中确认此对象所属的连接。")}
       action={name && (
         <Button type="button" isLoading={connecting} loadingText="连接中" onClick={() => void ensureConnected(connId)}>
-          <Icon name="plug" size={14} />连接数据库
+          <Icon name="plug" size={16} />连接数据库
         </Button>
       )}
     />
@@ -122,7 +122,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
       {tab.trail?.length ? <nav className="dbx-read-status" aria-label="关联浏览路径">{tab.trail.map((step,i)=><button type="button" className="dbx-lk" key={`${step.tabId}:${i}`} onClick={()=>returnTo(step)}>{step.label} → </button>)}{tab.table}<button type="button" className="dbx-btn" onClick={()=>returnTo(tab.trail![tab.trail!.length-1])}>返回上一表</button></nav>:null}
       <div className="dbx-subtabs" role="tablist" aria-label="数据库对象视图">
         <span className="title">
-          <Icon name={objectIcon.icon} tone={objectIcon.tone} size={14} />
+          <Icon name={objectIcon.icon} tone={objectIcon.tone} size={16} />
           <span className="dbx-mono" title={tableRef}>{tab.schema ? `${tab.schema.toLowerCase()}.${lower}` : lower}</span>
           <span className="dbx-muted" style={{ fontWeight: 400 }}>{tab.otype ?? rt.ncNames?.[lower]}</span>
         </span>

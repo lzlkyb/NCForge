@@ -136,7 +136,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   const diveButton = dive.hint ? (
     <button type="button" className="dbx-lk inline-flex items-center gap-1" disabled={dive.busy} onClick={dive.run}
       title={`按已确认的关联生成联查 SQL 填入编辑器（${dive.hint.count} 条关联，最多带出 3 张子表），不自动执行`}>
-      <Icon name="relation" size={13} aria-hidden="true" />
+      <Icon name="relation" size={16} aria-hidden="true" />
       {dive.busy ? "正在生成…" : `带出子表明细 · ${dive.hint.count} 条关联`}
     </button>
   ) : null;
@@ -213,7 +213,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
                 手动指定 {editData.diagnostics.table ?? ""} · 取消
               </button>
             )}
-            <button type="button" className="dbx-btn ghost" disabled={editData.saving} onClick={editData.addRow} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）"><Icon name="plus" size={12} aria-hidden="true" />新增行</button>
+            <button type="button" className="dbx-btn ghost" disabled={editData.saving} onClick={editData.addRow} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）"><Icon name="plus" size={16} aria-hidden="true" />新增行</button>
             {diveButton}
 
           </>

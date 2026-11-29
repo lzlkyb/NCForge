@@ -76,7 +76,7 @@ export function TreeEditRow({
       >
         {/* ✓ / ✕ 放在输入框内部：树只有 240px，放到外面会把深层目录的输入框挤没 */}
         <div className="wb-tree-edit-field">
-          <Icon name={isDir ? "folder" : "file"} size={13} className="wb-row-icon" />
+          <Icon name={isDir ? "folder" : "file"} size={16} className="wb-row-icon" />
           <input
             ref={inputRef}
             className="wb-tree-edit-input"
@@ -105,7 +105,7 @@ export function TreeEditRow({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onSubmit(value)}
           >
-            <Icon name="check" size={12} />
+            <Icon name="check" size={16} />
           </button>
           <button
             type="button"
@@ -116,7 +116,7 @@ export function TreeEditRow({
             onMouseDown={(e) => e.preventDefault()}
             onClick={onCancel}
           >
-            <Icon name="close" size={12} />
+            <Icon name="close" size={16} />
           </button>
         </div>
       </div>

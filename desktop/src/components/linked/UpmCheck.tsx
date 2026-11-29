@@ -78,7 +78,7 @@ export function UpmCheck({
           onClick={() => onRun()}
           title="扫 upm 与工程源码，通常不到 1 秒"
         >
-          <Icon name="refresh" size={12} />
+          <Icon name="refresh" size={16} />
           {running && !deep ? "检查中…" : "校验装配"}
         </button>
         <button
@@ -94,7 +94,7 @@ export function UpmCheck({
 
       {error && (
         <div className="lnk-error">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           <span>校验失败：{error}</span>
         </div>
       )}
@@ -195,7 +195,7 @@ export function UpmCheck({
 
       {lookErr && (
         <div className="lnk-error">
-          <Icon name="alertTriangle" size={14} />
+          <Icon name="alertTriangle" size={16} />
           <span>查询失败：{lookErr}</span>
         </div>
       )}

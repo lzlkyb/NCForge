@@ -43,9 +43,9 @@ export function SqlCompletionMemoryDrawer({ connId, onClose }: { connId: string;
     } } });
   };
   return <div className="dbx-drawer dbx-assist-memory">
-    <div className="hd"><Icon name="history" size={14} />补全记忆<span className="dbx-cnt">{Object.keys(memory).length}</span><span className="dbx-sp" />
-      <button type="button" className="dbx-ibtn" aria-label="清除当前 schema 补全记忆" onClick={() => setConfirm(scope)}><Icon name="trash" size={13} /></button>
-      <button type="button" className="dbx-ibtn" aria-label="关闭补全记忆" onClick={onClose}><Icon name="close" size={13} /></button>
+    <div className="hd"><Icon name="history" size={16} />补全记忆<span className="dbx-cnt">{Object.keys(memory).length}</span><span className="dbx-sp" />
+      <button type="button" className="dbx-ibtn" aria-label="清除当前 schema 补全记忆" onClick={() => setConfirm(scope)}><Icon name="trash" size={16} /></button>
+      <button type="button" className="dbx-ibtn" aria-label="关闭补全记忆" onClick={onClose}><Icon name="close" size={16} /></button>
     </div>
     <div className="flt"><input className="dbx-inp sm" aria-label="搜索补全记忆" placeholder="表名、字段、关联或中文说明" value={query} onChange={e => setQuery(e.target.value)} />
       <div className="dbx-flags"><label><input type="checkbox" checked={enabled} onChange={e => save(setSqlUsageEnabled(e.target.checked))} />根据使用习惯排序</label></div>

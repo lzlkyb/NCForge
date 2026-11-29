@@ -44,14 +44,14 @@ export function MicroWorkbenchPreview() {
           <SelectionIndicator container={strip} value={`${active}:${signature}`} selector='.wb-tab[data-active]' variant="tab" />
           {files.map(file => <div key={file} className="wb-tab" data-path={file} data-active={active === file || undefined} role="tab" aria-selected={active === file} tabIndex={active === file ? 0 : -1}
             onClick={() => setActive(file)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActive(file); } }}>
-            <Icon name="code" size={13} /><span>{file}</span><button type="button" className="wb-tab-x" aria-label={`关闭示例 ${file}`} onClick={event => { event.stopPropagation(); close(file); }}><Icon name="close" size={12} /></button>
+            <Icon name="code" size={16} /><span>{file}</span><button type="button" className="wb-tab-x" aria-label={`关闭示例 ${file}`} onClick={event => { event.stopPropagation(); close(file); }}><Icon name="close" size={16} /></button>
           </div>)}
         </div></div>
         <div className="micro-demo-toolbar"><span>{page} · {active || "尚未打开文件"}</span><Button variant="ghost" size="sm" onClick={() => { const file = `Draft${next.current++}.java`; setFiles([...files, file]); setActive(file); }}>新增标签</Button></div>
         <div className="micro-demo-body"><div className="micro-demo-tree" role="tree" aria-label="示例资源树">
-          <button type="button" className="wb-row" role="treeitem" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Icon name="chevronRight" size={13} className="wb-row-disclosure" /><Icon name="folder" size={14} />src</button>
+          <button type="button" className="wb-row" role="treeitem" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Icon name="chevronRight" size={16} className="wb-row-disclosure" /><Icon name="folder" size={16} />src</button>
           {expanded && <div className="wb-tree-branch" data-enter>{files.map(file => <button key={file} type="button" role="treeitem" className="wb-row" data-active={active === file || undefined} data-located={located && active === file || undefined}
-            onClick={() => setActive(file)}><Icon name="code" size={13} />{file}</button>)}</div>}
+            onClick={() => setActive(file)}><Icon name="code" size={16} />{file}</button>)}</div>}
           <Button variant="ghost" size="sm" onClick={() => { setExpanded(true); setLocated(true); }}>定位当前文件</Button>
         </div><textarea aria-label="示例源码草稿" spellCheck={false} value={active ? drafts[active] ?? source(active) : ""} disabled={!active}
           onChange={event => setDrafts({ ...drafts, [active]: event.target.value })} /></div>

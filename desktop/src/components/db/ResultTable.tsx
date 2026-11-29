@@ -187,7 +187,7 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
       <div className="dbx-rbar dbx-result-tools">
         <button type="button" className="dbx-btn ghost dbx-filter-trigger" data-on={filterOpen || !!filter || !!valueFilter || undefined}
           title="筛选已加载行 · 网格中 Ctrl+F" aria-label="筛选已加载行" aria-expanded={filterOpen || !!filter}
-          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={14} /><span>筛选已加载行</span></button>
+          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选已加载行</span></button>
         {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
         {(filterOpen || filter) && <input ref={filterInput} className="dbx-inp sm dbx-result-filter" value={filter}
           placeholder="输入关键字" aria-label="在结果中筛选" onChange={e=>{setFilter(e.target.value);setValueFilter(null);}} autoFocus={filterOpen}
@@ -203,18 +203,18 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
             { label: "长文本自动换行", icon: "wrapText", checked: layout.wrap, onSelect: () => setLayoutOnly({...layout,wrap:!layout.wrap}) },
             { label: "自适应列宽", icon: "fitColumns", onSelect: fitAll },
           ] });
-        }}><Icon name="visibleColumns" size={14} /><span className="dbx-action-label">显示</span><Icon name="chevronDown" size={12} /></button>
+        }}><Icon name="visibleColumns" size={16} /><span className="dbx-action-label">显示</span><Icon name="chevronDown" size={16} /></button>
         {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"relation",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
         {onRelated && (requery || !snapshot) && <button type="button" className="dbx-btn ghost" disabled={!sel || !!edit?.isDraftRow?.(sel.r)}
-          onClick={() => sel && onRelated(rows[sel.r])}><Icon name="relation" size={13} aria-hidden="true" />关联记录</button>}
+          onClick={() => sel && onRelated(rows[sel.r])}><Icon name="relation" size={16} aria-hidden="true" />关联记录</button>}
         <span className="dbx-sp" />
         {!snapshot && <span className="meta">{meta}</span>}
         {tools}
         {selectionAdjusted && <span className="dbx-muted" role="status">选区已调整</span>}
-        {(running || pending) && <span className="dbx-busy" role="status"><Icon name="spinner" size={12} />{running ? "执行中…" : "正在整理结果…"}</span>}
+        {(running || pending) && <span className="dbx-busy" role="status"><Icon name="spinner" size={16} />{running ? "执行中…" : "正在整理结果…"}</span>}
         <ResultTransfer frame={frame} edits={edit?.changed} />
-        <button type="button" className="dbx-ibtn" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={14} /></button>
-        <button type="button" className="dbx-ibtn" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={14} /></button>
+        <button type="button" className="dbx-ibtn" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={16} /></button>
+        <button type="button" className="dbx-ibtn" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /></button>
         {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
         {settings}
       </div>

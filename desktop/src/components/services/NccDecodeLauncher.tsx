@@ -30,7 +30,7 @@ export function NccDecodeLauncher({ trigger }: { trigger?: (open: () => void) =>
         title="解密 NCC/BIP 请求报文（AES + GZIP，读服务端 miscellaneous.xml 开关）"
         onClick={() => setOpen(true)}
       >
-        <Icon name="key" size={13} />
+        <Icon name="key" size={16} />
         报文解密
       </button>}
       <NccDecodeDialog open={open} onClose={() => setOpen(false)} />

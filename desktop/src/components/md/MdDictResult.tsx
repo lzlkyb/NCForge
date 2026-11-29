@@ -98,7 +98,7 @@ export function MdDictResult({
   if (error) {
     return (
       <div className="md-fill" data-tone="bad">
-        <Icon name="alertTriangle" size={18} />
+        <Icon name="alertTriangle" size={20} />
         <p>{error}</p>
       </div>
     );
@@ -116,7 +116,7 @@ export function MdDictResult({
   if (!data) {
     return (
       <div className="md-fill">
-        <Icon name="database" size={22} />
+        <Icon name="database" size={24} />
         <p>
           <b>还没生成</b>
         </p>
@@ -151,7 +151,7 @@ export function MdDictResult({
       </div>
 
       <div className="md-acts">
-        <Icon name="download" size={12} />
+        <Icon name="download" size={16} />
         {(["csv", "md"] as const).map((f) => (
           <button
             key={f}
@@ -164,7 +164,7 @@ export function MdDictResult({
           </button>
         ))}
         <span className="md-acts-sp" />
-        <Icon name="copy" size={12} />
+        <Icon name="copy" size={16} />
         {(["csv", "md"] as const).map((f) => (
           <button
             key={f}
@@ -181,7 +181,7 @@ export function MdDictResult({
 
       {saved && (
         <div className="md-note" data-tone="info" role="status">
-          <Icon name="check" size={12} style={{ marginTop: 2, flex: "none" }} />
+          <Icon name="check" size={16} style={{ marginTop: 2, flex: "none" }} />
           <span>
             已保存 <span className="md-mono">{saved.name}</span>（{formatBytes(saved.bytes)}）
             <button type="button" className="md-lk" onClick={() => void mdDictReveal(saved.path)}>
@@ -193,7 +193,7 @@ export function MdDictResult({
 
       {data.missing.length > 0 && (
         <div className="md-note" data-tone="warn">
-          <Icon name="alertTriangle" size={12} style={{ marginTop: 2, flex: "none" }} />
+          <Icon name="alertTriangle" size={16} style={{ marginTop: 2, flex: "none" }} />
           <span>
             <b>{data.missing.length} 张表库里没有</b>
             ：{data.missing.slice(0, 6).join("、")}
@@ -222,7 +222,7 @@ function TableCard({ t, open, onToggle }: { t: TableDict; open: boolean; onToggl
   return (
     <div className="md-tcard">
       <button type="button" className="md-tcard-h" onClick={onToggle} aria-expanded={open}>
-        <Icon name="chevronRight" size={12} className="md-caret" data-open={open || undefined} />
+        <Icon name="chevronRight" size={16} className="md-caret" data-open={open || undefined} />
         <span className="md-tname">{t.name}</span>
         <span className="md-tcn">{t.displayName || "（无中文名）"}</span>
         {t.isExtend && <span className="md-tag-ext">扩展</span>}

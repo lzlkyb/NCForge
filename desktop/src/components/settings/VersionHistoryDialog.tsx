@@ -48,10 +48,10 @@ export function VersionHistoryDialog({ open, onClose, entries = CHANGELOG }: {
       <select className="input" aria-label="选择更新版本" value={entry?.version ?? ""} onChange={event => { setVersion(event.target.value); resetScroll(); }}>
         {entries.map(item => <option key={item.version} value={item.version}>v{item.version}{item.version === currentVersion ? " · 当前版本" : ""}</option>)}
       </select>
-      <div className="settings-about-search" data-focus-container><Icon name="search" size={14} aria-hidden="true" />
+      <div className="settings-about-search" data-focus-container><Icon name="search" size={16} aria-hidden="true" />
         <input type="search" value={query} aria-label="搜索更新记录" placeholder="搜索本版本更新…" onChange={event => { setQuery(event.target.value); resetScroll(); }}
           onKeyDownCapture={event => { if (event.key === "Escape" && query && !isImeComposing(event.nativeEvent)) { event.preventDefault(); event.stopPropagation(); setQuery(""); resetScroll(); } }} />
-        {query && <Button variant="ghost" size="icon" aria-label="清除更新搜索" onClick={() => { setQuery(""); resetScroll(); }}><Icon name="close" size={13} /></Button>}
+        {query && <Button variant="ghost" size="icon" aria-label="清除更新搜索" onClick={() => { setQuery(""); resetScroll(); }}><Icon name="close" size={16} /></Button>}
       </div>
       <div className="settings-about-filters" role="group" aria-label="更新类别">
         <button type="button" aria-pressed={category === "all"} onClick={() => { setCategory("all"); resetScroll(); }}>全部</button>

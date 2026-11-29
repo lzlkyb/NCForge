@@ -34,7 +34,7 @@ export function ProblemBadge({ mark, path, name, scope = "file", tabStop, compac
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
         <circle cx="8" cy="8" r="6" /><path d="m6 6 4 4m0-4-4 4" />
       </svg>
-    ) : <Icon name="alertTriangle" size={12} />}
+    ) : <Icon name="alertTriangle" size={16} />}
     {scope === "file" && !compact && (total > 99 ? "99+" : total)}
   </button>;
 }

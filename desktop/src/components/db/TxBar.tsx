@@ -126,7 +126,7 @@ export function TransactionMenu({ transaction: t, compact = false }: { transacti
       const rect = event.currentTarget.getBoundingClientRect();
       setMenu({ x: rect.left, y: rect.bottom + 4 });
     }}>
-      {compact && <Icon name="database" size={14} />}<span>{compact ? t.mode ?? "状态待确认" : label}</span><Icon name="chevronDown" size={12} />
+      {compact && <Icon name="database" size={16} />}<span>{compact ? t.mode ?? "状态待确认" : label}</span><Icon name="chevronDown" size={16} />
     </button>
     {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} items={[
       { label: transactionReason(t), disabled: true, onSelect: () => {} },
@@ -142,12 +142,12 @@ export function TransactionButtons({ transaction: t, compact = false }: { transa
   return <div className="dbx-tx-actions" data-compact={compact || undefined} role="group" aria-label="当前会话事务">
     <button type="button" className={t.disabled ? "dbx-btn" : "dbx-btn ok"} title={`提交当前会话 · ${title}`} aria-label={t.active?.label === "提交事务" ? "提交中…" : "提交当前会话"}
       disabled={t.disabled} aria-busy={t.active?.label === "提交事务"} onClick={() => void t.act("commit")}>
-      <Icon name={t.active?.label === "提交事务" ? "clock" : "check"} size={12} />
+      <Icon name={t.active?.label === "提交事务" ? "clock" : "check"} size={16} />
       {!compact && (t.active?.label === "提交事务" ? "提交中…" : "提交")}
     </button>
     <button type="button" className="dbx-btn" title={`回滚当前会话 · ${title}`} aria-label={t.active?.label === "回滚事务" ? "回滚中…" : "回滚当前会话"}
       disabled={t.disabled} aria-busy={t.active?.label === "回滚事务"} onClick={() => void t.act("rollback")}>
-      <Icon name={t.active?.label === "回滚事务" ? "clock" : "rollback"} size={12} />
+      <Icon name={t.active?.label === "回滚事务" ? "clock" : "rollback"} size={16} />
       {!compact && (t.active?.label === "回滚事务" ? "回滚中…" : "回滚")}
     </button>
   </div>;
@@ -159,7 +159,7 @@ export function TxBar({ transaction: t, actions = false }: { transaction: Transa
   if (!t.active && !t.notice && !t.pending && !t.modeChanged) return null;
   const tone = t.active ? "busy" : (t.lost || t.notice) ? "bad" : "warn";
   return <div className="dbx-txbar" data-tone={tone} role="status">
-    <Icon name={tone === "busy" ? "clock" : "alertTriangle"} size={14} />
+    <Icon name={tone === "busy" ? "clock" : "alertTriangle"} size={16} />
     {actions && <span className="dbx-tx-owner">{t.slot ? "独立会话" : "共享会话"}</span>}
     {t.active ? <span>{t.active.label}中…等待数据库确认</span> : <>
       {t.notice && <span>{t.notice.text}</span>}

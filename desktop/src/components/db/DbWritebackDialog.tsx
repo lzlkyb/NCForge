@@ -52,7 +52,7 @@ export function DbWritebackDialog({ open, changes, columns, rows, pk, zh, target
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" className="dbx-btn ghost" disabled={saving} onClick={onUndoAll}>撤销全部改动</button>
         <button type="button" className="dbx-btn pri" disabled={saving || !changes.length} onClick={onSubmit} title="写回数据库">
-          <Icon name={saving ? "spinner" : "check"} size={12} />
+          <Icon name={saving ? "spinner" : "check"} size={16} />
           {saving ? "写回中…" : `提交写回 ${changes.length} 条`}
         </button>
       </div>

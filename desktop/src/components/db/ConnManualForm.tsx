@@ -252,7 +252,7 @@ export function ConnManualForm({ conn, onSaving }: { conn: DbConn | null; onSavi
           }}>高级设置</button>
         <span className="dbx-sp" />
         <button type="button" className="dbx-btn" aria-busy={testing || undefined} disabled={testing || saving} onClick={() => void runTest()}>
-          {testing ? <BusyIndicator size={12} /> : <Icon name="plug" size={12} />}
+          {testing ? <BusyIndicator size={16} /> : <Icon name="plug" size={16} />}
           {testing ? "测试中…" : "测试连接"}
         </button>
         <button type="button" className={conn ? "dbx-btn pri" : "dbx-btn"} disabled={saving || testing} onClick={() => void save()}>

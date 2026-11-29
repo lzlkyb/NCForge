@@ -9,7 +9,7 @@ export function UpdateBrand({ currentVersion, version, ready }: {
     <span className="update-brand-name">{APP_INFO.name}</span>
     <img src="/icon.png" alt="" />
     <div className="update-version-origin">
-      {currentVersion && <><span>v{currentVersion.replace(/^v/, "")}</span><Icon name="arrowRight" size={14} aria-hidden="true" /></>}
+      {currentVersion && <><span>v{currentVersion.replace(/^v/, "")}</span><Icon name="arrowRight" size={16} aria-hidden="true" /></>}
       <span>{number ? "升级至" : "软件更新"}</span>
     </div>
     <strong className="update-hero-version" data-long={number.length > 8 || undefined} title={number ? `v${number}` : "软件更新"}>

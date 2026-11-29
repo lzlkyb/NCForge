@@ -15,7 +15,7 @@ export function BuildActions({ build, modulePath, activeModule }: { build: Build
                 onClick={toggle}
                 title="清理产物 / 清理并重编 / 重建索引"
               >
-                <Icon name="hammer" size={12} /> 构建操作
+                <Icon name="hammer" size={16} /> 构建操作
               </button>
             )}
           >

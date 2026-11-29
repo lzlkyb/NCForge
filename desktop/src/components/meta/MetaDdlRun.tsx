@@ -147,7 +147,7 @@ export function MetaDdlRun({ ddl, component, onRunning }: { ddl: string; compone
     <div className="meta-ddl">
       <div className="meta-ddl-row">
         <span className="meta-export-label">
-          <Icon name="database" size={12} /> 在测试库执行
+          <Icon name="database" size={16} /> 在测试库执行
         </span>
         <select
           className="meta-ddl-conn"

@@ -46,7 +46,7 @@ export function TableDataStatus({ conflict, conflictValues, connectionError, sav
             : <button type="button" className="dbx-btn" disabled={saving || loading} onClick={onReloadConflict}>重新读取</button>}
         </div>
       )}
-      {!hasData && !connectionError && <div className="dbx-empty"><Icon name="spinner" size={18} />读取中…</div>}
+      {!hasData && !connectionError && <div className="dbx-empty"><Icon name="spinner" size={20} />读取中…</div>}
       {errorText && (
         // 失败不是终点：给一条可点的下一步，而不是只让用户对着错误文字重进页面。
         <div className="dbx-err">

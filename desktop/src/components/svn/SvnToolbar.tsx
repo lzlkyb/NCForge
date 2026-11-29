@@ -62,7 +62,7 @@ export function SvnToolbar({
   return (
     <div className="vc-head">
       <div className="vc-heading"><h1>版本控制</h1><span className="vc-heading-rev">本地 r{rev > 0 ? rev : "?"}</span></div>
-      {onFiles && <button type="button" className="vc-btn vc-btn-icon vc-files-toggle" aria-label="显示改动清单" title="显示改动清单" onClick={onFiles}><Icon name="panel" size={14} /></button>}
+      {onFiles && <button type="button" className="vc-btn vc-btn-icon vc-files-toggle" aria-label="显示改动清单" title="显示改动清单" onClick={onFiles}><Icon name="panel" size={16} /></button>}
       <SvnContextMenu info={info} url={url} />
       <span className="vc-sp" />
       {shown !== null && <span className="vc-hint">{shown} 处改动</span>}
@@ -76,7 +76,7 @@ export function SvnToolbar({
         />
       )}
       <button type="button" className="vc-btn" aria-busy={fetching || undefined} disabled={fetching} onClick={onRefresh}>
-        <Icon name={fetching ? "spinner" : "refresh"} size={13} className={fetching ? "animate-spin" : undefined} />
+        <Icon name={fetching ? "spinner" : "refresh"} size={16} className={fetching ? "animate-spin" : undefined} />
         {fetching ? "刷新中…" : "刷新"}
       </button>
       <button
@@ -95,7 +95,7 @@ export function SvnToolbar({
               : "勾选要提交的文件"
         }
       >
-        <Icon name="upload" size={13} />
+        <Icon name="upload" size={16} />
         准备提交 {pickedCount}
       </button>
       <Menu portal width="w-56" trigger={(open, toggle) => (
@@ -109,7 +109,7 @@ export function SvnToolbar({
           title="撤销与备份维护"
           onClick={toggle}
         >
-          <Icon name="more" size={14} />
+          <Icon name="more" size={16} />
         </button>
       )}>
         {(close) => (

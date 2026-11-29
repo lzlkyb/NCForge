@@ -95,7 +95,7 @@ export function MetaReleasePlan({
           不会自动发布
         </span>
         <Button size="sm" variant="outline" onClick={() => void reload()} disabled={load.busy} isLoading={load.busy} loadingText="探测中…">
-          <Icon name="refresh" size={13} /> 重新编排
+          <Icon name="refresh" size={16} /> 重新编排
         </Button>
       </div>
 
@@ -192,7 +192,7 @@ export function MetaReleasePlan({
                 </Button>
                 {save.saved && (
                   <Button size="sm" variant="ghost" onClick={() => void copy(save.saved!.content)}>
-                    <Icon name="copy" size={13} /> 复制记录
+                    <Icon name="copy" size={16} /> 复制记录
                   </Button>
                 )}
               </div>

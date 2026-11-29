@@ -65,7 +65,7 @@ export function MetaExportBar({ path, disabled = false }: { path: string; disabl
     <div className="meta-export">
       <div className="meta-export-row">
         <span className="meta-export-label">
-          <Icon name="download" size={12} /> 落盘到
+          <Icon name="download" size={16} /> 落盘到
         </span>
         <input
           className="meta-export-input"

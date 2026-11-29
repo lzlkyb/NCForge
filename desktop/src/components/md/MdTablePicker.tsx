@@ -65,12 +65,12 @@ export function MdTablePicker({
       <div className="md-pick-list">
         {busy ? (
           <div className="md-fill" style={{ justifyContent: "flex-start", paddingTop: 18 }}>
-            <Spinner size={14} />
+            <Spinner size={16} />
             <p>正在找表…</p>
           </div>
         ) : error ? (
           <div className="md-fill" data-tone="bad" style={{ justifyContent: "flex-start", paddingTop: 18 }}>
-            <Icon name="alertTriangle" size={15} />
+            <Icon name="alertTriangle" size={16} />
             <p>{error}</p>
           </div>
         ) : rows.length === 0 ? (
@@ -98,7 +98,7 @@ export function MdTablePicker({
                   onClick={() => onToggle(r.name)}
                 >
                   <span className="md-ck" aria-hidden="true">
-                    {on && <Icon name="check" size={10} />}
+                    {on && <Icon name="check" size={16} />}
                   </span>
                   <span className="md-name">{r.name}</span>
                   {r.missing ? (

@@ -38,7 +38,7 @@ export function LogSearchBar({
   return (
     <div className="lg-search">
       <div className="lg-search-row">
-        <Icon name="search" size={13} className="lg-search-icon" />
+        <Icon name="search" size={16} className="lg-search-icon" />
         <input
           ref={inputRef}
           className="lg-search-inp"
@@ -73,17 +73,17 @@ export function LogSearchBar({
           onClick={onRun}
           disabled={running || !form.query.trim()}
         >
-          <Icon name="search" size={13} className={running ? "lg-spin" : undefined} />
+          <Icon name="search" size={16} className={running ? "lg-spin" : undefined} />
           检索
         </button>
         {state.phase !== "idle" && (
           <button type="button" className="lg-btn" onClick={onClear}>
-            <Icon name="close" size={13} aria-hidden="true" />清除
+            <Icon name="close" size={16} aria-hidden="true" />清除
           </button>
         )}
         {hasHits && (
           <button type="button" className="lg-btn" onClick={onExport}>
-            <Icon name="download" size={13} />
+            <Icon name="download" size={16} />
             导出结果
           </button>
         )}
@@ -91,13 +91,13 @@ export function LogSearchBar({
 
       {bad && (
         <div className="lg-search-info" data-tone="bad" role="alert">
-          <Icon name="alert" size={12} />
+          <Icon name="alert" size={16} />
           {bad}
         </div>
       )}
       {done && (advanced || stale || done.result.truncatedFiles > 0 || done.result.stoppedEarly) && (
         <div className="lg-search-info" data-tone={stale ? "warn" : undefined}>
-          <Icon name="search" size={12} />
+          <Icon name="search" size={16} />
           命中 {done.result.entries.length} 条 · 扫了 {done.result.scannedFiles.length} 个文件 /{" "}
           {done.result.recordsScanned} 条记录 · {done.result.elapsedMs}ms
           {done.result.truncatedFiles > 0 && ` · ${done.result.truncatedFiles} 个文件只读了尾部`}

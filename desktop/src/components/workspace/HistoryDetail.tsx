@@ -151,7 +151,7 @@ export function HistoryDetail({
           <span className="wb-hist-warn">文件有未保存的修改，先保存或还原后再恢复历史版本</span>
         ) : phase === "idle" ? (
           <button type="button" className="wb-hist-restore" onClick={() => setPhase("confirm")}>
-            <Icon name="restore" size={12} />
+            <Icon name="restore" size={16} />
             恢复此版本
           </button>
         ) : phase === "confirm" ? (

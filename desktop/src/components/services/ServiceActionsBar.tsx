@@ -47,7 +47,7 @@ export function ServiceActionsBar({
             title="更多服务工具"
             onClick={toggle}
           >
-            <Icon name="more" size={14} />
+            <Icon name="more" size={16} />
           </button>
         )}>
           {(close) => (

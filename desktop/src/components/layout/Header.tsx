@@ -81,7 +81,7 @@ function HeaderImpl({
       {/* 无系统标题栏，留出拖拽区域。 */}
       <div data-tauri-drag-region={dragRegion} className="wb-header-search-slot flex min-w-0 flex-1 items-center self-stretch">
         {onOpenPalette && <button type="button" className="wb-global-search" data-tauri-drag-region="false" onClick={onOpenPalette} title="搜索文件、正文、符号和命令" aria-label="搜索文件、正文、符号和命令">
-          <Icon name="search" size={14} /><span>搜索文件、正文、符号和命令…</span><kbd>{paletteKeyLabel("file", keymap)}</kbd>
+          <Icon name="search" size={16} /><span>搜索文件、正文、符号和命令…</span><kbd>{paletteKeyLabel("file", keymap)}</kbd>
         </button>}
       </div>
 
@@ -99,7 +99,7 @@ function HeaderImpl({
           title={dark ? "切换浅色主题" : "切换深色主题"}
           aria-label={dark ? "切换浅色" : "切换深色"}
         >
-          <Icon name={dark ? "sun" : "moon"} size={18} />
+          <Icon name={dark ? "sun" : "moon"} size={20} />
         </Button>
 
         {!nativeCaption && <TitleBarControls />}

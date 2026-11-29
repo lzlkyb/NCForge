@@ -53,13 +53,13 @@ export function CommitPanel({ items, root = "", outdated, reviewed = new Set<str
     sending.current = true; onSubmit(draft.message.trim(),chosen.map(f => f.path)); queueMicrotask(() => { sending.current = false; });
   };
   return <section className="vc-commit" aria-label="本次提交">
-    <div className="vc-bar"><Icon name="upload" size={14} /><b>本次提交</b><span className="vc-sp" /><button type="button" className="vc-btn vc-btn-icon" aria-label="收起提交区" onClick={onCancel}><Icon name="close" size={14} /></button></div>
+    <div className="vc-bar"><Icon name="upload" size={16} /><b>本次提交</b><span className="vc-sp" /><button type="button" className="vc-btn vc-btn-icon" aria-label="收起提交区" onClick={onCancel}><Icon name="close" size={16} /></button></div>
     <div className="vc-commit-body">
       <label className="vc-label" htmlFor="svn-commit-message">提交说明<span className="vc-sp" /><span className="vc-hint">草稿自动保留</span></label>
       <textarea id="svn-commit-message" className="vc-msg" aria-label="提交说明" value={draft.message} disabled={!root || busy || !!draft.unknown} placeholder="说明这次修改的内容与原因" spellCheck={false} onChange={e => setSvnMessage(root,e.target.value)} onKeyDown={e => { if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return; if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); submit(); } }} />
       <div className="vc-commit-summary"><b>已选 {chosen.length} / {files.length} 个文件</b><span>{summary.join(" · ") || "在文件清单勾选本次提交内容"}</span></div>
-      {!!conflicts && <div className="vc-alert" data-tone="warn"><Icon name="alertTriangle" size={13} /><span>{conflicts} 项冲突或受阻改动已排除。</span></div>}
-      {hasMixed && <div className="vc-alert" data-tone="warn"><Icon name="alertTriangle" size={13}/><span>含混改文件。SVN 按整文件提交，请核对下方涉及的需求。</span></div>}
+      {!!conflicts && <div className="vc-alert" data-tone="warn"><Icon name="alertTriangle" size={16} /><span>{conflicts} 项冲突或受阻改动已排除。</span></div>}
+      {hasMixed && <div className="vc-alert" data-tone="warn"><Icon name="alertTriangle" size={16}/><span>含混改文件。SVN 按整文件提交，请核对下方涉及的需求。</span></div>}
       {(untracked > 0 || added > 0) && <p className="vc-hint">
         {added > 0 && `${added} 个新增文件已加入 SVN，等待提交。`}
         {untracked > 0 && `${untracked} 个未跟踪文件将在提交时加入 SVN。`}
@@ -86,10 +86,10 @@ export function CommitPanel({ items, root = "", outdated, reviewed = new Set<str
           })}
         </div>)}
       </div>
-      {!chosen.length && <div className="vc-empty"><Icon name="check" size={22} /><span>尚未选择文件<br />选择范围会跨筛选保留</span></div>}
+      {!chosen.length && <div className="vc-empty"><Icon name="check" size={24} /><span>尚未选择文件<br />选择范围会跨筛选保留</span></div>}
       <p className="vc-hint">提交包含磁盘上的内容；未保存编辑会在提交前确认。</p>
     </div>
-    <div className="vc-commit-foot"><span className="vc-hint" id="svn-commit-reason">{blocked ?? "Ctrl+Enter 提交"}</span><span className="vc-sp" /><button type="button" className="vc-btn vc-btn-primary" aria-describedby="svn-commit-reason" disabled={!!blocked} onClick={submit}>{busy ? <Icon name="spinner" size={12} className="animate-spin" /> : <Icon name="upload" size={12} />}{busy ? "处理中…" : `提交 ${chosen.length} 个文件`}</button></div>
-    {onPatch && <div className="vc-commit-foot"><button type="button" className="vc-btn" disabled={busy || !chosen.length || unknown} onClick={() => onPatch(chosen.map(file => file.path))}><Icon name="package" size={13}/>预览 NC 补丁</button></div>}
+    <div className="vc-commit-foot"><span className="vc-hint" id="svn-commit-reason">{blocked ?? "Ctrl+Enter 提交"}</span><span className="vc-sp" /><button type="button" className="vc-btn vc-btn-primary" aria-describedby="svn-commit-reason" disabled={!!blocked} onClick={submit}>{busy ? <Icon name="spinner" size={16} className="animate-spin" /> : <Icon name="upload" size={16} />}{busy ? "处理中…" : `提交 ${chosen.length} 个文件`}</button></div>
+    {onPatch && <div className="vc-commit-foot"><button type="button" className="vc-btn" disabled={busy || !chosen.length || unknown} onClick={() => onPatch(chosen.map(file => file.path))}><Icon name="package" size={16}/>预览 NC 补丁</button></div>}
   </section>;
 }

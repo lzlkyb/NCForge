@@ -8,6 +8,6 @@ export function ResourceDownloadEntry() {
   const active = useOperationActive("resources.ensure");
   return <Button variant="ghost" size="icon" className="wb-header-icon" onClick={openResourceDownloads}
     title={active ? "组件正在下载，查看进度" : "组件下载与管理"} aria-label="组件下载与管理">
-    <Icon name="download" size={18} />
+    <Icon name="download" size={20} />
   </Button>;
 }

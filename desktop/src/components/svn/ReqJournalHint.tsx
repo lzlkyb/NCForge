@@ -29,8 +29,8 @@ export function ReqJournalHint({ view, loaded }: { view: ReqView; loaded: boolea
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* 存不下就只在本次会话内隐藏 */ }
   };
   return <div className="vc-alert vc-req-hint" data-tone="info" role="note">
-    <Icon name="info" size={14} />
+    <Icon name="info" size={16} />
     <span>{TEXT[kind]}</span>
-    <button type="button" className="vc-btn vc-btn-sm" aria-label="不再提示" title="不再提示" onClick={dismiss}><Icon name="close" size={12} /></button>
+    <button type="button" className="vc-btn vc-btn-sm" aria-label="不再提示" title="不再提示" onClick={dismiss}><Icon name="close" size={16} /></button>
   </div>;
 }

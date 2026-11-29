@@ -121,7 +121,7 @@ export function StructDiffDialog({ connId, table, tabId, onClose }: {
         <span className="dbx-sp" />
         <button type="button" className="dbx-btn ghost" disabled={busy} onClick={onClose}>关闭</button>
         <button type="button" className="dbx-btn" disabled={!canRun} onClick={() => void run()}>
-          <Icon name={busy ? "spinner" : "columns"} size={12} />
+          <Icon name={busy ? "spinner" : "columns"} size={16} />
           {busy ? "对比中…" : res ? "重新对比" : "开始对比"}
         </button>
       </div>

@@ -27,8 +27,8 @@ function DiffBody(p: DiffBodyProps) {
   const created = useQuery({ queryKey: ["svn-new-file", root, epoch, it.path, it.letter, it.mtimeMs], queryFn: () => readFile(it.path), enabled: isNew, retry: false });
   const pair = isNew ? created.data && { original: "", modified: created.data.text } : diff.data && { original: diff.data.baseText, modified: diff.data.workingText };
   const error = isNew ? created.error : diff.error;
-  if (error) return <div className="vc-alert" data-tone="warn"><Icon name="alert" size={14} /><span>取不到对比：{String(error)}</span></div>;
-  if (!pair) return <div className="vc-rq-loading"><Icon name="spinner" size={14} className="animate-spin" />正在读取对比…</div>;
+  if (error) return <div className="vc-alert" data-tone="warn"><Icon name="alert" size={16} /><span>取不到对比：{String(error)}</span></div>;
+  if (!pair) return <div className="vc-rq-loading"><Icon name="spinner" size={16} className="animate-spin" />正在读取对比…</div>;
   return <DiffWithStrips {...p} original={pair.original} modified={pair.modified} isNew={isNew} />;
 }
 
@@ -66,14 +66,14 @@ export function ReqFileSection({ it, root, ctxReq, fb, done, mixedWith, disabled
   const canDiff = !it.isDir && it.letter !== "C" && it.letter !== "!" && it.letter !== "D";
   return <section className="vc-rq-file" data-file-key={it.path.toLowerCase()} data-done={done || undefined}>
     <div className="vc-rq-fhead">
-      <button type="button" className="vc-rq-fold" aria-expanded={open} aria-label={open ? `折叠 ${name}` : `展开 ${name}`} onClick={() => setOpen(!open)}><Icon name={open ? "chevronDown" : "chevronRight"} size={12} /></button>
+      <button type="button" className="vc-rq-fold" aria-expanded={open} aria-label={open ? `折叠 ${name}` : `展开 ${name}`} onClick={() => setOpen(!open)}><Icon name={open ? "chevronDown" : "chevronRight"} size={16} /></button>
       <span className="vc-badge vc-badge-label" data-st={letterTone(it.letter)}>{svnStatusLabel[it.letter]}</span>
       <b title={it.path}>{name}</b>
       {mixedWith.length > 0 && <span className="vc-tag" data-tone="mix" title="出本需求的补丁会把别的需求对这个文件的改动一起带上线（NC 补丁整类替换）">也属于「{mixedWith.join("」「")}」</span>}
       <span className="vc-rq-dir">{dir}</span>
-      <span className="vc-blocks" data-state={stats?.redo ? "redo" : done ? "done" : stats?.done ? "part" : undefined} title={stats?.redo ? `${stats.redo} 块审完后又改了（需重审）` : undefined}>{done && <Icon name="check" size={11} />}{stats ? `${stats.done}/${stats.total} 块` : done ? "已审" : "未审"}{done && !open ? " · 已折叠" : ""}</span>
-      {!it.isDir && <button type="button" className="vc-btn vc-btn-sm" onClick={() => onOpenFile(it.path)}><Icon name="external" size={12} /><span>打开</span></button>}
-      {!done && <button type="button" className="vc-btn vc-btn-sm" disabled={disabled || !isMarkable(it)} onClick={onMark} title={mixedWith.length && ctxReq !== "-" ? "只标本需求的改动块；别的需求的块留到那个需求里审" : undefined}><Icon name="check" size={12} /><span>本文件审完</span></button>}
+      <span className="vc-blocks" data-state={stats?.redo ? "redo" : done ? "done" : stats?.done ? "part" : undefined} title={stats?.redo ? `${stats.redo} 块审完后又改了（需重审）` : undefined}>{done && <Icon name="check" size={16} />}{stats ? `${stats.done}/${stats.total} 块` : done ? "已审" : "未审"}{done && !open ? " · 已折叠" : ""}</span>
+      {!it.isDir && <button type="button" className="vc-btn vc-btn-sm" onClick={() => onOpenFile(it.path)}><Icon name="external" size={16} /><span>打开</span></button>}
+      {!done && <button type="button" className="vc-btn vc-btn-sm" disabled={disabled || !isMarkable(it)} onClick={onMark} title={mixedWith.length && ctxReq !== "-" ? "只标本需求的改动块；别的需求的块留到那个需求里审" : undefined}><Icon name="check" size={16} /><span>本文件审完</span></button>}
     </div>
     {open && (canDiff ? <DiffBody it={it} root={root} ctxReq={ctxReq} disabled={disabled || !isMarkable(it)} onFileReviewed={onFileReviewed} /> : <p className="vc-rq-note">{it.letter === "D" ? "文件已删除。" : it.letter === "C" ? "有冲突，请到「审查改动」里处理。" : "没有可对比的内容。"}</p>)}
   </section>;

@@ -27,7 +27,7 @@ export function EtaTag({ seconds, usually }: { seconds?: number; usually?: numbe
 export function PhaseStepper({ phases }: { phases: Phase[] }) {
   return <ol className="wp-steps" aria-label="任务阶段">{phases.map(p =>
     <li key={p.name} data-state={p.state} aria-current={p.state === "active" ? "step" : undefined}>
-      <span className="wp-step-dot">{p.state === "done" ? <Icon name="check" size={10} /> : p.state === "active" ? <span className="wp-step-pulse" /> : null}</span>
+      <span className="wp-step-dot">{p.state === "done" ? <Icon name="check" size={16} /> : p.state === "active" ? <span className="wp-step-pulse" /> : null}</span>
       <span>{p.name}</span>
     </li>)}</ol>;
 }
@@ -37,7 +37,7 @@ export function CompletionCard({ summary, onReveal }: { summary: Summary; onReve
   const dur = ((summary.endedAt - summary.startedAt) / 1000).toFixed(1);
   const fmt = (t: number) => new Date(t).toLocaleTimeString("zh-CN", { hour12: false });
   return <div className="wp-done" role="status">
-    <div className="wp-done-head"><Icon name="check" size={14} /><strong>已完成</strong>
+    <div className="wp-done-head"><Icon name="check" size={16} /><strong>已完成</strong>
       <span className="wp-done-time">{fmt(summary.startedAt)} → {fmt(summary.endedAt)} · 耗时 {dur}s</span></div>
     <dl className="wp-done-items">{summary.items.map(i => <div key={i.label}><dt>{i.label}</dt><dd>{i.value}</dd></div>)}</dl>
     {onReveal && <button type="button" className="dbx-btn" onClick={onReveal}>查看结果</button>}
@@ -64,7 +64,7 @@ export const TIPS = [
 ];
 /** 等待内容层：预计 >15s 才出现，永远在进度下方，不盖进度（方案 §4.4）。 */
 export function WaitTips({ index }: { index: number }) {
-  return <p className="wp-tip"><Icon name="activity" size={12} /><span>{TIPS[index % TIPS.length]}</span></p>;
+  return <p className="wp-tip"><Icon name="activity" size={16} /><span>{TIPS[index % TIPS.length]}</span></p>;
 }
 
 const phases = (active: number, names: string[]): Phase[] =>

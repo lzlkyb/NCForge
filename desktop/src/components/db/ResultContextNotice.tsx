@@ -11,5 +11,5 @@ export function ResultContextNotice({ tabId, context }: { tabId: string; context
   const issue = resultTargetIssue(context, conn, schema);
   const message = state === "changed" ? "SQL 已修改，结果尚未更新" : state === "uncertain" ? "编辑区存在重复 SQL，无法确认对应语句；请通过「来源」核对执行时 SQL" : "";
   if (!issue && !message) return null;
-  return <div className="dbx-result-context-note" role="status"><Icon name="info" size={14}/><span>{[message, issue].filter(Boolean).join(" · ")}</span></div>;
+  return <div className="dbx-result-context-note" role="status"><Icon name="info" size={16}/><span>{[message, issue].filter(Boolean).join(" · ")}</span></div>;
 }

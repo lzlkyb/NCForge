@@ -13,6 +13,10 @@
  *      说明这是既有标准，只是没人把它钉住。
  *   4. 「跳到主要内容」必须存在：`src/App.tsx` 要有 `href="#main"`，
  *      主内容区要有 `id="main"`（WCAG 2.4.1）。重构外壳时最容易把它删掉。
+ *   5. 图标尺寸只用 16 / 20 / 24：`<Icon>` 那侧由 `IconSize` 类型挡住（写别的数字 tsc 就红），
+ *      但 CSS 能绕过类型——`svg { width:15px }` 这种覆盖照样生效，2026-11-29 收口时
+ *      就在 `db-execution.css` 里发现 15px / 14px 两条。这里只管「选择器里带 svg 的规则」，
+ *      不碰 mask / background 里的 data-uri。
  *
  * TSX 里 Tailwind 的 `text-[Npx]` 与内联 `style={{ fontSize: N }}` 也纳入检查
  * （CSS 之外的入口同样会绕过 token）；`lib/motion.ts` 例外——JS 动画库读不到 CSS 变量。
@@ -37,6 +41,10 @@ const INLINE_FONT = /fontSize\s*:\s*(?:["'])?([0-9.]+)(?:px)?/g;
 const BUTTON = /<button\b([^>]*)>([\s\S]*?)<\/button>/g;
 const BUTTON_NAME = /aria-label|aria-labelledby|title=/;
 const SKIP_LINK = ['href="#main"', 'id="main"'];
+/** 图标尺寸档：与 `IconSize`（src/components/ui/icon.tsx）必须一致。 */
+const ICON_SIZES = new Set([16, 20, 24]);
+const CSS_RULE = /([^{}]+)\{([^{}]*)\}/g;
+const SVG_SIZE = /(?:^|[;\s])(width|height)\s*:\s*([0-9.]+)px/g;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -70,7 +78,23 @@ function unnamedButtons(file, src) {
   return out;
 }
 
-/** @returns {{easing: string[], tinyFont: string[], unnamedButton: string[]}} */
+/** 直接给 svg 写宽高的规则：值只能是 16 / 20 / 24（其余一律走 `<Icon size>`）。 */
+function svgSizes(src) {
+  const out = [];
+  for (const rule of src.matchAll(CSS_RULE)) {
+    const selector = rule[1];
+    if (!/\bsvg\b/.test(selector)) continue;
+    for (const decl of rule[2].matchAll(SVG_SIZE)) {
+      if (!ICON_SIZES.has(Number(decl[2]))) {
+        const line = src.slice(0, rule.index).split("\n").length;
+        out.push(`${line}:${selector.trim().split("\n").pop().trim()} → ${decl[1]}:${decl[2]}px`);
+      }
+    }
+  }
+  return out;
+}
+
+/** @returns {{easing: string[], tinyFont: string[], unnamedButton: string[], svgSize: string[]}} */
 function scan(file) {
   const isCss = file.endsWith(".css");
   const raw = stripComments(readFileSync(file, "utf8"));
@@ -93,7 +117,7 @@ function scan(file) {
       }
     }
   });
-  return { easing, tinyFont, unnamedButton: unnamedButtons(file, raw) };
+  return { easing, tinyFont, unnamedButton: unnamedButtons(file, raw), svgSize: isCss ? svgSizes(raw) : [] };
 }
 
 function main() {
@@ -105,10 +129,15 @@ function main() {
   const actual = new Map();
   const hardProblems = [];
   for (const file of files) {
-    const { easing, tinyFont, unnamedButton } = scan(file);
+    const { easing, tinyFont, unnamedButton, svgSize } = scan(file);
     if (unnamedButton.length) {
       hardProblems.push(
         `${rel(file)}: 图标按钮无可达名称 ${unnamedButton.length} 处（第 ${unnamedButton.slice(0, 5).join("、")} 行；补 aria-label 或可见文本）`,
+      );
+    }
+    if (svgSize.length) {
+      hardProblems.push(
+        `${rel(file)}: 图标尺寸不在 16/20/24 三档 ${svgSize.length} 处（${svgSize.slice(0, 5).join("；")}）`,
       );
     }
     if (easing.length || tinyFont.length) actual.set(rel(file), { easing, tinyFont });
@@ -124,7 +153,7 @@ function main() {
   }
 
   if (hardProblems.length) {
-    console.error("❌ UI 约定硬约束被突破（这两项没有基线，0 容忍）：");
+    console.error("❌ UI 约定硬约束被突破（这三项没有基线，0 容忍）：");
     for (const p of hardProblems) console.error(`  - ${p}`);
     process.exit(1);
   }

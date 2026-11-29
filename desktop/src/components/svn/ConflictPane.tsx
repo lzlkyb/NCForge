@@ -37,7 +37,7 @@ export function ConflictPane({ file, busy, onResolve, onOpenFile, onLater }: { f
   };
   const viewed = data?.[preview];
   return <section className="vc-main vc-conflict-view">
-    <div className="vc-bar"><span className="vc-badge" data-st="conflict">C</span><b>{file.rel}</b><span className="vc-sp" /><button className="vc-btn" disabled={locked} onClick={onOpenFile}>打开工作副本</button><button className="vc-btn" disabled={query.isFetching} onClick={() => void query.refetch()}><Icon name="refresh" size={12} className={query.isFetching ? "animate-spin" : undefined} />刷新副本</button></div>
+    <div className="vc-bar"><span className="vc-badge" data-st="conflict">C</span><b>{file.rel}</b><span className="vc-sp" /><button className="vc-btn" disabled={locked} onClick={onOpenFile}>打开工作副本</button><button className="vc-btn" disabled={query.isFetching} onClick={() => void query.refetch()}><Icon name="refresh" size={16} className={query.isFetching ? "animate-spin" : undefined} />刷新副本</button></div>
     {query.isLoading && <div className="vc-empty"><Icon name="spinner" className="animate-spin" />正在读取实际冲突版本…</div>}
     {query.error && <div className="vc-alert" data-tone="warn"><span>{friendlySvnError(query.error)}</span><button className="vc-btn" disabled={query.isFetching} onClick={() => void query.refetch()}>重试</button></div>}
     {data && <><div className="vc-conflict-notice vc-alert" data-tone={supported ? "info" : "warn"}>{data.treeConflict ? "这是树冲突，请在 SVN 客户端处理路径移动或删除关系。" : data.propertyConflict ? "包含属性冲突，请在 SVN 客户端处理属性后重新扫描。" : binary ? "这是二进制冲突，文本预览与手工合并不可用，请在 SVN 客户端处理。" : !data.textConflict ? "文本冲突已经解除，请刷新改动列表。" : "先核对真实副本，再选择最终内容。只有确认解决才会写入；写入前备份副本与当前工作文件。"}</div>

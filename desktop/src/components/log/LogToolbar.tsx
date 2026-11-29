@@ -87,13 +87,13 @@ export function LogToolbar({
         </label>
         <button type="button" className="lg-btn" aria-expanded={advanced} aria-controls={advancedId}
           onClick={onToggleAdvanced} title={filterHint || "来源、慢 SQL 阈值与原始记录"}>
-          <Icon name="filter" size={13} aria-hidden="true" />高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={12} />
+          <Icon name="filter" size={16} aria-hidden="true" />高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={16} />
         </button>
         <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
-          <Icon name="refresh" size={14} className={busy ? "lg-spin" : undefined} />
+          <Icon name="refresh" size={16} className={busy ? "lg-spin" : undefined} />
           {searchMode ? "重新检索" : "刷新"}
         </button>
-        {onClose && <button type="button" className="lg-btn" aria-label="关闭日志排查" title="关闭日志排查" onClick={onClose}><Icon name="close" size={13}/></button>}
+        {onClose && <button type="button" className="lg-btn" aria-label="关闭日志排查" title="关闭日志排查" onClick={onClose}><Icon name="close" size={16}/></button>}
       </div>
 
       <div className="lg-filter-summary" role="status">

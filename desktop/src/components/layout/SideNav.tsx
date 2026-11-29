@@ -130,7 +130,7 @@ function SideNavImpl({
             title={collapsed ? item.label : undefined}
             onClick={() => onNavigate(item.key)}
           >
-            <Icon name={item.icon} tone={pageTone(item.key)} size={collapsed ? 19 : 16} className="app-side-icon" />
+            <Icon name={item.icon} tone={pageTone(item.key)} size={collapsed ? 20 : 16} className="app-side-icon" />
             <span className="app-side-label">{collapsed && item.key === "svn" ? "版本" : collapsed && item.key === "logs" ? "日志" : item.label}</span>
           </button>
         ))}
@@ -150,7 +150,7 @@ function SideNavImpl({
               title={collapsed ? p.label : undefined}
               onClick={() => onNavigate(p.key)}
             >
-              <Icon name={p.icon} tone={pageTone(p.key)} size={collapsed ? 19 : 16} className="app-side-icon" />
+              <Icon name={p.icon} tone={pageTone(p.key)} size={collapsed ? 20 : 16} className="app-side-icon" />
               <span className="app-side-label">{collapsed ? "日志" : p.label}</span>
             </button>
           ))}

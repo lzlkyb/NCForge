@@ -80,7 +80,7 @@ export function QuerySettings({ tab }: { tab: Pick<SqlTab, "id" | "maxRows" | "t
           setPos(pos ? null : { left: Math.max(8, r.right - 220), top: r.bottom + 4 });
         }}
       >
-        <Icon name="settings" size={14} />
+        <Icon name="settings" size={16} />
       </button>
       {pos &&
         createPortal(

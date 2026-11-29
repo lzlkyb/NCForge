@@ -58,7 +58,7 @@ export function SqlDangerDialog({ items, total, connId, slot, onCancel, onConfir
   return (
     <Modal open onClose={onCancel} ariaLabel="危险语句确认" className="modal-surface">
       <h2 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Icon name="alert" size={15} />
+        <Icon name="alert" size={16} />
         这条语句会改动整张表
       </h2>
       <p className="dbx-muted">
@@ -75,7 +75,7 @@ export function SqlDangerDialog({ items, total, connId, slot, onCancel, onConfir
         return (
           <div key={`${item.index}:${item.sql.slice(0, 24)}`} className="dbx-err" style={{ marginTop: 8 }}>
             <div className="dbx-feedback-heading">
-              <Icon name="alert" size={13} />
+              <Icon name="alert" size={16} />
               第 {item.index + 1} 条 · {item.finding.verb === "DELETE" ? "删除" : "更新"} <code>{item.finding.table}</code>
             </div>
             <pre className="dbx-mono" style={{ whiteSpace: "pre-wrap", margin: "4px 0", maxHeight: 96, overflow: "auto" }}>{item.sql}</pre>

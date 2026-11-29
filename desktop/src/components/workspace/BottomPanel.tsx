@@ -137,7 +137,7 @@ export function BottomPanel({ root, tab, onTab, running, result, log: logProp, o
       {["run", "build", "svc", "debug", "tests"].includes(tab) && <div className="wb-panel-note" role="tablist" aria-label="运行视图">
         {(["build", "svc", "debug", "tests"] as const).map(view => <button key={view} type="button" role="tab"
           aria-selected={view === tab || tab === "run" && view === "build"} className="wb-status-btn inline-flex items-center gap-1" onClick={() => onTab(view)}>
-          <Icon name={PANEL_ICONS[view]} size={13} aria-hidden="true" />{PANEL_NAMES[view]}
+          <Icon name={PANEL_ICONS[view]} size={16} aria-hidden="true" />{PANEL_NAMES[view]}
         </button>)}
       </div>}
       {(tab === "build" || tab === "problems") && !running && (compileResourceMissing || log.some(line => missingResourceId(line) === "ecj")) && <div className="wb-banner"><span>缺少 Java 编译器，下载完成后请重新编译。</span><ResourceDownloadButton id="ecj" /></div>}

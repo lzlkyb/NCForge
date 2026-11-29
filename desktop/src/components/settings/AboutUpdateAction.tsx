@@ -28,7 +28,7 @@ export function AboutUpdateAction({ versionKnown, children }: { versionKnown: bo
     <div className="settings-about-actions">
       <Button size="sm" isLoading={status === "checking"} loadingText="检查中…" disabled={busy || !versionKnown}
         title={!versionKnown ? "读取运行版本后可检查更新" : busy ? "当前更新流程尚未完成" : undefined}
-        onClick={() => void primary.run()}><Icon name="refresh" size={14} />{primary.label}</Button>
+        onClick={() => void primary.run()}><Icon name="refresh" size={16} />{primary.label}</Button>
       {hasDetails && <Button variant="outline" size="sm" disabled={preparing || restarting} onClick={update.openUpdateNotes}>
         {status === "error" ? "查看原因" : "查看更新内容"}
       </Button>}

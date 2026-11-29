@@ -62,15 +62,15 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
   return (
     <div className="dbx-drawer">
       <div className="hd">
-        <Icon name="code" size={14} />
+        <Icon name="code" size={16} />
         片段
         <span className="dbx-cnt">{list.length}</span>
         <span className="dbx-sp" />
         <button type="button" className="dbx-ibtn" title="把编辑器里的 SQL 存成片段" onClick={startNew}>
-          <Icon name="plus" size={13} />
+          <Icon name="plus" size={16} />
         </button>
         <button type="button" className="dbx-ibtn" aria-label="关闭片段" onClick={onClose}>
-          <Icon name="close" size={13} />
+          <Icon name="close" size={16} />
         </button>
       </div>
 
@@ -101,7 +101,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
           </label>
           <div className="dbx-snipform-row">
             <button type="button" className="dbx-btn" onClick={save}>
-              <Icon name="check" size={12} />
+              <Icon name="check" size={16} />
               保存
             </button>
             <button type="button" className="dbx-btn ghost" onClick={() => setDraft(null)}>
@@ -150,7 +150,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
             </button>
             <span className="dbx-snipacts">
               {template && <button type="button" className="dbx-ibtn" title="复查查询模板" aria-label={`复查 ${s.name}`} onClick={() => setReview(s)}>
-                <Icon name="querySource" size={13} />
+                <Icon name="querySource" size={16} />
               </button>}
               <button
                 type="button"
@@ -160,7 +160,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
                   setDraft({ id: s.id, name: s.name, sql: s.sql, global: s.connId === null })
                 }
               >
-                <Icon name="edit" size={12} />
+                <Icon name="edit" size={16} />
               </button>
               <button
                 type="button"
@@ -168,7 +168,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
                 title="删除这个片段"
                 onClick={() => removeSnippet(s.id)}
               >
-                <Icon name="trash" size={12} />
+                <Icon name="trash" size={16} />
               </button>
             </span>
           </div>

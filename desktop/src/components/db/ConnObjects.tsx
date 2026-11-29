@@ -140,7 +140,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
       {rt.status === "connected" && (
         <div className="dbx-tree-note" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           {/* 树是按当前 schema 过滤的：把名字写出来，否则用户看到「表少了一半」不知道是被过滤了 */}
-          <Icon name={DB_SCHEMA.icon} tone={DB_SCHEMA.tone} size={12} />
+          <Icon name={DB_SCHEMA.icon} tone={DB_SCHEMA.tone} size={16} />
           <span className="dbx-schema-tag" title="左栏的表 / 视图 / 包都按这个 schema 过滤；写 SQL 时它就是默认前缀">
             {schema || "登录账号"}
           </span>
@@ -155,8 +155,8 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
         return (
           <div key={s.key}>
             <button type="button" className="dbx-sgroup" onClick={() => setGroups({ ...groups, [s.key]: !groups[s.key] })}>
-              <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={11} />
-              <Icon name={s.spec.icon} tone={s.spec.tone} size={12} />
+              <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={16} />
+              <Icon name={s.spec.icon} tone={s.spec.tone} size={16} />
               {s.label}
               <span className="dbx-cnt">{thousands(s.list.length)}</span>
             </button>
@@ -178,7 +178,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
       {rt.status === "connected" && (
         <div>
           <button type="button" className="dbx-sgroup" aria-expanded={groups.obj} onClick={() => setGroups({ ...groups, obj: !groups.obj })}>
-            <Icon name={groups.obj ? "chevronDown" : "chevronRight"} size={11} />
+            <Icon name={groups.obj ? "chevronDown" : "chevronRight"} size={16} />
             其它对象
             <span className="dbx-cnt">{objs === null ? "—" : thousands(objs.length)}</span>
           </button>
@@ -214,7 +214,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
                         objMenu(o, r.left + 12, r.bottom);
                       }}
                     >
-                      <Icon name={spec.icon} tone={spec.tone} size={12} />
+                      <Icon name={spec.icon} tone={spec.tone} size={16} />
                       <span className="nm">{o.name.toLowerCase()}</span>
                       {o.status === "INVALID" && <span className="ty">失效</span>}
                       <FavStar

@@ -32,9 +32,9 @@ export function StorageSettings({ active }: { active: boolean }) {
   return <div className="storage-settings">
     <nav className="storage-nav" aria-label="资源类型">
       <Button size="sm" variant={view === "disk" ? "secondary" : "ghost"} aria-pressed={view === "disk"}
-        onClick={() => setView(current => ({ ...current, view: "disk" }))}><Icon name="database" size={15} aria-hidden="true" />磁盘空间</Button>
+        onClick={() => setView(current => ({ ...current, view: "disk" }))}><Icon name="database" size={16} aria-hidden="true" />磁盘空间</Button>
       <Button size="sm" variant={view === "memory" ? "secondary" : "ghost"} aria-pressed={view === "memory"}
-        onClick={() => setView({ view: "memory", memoryVisited: true })}><Icon name="activity" size={15} aria-hidden="true" />运行内存</Button>
+        onClick={() => setView({ view: "memory", memoryVisited: true })}><Icon name="activity" size={16} aria-hidden="true" />运行内存</Button>
     </nav>
     <div hidden={view !== "disk"}><StorageDisk active={active && view === "disk"} /></div>
     {memoryVisited && <div hidden={view !== "memory"}><StorageMemory active={active && view === "memory"} /></div>}
@@ -116,7 +116,7 @@ function StorageDisk({ active }: { active: boolean }) {
     <div className="storage-toolbar">
       <h2>本机存储</h2>
       <Button size="sm" variant="ghost" isLoading={state.busy === "scan"} disabled={busy} onClick={() => void refresh()}>
-        <Icon name="refresh" size={14} aria-hidden="true" />重新扫描
+        <Icon name="refresh" size={16} aria-hidden="true" />重新扫描
       </Button>
     </div>
     <div className="storage-overview">
@@ -129,7 +129,7 @@ function StorageDisk({ active }: { active: boolean }) {
       </dl>
       <Button size="sm" variant={preview ? "outline" : "default"} disabled={busy}
         onClick={event => void showPreview("recommended", event.currentTarget)}>
-        <Icon name="trash" size={14} aria-hidden="true" />建议清理
+        <Icon name="trash" size={16} aria-hidden="true" />建议清理
       </Button>
     </div>
     {partial && <p className="storage-note">部分项目无法读取或超出本次扫描范围，已显示可确认的占用。</p>}
@@ -164,7 +164,7 @@ function StorageDisk({ active }: { active: boolean }) {
           const { label, detail, icon } = categories[key];
           return <li className="storage-category" key={key}>
             <span className="storage-category-mark" data-category={key} aria-hidden="true" />
-            <Icon name={icon} size={17} aria-hidden="true" />
+            <Icon name={icon} size={20} aria-hidden="true" />
             <div className="storage-item-name"><strong>{label}</strong><small>{detail}</small></div>
             <strong className="storage-category-value">{sizeText(format?.bytes)}{format?.incomplete && <small>部分</small>}</strong>
             {key === "cache" && <div className="storage-category-actions">
@@ -174,7 +174,7 @@ function StorageDisk({ active }: { active: boolean }) {
               <Button size="sm" variant="ghost" onClick={() => requestSettingItem("编译与热替换", "build-cache")}>编译缓存</Button>
             </div>}
             {key === "components" && <div className="storage-category-actions"><Button size="sm" variant="ghost"
-              onClick={() => requestSettingsSection("软件与组件")}>管理组件<Icon name="chevronRight" size={13} aria-hidden="true" /></Button></div>}
+              onClick={() => requestSettingsSection("软件与组件")}>管理组件<Icon name="chevronRight" size={16} aria-hidden="true" /></Button></div>}
           </li>;
         })}
       </ul>
@@ -207,7 +207,7 @@ function CleanupPreview({ preview, onCancel, onToggle, onApply }: {
     onCancel();
   }}>
     <div className="storage-toolbar storage-preview-heading">
-      <h3><Icon name="clipboard" size={17} aria-hidden="true" />清理预览</h3>
+      <h3><Icon name="clipboard" size={20} aria-hidden="true" />清理预览</h3>
       <span>已选 <strong>{selected.length}</strong> 项<span aria-hidden="true"> · </span>预计释放 <strong>{formatBytes(bytes)}</strong></span>
     </div>
     {preview.scope === "language" && <p className="storage-note">清理所选项目后，下次使用相应工作区或模块会重新建立索引。活动源码与构建产物会保留。</p>}

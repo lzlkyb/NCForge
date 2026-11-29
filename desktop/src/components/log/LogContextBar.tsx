@@ -4,7 +4,7 @@ import { Icon } from "../ui/icon";
 export function LogContextBar({ searchMode, onMode }: { searchMode: boolean; onMode: (search: boolean) => void }) {
   const flow = useToolReturn();
   return <div className="lg-context">
-    <button type="button" className="ux-btn" onClick={returnFromLogs}><Icon name="arrowLeft" size={13} />返回{toolReturnLabel(flow.logs)}</button>
+    <button type="button" className="ux-btn" onClick={returnFromLogs}><Icon name="arrowLeft" size={16} />返回{toolReturnLabel(flow.logs)}</button>
     <div className="ux-segment" role="group" aria-label="日志排查方式">
       <button type="button" aria-pressed={!searchMode} onClick={() => onMode(false)}>问题归因</button>
       <button type="button" aria-pressed={searchMode} onClick={() => onMode(true)}>全文检索</button>

@@ -49,7 +49,7 @@ export function ConnDialog() {
               <details className="dbx-conn-import" ref={menu} hidden={saving} onBlur={event => {
                 if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
               }}>
-                <summary className="dbx-btn" tabIndex={0}>导入 <Icon name="chevronDown" size={12} /></summary>
+                <summary className="dbx-btn" tabIndex={0}>导入 <Icon name="chevronDown" size={16} /></summary>
                 <div className="dbx-conn-import-list">
                   {SOURCES.map(item => (
                     <button key={item.key} type="button" className="dbx-btn ghost" onClick={event => {
@@ -65,7 +65,7 @@ export function ConnDialog() {
               </details>
             ))}
             <button type="button" className="dbx-ibtn" aria-label="关闭" disabled={saving} onClick={closeConnDialog}>
-              <Icon name="close" size={14} />
+              <Icon name="close" size={16} />
             </button>
           </div>
           {!editing && <input type="file" ref={fileInput} hidden accept=".properties,.txt,.conf" onChange={event => {

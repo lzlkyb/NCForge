@@ -70,7 +70,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="eb-mask flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-auto bg-background p-8 text-center">
           <div className="eb flex flex-col items-center gap-4 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 eb-ico">
-              <Icon name="alertTriangle" size={32} className="text-destructive-ink" />
+              <Icon name="alertTriangle" size={24} className="text-destructive-ink" />
             </div>
             <div className="space-y-1.5">
               <h3 className="text-lg font-semibold text-foreground">应用遇到错误</h3>

@@ -41,10 +41,10 @@ interface Props {
 
 /** 文件行的「已审块 / 全部块」：只数算在本需求里的块；有需重审的块显示橙色。 */
 export function BlockProgress({ fb, done, reqId = null }: { fb?: FileBlocks; done: boolean; reqId?: string | null }) {
-  if (!fb) return done ? <span className="vc-reviewed-mark" title="已审查" aria-label="已审查"><Icon name="check" size={12} /></span> : null;
+  if (!fb) return done ? <span className="vc-reviewed-mark" title="已审查" aria-label="已审查"><Icon name="check" size={16} /></span> : null;
   const s = statsIn(fb.infos, reqId), all = s.total > 0 && s.done === s.total;
   const title = `已审 ${s.done} 块 / 共 ${s.total} 块${s.redo ? `，${s.redo} 块审完后又改了（需重审）` : ""}${s.total < fb.blocks.length ? `；另有 ${fb.blocks.length - s.total} 块属于别的需求` : ""}`;
-  return <span className="vc-blocks" data-state={s.redo ? "redo" : all ? "done" : s.done ? "part" : undefined} title={title}>{all && <Icon name="check" size={11} />}{s.done}/{s.total} 块</span>;
+  return <span className="vc-blocks" data-state={s.redo ? "redo" : all ? "done" : s.done ? "part" : undefined} title={title}>{all && <Icon name="check" size={16} />}{s.done}/{s.total} 块</span>;
 }
 
 export function ReqGroupRows(p: Props) {
@@ -54,7 +54,7 @@ export function ReqGroupRows(p: Props) {
   const open = p.reqs.reqs.filter((r) => r.status === "open");
   const toggle = (key: string) => setSvnListPrefs(p.root, { closed: p.closed.includes(key) ? p.closed.filter((s) => s !== key) : [...p.closed, key] });
   const common = { selected: p.selected, tabStop: p.tabStop, reviewed: p.reviewed, outdated: p.outdated, picked: p.picked, root: p.root, busy: p.busy, sort: p.sort, onSelect: p.onSelect, onOpenFile: p.onOpenFile };
-  const menuTrigger = (label: string) => (isOpen: boolean, flip: () => void) => <button type="button" className="vc-btn vc-btn-sm vc-grp-more" aria-label={label} aria-haspopup="menu" aria-expanded={isOpen} onClick={flip}><Icon name="more" size={13} /></button>;
+  const menuTrigger = (label: string) => (isOpen: boolean, flip: () => void) => <button type="button" className="vc-btn vc-btn-sm vc-grp-more" aria-label={label} aria-haspopup="menu" aria-expanded={isOpen} onClick={flip}><Icon name="more" size={16} /></button>;
   const reqMenu = (req: Requirement, items: ChangeItem[]) => <Menu portal width="w-56" trigger={menuTrigger(`需求操作 ${req.name}`)}>
     {close => <>
       <MenuItem label="用这个需求出包…" hint="带入打包页" onClick={() => { close(); void packRequirement(p.root, req, items); }} />

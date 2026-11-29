@@ -68,7 +68,7 @@ export function DebugBreakpointGroups({
                 setDraft(g.name);
               }}
             >
-              <Icon name="edit" size={10} />
+              <Icon name="edit" size={16} />
             </button>
             <button
               type="button"
@@ -76,7 +76,7 @@ export function DebugBreakpointGroups({
               title="解散组（断点回到默认组，不删除断点）"
               onClick={() => onDisband(g.name)}
             >
-              <Icon name="close" size={10} />
+              <Icon name="close" size={16} />
             </button>
           </span>
         ),

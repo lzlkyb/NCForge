@@ -128,7 +128,7 @@ export function HotwebsField({
         ariaLabel="选择 Web 应用"
       >
         <div className="flex items-center gap-2">
-          <Icon name="settings" size={15} />
+          <Icon name="settings" size={16} />
           <h2 className="text-sm font-semibold">Web 应用</h2>
           {info && (
             <span className="text-xs text-muted-foreground">
@@ -143,7 +143,7 @@ export function HotwebsField({
             onClick={() => setOpen(false)}
             title="关闭"
           >
-            <Icon name="close" size={14} />
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -207,7 +207,7 @@ export function HotwebsField({
             title={selected.length === 0 ? "至少要挂载一个 web 应用" : undefined}
             onClick={() => void save()}
           >
-            {saving && <Icon name="spinner" size={13} className="animate-spin" />}
+            {saving && <Icon name="spinner" size={16} className="animate-spin" />}
             {saving ? "保存中…" : "保存"}
           </button>
         </div>

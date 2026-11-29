@@ -196,11 +196,11 @@ export function SvnDiffEditor({ original, modified, language = "plaintext", sour
   return <div className="vc-compare" data-compact={toolbar ? true : undefined}>
     <div className="vc-reading-bar">{toolbar}
       <span className="vc-reading-stats" role="status" aria-live="polite">
-        {!summary.ready ? <><BusyIndicator size={12} />计算差异中…</> : summary.total === 0 ? "当前设置下没有差异" : <><span className="vc-add">+{summary.add}</span><span className="vc-del">−{summary.del}</span><span>{summary.total} 处差异</span></>}
+        {!summary.ready ? <><BusyIndicator size={16} />计算差异中…</> : summary.total === 0 ? "当前设置下没有差异" : <><span className="vc-add">+{summary.add}</span><span className="vc-del">−{summary.del}</span><span>{summary.total} 处差异</span></>}
       </span>
       <div className="vc-diff-navigation">
-      <button type="button" className="vc-btn vc-btn-sm" aria-label="上一处差异" title="上一处差异" disabled={disabled || !summary.ready || summary.at <= 1} onClick={() => jump(-1)}><Icon name="arrowUp" size={12} /><span className="vc-diff-jump-label">上一处</span></button>
-      <button type="button" className="vc-btn vc-btn-sm" aria-label="下一处差异" title="下一处差异" disabled={disabled || !summary.ready || summary.total === 0 || summary.at >= summary.total} onClick={() => jump(1)}><Icon name="chevronDown" size={12} /><span className="vc-diff-jump-label">下一处</span></button>
+      <button type="button" className="vc-btn vc-btn-sm" aria-label="上一处差异" title="上一处差异" disabled={disabled || !summary.ready || summary.at <= 1} onClick={() => jump(-1)}><Icon name="arrowUp" size={16} /><span className="vc-diff-jump-label">上一处</span></button>
+      <button type="button" className="vc-btn vc-btn-sm" aria-label="下一处差异" title="下一处差异" disabled={disabled || !summary.ready || summary.total === 0 || summary.at >= summary.total} onClick={() => jump(1)}><Icon name="chevronDown" size={16} /><span className="vc-diff-jump-label">下一处</span></button>
       <span className="vc-hint">{summary.total > 0 ? summary.at > 0 ? `第 ${summary.at} / ${summary.total} 处` : `尚未定位 · ${summary.total} 处` : ""}</span>
       </div>
       <SvnDiffTools root={root} prefs={prefs} narrow={narrow} disabled={disabled} />{actions}

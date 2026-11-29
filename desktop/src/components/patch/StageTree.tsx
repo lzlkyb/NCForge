@@ -33,7 +33,7 @@ export function StageTree({ nodes, hint }: { nodes: TreeNode[]; hint: string }) 
   return (
     <>
       <div className="pk-tree-head">
-        <Icon name="package" size={13} />
+        <Icon name="package" size={16} />
         <span>
           zip 根有 <code>CHANGES.md</code> 与 <code>replacement/</code>
         </span>
@@ -109,7 +109,7 @@ function Row({
         </span>
         {canFold ? (
           <button type="button" className="pk-tn-name" data-dir onClick={() => onToggle(id)}>
-            <Icon name={isFolded ? "chevronRight" : "chevronDown"} size={10} />
+            <Icon name={isFolded ? "chevronRight" : "chevronDown"} size={16} />
             {node.name}
           </button>
         ) : (

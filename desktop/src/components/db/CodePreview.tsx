@@ -31,9 +31,9 @@ export function CodePreview({text,label="SQL 预览",language="sql",className=""
  });
  return <div className="dbx-code-preview">
   <div className="dbx-code-preview-tools">
-   <button type="button" className="dbx-lk" aria-label={`查找${label}`} onClick={()=>setFind(v=>!v)}><Icon name="search" size={13}/></button>
-   <button type="button" className="dbx-lk" aria-label={copyLabel ?? `复制${label}`} onClick={()=>void copyText(text,()=>toast(copyLabel ? "已复制展示内容" : "已复制原文","success"),error=>toast(`复制失败：${error}`,"error"))}><Icon name="copy" size={13}/></button>
-   {language === "sql" && expandable && <button type="button" className="dbx-lk" aria-label={`展开${label}`} onClick={()=>setExpanded(true)}><Icon name="expand" size={13}/></button>}
+   <button type="button" className="dbx-lk" aria-label={`查找${label}`} onClick={()=>setFind(v=>!v)}><Icon name="search" size={16}/></button>
+   <button type="button" className="dbx-lk" aria-label={copyLabel ?? `复制${label}`} onClick={()=>void copyText(text,()=>toast(copyLabel ? "已复制展示内容" : "已复制原文","success"),error=>toast(`复制失败：${error}`,"error"))}><Icon name="copy" size={16}/></button>
+   {language === "sql" && expandable && <button type="button" className="dbx-lk" aria-label={`展开${label}`} onClick={()=>setExpanded(true)}><Icon name="expand" size={16}/></button>}
   </div>
   {find && <label className="dbx-code-find"><input autoFocus aria-label={`搜索${label}`} placeholder="查找展示内容" value={query} onChange={e=>setQuery(e.target.value)}/><span role="status">{query ? `${matches.length}${matches.length === 1000 ? "+" : ""} 处` : "输入关键词"}</span></label>}
   {language !== "text" && text.length>20000 && <p className="dbx-plan-note">前20000字符提供语法着色，原文仍完整显示与复制。</p>}

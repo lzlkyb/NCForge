@@ -27,7 +27,7 @@ export function LogList({
   if (entries.length === 0) {
     return (
       <div className="lg-empty">
-        <Icon name="check" size={18} />
+        <Icon name="check" size={20} />
         <p>{emptyTitle ?? "这个范围里没有命中归因的记录"}</p>
         <p className="lg-empty-hint">
           {emptyHint ??
@@ -68,7 +68,7 @@ export function LogList({
           >
             <span className="lg-row-icon">
               {meta ? (
-                <Icon name={meta.icon} size={13} />
+                <Icon name={meta.icon} size={16} />
               ) : (
                 <span className="lg-row-dot" aria-hidden />
               )}

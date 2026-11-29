@@ -86,7 +86,7 @@ export function RenameDialog({ open, path, onClose }: Props) {
     // 关掉，用户既看不到清单也不知道到底改没改
     <Modal open={open} ariaLabel="重命名符号" onClose={() => { if (!busy) onClose(); }} className="w-full max-w-lg rounded-[var(--r-card)] modal-surface p-5">
       <h4 className="mb-2 flex items-center gap-2 text-base font-semibold">
-        <Icon name="edit" size={18} className="text-muted-foreground" />
+        <Icon name="edit" size={20} className="text-muted-foreground" />
         重命名符号
       </h4>
       <p className="mb-3 text-sm text-muted-foreground">

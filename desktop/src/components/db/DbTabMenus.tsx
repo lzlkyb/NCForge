@@ -112,7 +112,7 @@ export function DbClosedTabsMenu({
           title="最近关闭的数据库标签：恢复草稿或清空记录（也可用标签恢复快捷键）"
           onClick={toggle}
         >
-          <Icon name="history" size={15} />
+          <Icon name="history" size={16} />
         </button>
       )}>
         {(close) => <>

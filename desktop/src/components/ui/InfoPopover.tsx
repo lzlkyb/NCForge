@@ -85,7 +85,7 @@ export function InfoPopover({ label, children }: { label: string; children: Reac
             ? "border-primary/50 bg-primary/10 text-primary"
             : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
         }`}>
-          <Icon name="info" size={10} />
+          <Icon name="info" size={16} />
         </span>
       </button>
       {mounted && (

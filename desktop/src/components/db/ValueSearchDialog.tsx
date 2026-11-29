@@ -103,7 +103,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
         {prog && (
           <div className="dbx-vs-prog" role="status">
             <div className="dbx-vs-progtext">
-              <Icon name="spinner" size={12} />
+              <Icon name="spinner" size={16} />
               <span>
                 {prog.label}
                 {prog.total > 0 ? `（${prog.done}/${prog.total} 张表）` : ""}
@@ -113,7 +113,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
                 命中 {prog.hits} 处{prog.errors > 0 ? ` · ${prog.errors} 张表出错` : ""}
               </span>
               <button type="button" className="dbx-btn bad" disabled={prog.cancelling} onClick={stop}>
-                <Icon name="stop" size={12} />
+                <Icon name="stop" size={16} />
                 {prog.cancelling ? "正在请求停止…" : "取消"}
               </button>
             </div>
@@ -125,7 +125,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
 
         {run.phase === "error" && (
           <div className="dbx-vs-alert" data-tone="bad">
-            <Icon name="alertTriangle" size={14} />
+            <Icon name="alertTriangle" size={16} />
             <span>{run.message}</span>
           </div>
         )}
@@ -137,7 +137,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
               {out.ms} ms
               {out.hits.length > 0 && (
                 <button type="button" className="dbx-btn ghost" onClick={() => copyAll(out.hits)}>
-                  <Icon name="copy" size={12} />
+                  <Icon name="copy" size={16} />
                   复制全部 SQL
                 </button>
               )}
@@ -202,7 +202,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
                             title="复制这条命中对应的 SQL"
                             onClick={() => copyHit(h)}
                           >
-                            <Icon name="copy" size={12} />
+                            <Icon name="copy" size={16} />
                           </button>
                         </td>
                       </tr>
@@ -234,7 +234,7 @@ export function ValueSearchDialog({ connId, onClose,tabId }: { connId: string; t
           关闭
         </button>
         <button type="button" className="dbx-btn pri" disabled={prog !== null} onClick={() => void start()}>
-          <Icon name="search" size={12} />
+          <Icon name="search" size={16} />
           {prog ? "搜索中…" : "开始搜索"}
         </button>
       </div>

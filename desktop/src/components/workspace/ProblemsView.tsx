@@ -64,11 +64,11 @@ export const ProblemsView = memo(function ProblemsView({ problems, diags, runnin
       {changed.length > 0 && compiled && <span className="dw-problem-stale" title="编译读取磁盘版本；未保存草稿或编译后再次保存的文件需要重新编译确认。">{changed.length} 个文件需核对新版本</span>}
     </div>
     <div className="wb-panel-body">
-      {pathFilter && <div className="wb-problems-scope"><Icon name="file" size={12} /><span className="wb-prow-msg">仅看 <b title={pathFilter}>{baseName(pathFilter)}</b> 的问题</span><span className="wb-pfilter-n">{scoped.length}</span><span className="wb-problems-sp" /><button type="button" className="wb-status-btn" title="清除路径过滤，显示整个工程的问题" onClick={() => { setScope("project"); onClearPathFilter?.(); }}>显示全部文件</button></div>}
+      {pathFilter && <div className="wb-problems-scope"><Icon name="file" size={16} /><span className="wb-prow-msg">仅看 <b title={pathFilter}>{baseName(pathFilter)}</b> 的问题</span><span className="wb-pfilter-n">{scoped.length}</span><span className="wb-problems-sp" /><button type="button" className="wb-status-btn" title="清除路径过滤，显示整个工程的问题" onClick={() => { setScope("project"); onClearPathFilter?.(); }}>显示全部文件</button></div>}
       {problems.length > 0 && <div className="wb-problems-bar">
         {FILTERS.map(f => { const n = f.key === "all" ? scoped.length : scoped.filter(p => p.severity === f.key).length; return <button key={f.key} type="button" className="wb-pfilter" data-active={filter === f.key || undefined} onClick={() => setFilter(f.key)}>{f.label}{n > 0 && <span className="wb-pfilter-n">{n}</span>}</button>; })}
         <span className="wb-problems-sp" /><button type="button" className="wb-status-btn" data-active={grouped || undefined} title="按文件分组显示" onClick={() => setGrouped(g => !g)}>按文件分组</button>
-        <button type="button" className="wb-status-btn inline-flex items-center gap-1" title={`复制当前列表（${shown.length} 条）`} disabled={!shown.length} onClick={() => void copyText(formatProblems(shown), () => toast(`已复制 ${shown.length} 条问题`, "success"), () => toast("复制失败：剪贴板不可用", "error"))}><Icon name="copy" size={13} aria-hidden="true" />复制全部</button>
+        <button type="button" className="wb-status-btn inline-flex items-center gap-1" title={`复制当前列表（${shown.length} 条）`} disabled={!shown.length} onClick={() => void copyText(formatProblems(shown), () => toast(`已复制 ${shown.length} 条问题`, "success"), () => toast("复制失败：剪贴板不可用", "error"))}><Icon name="copy" size={16} aria-hidden="true" />复制全部</button>
       </div>}
       {running && <div className="wb-panel-note" role="status">正在编译…上次结果保留供查看</div>}
       {!running && !compiled && !problems.length && !pathFilter && <div className="wb-panel-note">还没有编译过。点「编译」后这里列出问题。</div>}

@@ -30,8 +30,8 @@ export function UpdateBadge({ currentVersion }: { currentVersion?: string }) {
 
   const pct = Math.min(100, Math.max(0, progress));
   if (status === "idle") return <Slot>{currentVersion && <button type="button" className="header-badge header-badge-idle" title={`v${currentVersion} · 点击检查更新`} aria-label={`v${currentVersion} · 点击检查更新`} onClick={() => void manualCheckForUpdate()}><span>v{currentVersion}</span></button>}</Slot>;
-  if (status === "checking") return <Slot><span className="header-badge header-badge-checking" title={state.tryingBackup ? "正在尝试备用更新源" : "正在检查更新…"}><Spinner size={10} /><span>{state.tryingBackup ? "换源中" : "检查中"}</span></span></Slot>;
-  if (status === "uptodate") return <Slot><button type="button" className="header-badge header-badge-uptodate" title="已是最新版本 · 点击检查更新" aria-label="已是最新版本 · 点击检查更新" onClick={() => void manualCheckForUpdate()}><Icon name="check" size={10} /><span>最新</span></button></Slot>;
+  if (status === "checking") return <Slot><span className="header-badge header-badge-checking" title={state.tryingBackup ? "正在尝试备用更新源" : "正在检查更新…"}><Spinner size={16} /><span>{state.tryingBackup ? "换源中" : "检查中"}</span></span></Slot>;
+  if (status === "uptodate") return <Slot><button type="button" className="header-badge header-badge-uptodate" title="已是最新版本 · 点击检查更新" aria-label="已是最新版本 · 点击检查更新" onClick={() => void manualCheckForUpdate()}><Icon name="check" size={16} /><span>最新</span></button></Slot>;
 
   const dl = totalBytes ? `${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}` : `${formatBytes(downloadedBytes)} 已下载`;
   const speed = bytesPerSec > 0 ? ` · ${formatBytesPerSec(bytesPerSec)}` : "";
@@ -43,7 +43,7 @@ export function UpdateBadge({ currentVersion }: { currentVersion?: string }) {
     : presentation.title + (status === "downloading" ? `${speed} · ${dl}` : "");
   const variant = status === "available" ? "update" : status === "ready" && error ? "error" : status === "installing" ? "downloading" : status;
   return <Slot><button type="button" className={`header-badge header-badge-${variant}`} title={title} aria-label={title} disabled={preparing} onClick={() => void primary.run()}>
-    {preparing || status === "installing" || restarting ? <Spinner size={10} /> : status === "downloading" ? <DownloadRing progress={pct} indeterminate={progressIndeterminate} /> : <Icon name={status === "ready" ? "check" : status === "error" ? "alertTriangle" : "arrowUp"} size={10} aria-hidden="true" />}
+    {preparing || status === "installing" || restarting ? <Spinner size={16} /> : status === "downloading" ? <DownloadRing progress={pct} indeterminate={progressIndeterminate} /> : <Icon name={status === "ready" ? "check" : status === "error" ? "alertTriangle" : "arrowUp"} size={16} aria-hidden="true" />}
     <span>{label}</span>
   </button></Slot>;
 }

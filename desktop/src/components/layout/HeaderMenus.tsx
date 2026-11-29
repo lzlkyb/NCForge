@@ -28,7 +28,7 @@ const APPLICATION_ACTIONS: { label: string; icon: IconName; tab: string }[] = [.
 export function ApplicationMenu() {
   const settings = (section: string) => { requestSettingsSection(section); navigate("settings"); };
   return <Menu align="left" portal trigger={(open, toggle) => <button type="button" className="wb-header-icon" aria-label="应用菜单"
-    title="应用菜单" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="more" size={17} /></button>}>
+    title="应用菜单" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="more" size={20} /></button>}>
     {(close) => <>
       <MenuItem label="命令面板" icon="terminal" onClick={() => { close(); openPalette("cmd"); }} />
       {APPLICATION_ACTIONS.map((action) => <MenuItem key={action.tab} label={action.label} icon={action.icon}
@@ -48,9 +48,9 @@ export function LayoutMenu({ activeTool = "files", editorActions, readingActions
   const splitPath = useWorkspaceSelector((s) => s.splitPath);
   const layout = useWorkbenchLayout();
   const restoring = !!useHistoryRestorePath();
-  const check = (active: boolean) => active ? <Icon name="check" size={13} /> : undefined;
+  const check = (active: boolean) => active ? <Icon name="check" size={16} /> : undefined;
   return <Menu portal trigger={(open, toggle) => <button type="button" className={editorActions ? "wb-outline-btn wb-code-layout-btn" : "wb-header-icon"} aria-label={editorActions ? "编辑器布局" : "工作台布局"}
-    title={editorActions ? "编辑器分组与阅读布局" : "工作台布局"} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name={editorActions ? "columns" : "panel"} size={16} />{editorActions && <><span>布局</span><Icon name="chevronDown" size={12} /></>}</button>}>
+    title={editorActions ? "编辑器分组与阅读布局" : "工作台布局"} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name={editorActions ? "columns" : "panel"} size={16} />{editorActions && <><span>布局</span><Icon name="chevronDown" size={16} /></>}</button>}>
     {(close) => {
       const split = listCommands().find((command) => command.id === (splitPath ? "tab.splitClose" : "tab.split"));
       return <>

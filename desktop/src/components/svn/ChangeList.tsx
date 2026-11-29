@@ -65,7 +65,7 @@ export function ChangeList({ view, reviewed, outdated, selected, loading, error,
     <div className="vc-chg-top">
       <div className="vc-list-title"><b>本地改动 · {view.shown}</b>
         <span className="vc-mini-seg" role="group" aria-label="分组方式">{([["module","按模块"],["req","按需求"]] as const).map(([g,label]) => <button key={g} type="button" aria-pressed={prefs.groupBy === g} data-on={prefs.groupBy === g || undefined} onClick={() => setSvnListPrefs(root,{groupBy:g,groupChosen:true})}>{label}</button>)}</span>
-        <Menu portal width="w-56" trigger={(open,toggle)=><button type="button" className="vc-btn vc-btn-sm" aria-label="筛选与清单操作" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="settings" size={13}/></button>}>
+        <Menu portal width="w-56" trigger={(open,toggle)=><button type="button" className="vc-btn vc-btn-sm" aria-label="筛选与清单操作" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="settings" size={16}/></button>}>
           {close=><>
             {(Object.keys(SVN_FILTERS) as (keyof typeof SVN_FILTERS)[]).map(f=><MenuItem key={f} label={`${SVN_FILTERS[f]} ${counts[f]}`} checked={prefs.filter===f} onClick={()=>{setSvnListPrefs(root,{filter:f});close();}}/>)}
             <MenuItem label="按文件路径排序" checked={prefs.sort==="path"} onClick={()=>{setSvnListPrefs(root,{sort:"path"});close();}}/>
@@ -78,8 +78,8 @@ export function ChangeList({ view, reviewed, outdated, selected, loading, error,
         </Menu>
       </div>
       <div className="vc-search" data-focus-container>
-        <Icon name="search" size={13} /><input aria-label="筛选版本控制文件" value={prefs.search} onChange={e => setSvnListPrefs(root,{search:e.target.value})} placeholder="搜索文件、路径或模块" spellCheck={false} />
-        {prefs.search && <button type="button" aria-label="清除文件筛选" onClick={() => setSvnListPrefs(root,{search:""})}><Icon name="close" size={12} /></button>}
+        <Icon name="search" size={16} /><input aria-label="筛选版本控制文件" value={prefs.search} onChange={e => setSvnListPrefs(root,{search:e.target.value})} placeholder="搜索文件、路径或模块" spellCheck={false} />
+        {prefs.search && <button type="button" aria-label="清除文件筛选" onClick={() => setSvnListPrefs(root,{search:""})}><Icon name="close" size={16} /></button>}
       </div>
       <div className="vc-chips" aria-label="改动筛选">
         {chips.map(f => <button key={f} type="button" className="vc-chip" aria-pressed={prefs.filter === f} data-on={prefs.filter === f || undefined} onClick={() => setSvnListPrefs(root,{filter:f})}>{SVN_FILTERS[f]}<span className="n">{counts[f]}</span></button>)}
@@ -88,14 +88,14 @@ export function ChangeList({ view, reviewed, outdated, selected, loading, error,
     <div className="vc-list" ref={list}>
       {byReq && <ReqJournalHint view={reqs.view} loaded={reqs.loaded} />}
       {loading && !view.total && <div className="vc-empty" role="status"><Icon name="spinner" size={20} className="animate-spin" /><div>正在扫描工作副本…<br />完成后显示真实改动</div></div>}
-      {error && !loading && <div className="vc-alert" data-tone="warn"><Icon name="alert" size={14} /><span>{view.total ? "扫描失败，以下是上次结果。" : "尚未取得改动结果。"}请在上方重试。</span></div>}
+      {error && !loading && <div className="vc-alert" data-tone="warn"><Icon name="alert" size={16} /><span>{view.total ? "扫描失败，以下是上次结果。" : "尚未取得改动结果。"}请在上方重试。</span></div>}
       {!error && !groups.length && !(loading && !view.total) && <div className="vc-empty"><Icon name="check" size={24} /><div>{!view.total ? "工作副本没有本地改动" : !view.shown && view.ignored ? "只有构建产物，没有源码改动" : "当前筛选没有匹配文件"}</div>{view.total > 0 && <button type="button" className="vc-btn" onClick={() => setSvnListPrefs(root,{search:"",filter:"all"})}>清除筛选</button>}</div>}
       {byReq && groups.length > 0 && <ReqGroupRows items={visibleFiles} reqs={reqs.view} root={root} closed={prefs.closed} selected={selected} tabStop={tabStop} reviewed={reviewed} outdated={outdated} picked={picked} busy={busy} sort={prefs.sort} onSelect={onSelect} onOpenFile={onOpenFile} onMarkAll={onMarkReqAll} />}
       {!byReq && sections.map(section => {
         const name = nameOf(section.root);
         return <section key={keyOf(section.root || "")} className="vc-project" aria-label={`工程 ${name}`}>
           <div className="vc-project-head">
-            <Icon name="folder" size={13} />
+            <Icon name="folder" size={16} />
             <span className="vc-project-name" title={name}>{name}</span>
             <span className="vc-project-root" title={section.root}>{section.root}</span>
             <span className="n">{section.groups.reduce((n,g) => n + g.items.length, 0)}</span>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图标体系改造方案 · 2026-11-29</title>
+<style>
+  :root{
+    --ink:#29313a; --muted:#636d77; --faint:#8b949f;
+    --bg:#f6f7f8; --card:#fff; --line:#e6e8ea; --line-soft:#eef0f1;
+    --primary:#24766e; --primary-soft:#eef5f4;
+    --bad:#a8443a; --bad-soft:#fbeeec;
+    --warn:#9a6a1e; --warn-soft:#fbf4e8;
+    --mono:"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:960px;margin:0 auto;padding:56px 32px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px}
+  .eyebrow{font-size:12px;letter-spacing:.12em;color:var(--primary);font-weight:600;margin:0 0 12px}
+  h1{font-size:30px;line-height:1.3;margin:0 0 14px;font-weight:650;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:15px;margin:0;max-width:740px}
+  .meta{margin-top:18px;font-size:12.5px;color:var(--faint);display:flex;flex-wrap:wrap;gap:6px 18px}
+  .meta code{font-family:var(--mono);font-size:12px}
+  h2{font-size:20px;margin:56px 0 6px;font-weight:650}
+  h2 .num{color:var(--primary);font-family:var(--mono);font-size:15px;margin-right:10px;font-weight:500}
+  h3{font-size:15.5px;margin:30px 0 8px;font-weight:650}
+  p{margin:10px 0}
+  .lead{color:var(--muted);margin:2px 0 20px}
+  code{font-family:var(--mono);font-size:12.5px;background:#eef1f2;padding:1.5px 5px;border-radius:4px;color:#38424d}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:18px 0}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0 8px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .lab{font-size:12px;color:var(--muted);margin:0 0 6px}
+  .kpi .val{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+  .kpi .val small{font-size:13px;font-weight:500;color:var(--muted);margin-left:2px}
+  .kpi.bad .val{color:var(--bad)} .kpi.good .val{color:var(--primary)}
+  .kpi .note{font-size:11.5px;color:var(--faint);margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfb;border-bottom:1px solid var(--line)}
+  tr.bad td{background:var(--bad-soft)} tr.ok td{background:#f3f9f5}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid transparent;white-space:nowrap}
+  .t-逐字节{background:#e8f3ec;color:#2c6b45;border-color:#cfe5d8}
+  .t-多元素{background:#eef2f7;color:#456;border-color:#dde5ee}
+  .t-手改{background:var(--warn-soft);color:var(--warn);border-color:#efe0c6}
+  .t-别名{background:#eef5f4;color:var(--primary);border-color:#d6eae6}
+  .t-自绘{background:var(--bad-soft);color:var(--bad);border-color:#f0d5d1}
+  .cmp-row{display:grid;grid-template-columns:132px 1fr 1fr 1fr 136px;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+  .cmp-name code{display:block;font-size:12.5px}
+  .cmp-name span{font-size:11px;color:var(--faint)}
+  .cmp-cell{display:flex;align-items:center;gap:8px;color:#2b333c}
+  .cmp-cell.good{color:var(--primary)}
+  .sz{font-size:10px;color:var(--faint);font-family:var(--mono);white-space:nowrap}
+  .zoom{display:flex;gap:8px;justify-content:flex-end}
+  .zoom figure{margin:0;text-align:center}
+  .zoom canvas{width:60px;height:60px;border-radius:5px;background:#fff;border:1px solid var(--line);display:block}
+  .zoom figcaption{font-size:9.5px;color:var(--faint);font-family:var(--mono);margin-top:3px}
+  .hint{font-size:12.5px;color:var(--faint);margin:6px 0 0}
+  .pill{display:inline-block;font-size:12px;background:var(--primary-soft);color:var(--primary);border:1px solid #d6eae6;border-radius:99px;padding:2px 10px;margin-right:6px}
+  ol.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0}
+  ol.steps li{counter-increment:s;position:relative;padding:12px 0 12px 44px;border-bottom:1px solid var(--line-soft)}
+  ol.steps li:before{content:counter(s);position:absolute;left:0;top:13px;width:26px;height:26px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-family:var(--mono);font-size:13px;display:flex;align-items:center;justify-content:center;font-weight:600}
+  ol.steps b{display:block;font-size:14px;margin-bottom:2px}
+  ol.steps span{font-size:13px;color:var(--muted)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+  .opt{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .opt.rec{border-color:#cfe5d8;box-shadow:inset 0 0 0 1px #eaf5ee}
+  .opt h4{margin:0 0 6px;font-size:14px}
+  .opt .why{font-size:12.5px;color:var(--muted);margin:0}
+  details{margin:22px 0}
+  summary{cursor:pointer;font-size:13.5px;color:var(--primary);font-weight:600}
+  .foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="eyebrow">ICON SYSTEM</p>
+  <h1>图标体系改造方案：不自己画，用上游</h1>
+  <p class="sub">截图里那把主键钥匙被看成「C」，不是审美问题。109 个图标里只有 <b>1 个</b>与上游逐字节相同，
+  而 <b>83%</b> 的调用发生在 11–15px —— 手写转写 + 单 path 渲染 + 小尺寸，三个因素叠加。</p>
+  <div class="meta"><span>2026-11-29</span><span>实测：<code>icon.tsx</code> 109 图标 / 933 处 <code>&lt;Icon&gt;</code></span><span>上游对照：lucide-static 2465、@vscode/codicons 746</span></div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><p class="lab">图标定义</p><p class="val">109</p><div class="note">全部写在 icon.tsx</div></div>
+  <div class="kpi"><p class="lab">调用点</p><p class="val">933</p><div class="note">814 处带显式 name</div></div>
+  <div class="kpi bad"><p class="lab">与上游逐字节相同</p><p class="val">1<small>/109</small></p><div class="note">只有 check 一个</div></div>
+  <div class="kpi bad"><p class="lab">调用落在 ≤15px</p><p class="val">83<small>%</small></p><div class="note">11px 50 处 / 12px 235 处</div></div>
+</div>
+
+<h2><span class="num">01</span>先看那把钥匙是怎么糊的</h2>
+<p class="lead">不是「画得丑」，是三件事同时成立。</p>
+
+<div class="card">
+<h3 style="margin-top:0">① 上游由三个元素组成，我们压成了一条 path</h3>
+<p>lucide 的 <code>key</code> 是 <code>&lt;path&gt;</code>&times;2 + <code>&lt;circle r="5.5"&gt;</code>。本项目的 <code>Icon</code> 组件只渲染
+<b>一个</b> <code>&lt;path d&gt;</code>，所以圆环被改写成圆弧指令（<code>a6 6 0 1 0 …</code>）手工塞进同一条 d。
+全仓 109 个里，<b>88 个</b>的上游由多个元素组成（<code>circle</code>/<code>rect</code>/<code>line</code> 被折成弧线塞进单条 d），
+<b>10 个</b>同名但 d 被直接改过，只有 <b>1 个</b>与上游逐字节相同。</p>
+
+<h3>② 笔画写死 2，但 83% 的调用在 11–15px</h3>
+<p><code>strokeWidth={2}</code> 是按 24px 网格给的。在 12px 上实际只有 <b>1.0px</b>，125% 缩放后落在
+<b>1.25 个设备像素</b> —— 圆角线帽 + 亚像素采样，环与杆之间的那道缝被抗锯齿抹平，于是「C」。</p>
+
+<h3>③ 尺寸档是碎片化的</h3>
+<p>实测分布：11(50) 12(235) 13(225) 14(209) 15(56) 16(77) 17(13) 18(18) 20(11) 22(7) 24(12)。
+相邻档差 1px 意味着每一个都要单独调视觉重量，而实际上从来没调过。</p>
+</div>
+
+<h3>实拍对比（真 SVG，按 125% DPI 光栅化后放大 4 倍看）</h3>
+<p class="hint">左侧三列按真实尺寸渲染（12px / 16px），最右两格是「12px 图标在 125% 缩放的屏幕上被光栅化」后放大 4 倍 —— 那就是用户眼睛看到的东西。</p>
+<div class="cmp-row">
+    <div class="cmp-name"><code>key</code><span>→ key</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.65 10A6 6 0 1 0 6 16h6l3 3 2-2 2 2 2.5-2.5L19 15h-6.35M6 16h.01"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.65 10A6 6 0 1 0 6 16h6l3 3 2-2 2 2 2.5-2.5L19 15h-6.35M6 16h.01"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 21 9.6-9.6" /> <path d="m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19" /> <circle cx="15.5" cy="7.5" r="5.5" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 21 9.6-9.6" /> <path d="m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19" /> <circle cx="15.5" cy="7.5" r="5.5" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 21 9.6-9.6" /> <path d="m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19" /> <circle cx="15.5" cy="7.5" r="5.5" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 21 9.6-9.6" /> <path d="m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19" /> <circle cx="15.5" cy="7.5" r="5.5" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M12.65%2010A6%206%200%201%200%206%2016h6l3%203%202-2%202%202%202.5-2.5L19%2015h-6.35M6%2016h.01%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22m2%2021%209.6-9.6%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22m7.5%2015.5%202.3%202.3a1%201%200%200%201%200%201.4l-2.1%202.1a1%201%200%200%201-1.4%200L4%2019%22%7D%2C%7B%22t%22%3A%22circle%22%2C%22cx%22%3A15.5%2C%22cy%22%3A7.5%2C%22r%22%3A5.5%7D%5D" data-sw-b="3"></div>
+  </div><div class="cmp-row">
+    <div class="cmp-name"><code>table</code><span>→ table</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" /> <rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M3 9h18" /> <path d="M3 15h18" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M4%205h16v14H4zM4%2010h16M4%2014.5h16M12%205v14%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M12%203v18%22%7D%2C%7B%22t%22%3A%22rect%22%2C%22x%22%3A3%2C%22y%22%3A3%2C%22w%22%3A18%2C%22h%22%3A18%2C%22rx%22%3A2%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M3%209h18%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M3%2015h18%22%7D%5D" data-sw-b="3"></div>
+  </div><div class="cmp-row">
+    <div class="cmp-name"><code>trigger</code><span>→ zap</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M13%202%204%2014h6l-1%208%209-12h-6z%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M15.914%204a1.5%201.5%200%2000-2.474-1.561l-9%209A1.5%201.5%200%20005.5%2014h4.002a.5.5%200%2001.471.666L8.086%2020a1.5%201.5%200%20002.475%201.56l9-9A1.5%201.5%200%200018.5%2010h-3.997a.5.5%200%2001-.472-.667z%22%7D%5D" data-sw-b="3"></div>
+  </div><div class="cmp-row">
+    <div class="cmp-name"><code>function</code><span>→ square-function</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4c-2.5 0-3.5 1.2-3.5 3.5V17c0 2.3-1 3.5-3.5 3.5M7.5 9.5h6M15 9l6 7M21 9l-6 7"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4c-2.5 0-3.5 1.2-3.5 3.5V17c0 2.3-1 3.5-3.5 3.5M7.5 9.5h6M15 9l6 7M21 9l-6 7"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" /> <path d="M9 11.2h5.7" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" /> <path d="M9 11.2h5.7" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" /> <path d="M9 11.2h5.7" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <path d="M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3" /> <path d="M9 11.2h5.7" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M14%204c-2.5%200-3.5%201.2-3.5%203.5V17c0%202.3-1%203.5-3.5%203.5M7.5%209.5h6M15%209l6%207M21%209l-6%207%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22rect%22%2C%22x%22%3A3%2C%22y%22%3A3%2C%22w%22%3A18%2C%22h%22%3A18%2C%22rx%22%3A2%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M9%2017c2%200%202.8-1%202.8-2.8V10c0-2%201-3.3%203.2-3%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M9%2011.2h5.7%22%7D%5D" data-sw-b="3"></div>
+  </div><div class="cmp-row">
+    <div class="cmp-name"><code>search</code><span>→ search</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.35-4.35"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.35-4.35"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M11%2018a7%207%200%201%200%200-14%207%207%200%200%200%200%2014zM21%2021l-4.35-4.35%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22m21%2021-4.34-4.34%22%7D%2C%7B%22t%22%3A%22circle%22%2C%22cx%22%3A11%2C%22cy%22%3A11%2C%22r%22%3A8%7D%5D" data-sw-b="3"></div>
+  </div><div class="cmp-row">
+    <div class="cmp-name"><code>trash</code><span>→ trash</span></div>
+    <div class="cmp-cell"><div class="sz">现状</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></div>
+    <div class="cmp-cell"><div class="sz">上游</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></div>
+    <div class="cmp-cell good"><div class="sz">上游+1.5px</div><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></div>
+    <div class="zoom" data-a="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M3%206h18M8%206V4a2%202%200%200%201%202-2h4a2%202%200%200%201%202%202v2M19%206v14a2%202%200%200%201-2%202H7a2%202%200%200%201-2-2V6%22%7D%5D" data-sw-a="2" data-b="%5B%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M10%2011v6%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M14%2011v6%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M19%206v14a2%202%200%200%201-2%202H7a2%202%200%200%201-2-2V6%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M3%206h18%22%7D%2C%7B%22t%22%3A%22path%22%2C%22d%22%3A%22M8%206V4a2%202%200%200%201%202-2h4a2%202%200%200%201%202%202v2%22%7D%5D" data-sw-b="3"></div>
+  </div>
+
+<h2><span class="num">02</span>三套方案</h2>
+<table>
+<tr><th style="width:24%">方案</th><th>运行时依赖</th><th>体积</th><th>上游同步</th><th>能防退化吗</th><th>改造面</th></tr>
+<tr class="ok"><td><b>B 构建期生成</b><br><span class="hint">推荐</span></td><td>无（<code>lucide-static</code> 只进 devDependencies）</td><td>路径数据 7.7KB → 15.7KB 未压缩（gzip 约 +3KB）</td><td>升版本 + 重跑生成脚本，diff 可审</td><td><b>能</b>：<code>icon:check</code> 重新生成并比对，手改即红</td><td>1 个组件 + 1 个生成脚本；933 处调用不动</td></tr>
+<tr><td><b>A 运行时 lucide-react</b></td><td>有</td><td>每个图标一个组件包装，约 +15–20KB gzip</td><td>跟着 <code>npm update</code> 走</td><td>能（上游即真相）</td><td>933 处调用要改 import；<code>IconName</code> 联合类型要重新生成</td></tr>
+<tr><td><b>C 继续手维护</b></td><td>无</td><td>不变</td><td><b>不同步</b></td><td>只能加「对照测试」，改了照样绿</td><td>0</td></tr>
+</table>
+
+<div class="card">
+<p style="margin:0"><b>为什么选 B：</b>这个仓库已经把「不许手写、只许生成 + 门禁比对」做过很多次（命令契约、bindings、tokens 棘轮）。
+图标是同一类问题：形状应该来自上游，仓库里存的是<b>生成物</b>。
+C 的死穴是「对照测试」测不出「圆环被折成弧线」—— 那是合法路径，只有逐元素比对才看得见；
+A 的代价是把 933 处 import 全动一遍，为一个 3KB 的收益不值得。</p>
+</div>
+
+<h2><span class="num">03</span>推荐方案的五条硬规则</h2>
+<div class="card">
+<p><span class="pill">R1</span><b>生成物不可手改。</b><code>icon-paths.tsx</code> 文件头写明「GENERATED FROM lucide-static@x.y.z」，
+<code>icon:check</code> 在 pre-commit 重新生成并 diff，不一致即红。</p>
+<p><span class="pill">R2</span><b>渲染器支持多元素。</b><code>&lt;Icon&gt;</code> 从「一个 path」改成「元素数组」，
+支持 <code>path / circle / rect / line / polyline</code>。这是 88 个图标失真的直接原因，必须先改。</p>
+<p><span class="pill">R3</span><b>视觉笔画恒定。</b>&le;18px 用 1.5px，&ge;20px 用 2px（按 <code>absoluteStrokeWidth</code> 语义换算）。
+按现在的尺寸分布，12px 会从 1.0px 变成 1.5px —— 这是钥匙不再糊成「C」的关键一步。</p>
+<p><span class="pill">R4</span><b>尺寸档收口到 16 / 20 / 24。<span style="color:var(--primary)">（2026-11-29 已落地）</span></b>
+原方案留了 12 / 14 两档，实测后删掉：<code>&lt;path&gt;</code> 按 24 栅格画，缩到 12 时笔画只剩 1px，
+125% 缩放下圆环与杆之间的缝被抗锯齿抹平（钥匙糊成「C」的直接原因）；行业底线同样是 16
+（JetBrains 工具区 16×16、VS Code codicon 16×16，12 只留给 gutter）。现状 17 个档、相邻差 1px，
+没有任何一套图形能在这个密度下都清楚 —— 收口后 933 处调用 = 16 档 862 / 20 档 47 / 24 档 25。</p>
+<p><span class="pill">R5</span><b>自绘必须登记。</b>改造后只剩 5 条（见下节），每条要在 <code>DESIGN.md</code> 写清
+「上游为什么没有」与「依据哪种行业惯例」。新增自绘需在 <code>icon:audit</code> 白名单里加一行并写明理由。</p>
+</div>
+
+<h2><span class="num">04</span>迁移步骤（每步可独立提交）</h2>
+<ol class="steps">
+<li><b>加 devDependency</b><span><code>lucide-static</code>（只含 SVG 文件，不参与打包）。锁定版本号，升级是独立提交 + 视觉回归。</span></li>
+<li><b>写生成脚本</b><span><code>scripts/gen-icons.mjs</code>：读 <code>icons/*.svg</code>，输出 <code>src/components/ui/icon-paths.tsx</code>（元素数组 + <code>IconName</code> 联合类型）。</span></li>
+<li><b>别名表</b><span><code>scripts/icon-aliases.mjs</code>：39 个改名的映射（其余 65 个同名，见附录）。名字对外不变，933 处调用零改动。</span></li>
+<li><b>改 Icon 组件</b><span>多元素渲染 + R3 的笔画规则 + 保留 <code>tone</code>/<code>data-*</code> 属性。这一步之后形状全部换成上游。</span></li>
+<li><b>落 5 个 Java 符号</b><span>见下节三选一，然后把 <code>icon.tsx</code> 里手抄的 109 条 path 删干净。</span></li>
+<li><b>加两道门禁</b><span><code>icon:check</code>（生成物一致性，约 120ms，进 pre-commit）+ <code>icon:audit</code>（自绘白名单且每条有注释，进 CI）。</span></li>
+<li><b>视觉回归</b><span>用现有 <code>visual-baseline</code>，在 12 / 14 / 16 三档、深浅两主题各刷一次基线，逐张看差值 —— 这一步不能省，形状换了是必然的像素变化。</span></li>
+</ol>
+
+<h2><span class="num">05</span>需要你拍板：5 个 Java 符号</h2>
+<p class="lead">104 / 109 都有上游来源。剩下这几个（class / interface / enum / field / record）lucide 没有 —— 这是语言符号，不是通用图标。</p>
+<div class="split">
+  <div class="opt rec">
+    <h4>a. 字母徽章（推荐）</h4>
+    <p class="why">圆角方块 + 字母 <code>C</code>/<code>I</code>/<code>E</code>/<code>f</code>/<code>R</code>，颜色走现有 <code>IconTone</code>。
+    IDEA、NetBeans、Eclipse 全都是这么做的 —— 语言符号的本质是「字母」不是「图形」，缩到 12px 也只有字母还认得出。
+    不涉及任何第三方字形，零授权负担。</p>
+  </div>
+  <div class="opt">
+    <h4>b. 用 VS Code 的 codicons</h4>
+    <p class="why">有现成的 <code>symbol-class / symbol-interface / symbol-enum / symbol-field</code>，调试步进三个也有 <code>debug-step-*</code>。
+    但它是 <b>CC-BY-4.0</b>（不是 MIT），要在「关于」页署名；而且 <code>symbol-record</code> 不存在；
+    16 网格与现有 24 网格混用还要再做一次视觉配平。</p>
+  </div>
+  <div class="opt">
+    <h4>c. 保留现有自绘</h4>
+    <p class="why">只把笔画重画到 1.5px。成本最低，但这几个仍然是「我们自己的图标」，风格与其余 104 个永远差一口气。</p>
+  </div>
+  <div class="opt">
+    <h4>d. 先按 a，符号族以后单独做</h4>
+    <p class="why">把语言符号当成一个独立小体系（字号、色板、形状规则各一套），和通用图标解耦。
+    以后要支持 Kotlin / TS，这套规则能直接复用。</p>
+  </div>
+</div>
+
+<h2><span class="num">06</span>不做什么</h2>
+<div class="card">
+<p><b>不换 16 网格（codicons 全量）。</b>933 处调用的尺寸都是按 24 网格调的，换网格等于全部重调，收益只有「和 VS Code 一样」。</p>
+<p><b>不引 emoji / Nerd Font。</b>依赖用户装了字体才不显示豆腐块，且在 Windows 上渲染不可控。</p>
+<p><b>不动 <code>IconTone</code> 的语义。</b>色相只表达对象类别（DESIGN.md R4.1），这次一行不改。</p>
+<p><b>不动 933 处调用点。</b>名字保持 109 个不变，迁移对调用方完全透明 —— 这也是能分步提交的前提。</p>
+</div>
+
+<details>
+<summary>附录：109 条对照表（现名 → 上游名 → 状态）</summary>
+<div class="hint" style="margin:10px 0">逐字节 1 · 多元素 88（其中 34 个同时改了名）· 手改 10 · 别名 5（单 path 且改名）· 自绘 5</div>
+<table>
+<tr><th style="width:22%">现名</th><th style="width:24%">上游</th><th style="width:12%">状态</th><th>说明</th></tr>
+<tr class=""><td><code>plug</code></td><td><code>plug</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>shield</code></td><td><code>shield</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>settings</code></td><td><code>settings</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>log</code></td><td><code>file-text</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 5 个元素，现为单 path</td></tr><tr class=""><td><code>project</code></td><td><code>boxes</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 12 个元素，现为单 path</td></tr><tr class="bad"><td><code>javaClass</code></td><td><code>—</code></td><td><span class="tag t-自绘">自绘</span></td><td>上游无对应</td></tr><tr class="bad"><td><code>javaInterface</code></td><td><code>—</code></td><td><span class="tag t-自绘">自绘</span></td><td>上游无对应</td></tr><tr class="bad"><td><code>javaEnum</code></td><td><code>—</code></td><td><span class="tag t-自绘">自绘</span></td><td>上游无对应</td></tr><tr class=""><td><code>javaAnnotation</code></td><td><code>at-sign</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class="bad"><td><code>symbolField</code></td><td><code>—</code></td><td><span class="tag t-自绘">自绘</span></td><td>上游无对应</td></tr><tr class="bad"><td><code>javaRecord</code></td><td><code>—</code></td><td><span class="tag t-自绘">自绘</span></td><td>上游无对应</td></tr><tr class=""><td><code>xmlFile</code></td><td><code>file-code</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>metaFile</code></td><td><code>file-box</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 5 个元素，现为单 path</td></tr><tr class=""><td><code>archiveFile</code></td><td><code>archive</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>file</code></td><td><code>file</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>sun</code></td><td><code>sun</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 9 个元素，现为单 path</td></tr><tr class=""><td><code>moon</code></td><td><code>moon</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>clock</code></td><td><code>clock</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>activity</code></td><td><code>activity</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>alert</code></td><td><code>circle-alert</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>key</code></td><td><code>key</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>folder</code></td><td><code>folder</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>copy</code></td><td><code>copy</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>clipboard</code></td><td><code>clipboard</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class="ok"><td><code>check</code></td><td><code>check</code></td><td><span class="tag t-逐字节">逐字节</span></td><td>与上游完全相同</td></tr><tr class=""><td><code>code</code></td><td><code>code</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>eye</code></td><td><code>eye</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>eyeOff</code></td><td><code>eye-off</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>refresh</code></td><td><code>refresh-cw</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>trash</code></td><td><code>trash</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 5 个元素，现为单 path</td></tr><tr class=""><td><code>plus</code></td><td><code>plus</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>server</code></td><td><code>server</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>monitor</code></td><td><code>monitor</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>panel</code></td><td><code>panel-left</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>sidebar</code></td><td><code>sidebar</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>columns</code></td><td><code>columns</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>keyboard</code></td><td><code>keyboard</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 9 个元素，现为单 path</td></tr><tr class=""><td><code>close</code></td><td><code>x</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>minimize</code></td><td><code>minimize</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>maximize</code></td><td><code>maximize</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>restore</code></td><td><code>copy</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>arrowUp</code></td><td><code>arrow-up</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>arrowLeft</code></td><td><code>arrow-left</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>arrowRight</code></td><td><code>arrow-right</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>chevronLeft</code></td><td><code>chevron-left</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>chevronRight</code></td><td><code>chevron-right</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>chevronDown</code></td><td><code>chevron-down</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>power</code></td><td><code>power</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>play</code></td><td><code>play</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>hammer</code></td><td><code>hammer</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>pause</code></td><td><code>pause</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>stop</code></td><td><code>square</code></td><td><span class="tag t-别名">别名</span></td><td>改用 square</td></tr><tr class=""><td><code>stepOver</code></td><td><code>corner-right-down</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>stepInto</code></td><td><code>arrow-down</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>stepOut</code></td><td><code>corner-right-up</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>bug</code></td><td><code>bug</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 11 个元素，现为单 path</td></tr><tr class=""><td><code>sliders</code></td><td><code>sliders</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 9 个元素，现为单 path</td></tr><tr class=""><td><code>filter</code></td><td><code>filter</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>alertTriangle</code></td><td><code>alert-triangle</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>lock</code></td><td><code>lock</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>spinner</code></td><td><code>loader-circle</code></td><td><span class="tag t-别名">别名</span></td><td>改用 loader-circle</td></tr><tr class=""><td><code>search</code></td><td><code>search</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>target</code></td><td><code>target</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>download</code></td><td><code>download</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>upload</code></td><td><code>upload</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>relation</code></td><td><code>network</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 5 个元素，现为单 path</td></tr><tr class=""><td><code>uniqueKey</code></td><td><code>diamond</code></td><td><span class="tag t-别名">别名</span></td><td>改用 diamond</td></tr><tr class=""><td><code>reference</code></td><td><code>link-2</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>terminal</code></td><td><code>terminal</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>message</code></td><td><code>message-square</code></td><td><span class="tag t-别名">别名</span></td><td>改用 message-square</td></tr><tr class=""><td><code>external</code></td><td><code>external-link</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>info</code></td><td><code>info</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>user</code></td><td><code>user</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>package</code></td><td><code>package</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>layers</code></td><td><code>layers</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>history</code></td><td><code>history</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>database</code></td><td><code>database</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>sparkles</code></td><td><code>sparkles</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>star</code></td><td><code>star</code></td><td><span class="tag t-手改">手改</span></td><td>同名但 d 不同</td></tr><tr class=""><td><code>edit</code></td><td><code>edit</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>filePlus</code></td><td><code>file-plus</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>folderPlus</code></td><td><code>folder-plus</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>expand</code></td><td><code>expand</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 8 个元素，现为单 path</td></tr><tr class=""><td><code>more</code></td><td><code>ellipsis</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>collapse</code></td><td><code>shrink</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>collapseAll</code></td><td><code>fold-vertical</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 8 个元素，现为单 path</td></tr><tr class=""><td><code>gitBranch</code></td><td><code>git-branch</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>palette</code></td><td><code>palette</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 5 个元素，现为单 path</td></tr><tr class=""><td><code>bell</code></td><td><code>bell</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>image</code></td><td><code>image</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>sqlFormat</code></td><td><code>align-left</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>queryPlan</code></td><td><code>workflow</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>sqlSnippet</code></td><td><code>file-code</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>cellInspect</code></td><td><code>scan-search</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 6 个元素，现为单 path</td></tr><tr class=""><td><code>querySource</code></td><td><code>file-search</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>locateSql</code></td><td><code>locate-fixed</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 6 个元素，现为单 path</td></tr><tr class=""><td><code>pin</code></td><td><code>pin</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>visibleColumns</code></td><td><code>columns-3</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>fitColumns</code></td><td><code>move-horizontal</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>wrapText</code></td><td><code>wrap-text</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>rollback</code></td><td><code>undo-2</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 2 个元素，现为单 path</td></tr><tr class=""><td><code>layoutRows</code></td><td><code>rows-3</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>paintbrush</code></td><td><code>paintbrush</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>table</code></td><td><code>table</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>procedure</code></td><td><code>scroll-text</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr><tr class=""><td><code>function</code></td><td><code>square-function</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 3 个元素，现为单 path</td></tr><tr class=""><td><code>trigger</code></td><td><code>zap</code></td><td><span class="tag t-别名">别名</span></td><td>改用 zap</td></tr><tr class=""><td><code>sequence</code></td><td><code>list-ordered</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 6 个元素，现为单 path</td></tr><tr class=""><td><code>synonym</code></td><td><code>arrow-left-right</code></td><td><span class="tag t-多元素">多元素</span></td><td>上游 4 个元素，现为单 path</td></tr>
+</table>
+</details>
+
+<div class="foot">
+判据来源：<code>icon.tsx</code> 的 109 条 path 与 lucide-static 逐元素比对；别名可用性用 2465 个 SVG 文件的存在性验证；
+codicons 覆盖用 746 个 codicon 名单验证。<b>本文档不给结论以外的改动</b>，代码未动一行。
+</div>
+</div>
+<script>
+// 用 Path2D 直接画：12 CSS px × 125% DPI = 15 个设备像素，画完再放大 4 倍、关闭插值。
+(function () {
+  var DEV = 15, ZOOM = 4, INK = "#2b333c", ACCENT = "#1f6b62";
+  function strokeAll(ctx, els) {
+    els.forEach(function (e) {
+      if (e.t === "path") { ctx.stroke(new Path2D(e.d)); return; }
+      ctx.beginPath();
+      if (e.t === "circle") ctx.arc(e.cx, e.cy, e.r, 0, Math.PI * 2);
+      else if (e.t === "line") { ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); }
+      else if (e.t === "rect") { if (e.rx) ctx.roundRect(e.x, e.y, e.w, e.h, e.rx); else ctx.rect(e.x, e.y, e.w, e.h); }
+      else if (e.t === "polyline") {
+        var n = e.points.split(/[s,]+/).map(Number);
+        for (var i = 0; i + 1 < n.length; i += 2) { i === 0 ? ctx.moveTo(n[0], n[1]) : ctx.lineTo(n[i], n[i + 1]); }
+      }
+      ctx.stroke();
+    });
+  }
+  function draw(canvas, els, sw, color) {
+    var off = document.createElement("canvas");
+    off.width = off.height = DEV;
+    var o = off.getContext("2d");
+    o.scale(DEV / 24, DEV / 24);
+    o.lineWidth = sw; o.lineCap = "round"; o.lineJoin = "round";
+    o.strokeStyle = color; o.fillStyle = "none";
+    strokeAll(o, els);
+    canvas.width = canvas.height = DEV * ZOOM;
+    var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, DEV * ZOOM, DEV * ZOOM);
+  }
+  document.querySelectorAll(".zoom").forEach(function (box) {
+    [["a", "现状", INK], ["b", "上游+1.5px", ACCENT]].forEach(function (pair) {
+      var k = pair[0];
+      var fig = document.createElement("figure");
+      var c = document.createElement("canvas");
+      var cap = document.createElement("figcaption");
+      cap.textContent = pair[1];
+      fig.appendChild(c); fig.appendChild(cap);
+      box.appendChild(fig);
+      draw(c, JSON.parse(decodeURIComponent(box.dataset[k])), parseFloat(box.dataset["sw" + k.toUpperCase()]), pair[2]);
+    });
+  });
+})();
+</script>
+</body>
+</html>

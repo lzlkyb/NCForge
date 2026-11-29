@@ -90,7 +90,7 @@ export function NewJavaTypeDialog({
       <div className="nj-head">
         新建 Java 类型
         <button type="button" disabled={busy} className="nj-x" aria-label="关闭" onClick={() => dismiss()}>
-          <Icon name="close" size={14} />
+          <Icon name="close" size={16} />
         </button>
       </div>
       <div className="nj-body">

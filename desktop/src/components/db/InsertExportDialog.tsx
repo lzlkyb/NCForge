@@ -157,7 +157,7 @@ export function InsertExportDialog({ connId, table, sql, schema, onClose,tabId,p
           {opt.multilang && "　多语判据是「基础列 + X2..X6 至少 3 列」，导出后请核对下面的识别结果。"}
         </div>
 
-        {busy && !job && <div className="dbx-hint" role="status"><Icon name="spinner" size={14} /> 正在独立会话读取并生成 NC 脚本，最多 {opt.maxRows} 行…</div>}
+        {busy && !job && <div className="dbx-hint" role="status"><Icon name="spinner" size={16} /> 正在独立会话读取并生成 NC 脚本，最多 {opt.maxRows} 行…</div>}
         {error && <div className="dbx-err" role="alert">{error} · 设置已保留，可重试</div>}
         {job && <TransferJobView job={job} />}
         {done && <Result r={done} />}
@@ -170,7 +170,7 @@ export function InsertExportDialog({ connId, table, sql, schema, onClose,tabId,p
           关闭
         </button>
         <button type="button" className="dbx-btn pri" disabled={busy} onClick={() => void run()}>
-          {busy ? <Icon name="spinner" size={12} /> : <Icon name="download" size={12} />}
+          {busy ? <Icon name="spinner" size={16} /> : <Icon name="download" size={16} />}
           {busy ? "导出中…" : done ? "重新导出" : "导出"}
         </button>
       </div>

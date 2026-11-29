@@ -60,7 +60,7 @@ export function UpgradeWelcomeBar({
   return (
     <div className="upgrade-welcome" role="status">
       <span className="uw-icon">
-        <Icon name="sparkles" size={13} />
+        <Icon name="sparkles" size={16} />
       </span>
       <span className="uw-text">
         已升级到 <b>v{currentVersion}</b>
@@ -72,7 +72,7 @@ export function UpgradeWelcomeBar({
         </button>
       )}
       <button type="button" className="uw-close" onClick={() => setHidden(true)} aria-label="关闭升级提示">
-        <Icon name="close" size={12} />
+        <Icon name="close" size={16} />
       </button>
     </div>
   );

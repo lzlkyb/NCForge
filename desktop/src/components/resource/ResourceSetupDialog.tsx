@@ -45,8 +45,8 @@ export function ResourceSetupDialog(props: ResourceSetupDialogProps) {
               <div className="flex items-center gap-2 text-sm font-medium">{pack.title}<span className="text-xs font-normal text-muted-foreground">{pack.size > 0 ? formatBytes(pack.size) : "下载时获取大小"}</span></div>
               <p className="mt-1 text-xs text-muted-foreground">{pack.notes}</p>
             </div>
-            {complete ? <span className="inline-flex items-center gap-1 text-xs text-primary"><Icon name="check" size={15} aria-hidden="true" />已就绪</span>
-              : waiting ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon name={active ? "spinner" : "clock"} size={14} className={active ? "animate-spin" : undefined} aria-hidden="true" />{active ? RESOURCE_PHASE_TEXT[phase] : "等待下载"}</span>
+            {complete ? <span className="inline-flex items-center gap-1 text-xs text-primary"><Icon name="check" size={16} aria-hidden="true" />已就绪</span>
+              : waiting ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon name={active ? "spinner" : "clock"} size={16} className={active ? "animate-spin" : undefined} aria-hidden="true" />{active ? RESOURCE_PHASE_TEXT[phase] : "等待下载"}</span>
                 : <Button variant={installed ? "outline" : "default"} size="sm" aria-label={`${unfinished ? "重试下载" : installed ? "重新下载" : "下载"}${pack.title}`} disabled={busy}
                   onClick={() => unfinished ? onRetry([pack.id]) : void onDownload(!!installed, [pack.id])}>{unfinished ? "重试" : installed ? "重新下载" : "下载"}</Button>}
           </li>;
@@ -55,14 +55,14 @@ export function ResourceSetupDialog(props: ResourceSetupDialogProps) {
       {rows.length === 0 && <p className="text-sm text-muted-foreground">正在读取本地组件状态，请稍候。</p>}
       <ResourceDownloadReadout {...props} title={rows.find(p => p.id === currentId)?.title} />
       {phase === "error" && friendly && <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2">
-        <p className="flex items-center gap-2 text-xs text-destructive-ink"><Icon name="alertTriangle" size={14} aria-hidden="true" />{friendly.friendly}</p>
+        <p className="flex items-center gap-2 text-xs text-destructive-ink"><Icon name="alertTriangle" size={16} aria-hidden="true" />{friendly.friendly}</p>
         {done > 0 && <p className="text-xs text-muted-foreground">已完成的组件会保留，重试只下载本轮剩余组件。</p>}
         {error !== friendly.friendly && <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">错误详情</summary><p className="mt-2 break-all">{error}</p></details>}
       </div>}
-      {phase === "ready" && <p className="inline-flex items-center gap-2 text-xs text-primary" role="status"><Icon name="check" size={14} aria-hidden="true" />{done < requestedIds.length ? "本次下载已完成，可继续重试剩余组件。" : "所选组件已就绪，可返回对应功能继续操作。"}</p>}
+      {phase === "ready" && <p className="inline-flex items-center gap-2 text-xs text-primary" role="status"><Icon name="check" size={16} aria-hidden="true" />{done < requestedIds.length ? "本次下载已完成，可继续重试剩余组件。" : "所选组件已就绪，可返回对应功能继续操作。"}</p>}
       <footer className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">{busy ? "关闭后下载继续，可随时从顶栏重开。" : "未下载的组件仅影响对应功能。"}</p>
-        {!busy && requestedIds.length > done ? <Button size="sm" onClick={() => onRetry()}><Icon name="refresh" size={14} aria-hidden="true" />重试剩余组件</Button>
+        {!busy && requestedIds.length > done ? <Button size="sm" onClick={() => onRetry()}><Icon name="refresh" size={16} aria-hidden="true" />重试剩余组件</Button>
           : !busy && missingIds.length > 0 ? <Button variant="outline" size="sm" onClick={() => void onDownload(false, missingIds)}>下载缺失组件（{missingIds.length}）</Button>
             : <Button variant="outline" size="sm" onClick={onDismiss}>{busy ? "后台继续" : "完成"}</Button>}
       </footer>

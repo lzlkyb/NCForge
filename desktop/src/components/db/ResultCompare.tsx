@@ -38,8 +38,8 @@ export function ResultCompare({ snapshot, related }: { snapshot:ResultSnapshot; 
   };
   return <>
     <div className="dbx-compare-action" role="group" aria-label="结果比对">
-      <button type="button" className="dbx-btn ghost" aria-label={baseline ? "比对当前结果与对照 A" : "固定当前结果为对照 A"} title={baseline ? "比较两份全部已加载数据，包含隐藏列；在独立文档中打开" : "先固定当前结果为对照 A，再到另一份结果点击比对"} onClick={compare}><Icon name="layers" size={14} /><span>比对</span>{!baseline && <span className="dbx-compare-first">固定 A</span>}</button>
-      <button type="button" className="dbx-btn ghost" aria-label="比对选项" title="固定或更新对照、查看来源" aria-haspopup="menu" aria-expanded={!!menu} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();setMenu(menu ? null : {x:r.left,y:r.bottom+4});}}><Icon name="chevronDown" size={12} /></button>
+      <button type="button" className="dbx-btn ghost" aria-label={baseline ? "比对当前结果与对照 A" : "固定当前结果为对照 A"} title={baseline ? "比较两份全部已加载数据，包含隐藏列；在独立文档中打开" : "先固定当前结果为对照 A，再到另一份结果点击比对"} onClick={compare}><Icon name="layers" size={16} /><span>比对</span>{!baseline && <span className="dbx-compare-first">固定 A</span>}</button>
+      <button type="button" className="dbx-btn ghost" aria-label="比对选项" title="固定或更新对照、查看来源" aria-haspopup="menu" aria-expanded={!!menu} onClick={e=>{const r=e.currentTarget.getBoundingClientRect();setMenu(menu ? null : {x:r.left,y:r.bottom+4});}}><Icon name="chevronDown" size={16} /></button>
     </div>
     {menu && <ContextMenu x={menu.x} y={menu.y} onClose={()=>setMenu(null)} items={[
       {label:baseline ? "更新对照 A" : "固定为对照 A",icon:"copy",onSelect:fix},

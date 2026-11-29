@@ -92,7 +92,7 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
 
         {mode === "replace" && (
           <div className="dbx-diff-note" data-tone="warn">
-            <Icon name="alertTriangle" size={12} />
+            <Icon name="alertTriangle" size={16} />
             先清空目标表：清空与第一批插入在同一个事务里提交；中途失败时已提交的批会留下，目标表不会是原样。
           </div>
         )}
@@ -139,7 +139,7 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
           <button type="button" className="dbx-btn ghost" onClick={onClose}>关闭</button>
         )}
         <button type="button" className="dbx-btn" disabled={!ready} onClick={() => void start()}>
-          <Icon name={busy ? "spinner" : "arrowRight"} size={12} />
+          <Icon name={busy ? "spinner" : "arrowRight"} size={16} />
           {busy ? "搬运中…" : out ? "再搬一次" : "开始搬运"}
         </button>
       </div>

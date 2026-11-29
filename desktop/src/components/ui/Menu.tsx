@@ -181,7 +181,7 @@ export function MenuItem({
         active ? "text-primary" : "text-foreground"
       }`}
     >
-      {icon && <Icon name={icon} size={13} className="shrink-0" aria-hidden="true" />}
+      {icon && <Icon name={icon} size={16} className="shrink-0" aria-hidden="true" />}
       {typeof label === "string" ? <span className="truncate">{label}</span> : label}
       {trailing && <span className="ml-auto flex shrink-0 items-center pl-2">{trailing}</span>}
       {hint && !trailing && (

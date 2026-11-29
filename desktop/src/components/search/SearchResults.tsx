@@ -156,7 +156,7 @@ export function SearchResults({
       {/* ── 范围说明：组件目录不存在 / 回落成整个工作区 ── */}
       {view?.scopeNote && (
         <div className="flex flex-shrink-0 items-start gap-1.5 border-b border-border bg-warning/10 px-3 py-1.5 text-[11.5px] leading-relaxed">
-          <Icon name="alertTriangle" size={12} className="mt-0.5 flex-shrink-0 text-warning-ink" />
+          <Icon name="alertTriangle" size={16} className="mt-0.5 flex-shrink-0 text-warning-ink" />
           <span className="break-all text-warning-ink">{view.scopeNote}</span>
         </div>
       )}
@@ -226,7 +226,7 @@ export function SearchResults({
         {view && view.errors.length > 0 && (
           <div className="border-b border-border bg-warning/10 px-3 py-2 text-[11.5px] leading-relaxed">
             <div className="flex items-center gap-1.5 font-semibold text-warning-ink">
-              <Icon name="alertTriangle" size={13} className="flex-shrink-0" />
+              <Icon name="alertTriangle" size={16} className="flex-shrink-0" />
               {view.errors.length} 个工程没搜成
             </div>
             {view.errors.map((e) => (

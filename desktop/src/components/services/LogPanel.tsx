@@ -94,7 +94,7 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
     <ViewActivityContext.Provider value={available}><TaskFeedback active={!!actions.busy} compact className="sc-log-task"
       operationKey={actions.operationId} startedAt={actions.startedAt} label={`${actions.busy ?? "处理日志"}中…`}
       onCancel={actions.busy === "导出日志" ? actions.cancel : undefined} cancelling={actions.cancelling} /></ViewActivityContext.Provider>
-    {reader.error && <div className="sc-log-error" role="alert"><Icon name="alertTriangle" size={13} /><span>读取日志失败：{reader.error}。已加载内容仍可查看。</span><button type="button" className="sc-log-button" onClick={reader.retry}>重试</button></div>}
+    {reader.error && <div className="sc-log-error" role="alert"><Icon name="alertTriangle" size={16} /><span>读取日志失败：{reader.error}。已加载内容仍可查看。</span><button type="button" className="sc-log-button" onClick={reader.retry}>重试</button></div>}
     {reader.truncated && <div className="sc-log-range-note">部分超长内容未加载，导出完整日志文件可保留全部原文。</div>}
     <div className="sc-log-container">
       <div ref={body} className="sc-log-body" data-wrap={form.wrap} onScroll={onScroll} onMouseUp={captureSelection} onKeyUp={captureSelection} tabIndex={0} aria-label="日志正文">
@@ -102,7 +102,7 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
           : !filtered.length ? <div className="sc-log-empty"><strong>没有匹配的日志</strong><p>清除过滤可恢复上下文。</p><button type="button" className="sc-log-button" onClick={() => store.set({ level: 'all', keyword: '' })}>清除过滤</button></div>
           : <div className="sc-log-virtual" style={{ height: virtual.height }}>{rows.slice(virtual.start, virtual.end).map((row, offset) => <ServiceLogRowView key={row.key} row={row} top={virtual.offsets[virtual.start + offset]} rowRef={virtual.rowRef} query={form.query} currentMatch={matches[index]?.id ?? null} expanded={form.expanded} toggle={toggle} copy={actions.copy} details={setDetails} />)}</div>}
       </div>
-      {!previous && !form.follow && <button className="sc-log-new" type="button" onClick={followLatest}><Icon name="stepInto" size={12} />{unseen ? `新增 ${unseen} 行 · ` : ''}回到最新</button>}
+      {!previous && !form.follow && <button className="sc-log-new" type="button" onClick={followLatest}><Icon name="stepInto" size={16} />{unseen ? `新增 ${unseen} 行 · ` : ''}回到最新</button>}
     </div>
     <ServiceLogFooter count={reader.lines.length} size={previous ? reader.size : reader.size || logSize} previous={previous} onPrevious={value => { setPrevious(value); setMatchIndex(0); setSelected(''); setDetails(null); }} start={reader.startOffset} end={reader.endOffset} historical={reader.historical} updatedAt={reader.updatedAt} active={active} hasOlder={reader.startOffset > 0} readingOlder={reader.readingOlder}
       onOlder={() => { store.set({ follow: false, scrollTop: 0 }); void reader.readOlder(); }} onLatest={followLatest} onReveal={() => onReveal(previous)} />

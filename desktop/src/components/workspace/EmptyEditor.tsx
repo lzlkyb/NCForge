@@ -55,7 +55,7 @@ export function EmptyEditor({ root, onOpen }: { root: string; onOpen: (path: str
             <h3 className="wb-empty-h">常用操作</h3>
             {actions.map(([label, mode, icon]) => (
               <button key={mode} type="button" className="wb-empty-row wb-empty-key" onClick={() => openPalette(mode)}>
-                <Icon name={icon} size={15} />{label}<kbd>{paletteKeysLabel(mode, keymap)}</kbd>
+                <Icon name={icon} size={16} />{label}<kbd>{paletteKeysLabel(mode, keymap)}</kbd>
               </button>
             ))}
             <p className="wb-empty-row wb-empty-key wb-layout-hint">切换侧栏 / 底部面板

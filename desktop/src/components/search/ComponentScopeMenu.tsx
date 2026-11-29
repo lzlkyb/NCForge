@@ -54,7 +54,7 @@ export function ComponentScopeMenu({
         >
           <span className="inline-flex items-center gap-0.5">
             {label}
-            <Icon name="chevronDown" size={10} />
+            <Icon name="chevronDown" size={16} />
           </span>
         </ScopeChip>
       )}

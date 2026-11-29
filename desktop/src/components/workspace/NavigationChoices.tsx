@@ -34,7 +34,7 @@ export function NavigationChoices() {
   };
   if (!state.open) return null;
   return createPortal(<section className="nav-choices ui-surface" role="dialog" aria-label={state.title} onKeyDown={onKey}>
-    <header><strong>{state.title}</strong><span>{state.items.length} 个目标</span><button type="button" className="wb-icon-btn" aria-label="关闭导航选择" onClick={closeNavigation}><Icon name="close" size={14} /></button></header>
+    <header><strong>{state.title}</strong><span>{state.items.length} 个目标</span><button type="button" className="wb-icon-btn" aria-label="关闭导航选择" onClick={closeNavigation}><Icon name="close" size={16} /></button></header>
     <div className="nav-filter"><input ref={input} aria-label="筛选导航目标" placeholder="输入类名、方法、模块或 JAR 路径…" value={filter.query} onChange={event => setFilter(value => ({ ...value, query: event.target.value, selected: 0 }))} />
       <select aria-label="导航来源" value={filter.scope} onChange={event => setFilter(value => ({ ...value, scope: event.target.value, selected: 0 }))}><option value="all">全部来源</option><option value="source">源码</option><option value="library">依赖库</option><option value="assembly">NC 注册</option></select>
       <select aria-label="导航模块" value={filter.module} onChange={event => setFilter(value => ({ ...value, module: event.target.value, selected: 0 }))}><option value="all">全部模块</option>{[...new Set(state.items.map(target => target.module).filter(Boolean))].map(module => <option key={module} value={module}>{module}</option>)}</select>

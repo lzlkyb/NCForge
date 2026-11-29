@@ -174,7 +174,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
           />
         )}
         <button type="button" className="pk-btn" disabled={scan.isFetching} onClick={refresh}>
-          <Icon name="refresh" size={13} className={scan.isFetching ? "animate-spin" : undefined} />
+          <Icon name="refresh" size={16} className={scan.isFetching ? "animate-spin" : undefined} />
           {scan.isFetching ? "扫描中…" : "重扫改动"}
         </button>
       </div></DockRegion>
@@ -205,11 +205,11 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
         <div className="pk-right">
           <div className="pk-tabs">
             <button type="button" className="pk-tab" data-on={tab === "stage" || undefined} onClick={() => setTab("stage")}>
-              <Icon name="package" size={13} />
+              <Icon name="package" size={16} />
               落位预览
             </button>
             <button type="button" className="pk-tab" data-on={tab === "md" || undefined} onClick={() => setTab("md")}>
-              <Icon name="file" size={13} />
+              <Icon name="file" size={16} />
               CHANGES.md
             </button>
             <button
@@ -218,7 +218,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
               data-on={tab === "check" || undefined}
               onClick={() => setTab("check")}
             >
-              <Icon name="database" size={13} />
+              <Icon name="database" size={16} />
               表结构核对
               {tablesMissing > 0 && (
                 <span className="pk-pill" data-tone="bad">
@@ -259,7 +259,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
                 />
               ) : (
                 <div className="pk-detail pk-detail-empty">
-                  <Icon name="info" size={12} />
+                  <Icon name="info" size={16} />
                   点左侧文件名看它的模块、产物与落位依据
                 </div>
               )}

@@ -92,16 +92,16 @@ export function StorageMemory({ active: visible }: { active: boolean }) {
     <div className="storage-toolbar"><h2>进程内存</h2>
       <div className="storage-row-actions">
         <Button size="sm" variant="ghost" disabled={!current} onClick={exportSummary}>
-          <Icon name="download" size={14} aria-hidden="true" />导出摘要
+          <Icon name="download" size={16} aria-hidden="true" />导出摘要
         </Button>
         <Button size="sm" variant="outline" onClick={() => void refresh()}>
-          <Icon name="refresh" size={14} aria-hidden="true" />立即刷新
+          <Icon name="refresh" size={16} aria-hidden="true" />立即刷新
         </Button>
       </div>
     </div>
     <div className="storage-memory-meta">
       <span>驻留内存含共享页，私有提交单独列出。</span>
-      {current && <span><Icon name="clock" size={13} aria-hidden="true" />
+      {current && <span><Icon name="clock" size={16} aria-hidden="true" />
         {current.rows.length} 个进程 · {new Date(current.sampledAt).toLocaleTimeString()} 采样
       </span>}
     </div>
@@ -115,7 +115,7 @@ export function StorageMemory({ active: visible }: { active: boolean }) {
       </div>} last /></div>
     {notice && <p className="storage-note" role="status">{notice}</p>}
     <details className="storage-details" open={detail} onToggle={event => setDetail(event.currentTarget.open)}>
-      <summary><Icon name="chevronRight" size={14} aria-hidden="true" />界面与查询明细</summary>
+      <summary><Icon name="chevronRight" size={16} aria-hidden="true" />界面与查询明细</summary>
       <FrontendMetrics metrics={state.metrics} unavailable={state.moduleUnavailable} />
     </details>
   </>;
@@ -133,7 +133,7 @@ function ProcessTable({ current, previous }: { current: MemorySnapshot; previous
         const delta = former != null && row.residentBytes != null ? row.residentBytes - former : null;
         return <tr key={row.pid}><th scope="row">
           <div className="storage-process-name">
-            <Icon name={icons[row.group]} size={17} aria-hidden="true" />
+            <Icon name={icons[row.group]} size={20} aria-hidden="true" />
             <span className="storage-item-name"><strong>{labels[row.group]}</strong><small>PID {row.pid}</small></span>
           </div>
         </th>

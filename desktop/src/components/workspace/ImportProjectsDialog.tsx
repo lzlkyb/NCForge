@@ -95,17 +95,17 @@ export function ImportProjectsDialog() {
                       aria-pressed={imported}
                       onClick={() => toggleCandidate(c)}
                     >
-                      <Icon name={imported ? "check" : "plus"} size={13} />
+                      <Icon name={imported ? "check" : "plus"} size={16} />
                       <span className="imp-row-name">{c.name}</span>
                       <span className="imp-row-path" title={c.path}>{c.path}</span>
-                      {imported && <span className="imp-row-check"><Icon name="check" size={13} /></span>}
+                      {imported && <span className="imp-row-check"><Icon name="check" size={16} /></span>}
                     </button>
                   );
                 })
               )}
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="outline" className="h-7" onClick={() => void browse()}>
-                  <Icon name="folderPlus" size={13} /> 浏览…
+                  <Icon name="folderPlus" size={16} /> 浏览…
                 </Button>
                 {candidates.length > 0 && (
                   <>
@@ -125,7 +125,7 @@ export function ImportProjectsDialog() {
               {selected.length === 0 ? (
                 <>
                   <div className="imp-row" data-locked="true">
-                    <Icon name="check" size={13} />
+                    <Icon name="check" size={16} />
                     <span className="imp-row-name">{primary ? primary.split(/[\\/]+/).filter(Boolean).pop() ?? primary : "主工程"}</span>
                     <span className="imp-row-path" title={primary ?? ""}>{primary ?? ""}</span>
                     <span className="imp-row-tag">主工程</span>
@@ -135,7 +135,7 @@ export function ImportProjectsDialog() {
               ) : (
                 selected.map((m) => (
                   <div key={memberKey(m.path)} className="imp-row">
-                    <Icon name="check" size={13} />
+                    <Icon name="check" size={16} />
                     <span className="imp-row-name">{m.name}</span>
                     <span className="imp-row-path" title={m.path}>{m.path}</span>
                     <button
@@ -145,7 +145,7 @@ export function ImportProjectsDialog() {
                       title="移除导入（不碰磁盘）"
                       onClick={() => removeMember(m)}
                     >
-                      <Icon name="close" size={12} />
+                      <Icon name="close" size={16} />
                     </button>
                   </div>
                 ))

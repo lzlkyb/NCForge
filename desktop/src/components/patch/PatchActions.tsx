@@ -99,7 +99,7 @@ export function PatchActions({
         {dirty && (
           <>
             <button type="button" className="pk-link" disabled={savingDir || building} aria-busy={savingDir} onClick={commitDir}>
-              {savingDir ? <><Icon name="spinner" size={11} className="animate-spin" />保存中</> : "保存"}
+              {savingDir ? <><Icon name="spinner" size={16} className="animate-spin" />保存中</> : "保存"}
             </button>
             <button type="button" className="pk-link" disabled={savingDir || building} onClick={() => setDraft(dir)}>
               撤销
@@ -110,7 +110,7 @@ export function PatchActions({
       </div>
 
       <div className="pk-sql" data-filled={sqls.length > 0 || undefined}>
-        <Icon name="database" size={13} />
+        <Icon name="database" size={16} />
         {sqls.length === 0 ? (
           <span>没挂 SQL</span>
         ) : (
@@ -122,7 +122,7 @@ export function PatchActions({
                 title="移除"
                 onClick={() => onSqls(sqls.filter((p) => p !== s))}
               >
-                <Icon name="close" size={10} />
+                <Icon name="close" size={16} />
               </button>
             </span>
           ))
@@ -134,13 +134,13 @@ export function PatchActions({
 
       {blockedCount > 0 && (
         <span className="pk-pill" data-tone="bad">
-          <Icon name="alert" size={11} />
+          <Icon name="alert" size={16} />
           {blockedCount} 个阻断
         </span>
       )}
       {deletedCount > 0 && (
         <span className="pk-pill" data-tone="warn">
-          <Icon name="alertTriangle" size={11} />
+          <Icon name="alertTriangle" size={16} />
           {deletedCount} 个删除文件不进包
         </span>
       )}
@@ -156,7 +156,7 @@ export function PatchActions({
       )}
       {dirty && draft.trim() && (
         <span className="pk-pill" data-tone="warn" title="输入框里是新的路径，但还没落盘：现在出包仍会打到旧目录">
-          <Icon name="alertTriangle" size={11} />
+          <Icon name="alertTriangle" size={16} />
           输出目录未保存
         </span>
       )}
@@ -170,7 +170,7 @@ export function PatchActions({
         title={buildReason ?? undefined}
         onClick={() => setAskBuild(true)}
       >
-        <Icon name="package" size={13} />
+        <Icon name="package" size={16} />
         {building ? "出包中…" : `生成补丁包（${count} 项）`}
       </button>
       <ConfirmDialog
@@ -209,7 +209,7 @@ function OriginBadge({ origin }: { origin: { source: string; exists: boolean } |
         data-tone="warn"
         title="工作台按工作副本位置猜的路径，现在还不存在。生成时会创建它；不想放这里就改成别的目录。"
       >
-        <Icon name="alertTriangle" size={10} />
+        <Icon name="alertTriangle" size={16} />
         建议目录 · 还不存在
       </span>
     );
@@ -229,7 +229,7 @@ function SqlAdder({ onAdd }: { onAdd: (path: string) => void }) {
   if (!open) {
     return (
       <button type="button" className="pk-link" onClick={() => setOpen(true)}>
-        <Icon name="plus" size={11} />
+        <Icon name="plus" size={16} />
         挂 SQL
       </button>
     );

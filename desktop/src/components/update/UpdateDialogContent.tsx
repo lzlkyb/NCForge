@@ -60,7 +60,7 @@ export function UpdateDialogContent({ update, process = AVAILABLE_PROCESS, onClo
   const date = formattedDate(latest?.date);
   const blocked = process.preparing || process.restarting || process.status === "installing";
   return <>
-    <button type="button" disabled={blocked} onClick={onClose} className="interactive update-close" aria-label="关闭更新弹窗"><Icon name="close" size={17} aria-hidden="true" /></button>
+    <button type="button" disabled={blocked} onClick={onClose} className="interactive update-close" aria-label="关闭更新弹窗"><Icon name="close" size={20} aria-hidden="true" /></button>
     <UpdateBrand currentVersion={update?.currentVersion} version={latest?.version} ready={process.status === "ready"} />
     <div className="update-dialog-main">
       <header className="update-dialog-header"><h2>{updateProcessTitle(process)}</h2><p>{date ? `${date}发布 · ` : ""}{APP_INFO.name} 软件更新</p></header>
@@ -84,10 +84,10 @@ export function UpdateDialogContent({ update, process = AVAILABLE_PROCESS, onClo
       </section>}
       {view === "highlights" && <>
         {!highlights.length && <p className="update-empty">此版本未单独提供亮点，请查看完整记录。</p>}
-        <button type="button" className="update-all-records" onClick={() => changeView("records")}>查看全部更新记录{model.total ? ` · ${model.total} 条` : ""}<Icon name="arrowRight" size={14} aria-hidden="true" /></button>
+        <button type="button" className="update-all-records" onClick={() => changeView("records")}>查看全部更新记录{model.total ? ` · ${model.total} 条` : ""}<Icon name="arrowRight" size={16} aria-hidden="true" /></button>
       </>}
       {view === "records" && <>
-        <label className="update-record-search"><Icon name="search" size={15} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索功能、修复或关键词" aria-label="搜索更新记录" />{query && <button type="button" aria-label="清空更新搜索" onClick={() => setQuery("")}><Icon name="close" size={14} /></button>}</label>
+        <label className="update-record-search"><Icon name="search" size={16} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索功能、修复或关键词" aria-label="搜索更新记录" />{query && <button type="button" aria-label="清空更新搜索" onClick={() => setQuery("")}><Icon name="close" size={16} /></button>}</label>
         <span className="update-search-status" role="status">{needle ? `找到 ${filtered.length} 个版本的匹配内容` : `共 ${releases.length} 个版本，按功能分组阅读`}</span>
         {!filtered.length && <p className="update-empty">{needle ? "没有匹配的更新记录，请换个关键词。" : "此版本未提供详细说明。"}</p>}
         {filtered.map(release => <article className="update-history-release" key={release.version}>

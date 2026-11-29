@@ -173,7 +173,7 @@ export function OtherToolsPane() {
               <p>DataGrip 和 PL/SQL Developer</p>
             </div>
             <button type="button" className="dbx-btn" disabled={busy} onClick={() => void scanLocal()}>
-              <Icon name="search" size={14} />{busy ? "正在读取…" : "重新扫描"}
+              <Icon name="search" size={16} />{busy ? "正在读取…" : "重新扫描"}
             </button>
           </div>
           <div className="dbx-import-source" title={scan?.source}>
@@ -187,8 +187,8 @@ export function OtherToolsPane() {
           <div className="dbx-import-tool">
             <div><h3>DataGrip</h3><p>选择项目 .idea 目录内的 XML，或导出的设置包</p></div>
             <div className="dbx-import-actions">
-              <button type="button" className="dbx-btn" disabled={busy} onClick={() => xmlRef.current?.click()}><Icon name="folder" size={13} />选择 XML…</button>
-              <button type="button" className="dbx-btn" disabled={busy} onClick={() => zipRef.current?.click()}><Icon name="upload" size={13} />选择 settings.zip…</button>
+              <button type="button" className="dbx-btn" disabled={busy} onClick={() => xmlRef.current?.click()}><Icon name="folder" size={16} />选择 XML…</button>
+              <button type="button" className="dbx-btn" disabled={busy} onClick={() => zipRef.current?.click()}><Icon name="upload" size={16} />选择 settings.zip…</button>
             </div>
             <div className="dbx-import-paste">
               <input className="dbx-inp" aria-label="DataGrip 连接 XML" value={paste} placeholder="粘贴 Copy Data Source 得到的 XML" onChange={(e) => setPaste(e.target.value)} />
@@ -198,8 +198,8 @@ export function OtherToolsPane() {
           <div className="dbx-import-tool">
             <div><h3>PL/SQL Developer</h3><p>支持 user.prefs 与 tnsnames.ora 配置文件</p></div>
             <div className="dbx-import-actions">
-              <button type="button" className="dbx-btn" disabled={busy} onClick={() => void run(() => dbApi.importPlsql(true, null, null, null, null))}><Icon name="search" size={13} />扫描本机</button>
-              <button type="button" className="dbx-btn" disabled={busy} onClick={() => prefsRef.current?.click()}><Icon name="folder" size={13} />选择配置文件…</button>
+              <button type="button" className="dbx-btn" disabled={busy} onClick={() => void run(() => dbApi.importPlsql(true, null, null, null, null))}><Icon name="search" size={16} />扫描本机</button>
+              <button type="button" className="dbx-btn" disabled={busy} onClick={() => prefsRef.current?.click()}><Icon name="folder" size={16} />选择配置文件…</button>
             </div>
           </div>
         </details>
@@ -207,7 +207,7 @@ export function OtherToolsPane() {
         <input ref={zipRef} type="file" accept=".zip" hidden onChange={(e) => void pickZip(e.target.files?.[0])} />
         <input ref={prefsRef} type="file" accept=".prefs,.ora,.txt" multiple hidden onChange={(e) => void pickPrefs(e.target.files)} />
 
-        {err && <div className="dbx-badline" role="alert"><Icon name="alert" size={14} /><span>{err}</span></div>}
+        {err && <div className="dbx-badline" role="alert"><Icon name="alert" size={16} /><span>{err}</span></div>}
         {skipped.length > 0 && (
           <section className="dbx-import-skipped" role="status" aria-labelledby="import-skipped-title">
             <div className="dbx-import-section-heading">

@@ -46,10 +46,10 @@ export function ResultSource({ snapshot, meta, review }: { snapshot: ResultSnaps
   }, [open]);
   return <>
     <button ref={anchor} type="button" className="dbx-ibtn" title="查看结果来源 · SQL、连接与 schema" aria-label="查看查询来源" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(v => !v)}>
-      <Icon name="querySource" size={14} />
+      <Icon name="querySource" size={16} />
     </button>
     {open && createPortal(<div ref={panel} className="dbx-source-popover" style={position} role="dialog" aria-modal="false" aria-label="查询来源">
-      <header><strong>查询来源</strong><button type="button" className="dbx-ibtn" aria-label="关闭查询来源" onClick={close}><Icon name="close" size={14} /></button></header>
+      <header><strong>查询来源</strong><button type="button" className="dbx-ibtn" aria-label="关闭查询来源" onClick={close}><Icon name="close" size={16} /></button></header>
       <div className="dbx-source-meta"><span>{snapshot.source}</span><time>{new Date(snapshot.at).toLocaleString()}</time></div>
       {snapshot.schema !== undefined && <div className="dbx-source-meta">执行 schema：{snapshot.schema || "登录账号"}</div>}
       <div className="dbx-source-meta"><span>{snapshot.complete ? "完整查询结果" : "已读取部分数据"}</span>{meta}</div>

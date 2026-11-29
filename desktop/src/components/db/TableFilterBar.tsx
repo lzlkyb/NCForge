@@ -86,13 +86,13 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
     : `${filter.conditions.length ? `${filter.conditions.length} 项条件 · ${filter.join === "and" ? "全部满足" : "任一满足"}` : "无筛选条件"} · ${filter.sort || "主键"}${filter.descending ? "降序" : "升序"}`;
   return <div className="dbx-filterbar" data-expanded={expanded}>
     <div className="dbx-filter-header dbx-table-filter-header">
-      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "spinner" : "play"} size={12} />查询整表</button>
-      <button type="button" className="dbx-btn ghost" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(v => !v)}><Icon name={expanded ? "chevronDown" : "sliders"} size={14} />{expanded ? "收起筛选" : "更多筛选"}</button>
+      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "spinner" : "play"} size={16} />查询整表</button>
+      <button type="button" className="dbx-btn ghost" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(v => !v)}><Icon name={expanded ? "chevronDown" : "sliders"} size={16} />{expanded ? "收起筛选" : "更多筛选"}</button>
       {dr && <button type="button" className="dbx-btn" aria-pressed={!!undeleted} disabled={!useQuick}
         onClick={() => undeleted && applied ? void apply({ ...applied, conditions: applied.conditions.filter(c => c !== undeleted) }) : queryValue(dr.name, "0")}>未删除</button>}
       <span className="dbx-filter-summary" title={summary}>{!advanced && applied && JSON.stringify(filter) === JSON.stringify(applied) ? "" : `待查询：${summary}`}</span>
       {onImport && <button type="button" className="dbx-btn" disabled={!!importBlocked}
-        title={importBlocked || "从 CSV / JSON / XLSX 文件导入数据到这张表"} onClick={onImport}><Icon name="upload" size={12} />导入</button>}
+        title={importBlocked || "从 CSV / JSON / XLSX 文件导入数据到这张表"} onClick={onImport}><Icon name="upload" size={16} />导入</button>}
       {transactions}
     </div>
     {!!applied?.conditions.length && <div className="dbx-applied-filters" aria-label="已生效的整表筛选">
@@ -134,7 +134,7 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
           <select aria-label={`条件 ${i+1} 运算符`} value={c.op} onChange={e => update({op:e.target.value as typeof c.op})}><option value="eq">等于</option><option value="ne">不等于</option><option value="gt">大于</option><option value="gte">大于等于</option><option value="lt">小于</option><option value="lte">小于等于</option><option value="in">属于 IN</option><option value="contains" disabled={input !== "text"}>包含（文本）</option><option value="between">区间</option><option value="null">为空 NULL</option><option value="notnull">非空 NOT NULL</option><option value="today" disabled={input !== "datetime-local"}>今天（本机日期）</option><option value="last7days" disabled={input !== "datetime-local"}>近7天（含今天）</option></select>
           {!["null","notnull","today","last7days"].includes(c.op) && <input aria-label={`条件 ${i+1} 值`} className="dbx-inp" type={c.op === "in" ? "text" : input} placeholder={c.op === "in" ? "多个值用逗号分隔" : undefined} value={c.value} onChange={e => update({value:e.target.value})} onKeyDown={onEnter} />}
           {c.op === "between" && <input aria-label={`条件 ${i+1} 区间终点`} className="dbx-inp" type={input} value={c.end} onChange={e => update({end:e.target.value})} onKeyDown={onEnter} />}
-          <button type="button" className="dbx-ibtn" title={`删除条件 ${i+1}`} aria-label={`删除条件 ${i+1}`} onClick={() => setFilter({...filter,conditions:filter.conditions.filter((_,k) => k!==i)})}><Icon name="trash" size={14} /></button>
+          <button type="button" className="dbx-ibtn" title={`删除条件 ${i+1}`} aria-label={`删除条件 ${i+1}`} onClick={() => setFilter({...filter,conditions:filter.conditions.filter((_,k) => k!==i)})}><Icon name="trash" size={16} /></button>
         </div>;
       })}
       <div className="dbx-condition"><label>排序<select aria-label="排序字段" value={filter.sort} onChange={e => setFilter({...filter,sort:e.target.value})}><option value="">默认主键排序</option>{options}</select></label><select aria-label="排序方向" value={filter.descending ? "desc" : "asc"} onChange={e => setFilter({...filter,descending:e.target.value === "desc"})}><option value="asc">升序</option><option value="desc">降序</option></select></div>

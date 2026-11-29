@@ -52,7 +52,7 @@ export function MetaOutline({ detail, selection, locked, onSelect }: {
   }, [open, selectedIndex, rows]);
   const range = fieldWindow(rows.length, viewport.top, viewport.height, 28);
   return <section className="meta-outline"><button type="button" className="meta-outline-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-    <Icon name={open ? "chevronDown" : "chevronRight"} size={12} /><strong>模型大纲</strong><span>{rows.length} 对象</span>
+    <Icon name={open ? "chevronDown" : "chevronRight"} size={16} /><strong>模型大纲</strong><span>{rows.length} 对象</span>
   </button>{open && <div className="meta-outline-scroll" ref={ref} tabIndex={0} role="region" aria-label="模型对象大纲"
     onScroll={(e) => { const top = e.currentTarget.scrollTop; setViewport((v) => ({ ...v, top })); }} onKeyDown={(e) => {
       if (locked || !["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
@@ -63,7 +63,7 @@ export function MetaOutline({ detail, selection, locked, onSelect }: {
     <div style={{ height: rows.length * 28, position: "relative" }}>{rows.slice(range.start, range.end).map((row, offset) => <button type="button" key={row.key} disabled={locked}
       className={`meta-outline-row ${row.key === selectionKey(selection) ? "is-active" : ""}`} aria-pressed={row.key === selectionKey(selection)}
       style={{ position: "absolute", top: (range.start + offset) * 28, height: 28, paddingLeft: row.nested ? 24 : 8 }}
-      onClick={() => onSelect(row.selection)} title={row.title}><Icon name={row.icon} size={12} /><span>{row.label}</span>
+      onClick={() => onSelect(row.selection)} title={row.title}><Icon name={row.icon} size={16} /><span>{row.label}</span>
     </button>)}</div>
   </div>}</section>;
 }

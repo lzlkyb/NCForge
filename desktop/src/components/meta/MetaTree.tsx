@@ -62,21 +62,21 @@ export function MetaTree({
     <aside className="meta-side">
       <div className="meta-side-head">
         <div className="flex items-center gap-2">
-          <Icon name="layers" size={15} className="text-primary" />
+          <Icon name="layers" size={16} className="text-primary" />
           <span className="text-[13px] font-semibold">元数据</span>
           <span className="meta-count">{entries.length}</span>
         </div>
         <div className="flex items-center gap-1">
           <Button size="icon" variant="ghost" title="重新索引" aria-label="重新索引" onClick={onRefresh} disabled={refreshing || locked} isLoading={refreshing} loadingText="正在索引元数据">
-            <Icon name="refresh" size={14} />
+            <Icon name="refresh" size={16} />
           </Button>
           <Button size="icon" variant="ghost" title="新建组件" onClick={onNew} disabled={locked}>
-            <Icon name="filePlus" size={14} />
+            <Icon name="filePlus" size={16} />
           </Button>
         </div>
       </div>
       <div className="meta-search">
-        <Icon name="search" size={13} className="text-muted-foreground" />
+        <Icon name="search" size={16} className="text-muted-foreground" />
         <Input
           value={search} disabled={locked}
           onChange={(e) => onSearch(e.target.value)}

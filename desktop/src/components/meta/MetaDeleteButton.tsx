@@ -64,7 +64,7 @@ export function MetaDeleteButton({
         }}
         disabled={busy}
       >
-        <Icon name="trash" size={12} /> 删除
+        <Icon name="trash" size={16} /> 删除
       </button>
       {err && (
         <div className="meta-error-box meta-inline-error">
@@ -99,7 +99,7 @@ export function MetaActionButton({
 }) {
   return (
     <button type="button" className="meta-link" onClick={onClick}>
-      <Icon name={icon} size={12} /> {children}
+      <Icon name={icon} size={16} /> {children}
     </button>
   );
 }

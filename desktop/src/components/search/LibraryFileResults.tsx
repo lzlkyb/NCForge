@@ -28,7 +28,7 @@ export function LibraryFileResults({ onOpen }: { onOpen: (hit: LibraryHit) => vo
   const result = form.libraryFiles;
   return <section className="flex-shrink-0 border-b border-border" aria-label="库文件内容">
     <div className="flex flex-wrap items-center gap-2 bg-muted/40 px-3 py-1 text-[12px]">
-      <Icon name="package" size={13} className="text-muted-foreground" />
+      <Icon name="package" size={16} className="text-muted-foreground" />
       <span className="font-semibold">库文件内容</span>
       <span className="text-muted-foreground">JAR 与扩展目录 · 只读</span>
       <span role="status" className="text-muted-foreground">{loading ? "搜索中…" : result?.building ? "正在后台建立文本目录，稍后重试" : `显示 ${result?.items.length ?? 0} 处`}</span>

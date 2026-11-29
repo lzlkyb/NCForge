@@ -25,7 +25,7 @@ export function SvnConflictMerge({ data, initialText, locked, saving, onChange, 
     </div>
     <div className="vc-commit-foot"><button type="button" className="vc-btn" disabled={locked} onClick={onLater}>稍后处理</button><span className="vc-sp"/>
       <span className="vc-hint">{remaining ? "先处理剩余冲突标记" : "保存前备份原文件及冲突副本"}</span>
-      <button type="button" className="vc-btn vc-btn-primary" disabled={locked || !!remaining} onClick={() => onSave({text:result,expectedMtimeMs:data.workingMtimeMs!})}><Icon name={saving ? "spinner" : "check"} size={13}/>{saving ? "正在保存合并结果…" : "保存并标为已解决"}</button>
+      <button type="button" className="vc-btn vc-btn-primary" disabled={locked || !!remaining} onClick={() => onSave({text:result,expectedMtimeMs:data.workingMtimeMs!})}><Icon name={saving ? "spinner" : "check"} size={16}/>{saving ? "正在保存合并结果…" : "保存并标为已解决"}</button>
     </div>
   </>;
 }

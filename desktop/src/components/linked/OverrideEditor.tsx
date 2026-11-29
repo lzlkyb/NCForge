@@ -83,7 +83,7 @@ export function OverrideEditor({
                 title="从草稿里移除（保存后才真正生效）"
                 onClick={() => onChange(removeOverride(draft, o))}
               >
-                <Icon name="close" size={12} />
+                <Icon name="close" size={16} />
               </button>
             </li>
           ))}
@@ -132,7 +132,7 @@ export function OverrideEditor({
           />
         )}
         <button type="button" className="lnk-btn" disabled={!complete} onClick={add}>
-          <Icon name="plus" size={12} />
+          <Icon name="plus" size={16} />
           加入草稿
         </button>
       </div>

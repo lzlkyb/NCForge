@@ -157,13 +157,13 @@ export function StatusContributions({ activeTool }: { activeTool: string }) {
         >
           {errors > 0 && (
             <span className="wb-status-num">
-              <Icon name="alert" size={11} />
+              <Icon name="alert" size={16} />
               {errors}
             </span>
           )}
           {warnings > 0 && (
             <span className="wb-status-num">
-              <Icon name="alertTriangle" size={11} />
+              <Icon name="alertTriangle" size={16} />
               {warnings}
             </span>
           )}
@@ -177,7 +177,7 @@ export function StatusContributions({ activeTool }: { activeTool: string }) {
           data-priority="secondary"
           onClick={() => openLinkedDialog("chain")}
         >
-          <Icon name="plug" size={11} />
+          <Icon name="plug" size={16} />
           工程关联
         </button>
       )}

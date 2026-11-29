@@ -9,7 +9,7 @@ export function StructView({ cols }: { cols: ColumnInfo[] | null }) {
   const [query,setQuery]=useState("");
   const [only,setOnly]=useState("all");
   const shown=cols?.filter(c=>(only === "pk" ? c.pk : only === "required" ? !c.nullable : true) && [c.name,c.zh,c.comment,c.full].some(value=>value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
-  if (!cols) return <div className="dbx-empty"><Icon name="spinner" size={18} />读取中…</div>;
+  if (!cols) return <div className="dbx-empty"><Icon name="spinner" size={20} />读取中…</div>;
   return (
     <>
       <div className="dbx-reading-tools"><input aria-label="搜索结构字段" placeholder="字段名 / 中文名 / 注释" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="结构字段范围" value={only} onChange={e=>setOnly(e.target.value)}><option value="all">全部字段</option><option value="pk">主键字段</option><option value="required">非空字段</option></select><span role="status">{shown?.length} / {cols.length} 字段</span></div>

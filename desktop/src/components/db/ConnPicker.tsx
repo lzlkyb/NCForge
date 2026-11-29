@@ -126,13 +126,13 @@ export function ConnPicker({ connId, onPick, disabled = false, compact = false }
             {!compact && <EnvDot env={c.env} />}
             <b>{c.name}</b>
             {!compact && <span className="u">{dbNameOf(c.url)}</span>}
-            {rt.status === "connecting" && <Icon name="spinner" size={11} />}
-            {rt.status === "error" && <Icon name="alert" size={11} />}
+            {rt.status === "connecting" && <Icon name="spinner" size={16} />}
+            {rt.status === "error" && <Icon name="alert" size={16} />}
           </>
         ) : (
           <span className="u">未选连接</span>
         )}
-        <Icon name="chevronDown" size={12} />
+        <Icon name="chevronDown" size={16} />
       </button>
       {pos &&
         createPortal(
@@ -152,7 +152,7 @@ export function ConnPicker({ connId, onPick, disabled = false, compact = false }
                 openConnDialog(null);
               }}
             >
-              <Icon name="plus" size={13} />
+              <Icon name="plus" size={16} />
               新建连接…
             </button>
           </div>,

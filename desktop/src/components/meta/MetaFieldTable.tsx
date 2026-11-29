@@ -118,9 +118,9 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
   return <div className="meta-fields">
     <div className="meta-fields-head">
       <div className="meta-fields-identity">{entityControl ?? <strong>{entity.displayName || entity.name}</strong>}<span title={`${entity.table || "无表名"} · ${attrs.length}/${entity.attrs.length} 字段`}>{entity.table || "无表名"} · {attrs.length}/{entity.attrs.length} 字段</span></div>
-      <div className="meta-attr-search" data-focus-container><Icon name="search" size={13} /><Input value={filter} disabled={locked} onChange={(e) => onFilter(e.target.value)} placeholder="过滤字段" aria-label="过滤字段" /></div>
-      <button type="button" className="meta-link" disabled={locked} onClick={onAdd}><Icon name="plus" size={13} />加字段</button>
-      {onBulk && <Menu portal trigger={(open,toggle)=><button type="button" className="meta-link" disabled={locked} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>字段操作{selected.size > 0 ? ` · 已选 ${selected.size}` : ""}<Icon name="chevronDown" size={12}/></button>}>
+      <div className="meta-attr-search" data-focus-container><Icon name="search" size={16} /><Input value={filter} disabled={locked} onChange={(e) => onFilter(e.target.value)} placeholder="过滤字段" aria-label="过滤字段" /></div>
+      <button type="button" className="meta-link" disabled={locked} onClick={onAdd}><Icon name="plus" size={16} />加字段</button>
+      {onBulk && <Menu portal trigger={(open,toggle)=><button type="button" className="meta-link" disabled={locked} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>字段操作{selected.size > 0 ? ` · 已选 ${selected.size}` : ""}<Icon name="chevronDown" size={16}/></button>}>
         {close=><><MenuItem label="批量设置" disabled={locked || !selected.size} onClick={()=>{close();onBulk("batch",[...selected]);}}/><MenuItem label="粘贴字段" disabled={locked} onClick={()=>{close();onBulk("paste",[]);}}/><MenuItem label="字段模板" disabled={locked} onClick={()=>{close();onBulk("template",[]);}}/></>}
       </Menu>}
     </div>
@@ -152,7 +152,7 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
             tabIndex={locked ? -1 : selectedAttrId === attr.id || (!selectedAttrId && offset === 0) ? 0 : -1}
             onClick={(e) => choose(attr.id, e.ctrlKey || e.metaKey, e.shiftKey)} onDoubleClick={() => editCell(attr.id)}>
             {onSelectedIds && <td className="meta-field-check"><input type="checkbox" checked={selected.has(attr.id)} disabled={locked} aria-label={`选择字段 ${attr.name}`} onClick={(e) => e.stopPropagation()} onChange={() => choose(attr.id, true)} /></td>}
-            <td className="meta-mono" title={attr.name}>{attr.isKey && <Icon name="key" size={11} />}{attr.name}</td>
+            <td className="meta-mono" title={attr.name}>{attr.isKey && <Icon name="key" size={16} />}{attr.name}</td>
             <td title={attr.displayName}>{editable(attr.id, "displayName", attr.displayName || "—")}</td>
             <td title={attr.typeName}>{editable(attr.id, "type", attr.typeName || attr.dataType || "—")}</td>
             <td className="meta-mono" title={attr.field}>{editable(attr.id, "fieldName", attr.field || "—")}</td>

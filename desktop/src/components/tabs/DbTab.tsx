@@ -122,34 +122,34 @@ export function DbTab() {
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {db.loadError ? (
                         <button type="button" className="dbx-btn pri" onClick={() => void loadConns()}>
-                          <Icon name="refresh" size={12} />
+                          <Icon name="refresh" size={16} />
                           重试读取连接
                         </button>
                       ) : db.conns.length === 0 ? (
                         <>
                           <button type="button" className="dbx-btn pri" onClick={() => openConnDialog(null)}>
-                            <Icon name="plus" size={12} />
+                            <Icon name="plus" size={16} />
                             新建连接
                           </button>
                           <button type="button" className="dbx-btn" onClick={() => openConnDialog(null, "prop")}>
-                            <Icon name="download" size={12} />从 prop.xml 导入
+                            <Icon name="download" size={16} />从 prop.xml 导入
                           </button>
                         </>
                       ) : (
                         <>
                           <button type="button" className="dbx-btn pri" onClick={() => void newConsole()}>
-                            <Icon name="terminal" size={12} />
+                            <Icon name="terminal" size={16} />
                             新建 SQL 控制台
                           </button>
                           <button type="button" className="dbx-btn" onClick={() => void openDict(defaultConnId())}>
-                            <Icon name="clipboard" size={12} />
+                            <Icon name="clipboard" size={16} />
                             数据字典
                           </button>
                         </>
                       )}
                       {db.closedCount > 0 && (
                         <button type="button" className="dbx-btn" onClick={() => restoreClosedTab()}>
-                          <Icon name="history" size={12} />
+                          <Icon name="history" size={16} />
                           恢复上次关闭
                         </button>
                       )}

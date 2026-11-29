@@ -34,10 +34,10 @@ export function OperationStatus({compact=false}:{compact?:boolean}) {
   const close=()=>{setOpen(false);trigger.current?.focus();};
   return <>
     <button type="button" ref={trigger} className={compact?"wb-status-chip op-status":"wb-header-icon op-status"} aria-label="运行任务" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} title={label} onClick={()=>{if(!open) document.dispatchEvent(new CustomEvent("ncforge-operation-open",{detail:panelId}));setOpen(v=>!v);}}>
-      <Icon name="activity" size={13} aria-hidden="true"/><span>{label}</span>
+      <Icon name="activity" size={16} aria-hidden="true"/><span>{label}</span>
     </button>
     {mounted && createPortal(<section id={panelId} ref={node=>{panel.current=node;if(node) node.inert=!open;}} role="dialog" aria-label="运行任务" aria-hidden={!open || undefined} data-state={entered?"open":"closed"} data-exiting={!open || undefined} data-anchor={compact?"bottom":"top"} className="ui-surface op-panel">
-      <div className="op-head"><h2>任务</h2><Button size="icon" variant="ghost" aria-label="关闭运行任务" onClick={close}><Icon name="close" size={14}/></Button><Button size="sm" variant="ghost" onClick={clearCompletedOperations}>清除已结束</Button></div>
+      <div className="op-head"><h2>任务</h2><Button size="icon" variant="ghost" aria-label="关闭运行任务" onClick={close}><Icon name="close" size={16}/></Button><Button size="sm" variant="ghost" onClick={clearCompletedOperations}>清除已结束</Button></div>
       <OperationList open={open} close={close}/>
     </section>,document.body)}
   </>;

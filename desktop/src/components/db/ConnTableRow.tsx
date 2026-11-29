@@ -65,9 +65,9 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
           }}
           style={{ display: "inline-flex" }}
         >
-          <Icon name={cols ? "chevronDown" : "chevronRight"} size={11} />
+          <Icon name={cols ? "chevronDown" : "chevronRight"} size={16} />
         </span>
-        <Icon name={spec.icon} tone={spec.tone} size={12} />
+        <Icon name={spec.icon} tone={spec.tone} size={16} />
         <span className="nm">{table.name.toLowerCase()}</span>
         {zh && <span className="zh">{zh}</span>}
         <FavStar fav={fav} name={table.name.toLowerCase()} onToggle={onToggleFav} />
@@ -77,7 +77,7 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
       {Array.isArray(cols) &&
         cols.map((c) => (
           <div key={c.name} className="dbx-trow" style={{ paddingLeft: 28 }} title={c.comment ?? c.zh ?? ""}>
-            {c.pk ? <Icon name="key" size={11} /> : <span style={{ width: 11 }} />}
+            {c.pk ? <Icon name="key" size={16} /> : <span style={{ width: 16 }} />}
             <span className="nm">{c.name.toLowerCase()}</span>
             {c.zh && <span className="zh">{c.zh}</span>}
             <span className="ty">{c.full}</span>
@@ -103,7 +103,7 @@ export function FavStar({ fav, name, onToggle }: { fav: boolean; name: string; o
         onToggle();
       }}
     >
-      <Icon name="star" size={12} />
+      <Icon name="star" size={16} />
     </span>
   );
 }

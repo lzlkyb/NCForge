@@ -37,8 +37,8 @@ export function ReqReviewSidebar({ grouping, view, selected, blocks, reviewed, o
     <div className="vc-chg-top">
       <div className="vc-list-title"><b>需求 · {grouping.groups.length} 个进行中</b></div>
       <div className="vc-search" data-focus-container>
-        <Icon name="search" size={13} /><input aria-label="搜索需求或文件" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索需求或文件" spellCheck={false} />
-        {search && <button type="button" aria-label="清除搜索" onClick={() => setSearch("")}><Icon name="close" size={12} /></button>}
+        <Icon name="search" size={16} /><input aria-label="搜索需求或文件" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索需求或文件" spellCheck={false} />
+        {search && <button type="button" aria-label="清除搜索" onClick={() => setSearch("")}><Icon name="close" size={16} /></button>}
       </div>
     </div>
     <div className="vc-list vc-rq-list">
@@ -63,7 +63,7 @@ export function ReqReviewSidebar({ grouping, view, selected, blocks, reviewed, o
         </button>
       </>}
       {closed.length > 0 && <>
-        <button type="button" className="vc-rq-sec" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}><span><Icon name={showClosed ? "chevronDown" : "chevronRight"} size={11} /> 已关闭（{closed.length}）</span><span /></button>
+        <button type="button" className="vc-rq-sec" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}><span><Icon name={showClosed ? "chevronDown" : "chevronRight"} size={16} /> 已关闭（{closed.length}）</span><span /></button>
         {showClosed && closed.map((r) => <div key={r.id} className="vc-rq vc-rq-closed">
           <span className="vc-rq-t" title={r.name}>{r.name}</span>
           <button type="button" className="vc-btn vc-btn-sm" onClick={() => void reqSetStatus(r.id, true).catch((e) => toast(`重新打开失败：${String(e)}`, "error"))}>重新打开</button>

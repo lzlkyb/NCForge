@@ -78,9 +78,9 @@ export function FreshnessBadge({
     >
       <span role="status" aria-live="polite" className="inline-flex items-center gap-1">
         {tone === "loading" ? (
-          <Icon name="refresh" size={11} className="animate-spin" />
+          <Icon name="refresh" size={16} className="animate-spin" />
         ) : tone === "error" ? (
-          <Icon name="alertTriangle" size={11} />
+          <Icon name="alertTriangle" size={16} />
         ) : (
           <span
             className={`h-1.5 w-1.5 rounded-full ${

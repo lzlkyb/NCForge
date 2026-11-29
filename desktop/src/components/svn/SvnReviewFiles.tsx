@@ -9,9 +9,9 @@ export function SvnReviewFiles({ items, selected, onSelect }: { items: ChangeIte
   const [query, setQuery] = useState("");
   const index = items.findIndex(item => selected && keyOf(item.path) === keyOf(selected));
   return <div className="vc-focus-files">
-    <button type="button" className="vc-btn vc-btn-sm" aria-label="上一个文件" title="上一个文件" disabled={index <= 0} onClick={()=>onSelect(items[index-1])}><Icon name="arrowUp" size={12}/></button>
-    <button type="button" className="vc-btn vc-btn-sm" aria-label="下一个文件" title="下一个文件" disabled={index >= items.length-1 || index < 0} onClick={()=>onSelect(items[index+1])}><Icon name="chevronDown" size={12}/></button>
-    <Menu portal align="left" width="w-72" trigger={(open,toggle)=><button type="button" className="vc-btn vc-btn-sm" aria-haspopup="menu" aria-expanded={open} onClick={()=>{setQuery("");toggle();}}>切换文件 {index >= 0 ? `${index+1}/${items.length}` : ""}<Icon name="chevronDown" size={12}/></button>}>
+    <button type="button" className="vc-btn vc-btn-sm" aria-label="上一个文件" title="上一个文件" disabled={index <= 0} onClick={()=>onSelect(items[index-1])}><Icon name="arrowUp" size={16}/></button>
+    <button type="button" className="vc-btn vc-btn-sm" aria-label="下一个文件" title="下一个文件" disabled={index >= items.length-1 || index < 0} onClick={()=>onSelect(items[index+1])}><Icon name="chevronDown" size={16}/></button>
+    <Menu portal align="left" width="w-72" trigger={(open,toggle)=><button type="button" className="vc-btn vc-btn-sm" aria-haspopup="menu" aria-expanded={open} onClick={()=>{setQuery("");toggle();}}>切换文件 {index >= 0 ? `${index+1}/${items.length}` : ""}<Icon name="chevronDown" size={16}/></button>}>
       {close=><>
         <div className="vc-focus-search"><input autoFocus aria-label="搜索审查文件" placeholder="搜索文件或路径" value={query} onChange={e=>setQuery(e.target.value)}/></div>
         {items.filter(item=>item.rel.toLowerCase().includes(query.trim().toLowerCase())).map(item=><MenuItem key={item.path} label={item.rel} checked={selected ? keyOf(item.path)===keyOf(selected) : false} onClick={()=>{close();onSelect(item);}}/>)}

@@ -74,7 +74,7 @@ export function PatchList({
     <div className="pk-list">
       <div className="pk-top">
         <div className="pk-search" data-focus-container>
-          <Icon name="search" size={13} />
+          <Icon name="search" size={16} />
           <input
             aria-label="筛选补丁文件或包名"
             value={keyword}
@@ -84,7 +84,7 @@ export function PatchList({
           />
           {keyword && (
             <button type="button" className="pk-x" title="清空" onClick={() => onKeyword("")}>
-              <Icon name="close" size={11} />
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>
@@ -227,7 +227,7 @@ export function PatchList({
         </div>
         {stats.risky > 0 && (
           <div className="pk-foot-line pk-warn">
-            <Icon name="alert" size={11} />
+            <Icon name="alert" size={16} />
             <span className="pk-foot-warning">{stats.risky} 项勾了也打不进去（未编译 / class 过期）</span>
           </div>
         )}
@@ -264,7 +264,7 @@ function Row({
         title={item.blocked ? "这一项有 error，勾了也打不进包" : on ? "取消勾选" : "勾选进包"}
         onClick={onToggle}
       >
-        {on && <Icon name="check" size={9} />}
+        {on && <Icon name="check" size={16} />}
       </button>
       <span className="pk-badge" data-st={letter}>
         {letter}
@@ -277,7 +277,7 @@ function Row({
           {layerText(item)}
         </span>
         <span className="pk-pair" data-k={pair.kind} title={pair.title}>
-          {pair.kind === "ok" ? <Icon name="check" size={10} /> : <Icon name="alert" size={10} />}
+          {pair.kind === "ok" ? <Icon name="check" size={16} /> : <Icon name="alert" size={16} />}
           {pair.text}
         </span>
       </span>

@@ -58,7 +58,7 @@ export function AboutSettings({ onOpenHistory }: { onOpenHistory: () => void }) 
     finally { locked.current = false; if (alive.current) setPending(null); }
   };
   const copyButton = <Button variant="link" size="sm" disabled={!version || Boolean(pending)} isLoading={pending === "copy"} loadingText="复制中…"
-    title={!version ? "读取运行版本后可复制信息" : undefined} onClick={() => void perform("copy")}><Icon name="copy" size={14} />复制版本信息</Button>;
+    title={!version ? "读取运行版本后可复制信息" : undefined} onClick={() => void perform("copy")}><Icon name="copy" size={16} />复制版本信息</Button>;
   return (
     <Card className="settings-about">
       <div className="settings-about-product" id="about-version" data-settings-item="" data-settings-label="运行版本" data-settings-description={platform}
@@ -70,7 +70,7 @@ export function AboutSettings({ onOpenHistory }: { onOpenHistory: () => void }) 
           <div className="settings-about-runtime"><span>{platform}</span><span>代码 · 版本控制 · 数据库 · 元数据 · NC 调试</span></div></div>
       </div>
       <div className="settings-about-toolbar"><AboutUpdateAction versionKnown={Boolean(version)}>
-        <Button variant="outline" size="sm" onClick={onOpenHistory}><Icon name="clock" size={14} />查看更新历史</Button>{copyButton}
+        <Button variant="outline" size="sm" onClick={onOpenHistory}><Icon name="clock" size={16} />查看更新历史</Button>{copyButton}
         {(unavailable || info.isError) && <Button variant="outline" size="sm" isLoading={info.isFetching} loadingText="读取中…" onClick={() => void info.refetch()}>重新读取版本</Button>}
       </AboutUpdateAction></div>
       {unavailable && <p className="settings-about-feedback is-error" role="alert">{info.isError ? "版本信息读取失败，可重新读取；更新记录仍可查看。" : "返回的版本信息不完整，可重新读取。"}</p>}
@@ -82,15 +82,15 @@ export function AboutSettings({ onOpenHistory }: { onOpenHistory: () => void }) 
         {(release?.summary ?? []).slice(0, 1).map((text, index) => <p key={index} className="settings-about-release-summary"><ReleaseText text={text} /></p>)}
         {release && <ul className="release-feature-list">{(release.highlights?.length ? release.highlights : release.items.map(item => item.text)).slice(0, 4).map((text, index) => <li key={index}><ReleaseItem text={text} /></li>)}</ul>}
         {!release && <p className="settings-about-description">还没有版本更新说明。</p>}
-        <Button variant="link" size="sm" onClick={onOpenHistory}>查看本版全部更新<Icon name="arrowRight" size={14} /></Button>
+        <Button variant="link" size="sm" onClick={onOpenHistory}>查看本版全部更新<Icon name="arrowRight" size={16} /></Button>
       </section>
       <section className="settings-about-section" aria-labelledby="about-project-title"><div className="settings-about-section-head"><h2 id="about-project-title">项目与许可</h2></div>
         <div className="settings-about-row" id="about-repo" data-settings-item="" data-settings-label="项目仓库" data-settings-keywords="源码 GitHub repository" data-setting-value={APP_INFO.repoUrl} tabIndex={-1}>
           <span className="settings-about-row-label">项目仓库</span><span className="settings-about-row-value">{APP_INFO.repoUrl.replace(/^https:\/\//, "")}</span>
-          <Button variant="outline" size="sm" disabled={Boolean(pending)} isLoading={pending === "repo"} loadingText="打开中…" onClick={() => void perform("repo")}>打开仓库<Icon name="external" size={13} /></Button></div>
+          <Button variant="outline" size="sm" disabled={Boolean(pending)} isLoading={pending === "repo"} loadingText="打开中…" onClick={() => void perform("repo")}>打开仓库<Icon name="external" size={16} /></Button></div>
         <div className="settings-about-row" id="about-feedback" data-settings-item="" data-settings-label="问题反馈" data-settings-keywords="bug 反馈 支持" tabIndex={-1}>
           <span className="settings-about-row-label">问题反馈</span><span className="settings-about-row-value is-description">报告问题时可附上版本信息与复现步骤。</span>
-          <Button variant="outline" size="sm" disabled={Boolean(pending)} isLoading={pending === "issues"} loadingText="打开中…" onClick={() => void perform("issues")}>反馈问题<Icon name="external" size={13} /></Button></div>
+          <Button variant="outline" size="sm" disabled={Boolean(pending)} isLoading={pending === "issues"} loadingText="打开中…" onClick={() => void perform("issues")}>反馈问题<Icon name="external" size={16} /></Button></div>
         <div className="settings-about-row" id="about-license" data-settings-item="" data-settings-label="开源许可" data-settings-keywords="协议 license MIT 版权" data-setting-value={APP_INFO.license} tabIndex={-1}>
           <span className="settings-about-row-label">开源许可</span><span className="settings-about-row-value">MIT License</span><Button variant="outline" size="sm" onClick={() => setLicenseOpen(true)}>查看许可</Button></div>
         <p className="settings-about-copyright">{LICENSE_COPYRIGHT}。版权与使用条件以项目许可证为准。</p>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "./icon";
+import { Icon, type IconName, type IconSize } from "./icon";
 
 /** 同一状态只画一个图标，避免窄面板里的背景图形与文案重叠。 */
 export function EmptyState({
@@ -7,14 +7,14 @@ export function EmptyState({
   title,
   description,
   action,
-  iconSize = 26,
+  iconSize = 24,
   className = "",
 }: {
   icon: IconName;
   title?: string;
   description: string;
   action?: ReactNode;
-  iconSize?: number;
+  iconSize?: IconSize;
   className?: string;
 }) {
   return (

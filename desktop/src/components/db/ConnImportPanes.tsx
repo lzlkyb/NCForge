@@ -84,7 +84,7 @@ export function PropImportPane() {
         )}
         {needHome ? (
           <div className="dbx-homeguide">
-            <Icon name="alert" size={14} />
+            <Icon name="alert" size={16} />
             <div>
               <p>请先配置 NC 安装目录，再读取 <code>ierp/bin/prop.xml</code>。</p>
               <div className="dbx-homeguide-actions">
@@ -96,7 +96,7 @@ export function PropImportPane() {
           </div>
         ) : err ? (
           <div className="dbx-badline">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span>{err.text}</span>
           </div>
         ) : null}

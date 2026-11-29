@@ -38,13 +38,13 @@ export function SessionDrawer({ connId, onClose, visible = true }: { connId: str
   return (
     <div className="dbx-drawer sess">
       <div className="hd">
-        <Icon name="lock" size={14} />
+        <Icon name="lock" size={16} />
         会话与锁
         <span className="dbx-cnt">{rows?.length ?? 0}</span>
         {blocked > 0 && <span className="dbx-sess-bad">阻塞 {blocked}</span>}
         <span className="dbx-sp" />
         <button type="button" className="dbx-ibtn" title="刷新" aria-label="刷新会话" disabled={loading} onClick={() => void load()}>
-          <Icon name="refresh" size={13} />
+          <Icon name="refresh" size={16} />
         </button>
         <button
           type="button"
@@ -54,16 +54,16 @@ export function SessionDrawer({ connId, onClose, visible = true }: { connId: str
           aria-label="自动刷新"
           onClick={() => setAuto(!auto)}
         >
-          <Icon name="activity" size={13} />
+          <Icon name="activity" size={16} />
         </button>
         <button type="button" className="dbx-ibtn" aria-label="关闭会话面板" onClick={onClose}>
-          <Icon name="close" size={13} />
+          <Icon name="close" size={16} />
         </button>
       </div>
 
       {!granted && (
         <div className="dbx-sess-warn">
-          <Icon name="alert" size={13} />
+          <Icon name="alert" size={16} />
           <span>
             这个账号读不到 <code>v$locked_object</code>，<b>锁信息不可见</b>（不等于没有锁）。
             需要 DBA 执行：<code>{GRANT_HINT}</code>

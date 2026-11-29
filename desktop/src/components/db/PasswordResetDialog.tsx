@@ -71,7 +71,7 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
 
       <div className="bd one">
         <div className="dbx-pr-alert" data-tone={conn?.env === "prod" ? "warn" : "info"}>
-          <Icon name={conn?.env === "prod" ? "alert" : "shield"} size={14} />
+          <Icon name={conn?.env === "prod" ? "alert" : "shield"} size={16} />
           <span>
             <b>只生成 SQL，不会执行</b>：本工具只读 <code className="dbx-mono">sm_user</code>
             ，脚本拿走后请确认目标库再手动运行。
@@ -92,10 +92,10 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
             }}
           />
           <button type="button" className="dbx-btn" disabled={loading} onClick={() => search(filter)}>
-            <Icon name="search" size={12} />
+            <Icon name="search" size={16} />
             查询
           </button>
-          {loading && <Icon name="spinner" size={12} />}
+          {loading && <Icon name="spinner" size={16} />}
           <span className="dbx-sp" />
           <span className="dbx-muted">已选 {picked.length} 人</span>
           {picked.length > 0 && (
@@ -107,7 +107,7 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
 
         {error && (
           <div className="dbx-pr-alert" data-tone="bad">
-            <Icon name="alertTriangle" size={14} />
+            <Icon name="alertTriangle" size={16} />
             <span>{error}</span>
           </div>
         )}
@@ -179,7 +179,7 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
             aria-label={showPwd ? "隐藏密码" : "显示密码"}
             onClick={() => setShowPwd((v) => !v)}
           >
-            <Icon name={showPwd ? "eyeOff" : "eye"} size={12} />
+            <Icon name={showPwd ? "eyeOff" : "eye"} size={16} />
           </button>
           <select
             className="dbx-inp"
@@ -202,7 +202,7 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
 
         {reset.error && (
           <div className="dbx-pr-alert" data-tone="bad">
-            <Icon name="alertTriangle" size={14} />
+            <Icon name="alertTriangle" size={16} />
             <span>{reset.error}</span>
           </div>
         )}
@@ -213,11 +213,11 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
               <b>{reset.result.count}</b> 条 update（{schemeLabel(effective)}）
               <span className="dbx-sp" />
               <button type="button" className="dbx-btn ghost" onClick={copySql}>
-                <Icon name="copy" size={12} />
+                <Icon name="copy" size={16} />
                 复制 SQL
               </button>
               <button type="button" className="dbx-btn ghost" onClick={saveSql}>
-                <Icon name="download" size={12} />
+                <Icon name="download" size={16} />
                 保存 .sql
               </button>
             </div>
@@ -242,7 +242,7 @@ export function PasswordResetDialog({ connId, onClose }: { connId: string; onClo
           title={picked.length === 0 ? "先勾选要重置的账号" : reset.password ? "" : "先输入新密码"}
           onClick={() => void reset.generate(users, effective)}
         >
-          <Icon name="key" size={12} />
+          <Icon name="key" size={16} />
           {reset.busy ? "生成中…" : "生成 SQL"}
         </button>
       </div>

@@ -34,7 +34,7 @@ export const SqlOutlineBar = memo(function SqlOutlineBar({ statements, onPick }:
   const shown = statements.slice(0, MAX);
   return (
     <div className="dbx-outline" role="navigation" aria-label="语句大纲">
-      <Icon name="panel" size={12} className="dbx-outline-icon" />
+      <Icon name="panel" size={16} className="dbx-outline-icon" />
       {shown.map((stmt, index) => {
         const title = statementTitle(stmt.text) ?? statementBrief(stmt.text);
         return (

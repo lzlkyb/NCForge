@@ -22,7 +22,7 @@ export function ServiceNavigator({ source, onSource, middleware, client }: Props
         const item = id === "middleware" ? middleware : client;
         const view = servicePresentation(id, item.status, item.failed, item.busy);
         return <button key={id} ref={el => { if (el) buttons.current[id] = el; }} id={`sc-service-${id}`} role="tab" type="button" aria-selected={source === id} aria-controls="sc-service-console" tabIndex={source === id ? 0 : -1} title={`${serviceNames[id]} · ${view.label} · ${id === "client" ? "连接 " : ""}${view.endpoint}`} onClick={() => onSource(id)}>
-          <span className="sc-service-name"><Icon name={id === "middleware" ? "server" : "monitor"} size={14} /><strong>{serviceNames[id]}</strong></span>
+          <span className="sc-service-name"><Icon name={id === "middleware" ? "server" : "monitor"} size={16} /><strong>{serviceNames[id]}</strong></span>
           <span className="sc-service-state sc-status-badge" data-tone={view.tone}>{view.label}</span>
         </button>;
       })}

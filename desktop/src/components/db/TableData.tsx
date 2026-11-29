@@ -271,7 +271,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
           blockedHint={tableBlockedHint({ readonly, isView, pk })}
           tools={<>
             {baseline && <ResultBaselineSummary />}
-            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={12} aria-hidden="true" />新增行</button>
+            <button type="button" className="dbx-btn ghost" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={16} aria-hidden="true" />新增行</button>
           </>}
           foot={
             <>

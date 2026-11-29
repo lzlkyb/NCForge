@@ -65,10 +65,10 @@ export function PathField({
           }}
         />
         <button type="button" className="sv-icon-btn" disabled={saving} aria-busy={saving} title={saving ? "保存中" : "保存"} onClick={() => void save()}>
-          <Icon name={saving ? "spinner" : "check"} size={14} className={saving ? "animate-spin" : undefined} />
+          <Icon name={saving ? "spinner" : "check"} size={16} className={saving ? "animate-spin" : undefined} />
         </button>
         <button type="button" className="sv-icon-btn" disabled={saving} title={saving ? "正在保存，请稍候" : "取消"} onClick={() => setEditing(false)}>
-          <Icon name="close" size={14} />
+          <Icon name="close" size={16} />
         </button>
       </div>
     );

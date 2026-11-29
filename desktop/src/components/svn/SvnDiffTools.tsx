@@ -11,7 +11,7 @@ export function SvnDiffTools({ root, prefs, narrow, disabled = false }: {
   return <div className="vc-reading-tools">
     <Menu portal width="w-64" trigger={(open, toggle) => <button type="button" className="vc-btn vc-btn-sm"
       disabled={disabled} aria-label="显示设置" aria-haspopup="menu" aria-expanded={open} onClick={toggle} title="显示方式、换行与字号">
-      <Icon name="settings" size={13} /><span className="vc-display-label">显示设置</span>
+      <Icon name="settings" size={16} /><span className="vc-display-label">显示设置</span>
     </button>}>
       {() => <div className="vc-reading-menu">
     <label>显示方式<select aria-label="差异显示方式" className="vc-reading-select" value={prefs.layout} disabled={disabled}

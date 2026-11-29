@@ -25,7 +25,7 @@ export function RemoteAttachForm({
   return (
     <div className="dbg-remote">
       <div className="dbg-remote-title">
-        <Icon name="server" size={13} />
+        <Icon name="server" size={16} />
         远程附加
       </div>
       <div className="dbg-remote-row">
@@ -58,7 +58,7 @@ export function RemoteAttachForm({
           title={endpoint ? `附加到 ${endpoint.host}:${endpoint.port}` : error ?? ""}
           onClick={submit}
         >
-          {busy ? <Icon name="spinner" size={12} className="animate-spin" /> : <Icon name="bug" size={12} />}
+          {busy ? <Icon name="spinner" size={16} className="animate-spin" /> : <Icon name="bug" size={16} />}
           {busy ? "附加中…" : "附加远程 JVM"}
         </button>
       </div>

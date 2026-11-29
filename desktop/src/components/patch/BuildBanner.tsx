@@ -35,7 +35,7 @@ export function BuildBanner({ result }: { result: PatchBuildResult }) {
   return (
     <>
       <div className="pk-banner" data-tone={rolledBack ? "warn" : "ok"}>
-        <Icon name={rolledBack ? "refresh" : "check"} size={13} />
+        <Icon name={rolledBack ? "refresh" : "check"} size={16} />
         <span>
           {rolledBack ? (
             <>
@@ -92,7 +92,7 @@ export function BuildBanner({ result }: { result: PatchBuildResult }) {
         // 非 ASCII 原因）就是重复 key，React 会只保留一条并警告。列表整体重算、
         // 不增删不重排，下标做 key 稳定。
         <div key={`${i}-${note}`} className="pk-banner" data-tone="warn">
-          <Icon name="alertTriangle" size={13} />
+          <Icon name="alertTriangle" size={16} />
           <span>{note}</span>
         </div>
       ))}

@@ -160,7 +160,7 @@ export function MetaEnumDialog({
                   aria-label={`删除枚举项 ${it.value}`}
                   onClick={() => setRemoved((r) => [...r, it.id])}
                 >
-                  <Icon name="close" size={10} />
+                  <Icon name="close" size={16} />
                 </button>
               </span>
             ))}
@@ -173,7 +173,7 @@ export function MetaEnumDialog({
                   aria-label={`移除待新增枚举项 ${p.value}`}
                   onClick={() => setPending((list) => list.filter((_, k) => k !== i))}
                 >
-                  <Icon name="close" size={10} />
+                  <Icon name="close" size={16} />
                 </button>
               </span>
             ))}
@@ -193,7 +193,7 @@ export function MetaEnumDialog({
               aria-label="新枚举项的显示名"
             />
             <button type="button" className="meta-link" onClick={addDraft} disabled={!draftOk}>
-              <Icon name="plus" size={12} /> 加一项
+              <Icon name="plus" size={16} /> 加一项
             </button>
           </div>
           {unfinished && <p className="meta-field-error" role="status">当前枚举项尚未加入：请填写非空的值和显示名，点击「加一项」，或清空输入后再应用。</p>}

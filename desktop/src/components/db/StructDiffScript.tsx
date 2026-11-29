@@ -28,11 +28,11 @@ export function StructDiffScript({ diff }: { diff: StructDiff }) {
           className="dbx-btn ghost"
           onClick={() => void copyText(text, () => toast(`已复制 ${diff.ddl.length} 条语句`, "success"), () => toast("复制失败，可改用「保存脚本」", "error"))}
         >
-          <Icon name="copy" size={12} />
+          <Icon name="copy" size={16} />
           复制
         </button>
         <button type="button" className="dbx-btn ghost" onClick={() => downloadText(name, text, "text/plain", false)}>
-          <Icon name="download" size={12} />
+          <Icon name="download" size={16} />
           保存脚本
         </button>
       </div>

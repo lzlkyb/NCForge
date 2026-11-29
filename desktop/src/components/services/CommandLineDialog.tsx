@@ -28,7 +28,7 @@ export function CommandLineDialog({
       className="modal-surface w-[var(--w-modal-lg)] p-5"
     >
       <div className="flex items-center gap-2">
-        <Icon name="terminal" size={15} />
+        <Icon name="terminal" size={16} />
         <h2 className="text-sm font-semibold">{client ? "客户端启动命令行" : "启动命令行"}</h2>
         <span className="text-xs text-muted-foreground">
           {client ? "中间件端口" : "端口"} {preview?.endpoints.httpPort ?? "—"}
@@ -47,7 +47,7 @@ export function CommandLineDialog({
               .catch((e) => toast(`复制失败：${e}`, "error"));
           }}
         >
-          <Icon name="copy" size={13} />
+          <Icon name="copy" size={16} />
           复制
         </button>
       </div>

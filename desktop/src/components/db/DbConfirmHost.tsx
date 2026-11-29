@@ -189,7 +189,7 @@ function PasswordBody({ p, onCancel }: { p: Extract<Pending, { kind: "password" 
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
           <button type="button" className="dbx-ibtn" title={show ? "隐藏" : "显示"} onClick={() => setShow(!show)}>
-            <Icon name={show ? "eyeOff" : "eye"} size={14} />
+            <Icon name={show ? "eyeOff" : "eye"} size={16} />
           </button>
         </span>
         <span />
@@ -199,7 +199,7 @@ function PasswordBody({ p, onCancel }: { p: Extract<Pending, { kind: "password" 
         </label>}
         {p.error && (
           <div className="dbx-badline">
-            <Icon name="alert" size={13} />
+            <Icon name="alert" size={16} />
             <span>{p.error}</span>
           </div>
         )}
