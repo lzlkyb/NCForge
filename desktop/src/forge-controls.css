@@ -46,6 +46,15 @@
 .forge-controls .ui-button:is([data-variant="default"], [data-variant="destructive"]) {
   box-shadow: var(--forge-highlight), var(--forge-button-depth);
 }
+.forge-controls .ui-button[data-variant="default"]:enabled:hover {
+  background-color:color-mix(in srgb,hsl(var(--primary)) 89%,hsl(var(--foreground)));
+}
+.forge-controls .ui-button:disabled:not([aria-busy="true"]) {
+  box-shadow:none;
+}
+.forge-controls .ui-button:is([data-variant="default"], [data-variant="destructive"]):disabled:not([aria-busy="true"]) {
+  background:hsl(var(--muted)); color:hsl(var(--muted-foreground));
+}
 .forge-controls .ui-button[data-variant="outline"] {
   border-color: var(--forge-edge);
   background-color: hsl(var(--card));
@@ -105,8 +114,8 @@
 }
 .forge-controls .ui-card {
   border-radius: var(--forge-card-radius);
-  border-color: var(--forge-edge);
-  box-shadow: var(--forge-card-depth);
+  border-color: hsl(var(--border));
+  box-shadow: var(--material-pane-depth, var(--forge-card-depth));
 }
 .forge-controls .title-chip {
   border-radius: var(--forge-radius);

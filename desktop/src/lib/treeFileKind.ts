@@ -32,6 +32,6 @@ export function javaSymbolKind(kind: number): FileKind {
   if (kind === 6 || kind === 9 || kind === 12) return { id: "java-method", icon: "method", tone: "teal", label: kind === 9 ? "构造器" : "方法" };
   if (kind === 14 || kind === 22) return { id: "java-constant", icon: "constant", tone: "amber", label: kind === 22 ? "枚举常量" : "常量" };
   if (kind === 7 || kind === 8 || kind === 13) return { id: "java-field", icon: "field", tone: "blue", label: kind === 13 ? "变量" : "字段" };
-  if (kind === 3 || kind === 4) return { id: "package", icon: "package", tone: "slate", label: "包" };
+  if (kind === 3 || kind === 4) return { id: "package", icon: "package", tone: "sky", label: "包" };
   return { id: "symbol", icon: "code", tone: "slate", label: "符号" };
 }

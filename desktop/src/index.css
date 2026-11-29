@@ -107,22 +107,38 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ═══ 表面五级（2026-11-29，单一真源）═══
+   为什么要有这一层：改造前 --background / --chrome / --card / --muted 各写各的值，
+   没有一个「从画布到浮层」的刻度，于是侧栏与画布同色（0 差）、表头与表体同色，
+   整屏只剩边框线在分层 —— 这是「灰、平、格子纸」的结构性原因，不是色值不够好看。
+   现在语义令牌一律引用 --surface-N，改配色只动这 5 个值，组件零改动。
+
+   浅色的顺序**不是单调提亮**，这是事实而非疏漏：
+     画布 97 → 窗口 92（下沉）→ 卡片 100（上浮）→ 轻压 94.7 → 浮层 100 + 阴影
+   浅色有阴影可用，层级靠「白度 + 阴影 + 边框」三者叠加；深色没有阴影，
+   只能靠明度严格递增（见 .dark 块），两边的判据因此不同。 */
 :root {
   color-scheme: light;
-  --background: 210 10% 96.08%;
-  --chrome: 195 13.33% 94.12%;
+  --surface-0: 168 23% 97%;     /* 资源面与画布使用浅青白，正文保持纸白。 */
+  --surface-1: 169 24% 92%;     /* 窗口框架与导航 */
+  --surface-2: 0 0% 100%;       /* 卡片：内容卡、页签激活态、表格本体 */
+  --surface-3: 170 16% 94.7%;   /* 表头、分组头、悬停态 */
+  --surface-4: 0 0% 100%;       /* 浮层：菜单、弹窗、Tooltip（+ 阴影） */
+
+  --background: var(--surface-0);
+  --chrome: var(--surface-1);
   --foreground: 211.76 17.17% 19.41%;
-  --card: 0 0% 100%;
+  --card: var(--surface-2);
   --card-foreground: 211.76 17.17% 19.41%;
-  --popover: 0 0% 100%;
+  --popover: var(--surface-4);
   --popover-foreground: 211.76 17.17% 19.41%;
   --primary: 174.15 53.25% 30.20%;  /* 深青 #24766e */
   --primary-foreground: 0 0% 100%;
   --secondary: 195 13.33% 94.12%;
   --secondary-foreground: 211.76 17.17% 19.41%;
-  --muted: 200 11.11% 94.71%;
-  /* 次要文字在窗口框架上 4.64:1，选中项文字在淡青底上 5.73:1。 */
-  --muted-foreground: 210 9.17% 42.75%;
+  --muted: var(--surface-3);
+  /* 小字号说明文字也要能在窗口框架上阅读。 */
+  --muted-foreground: 202 14% 38%;
   --accent: 162 27.78% 92.94%;
   --accent-foreground: 172.39 51.82% 26.86%;
   --destructive: 0 84% 60%;
@@ -138,8 +154,13 @@
   --success-ink: 142 71% 28%;
   --warning-ink: 27 90% 35%;
   --destructive-ink: 0 72% 40%;
-  --border: 205.71 12.28% 88.82%;
-  --input: 205 12.50% 81.18%;
+  /* 边框三档（2026-11-29）：一条线只干一件事。
+     subtle = 表面内部（表格行线、列表项、分组分隔）；border = 表面边缘（面板、卡片、输入框）；
+     strong = 强调（表单控件、悬停/选中）。改造前三档合一，于是表格行线与面板外框等重，
+     表格溶成网格纸 —— 这是业界判据里明确点名的一种错。 */
+  --border-subtle: 172 14% 92%;
+  --border: 175 15% 86%;
+  --input: 179 14% 78%;
   --ring: var(--primary);
   --radius: 0.375rem;
   --window-close: #c42b1c;
@@ -315,27 +336,78 @@ html[data-ui-density="compact"] {
 
 /* @tokens-geometry:end */
 
+/* @tokens-icon:start —— 图标语义色（2026-11-28）
+   为什么不用 color-mix(foreground, 色相)：旧写法 `color-mix(in srgb,
+   hsl(var(--foreground)) 55%, <色相>)` 用 55% 前景墨色压色相，深色主题下前景是亮字、
+   浅色主题下是深墨，两边都把色相洗成灰 —— 这是「图标太素」的真正根因，不是缺颜色。
+   所以这里明暗各写一份**字面值三角**，color: hsl(var(--icon-x)) 取用。
+   对比度（WCAG，实测非目测）：浅色对白最低 4.01:1（sky）、深色对 #20222a 最低 5.78:1（rose），
+   均高于非文本 3:1 红线。改色时必须重算，别凭感觉调。 */
+:root {
+  --icon-blue: 214 84% 44%;   /* Java 源 / 类型 / 「代码」页 */
+  --icon-sky: 199 88% 40%;    /* 目录 / Schema / 包路径 */
+  --icon-teal: 174 78% 30%;   /* 函数 / SQL / 源码根 */
+  --icon-green: 145 65% 33%;  /* 表 / 构建产物 */
+  --icon-amber: 36 90% 36%;   /* 数据库连接 / 归档 / NC AOP */
+  --icon-violet: 266 62% 52%; /* 视图 / 包对象 / NC 设计模型 */
+  --icon-rose: 342 76% 45%;   /* 存储过程 / 触发器 / 版本控制 */
+  --icon-slate: 215 18% 44%;  /* 序列 / 同义词 / 配置 / 日志（低信息密度） */
+}
+
+.dark {
+  --icon-blue: 211 92% 68%;
+  --icon-sky: 197 90% 66%;
+  --icon-teal: 173 65% 62%;
+  --icon-green: 145 62% 63%;
+  --icon-amber: 37 92% 63%;
+  --icon-violet: 265 88% 76%;
+  --icon-rose: 342 88% 70%;
+  --icon-slate: 215 16% 66%;
+}
+
+/* 类别色只挂在「对象类型图标」上：<Icon tone="…"> 才生效，不传 tone 的仍是 currentColor。
+   这是 842 处调用零改动的前提 —— 染不染色由调用方显式决定，不是组件自己猜。 */
+.ui-icon[data-tone="blue"] { color: hsl(var(--icon-blue)); }
+.ui-icon[data-tone="sky"] { color: hsl(var(--icon-sky)); }
+.ui-icon[data-tone="teal"] { color: hsl(var(--icon-teal)); }
+.ui-icon[data-tone="green"] { color: hsl(var(--icon-green)); }
+.ui-icon[data-tone="amber"] { color: hsl(var(--icon-amber)); }
+.ui-icon[data-tone="violet"] { color: hsl(var(--icon-violet)); }
+.ui-icon[data-tone="rose"] { color: hsl(var(--icon-rose)); }
+.ui-icon[data-tone="slate"] { color: hsl(var(--icon-slate)); }
+/* @tokens-icon:end */
+
 .dark {
   color-scheme: dark;
   --qp-kind-i: #d97706;
   --qp-kind-e: #0d9488;
   --qp-kind-m: #8b5cf6;
   --qp-kind-f: #0ea5e9;
-  --background: 214.29 12.73% 10.78%;
-  --chrome: 210 12.90% 12.16%;
-  --foreground: 210 16.67% 90.59%;
-  --card: 213.33 12.33% 14.31%;
-  --card-foreground: 210 16.67% 90.59%;
-  --popover: 212.73 11.83% 18.24%;
-  --popover-foreground: 210 16.67% 90.59%;
-  --primary: 170.70 35.68% 60.98%;  /* 暗色深青 #78bfb4 */
-  --primary-foreground: 210 12.90% 12.16%;
-  --secondary: 212.73 11.83% 18.24%;
-  --secondary-foreground: 210 16.67% 90.59%;
-  --muted: 212.73 11.83% 18.24%;
-  --muted-foreground: 211.58 11.80% 68.43%;
-  --accent: 166.36 21.15% 20.39%;
-  --accent-foreground: 164.73 35.48% 69.61%;
+  /* 深色表面五级：色相锁 214°（深空蓝），饱和度随抬升递减 32→21%，
+     否则越上层越「蓝得发假」。相邻明度差 1.8 / 2.2 / 2.4 / 2.6pt 严格递增 ——
+     深色没有阴影可用（阴影在深底上等于不存在），层级只能靠明度，所以必须是阶梯。
+     改造前这四级饱和度只有 12%，色相弱到看不出、又足够让灰变脏，是「暗淡」的根源。 */
+  --surface-0: 214 32% 10.6%;
+  --surface-1: 214 30% 12.4%;
+  --surface-2: 214 27% 14.6%;
+  --surface-3: 214 24% 17%;
+  --surface-4: 214 21% 19.6%;
+
+  --background: var(--surface-0);
+  --chrome: var(--surface-1);
+  --foreground: 214 18% 91%;
+  --card: var(--surface-2);
+  --card-foreground: 214 18% 91%;
+  --popover: var(--surface-4);
+  --popover-foreground: 214 18% 91%;
+  --primary: 170 40% 62%;  /* 暗色深青 */
+  --primary-foreground: 214 30% 12%;
+  --secondary: 214 24% 17.5%;
+  --secondary-foreground: 214 18% 91%;
+  --muted: var(--surface-3);
+  --muted-foreground: 214 12% 70%;
+  --accent: 173 22% 19.5%;
+  --accent-foreground: 168 34% 70%;
   --destructive: 0 72% 71%;
   --destructive-foreground: 222 6% 10%;
   --success: 142 69% 58%;
@@ -346,15 +418,17 @@ html[data-ui-density="compact"] {
   --success-ink: 142 69% 65%;
   --warning-ink: 27 96% 68%;
   --destructive-ink: 0 72% 76%;
-  --border: 210 11.67% 23.53%;
-  --input: 208.42 11.66% 31.96%;
-  /* P2-2 / P1-23：深色下强边框与渐变徽章文字（浅色对应见 :root） */
-  --border-strong: 205 14% 48%;
+  --border-subtle: 215 12% 16.5%;
+  --border: 215 15% 23%;
+  --input: 215 14% 28%;
+  /* P2-2 / P1-23：深色下强边框与渐变徽章文字（浅色对应见 :root）。
+     48% → 30%：48% 对 surface-1 是 4.2:1，比面板边框重近三倍，表单像被框死了。 */
+  --border-strong: 215 13% 30%;
   --badge-on-gradient: 222 6% 10%;
 
   --hero-text: #fff;
-  --header-start: #202429;
-  --header-end: #1b1f23;
+  --header-start: #1A2430;
+  --header-end: #161D27;
 
   /* 暗色下卡片阴影：黑色变白色半透明 */
   --card-primary-shadow: 0 1px 3px rgba(255,255,255,0.03), 0 0 0 1px color-mix(in srgb, hsl(var(--primary)) 12%, transparent);
@@ -976,14 +1050,14 @@ pre, code, .font-mono { font-variant-ligatures: none; }
   animation-play-state: paused;
 }
 
-/* ═══ 空状态装饰环（方案1 精修）═══ */
-.empty-ring {
-  position: absolute;
-  width: 112px; height: 112px; border-radius: 50%;
-  background: radial-gradient(circle,
-    color-mix(in srgb, hsl(var(--primary)) 12%, transparent) 0%,
-    transparent 70%);
-  pointer-events: none;
+.ui-empty-symbol {
+  display: inline-grid;
+  place-items: center;
+  padding: 10px;
+  margin-bottom: 2px;
+  border-radius: var(--r-card);
+  background: hsl(var(--selection-bg));
+  color: hsl(var(--selection-fg));
 }
 
 /* ═══ 骨架屏 Skeleton（统一加载反馈，替代散落"加载中…"）═══ */

@@ -12,6 +12,7 @@ import { useMetaLayout } from "../../hooks/useMetaLayout";
 import { toast } from "../ui/toast";
 import { EmptyState } from "../ui/EmptyState";
 import { Button } from "../ui/button";
+import { Icon } from "../ui/icon";
 import { DockRegion } from "../workspace/WorkbenchDock";
 import { MetaDocumentTabs } from "./MetaDocumentTabs";
 import { MetaDraftBar } from "./MetaDraftBar";
@@ -128,8 +129,8 @@ export function MetaTab() {
       {!doc ? <EmptyState icon="layers" iconSize={28} description={emptyDescription} className="meta-empty-state" action={resourceDrawer
         ? <Button size="sm" onClick={() => setPanels((s) => ({ ...s, resources: true }))}>打开元数据资源</Button>
         : !idx.loading && (emptyIndex || !idx.data) ? <>
-          {emptyIndex && <Button size="sm" onClick={() => setPanels((s) => ({ ...s, new: true }))}>新建组件</Button>}
-          <Button size="sm" variant={emptyIndex ? "ghost" : "default"} onClick={() => void scan(true)}>重新索引</Button>
+          {emptyIndex && <Button size="sm" onClick={() => setPanels((s) => ({ ...s, new: true }))}><Icon name="filePlus" size={14} aria-hidden="true" />新建组件</Button>}
+          <Button size="sm" variant={emptyIndex ? "ghost" : "default"} onClick={() => void scan(true)}><Icon name="refresh" size={14} aria-hidden="true" />重新索引</Button>
         </> : undefined} /> : <>
         <MetaDocumentTabs documents={docs.documents} active={doc.key} locked={locked} onSelect={(item) => docs.open(item.entry)} onClose={closeDocument} />
         <div className="meta-document-tools"><MetaHead entry={doc.entry} counts={severityCounts(issues)} busy={doc.busy} editing={locked}

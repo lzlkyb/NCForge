@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DockRegion } from "../workspace/WorkbenchDock";
-import { Icon } from "../ui/icon";
+import { Icon, type IconName } from "../ui/icon";
 import { Button } from "../ui/button";
 import { clearSettingsRequest, useSettingsRequest } from "../../lib/settingsJump";
 import { revealSetting, searchSettings } from "../../lib/settingsSearch";
@@ -12,6 +12,7 @@ import "../../settings-center.css";
 
 export interface SettingsSection {
   label: string;
+  icon?: IconName;
   content: ReactNode | ((active: boolean) => ReactNode);
   keywords?: string[];
   group?: string;
@@ -144,7 +145,11 @@ export function SettingsLayout({ sections }: { sections: SettingsSection[] }) {
         <nav className="wb-settings-nav" aria-label="设置分类">
           {groups.map((group) => <div className="wb-settings-nav-group" key={group}>
             <div className="wb-settings-nav-heading">{group}</div>
-            {sections.filter((s) => (s.group ?? "设置") === group).map((section) => <button key={section.label} type="button" value={section.label} aria-current={!searching && selected === section.label ? "page" : undefined} onClick={() => navigate(section.label)}>{section.label}</button>)}
+            {sections.filter((s) => (s.group ?? "设置") === group).map((section) => <button key={section.label} type="button" value={section.label}
+              aria-current={!searching && selected === section.label ? "page" : undefined} onClick={() => navigate(section.label)}>
+              {section.icon && <Icon name={section.icon} size={14} className="shrink-0" aria-hidden="true" />}
+              <span>{section.label}</span>
+            </button>)}
           </div>)}
         </nav>
       </div>

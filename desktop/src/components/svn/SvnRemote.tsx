@@ -107,9 +107,9 @@ export function SvnRemote({ root, info, busy, conflicts, update, onConflict, onH
         <span>{remaining === undefined && busy === "update" ? "核对冲突中…" : remaining == null ? "尚未核对冲突" : remaining.length ? remaining.length + " 个冲突待处理" : "工作副本已核对"}</span>
         {remaining?.[0] && <button className="vc-btn" type="button" onClick={() => onConflict(remaining[0])}>处理冲突</button>}
         {remaining == null && busy !== "update" && <button className="vc-btn" type="button" onClick={verify}>重新核对</button>}
-        <button className="vc-btn" type="button" onClick={() => onHistory(currentOutcome.result.revision)}>查看版本</button>
+        <button className="vc-btn" type="button" onClick={() => onHistory(currentOutcome.result.revision)}><Icon name="history" size={13} aria-hidden="true" />查看版本</button>
       </div>}
-      {!checked && !preview.isFetching && !preview.error && !currentOutcome && <div className="vc-empty"><Icon name="download" size={24}/><b>检查仓库中的新改动</b><span>先查看受影响路径，再决定是否更新。</span>{root && <button type="button" className="vc-btn vc-btn-primary" disabled={!!busy} onClick={check}>检查远端</button>}</div>}
+      {!checked && !preview.isFetching && !preview.error && !currentOutcome && <div className="vc-empty"><Icon name="download" size={24}/><b>检查仓库中的新改动</b><span>先查看受影响路径，再决定是否更新。</span>{root && <button type="button" className="vc-btn vc-btn-primary" disabled={!!busy} onClick={check}><Icon name="refresh" size={13} aria-hidden="true" />检查远端</button>}</div>}
       {data && !data.total && !preview.isFetching && !currentOutcome && <div className="vc-empty"><Icon name="check" size={24}/><b>当前工作副本没有远端变更</b><span>已核对仓库 r{revision}</span></div>}
       {!!data?.total && <div className="vc-remote-layout">
         <div className="vc-remote-main">
@@ -129,7 +129,7 @@ export function SvnRemote({ root, info, busy, conflicts, update, onConflict, onH
           <p><b>整个工作副本 → r{revision}</b><br/>{data.total} 个远端路径 · {data.overlap} 个与本地重叠</p>
           <p className="vc-hint">更新会合并磁盘上的本地修改。本次范围不含外部引用。</p>
           {!!unsavedCount && <div className="vc-alert" data-tone="warn">请先保存 {unsavedCount} 个未保存文件。</div>}
-          <div className="vc-commit-foot"><button type="button" className="vc-btn vc-btn-primary" disabled={!!busy || !!unsavedCount || !!preview.error || preview.isFetching} onClick={startUpdate}>更新工作副本</button></div>
+          <div className="vc-commit-foot"><button type="button" className="vc-btn vc-btn-primary" disabled={!!busy || !!unsavedCount || !!preview.error || preview.isFetching} onClick={startUpdate}><Icon name="download" size={13} aria-hidden="true" />更新工作副本</button></div>
         </aside>}
       </div>}
     </section></DockRegion>

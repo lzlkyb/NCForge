@@ -115,6 +115,7 @@ describe("快速导航浮层的查询状态", () => {
     openPalette("file", phrase);
     act(() => root.render(<QuickPalette activeTab="files" onNavigate={vi.fn()} />));
     await flush();
+    expect(container.querySelector('[data-group="文件"] svg.wb-workspace-icon[aria-hidden="true"]')).not.toBeNull();
     const input = container.querySelector("input")!;
     act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });

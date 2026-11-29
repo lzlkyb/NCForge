@@ -10,6 +10,7 @@ import { toast } from "../ui/toast";
 import { copyText } from "../../lib/utils";
 import { FavStar, TableRow } from "./ConnTableRow";
 import { rankDbObjects } from "../../lib/dbObjectRanking";
+import { DB_SCHEMA, DB_TABLE, DB_VIEW, objectSpec, type IconSpec } from "../../lib/iconTone";
 
 /** 真实库里上万张表是常态，一次全铺会让侧栏卡死：每组只渲染前 N 条，靠筛选收敛。 */
 const LIMIT = 200;
@@ -18,15 +19,18 @@ const NO_NAMES: Record<string, string> = {};
 /**
  * 非表对象的分组。`PACKAGE BODY` / `TYPE BODY` 不单列——点开同名 PACKAGE 时，
  * 源码页会把规范与实现按 `user_source.type` 分成两段一起显示。
+ *
+ * 图标与色相一律走 `lib/iconTone.ts`（唯一真源）：改造前这里过程/函数都是 `file`、
+ * 触发器/序列都是 `activity`，用户只能靠名字猜类型。
  */
-const OBJ_GROUPS: { label: string; types: string[]; icon: "package" | "file" | "activity" | "external" }[] = [
-  { label: "包", types: ["PACKAGE"], icon: "package" },
-  { label: "过程", types: ["PROCEDURE"], icon: "file" },
-  { label: "函数", types: ["FUNCTION"], icon: "file" },
-  { label: "触发器", types: ["TRIGGER"], icon: "activity" },
-  { label: "序列", types: ["SEQUENCE"], icon: "activity" },
-  { label: "同义词", types: ["SYNONYM"], icon: "external" },
-  { label: "类型", types: ["TYPE"], icon: "package" },
+const OBJ_GROUPS: { label: string; types: string[]; spec: IconSpec }[] = [
+  { label: "包", types: ["PACKAGE"], spec: objectSpec("PACKAGE") },
+  { label: "过程", types: ["PROCEDURE"], spec: objectSpec("PROCEDURE") },
+  { label: "函数", types: ["FUNCTION"], spec: objectSpec("FUNCTION") },
+  { label: "触发器", types: ["TRIGGER"], spec: objectSpec("TRIGGER") },
+  { label: "序列", types: ["SEQUENCE"], spec: objectSpec("SEQUENCE") },
+  { label: "同义词", types: ["SYNONYM"], spec: objectSpec("SYNONYM") },
+  { label: "类型", types: ["TYPE"], spec: objectSpec("TYPE") },
 ];
 
 /** 一个已连上的连接下面的对象：收藏 / 表 / 视图。展开表看字段。 */
@@ -126,9 +130,9 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
     });
   };
 
-  const sections: { key: string; label: string; list: TableInfo[] }[] = [
-    { key: "TABLE", label: "表", list: matched.filter((t) => t.kind === "TABLE") },
-    { key: "VIEW", label: "视图", list: matched.filter((t) => t.kind === "VIEW") },
+  const sections: { key: string; label: string; list: TableInfo[]; spec: IconSpec }[] = [
+    { key: "TABLE", label: "表", list: matched.filter((t) => t.kind === "TABLE"), spec: DB_TABLE },
+    { key: "VIEW", label: "视图", list: matched.filter((t) => t.kind === "VIEW"), spec: DB_VIEW },
   ];
 
   return (
@@ -136,6 +140,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
       {rt.status === "connected" && (
         <div className="dbx-tree-note" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           {/* 树是按当前 schema 过滤的：把名字写出来，否则用户看到「表少了一半」不知道是被过滤了 */}
+          <Icon name={DB_SCHEMA.icon} tone={DB_SCHEMA.tone} size={12} />
           <span className="dbx-schema-tag" title="左栏的表 / 视图 / 包都按这个 schema 过滤；写 SQL 时它就是默认前缀">
             {schema || "登录账号"}
           </span>
@@ -151,6 +156,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
           <div key={s.key}>
             <button type="button" className="dbx-sgroup" onClick={() => setGroups({ ...groups, [s.key]: !groups[s.key] })}>
               <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={11} />
+              <Icon name={s.spec.icon} tone={s.spec.tone} size={12} />
               {s.label}
               <span className="dbx-cnt">{thousands(s.list.length)}</span>
             </button>
@@ -187,6 +193,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
                 <div className="dbx-tree-note" style={{ paddingLeft: 14 }}>{g.label} · {g.list.length}</div>
                 {g.list.slice(0, LIMIT).map((o) => {
                   const fav = isFav("object", o.name, o.type);
+                  const spec = objectSpec(o.type);
                   return (
                     <button
                       key={`${o.type}:${o.name}`}
@@ -207,7 +214,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
                         objMenu(o, r.left + 12, r.bottom);
                       }}
                     >
-                      <Icon name={g.icon} size={12} />
+                      <Icon name={spec.icon} tone={spec.tone} size={12} />
                       <span className="nm">{o.name.toLowerCase()}</span>
                       {o.status === "INVALID" && <span className="ty">失效</span>}
                       <FavStar

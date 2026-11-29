@@ -58,14 +58,14 @@ export function LayoutMenu({ activeTool = "files", editorActions, readingActions
         {readingActions && <><p className="wb-menu-caption">阅读布局</p>{readingActions(close)}<div className="wb-menu-separator" role="separator" /></>}
         {WORKBENCH_MODES.map(mode => <MenuItem key={mode.id} label={mode.label} disabled={restoring} active={layout.mode === mode.id} trailing={check(layout.mode === mode.id)}
           onClick={() => { close(); selectWorkbenchLayout(mode.id); if (activeTool !== "files") navigate("files"); }} />)}
-        <MenuItem label={layout.locked ? "解除布局锁定" : "锁定当前布局"} active={layout.locked} trailing={check(layout.locked)} onClick={() => { close(); updateWorkbenchLayout({ locked: !layout.locked }); }} />
-        <MenuItem label="恢复默认布局" disabled={restoring} onClick={() => { close(); restoreWorkbenchLayout(); if (activeTool !== "files") navigate("files"); }} />
+        <MenuItem label={layout.locked ? "解除布局锁定" : "锁定当前布局"} icon="lock" active={layout.locked} trailing={check(layout.locked)} onClick={() => { close(); updateWorkbenchLayout({ locked: !layout.locked }); }} />
+        <MenuItem label="恢复默认布局" icon="rollback" disabled={restoring} onClick={() => { close(); restoreWorkbenchLayout(); if (activeTool !== "files") navigate("files"); }} />
         <div className="wb-menu-separator" role="separator" />
-        {activeTool !== "logs" && <MenuItem label={activeTool === "settings" ? "设置分类" : "资源侧栏"} active={sideOpen} trailing={check(sideOpen)} onClick={() => { close(); toggleSide(); }} />}
-        <MenuItem label="展开主导航" active={railExpanded} trailing={check(railExpanded)} onClick={() => { close(); toggleRail(); }} />
-        <MenuItem label={activeTool === "files" ? "底部面板" : "代码底部面板"} disabled={restoring} active={panelOpen} trailing={check(panelOpen)} onClick={() => { close(); setSession({ panelOpen: (v) => !v }); if (activeTool !== "files") navigate("files"); }} />
+        {activeTool !== "logs" && <MenuItem label={activeTool === "settings" ? "设置分类" : "资源侧栏"} icon="panel" active={sideOpen} trailing={check(sideOpen)} onClick={() => { close(); toggleSide(); }} />}
+        <MenuItem label="展开主导航" icon="layoutRows" active={railExpanded} trailing={check(railExpanded)} onClick={() => { close(); toggleRail(); }} />
+        <MenuItem label={activeTool === "files" ? "底部面板" : "代码底部面板"} icon="terminal" disabled={restoring} active={panelOpen} trailing={check(panelOpen)} onClick={() => { close(); setSession({ panelOpen: (v) => !v }); if (activeTool !== "files") navigate("files"); }} />
         {!editorActions && <><div className="wb-menu-separator" role="separator" />
-        <MenuItem label={splitPath ? "关闭代码分屏" : "代码左右分屏"} disabled={!split} onClick={() => { close(); split?.run(); if (activeTool !== "files") navigate("files"); }} /></>}
+        <MenuItem label={splitPath ? "关闭代码分屏" : "代码左右分屏"} icon="columns" disabled={!split} onClick={() => { close(); split?.run(); if (activeTool !== "files") navigate("files"); }} /></>}
       </>;
     }}
   </Menu>;

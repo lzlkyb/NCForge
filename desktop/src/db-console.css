@@ -17,23 +17,17 @@
   --dbx-h-bar: 36px;
   --dbx-h-tab: 36px;
   --dbx-fav: 45 93% 47%;
-  --dbx-band: color-mix(in srgb, var(--color-card) 45%, var(--color-border));
-  --dbx-command: color-mix(in srgb, var(--color-card) 69%, var(--color-border));
-  --dbx-grid-header: color-mix(in srgb, var(--color-card) 48%, var(--color-border));
-  --dbx-grid-gutter: color-mix(in srgb, var(--color-card) 70%, var(--color-border));
-  --dbx-seam: color-mix(in srgb, var(--color-border) 78%, var(--color-foreground));
-  --dbx-grid-rule: color-mix(in srgb, var(--color-card) 27%, var(--color-border));
-  --dbx-grid-stripe: color-mix(in srgb, var(--color-card) 80%, var(--color-border));
-}
-
-.dark {
-  --dbx-band: color-mix(in srgb, var(--color-card) 57%, var(--color-border));
-  --dbx-command: color-mix(in srgb, var(--color-card) 80%, var(--color-border));
-  --dbx-grid-header: color-mix(in srgb, var(--color-card) 61%, var(--color-border));
-  --dbx-grid-gutter: color-mix(in srgb, var(--color-card) 72%, var(--color-border));
-  --dbx-seam: color-mix(in srgb, var(--color-border) 89%, var(--color-foreground));
-  --dbx-grid-rule: var(--color-border);
-  --dbx-grid-stripe: color-mix(in srgb, var(--color-card) 86%, var(--color-border));
+  /* 2026-11-29 收编：原来这 7 个全是 `color-mix(card N%, border)`，问题不在数值而在**方向**：
+     浅色下 card 比 border 亮、深色下 card 比 border 暗，同一个 mix 在两边得到相反的语义，
+     深色的 --dbx-grid-rule 干脆直接等于 border，于是单元格线与面板外框等重、表格溶成网格纸。
+     现在一律引用表面/边框三档，明暗自动跟随，不再需要 .dark 里那 7 条覆盖。 */
+  --dbx-band: hsl(var(--surface-3));
+  --dbx-command: hsl(var(--surface-4));
+  --dbx-grid-header: hsl(var(--surface-3));
+  --dbx-grid-gutter: hsl(var(--surface-3));
+  --dbx-seam: hsl(var(--border));
+  --dbx-grid-rule: hsl(var(--border-subtle));
+  --dbx-grid-stripe: color-mix(in srgb, var(--color-card) 60%, var(--color-muted));
 }
 
 /* ── 环境色 ── */
@@ -351,7 +345,7 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-splitbar {
   position:relative; height:calc(2 * var(--gap-control)); flex:none; cursor:row-resize; touch-action:none;
   background:var(--dbx-command);
-  --dbx-split-line:var(--dbx-seam);
+  --dbx-split-line:transparent;
   --dbx-split-grip:var(--color-muted-foreground);
 }
 .dbx-splitbar::before, .dbx-splitbar::after { content:""; position:absolute; top:50%; pointer-events:none; }
@@ -464,12 +458,15 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-conn-color[data-on] { box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 3px hsl(var(--foreground) / .55); }
 .dbx-conn-color-none { height: 22px; padding: 0 8px; border-radius: var(--r-control); border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-meta); }
 .dbx-conn-color-none[data-on] { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
-.dbx-sgroup { font-size: var(--dbx-fs-meta); font-weight: 600; color: hsl(var(--muted-foreground)); padding: 6px 6px 2px; display: flex; align-items: center; gap: 4px; width: 100%; text-align: left; }
+/* 分组标题与正文同号（13px）：原来 12px 比正文还小，12 vs 13 只差 7.7%，
+   按 DESIGN.md R4「差异 <15% 不构成层级」等于同尺寸却更小，读起来像「标题被压扁」。
+   层级改由字重 + 字色承担（600 + muted-foreground）。 */
+.dbx-sgroup { font-size: var(--dbx-fs-body); font-weight: 600; color: hsl(var(--muted-foreground)); padding: 6px 6px 2px; display: flex; align-items: center; gap: 4px; width: 100%; text-align: left; }
 .dbx-trow { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--dbx-h-icon); border-radius: var(--r-control); padding-right: 6px; white-space: nowrap; text-align: left; }
 .dbx-trow:hover { background: hsl(var(--secondary) / .7); }
 .dbx-trow[data-active] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
 .dbx-trow .nm { overflow: hidden; text-overflow: ellipsis; }
-.dbx-trow .zh { color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-meta); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dbx-trow .zh { color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-body); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dbx-trow .ty { margin-left: auto; color: hsl(var(--muted-foreground)); font: 11px var(--font-mono); flex-shrink: 0; }
 /* 行内星标：未收藏只在悬停 / 键盘聚焦时出现，已收藏常驻；已收藏的星形填色 */
 .dbx-favbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; border-radius: var(--r-control); color: hsl(var(--muted-foreground)); opacity: 0; flex-shrink: 0; }

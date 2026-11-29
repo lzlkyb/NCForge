@@ -86,9 +86,12 @@ describe("工作台任务布局", () => {
     // 常驻页签收敛为问题 / 改动 / 运行；运行内部切编译、服务、调试和测试。
     expect(host.querySelectorAll('[role="tab"]')).toHaveLength(3);
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="更多底部工具"]')!.click());
+    const todo = [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "待办")!;
+    const menuGlyph = todo.querySelector('svg[aria-hidden="true"] path')?.getAttribute("d");
+    expect(menuGlyph).toBeTruthy();
     const pin = [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.getAttribute("aria-label") === "固定待办")!;
     act(() => pin.click()); expect(getWorkbenchLayout().pinned).toEqual(["todo"]);
-    expect(host.querySelector("#wb-ptab-todo")).not.toBeNull();
+    expect(host.querySelector("#wb-ptab-todo svg path")?.getAttribute("d")).toBe(menuGlyph);
     act(() => root.render(<PanelTabs tab="todo" onTab={selected} errors={0} paused={false} />));
     act(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.getAttribute("aria-label") === "取消固定待办")!.click());
     expect(host.querySelector("#wb-ptab-todo")).not.toBeNull();

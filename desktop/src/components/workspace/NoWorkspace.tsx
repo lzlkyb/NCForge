@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { useOperations } from "../../lib/operations";
 import { Button } from "../ui/button";
-import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/icon";
+import { requestSettingsSection } from "../../lib/settingsJump";
 import { pickFolder, pickFolderError } from "../../lib/folderPicker";
 import { baseName } from "../../lib/workspace";
 
@@ -59,42 +59,48 @@ export function NoWorkspace({
   };
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4">
-      <EmptyState
-        icon="folder"
-        description="还没有打开工程目录。用系统文件夹选择器挑 NC 二开工程的根目录（如 newar 所在的路径）。"
-        className="w-full max-w-[420px] px-4 py-10"
-        action={
-          <div className="flex w-full max-w-[360px] flex-col gap-1.5">
+    <div className="wb-start">
+      <div className="wb-start-content">
+        <section className="wb-start-panel" aria-label="打开工作区">
+          <span className="wb-start-mark" aria-hidden="true"><Icon name="folder" size={26} /></span>
+          <h2>打开工作区</h2>
+          <p>选择 NC 二开工程的根目录，开始浏览代码和项目资源。</p>
+          <div className="wb-start-actions">
             <Button
               disabled={switching}
               isLoading={switching}
               loadingText="切换中"
               onClick={() => void choose()}
             >
-              <Icon name="folder" size={13} />
+              <Icon name="folder" size={15} />
               选择工程目录…
             </Button>
-            {error && (
-              <div id="wb-root-error" role="alert" className="wb-root-error">
-                {error}
-              </div>
-            )}
+            <Button variant="outline" disabled={switching} onClick={() => {
+              requestSettingsSection("NC 安装与检测");
+              window.dispatchEvent(new CustomEvent("ncforge-navigate", { detail: "settings" }));
+            }}>
+              <Icon name="sliders" size={14} />配置 NC 环境
+            </Button>
           </div>
-        }
-      />
-      {recents.length > 0 && (
-        <div className="wb-root-recent wb-root-recent-empty">
-          <span className="wb-root-recent-label">最近打开</span>
-          {recents.map((p) => (
-            <button key={p} type="button" className="wb-root-recent-item" title={p}
-              disabled={switching} onClick={() => void run(p)}>
-              <span className="wb-root-recent-name">{baseName(p)}</span>
-              <span className="wb-root-recent-path">{p}</span>
-            </button>
-          ))}
-        </div>
-      )}
+          {error && <div id="wb-root-error" role="alert" className="wb-root-error">{error}</div>}
+        </section>
+        {recents.length > 0 && (
+          <section className="wb-root-recent" aria-label="最近工作区">
+            <h3 className="wb-empty-h">最近工作区</h3>
+            {recents.map((p) => (
+              <button key={p} type="button" className="wb-root-recent-item" title={p}
+                disabled={switching} onClick={() => void run(p)}>
+                <Icon name="folder" size={17} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="wb-root-recent-name">{baseName(p)}</span>
+                  <span className="wb-root-recent-path">{p}</span>
+                </span>
+                <Icon name="chevronRight" size={14} aria-hidden="true" />
+              </button>
+            ))}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

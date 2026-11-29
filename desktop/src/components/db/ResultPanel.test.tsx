@@ -390,7 +390,7 @@ describe("结果页带出子表明细", () => {
 });
 
 /**
- * 写回预览与「+ 新增行」（结果页）。
+ * 写回预览与「新增行」（结果页）。
  *
  * hook 内部逻辑在 useResultSetEdit.test.tsx；这里钉装配：入口出不出现、
  * 点「写回」开的是预览弹窗而不是直接执行、提交才调 save。
@@ -444,25 +444,26 @@ describe("结果页写回预览与新增行", () => {
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
   });
 
-  it("「+ 新增行」只在可编辑时出现，点了交给 hook 造草稿行", async () => {
+  it("「新增行」只在可编辑时出现，点了交给 hook 造草稿行", async () => {
     const addRow = vi.fn();
     editMock.useResultSetEdit.mockReturnValue({ ...idleEdit([[1, "a"]]), edit: editable(), addRow });
     const result = entry({ sql: "select * from bd_material", columns: cols, rows: [[1, "a"]] });
     await act(async () => root.render(<ResultPanel tab={tabWith(result)} height={300} />));
     await flush();
 
-    const add = buttonIn(host, "+ 新增行")!;
+    const add = buttonIn(host, "新增行")!;
     expect(add).toBeTruthy();
+    expect(add.querySelector('svg[aria-hidden="true"] path')).not.toBeNull();
     await act(async () => add.click());
     expect(addRow).toHaveBeenCalledTimes(1);
   });
 
-  it("只读结果没有「+ 新增行」，也没有写回条", async () => {
+  it("只读结果没有「新增行」，也没有写回条", async () => {
     editMock.useResultSetEdit.mockReturnValue(idleEdit([[1, "a"]]));
     const result = entry({ sql: "select * from bd_material", columns: cols, rows: [[1, "a"]] });
     await act(async () => root.render(<ResultPanel tab={tabWith(result)} height={300} />));
     await flush();
-    expect(buttonIn(host, "+ 新增行")).toBeUndefined();
+    expect(buttonIn(host, "新增行")).toBeUndefined();
     expect(host.querySelector(".dbx-writeback-bar")).toBeNull();
   });
 });

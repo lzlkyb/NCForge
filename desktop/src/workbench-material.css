@@ -2,14 +2,18 @@
 :is(html[data-ui-style], .settings-appearance-preview) {
   /* 圆角档位（含材质层独有的面/面板圆角）已上收到 index.css「几何档位矩阵」（单一真源）。 */
   --material-gutter: 4px;
-  --material-shell: hsl(220 10% 94%); --material-shell-light: none;
-  --material-resource: hsl(220 12% 97%); --material-seam: hsl(220 9% 82% / .65);
+  /* 2026-11-29 接线：材质层原来是**第二套硬编码表面**（hsl(220 10% 94%) 等），
+     外壳、顶栏、资源树全走这里，于是 index.css 改 --surface-* 完全不起作用 ——
+     深色实测 S=9.9% 的中性灰就出在这。现在一律转发表面令牌，改配色只需动 5 个值。
+     浅色层序（下沉→上浮）：外壳 surface-1 < 画布 surface-0 < 内容 card。 */
+  --material-shell: hsl(var(--surface-1)); --material-shell-light: none;
+  --material-resource: hsl(var(--surface-0)); --material-seam: hsl(var(--border));
   --material-chrome: var(--material-shell); --material-header-edge: inset 0 -1px var(--material-seam);
   --material-rail-edge: none; --material-sidebar: var(--material-resource);
   --material-sidebar-edge: inset -1px 0 var(--material-seam); --material-drawer: hsl(var(--card));
   --material-status: var(--material-resource); --material-workspace: hsl(var(--card)); --material-layout: var(--material-resource);
-  --material-search: hsl(var(--foreground) / .045); --material-search-edge: none;
-  --material-reading-hsl: 0 0% 100%;
+  --material-search: hsl(var(--card)); --material-search-edge: inset 0 0 0 1px hsl(var(--input));
+  --material-reading-hsl: var(--surface-2);
   --material-floating: hsl(var(--popover)); --material-blur: none;
   --material-sheen: inset 0 1px 0 rgb(255 255 255 / .85);
   --material-edge: hsl(var(--border)); --material-scrim: rgb(25 32 45 / .14);
@@ -18,12 +22,17 @@
   --forge-card-radius: var(--r-card);
 }
 :is(html.dark[data-ui-style], .settings-appearance-preview[data-theme="dark"]) {
-  --material-reading-hsl: 213.33 12.33% 14.31%;
-  --material-shell: hsl(225 9% 14%); --material-resource: hsl(225 8% 17%);
-  --material-seam: hsl(220 10% 29% / .72);
+  /* 深色层序反过来（上浮）：外壳 surface-0 10.6 < 资源 surface-1 12.4 < 内容 surface-2 14.6。
+     浅色像纸叠纸（外壳沉、纸面浮），深色像屏幕发光（越靠内容越亮）—— 两者物理隐喻不同，
+     所以同一个 --material-shell 在明暗各指一档，而不是共用同一序号。 */
+  --material-reading-hsl: var(--surface-2);
+  --material-shell: hsl(var(--surface-0)); --material-resource: hsl(var(--surface-1));
+  --material-seam: hsl(var(--border));
   --material-sheen: inset 0 1px 0 rgb(255 255 255 / .07); --material-scrim: rgb(0 0 0 / .22);
   --material-depth: var(--material-sheen), 0 5px 16px rgb(0 0 0 / .28), 0 22px 60px rgb(0 0 0 / .4);
-  --material-pane-depth: 0 3px 14px rgb(0 0 0 / .16);
+  /* 内容面板也加顶部反光：深色下阴影几乎不可见（黑叠黑），面板「浮起」只能靠
+     顶边那 1px 高光 + 与底面的明度差。只给外壳加会留下「外壳立体、内容扁」的割裂感。 */
+  --material-pane-depth: inset 0 1px 0 rgb(255 255 255 / .045), 0 3px 14px rgb(0 0 0 / .16);
 }
 /* Reading, navigation and transient surfaces use the same palette at rest and in Settings. */
 :is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
@@ -83,6 +92,14 @@ html[data-ui-style] .app-shell {
 }
 html[data-ui-style] .app-shell .app-header { background: var(--material-chrome); box-shadow: var(--material-header-edge); }
 html[data-ui-style] .app-shell .app-side { background: var(--material-chrome); box-shadow: var(--material-rail-edge); }
+/* 主导航的当前页比正文选区更明确；局部令牌同时供静态按钮与移动指示块使用。 */
+@media (forced-colors: none) {
+  html[data-ui-style] .app-side {
+    --selection-bg: var(--primary);
+    --selection-fg: var(--primary-foreground);
+  }
+  html[data-ui-style] .app-side-item[aria-current="page"] .app-side-icon { color: inherit; }
+}
 html[data-ui-style] .app-shell .wb-status { background: transparent; box-shadow: none; }
 html[data-ui-style] .app-shell .app-body { background: transparent; }
 /* One perimeter includes resources, document, bottom panels and the status bar on every page. */
@@ -107,8 +124,13 @@ html[data-ui-style] .app-shell .wb-root .wb-tree {
   background: var(--material-sidebar); box-shadow: var(--material-sidebar-edge); overflow: hidden;contain:strict;
 }
 html[data-ui-style] .app-shell .wb-root[data-tool="db"] .wb-tree:has(.dbx-side) {
-  background: var(--dbx-command);
   border-inline-end: 1px solid var(--dbx-seam);
+}
+html[data-ui-style="classic"] .app-shell .wb-root[data-tool="db"] .wb-tree:has(.dbx-side) {
+  /* surface-3 而不是 --dbx-command(surface-4)：树是导航面，编辑器是阅读面，
+     两者差 2.4pt 已经够分（VS Code 侧栏与编辑器差 3pt）；用 surface-4 会差 5pt，
+     树像浮在内容上的一整块板。 */
+  background: hsl(var(--surface-3));
 }
 html[data-ui-style="glass"] .app-shell .wb-sidebar-host { background: transparent; }
 @media(min-width:641px) {
@@ -155,6 +177,11 @@ html[data-ui-style] .app-shell :is(.input, .dbx-inp, .wb-global-search, .wb-sett
 html[data-ui-style] .app-shell .wb-global-search {
   --material-control-fill: var(--material-search); --material-control-edge: var(--material-search-edge);
 }
+html[data-ui-style] .app-shell .wb-global-search:hover {
+  --material-control-fill: hsl(var(--card));
+  --material-control-edge: inset 0 0 0 1px hsl(var(--selection-marker));
+  color: hsl(var(--foreground));
+}
 html[data-ui-style] .app-shell .wb-tab { height: 30px; background: transparent; border-color: transparent; box-shadow: none; }
 html[data-ui-style] .app-shell .wb-tabs-scroll { gap: 4px; }
 html[data-ui-style] .dbx-doctab[data-active][class*="e-"]::before { display: none; }
@@ -182,6 +209,8 @@ html[data-ui-style] .dbx-res {
   border: 0; border-radius: 0;
   background: hsl(var(--card)); box-shadow: none; overflow: hidden;
 }
+/* Keep row counts and timing on the same reading surface as the result grid. */
+html[data-ui-style] .dbx-result-footer { --dbx-command: hsl(var(--card)); }
 /* Database document controls own their visible pane seams. */
 html[data-ui-style] .app-shell :is(.wb-crumb-row, .wb-panel, .wb-tree-heading, .app-side-foot, .wb-settings-commandbar) { border-color: transparent; }
 html[data-ui-style] :is(.dbx-tool-divider, .wb-header-divider) { background: transparent; }
@@ -201,7 +230,7 @@ html[data-ui-style] .app-shell :is(.wb-resize-x, .wb-resize-y):is(:hover, :focus
 }
 html[data-ui-style] .wb-settings-commandbar { background: transparent; }
 html[data-ui-style] .wb-settings-body .srow { border-color: transparent; }
-html[data-ui-style] .wb-settings-body :is(.settings-group, .settings-section-block) { border-color: transparent; }
+html[data-ui-style] .wb-settings-body :is(.settings-group, .settings-section-block) { border-color: hsl(var(--border-subtle)); }
 html[data-ui-style] .app-shell .settings-choice { background: hsl(var(--muted)); border-color: transparent; border-radius: var(--r-control); box-shadow: none; }
 html[data-ui-style] .settings-choice button { border-radius: calc(var(--r-control) - 3px); }
 html[data-ui-style] .settings-appearance-preview .appearance-preview-window {
@@ -229,6 +258,13 @@ html[data-ui-style] .app-shell .meta-splitter::after { top: calc(50% - 15px); bo
 html[data-ui-style] .app-shell .meta-splitter.is-horizontal::after { top: 2px; left: calc(50% - 15px); width: 30px; height: 2px; }
 html[data-ui-style] .app-shell .meta-splitter:is(:hover, :focus-visible)::after { opacity: 1; }
 html[data-ui-style] .app-shell .meta-document-tab { border-color: transparent; }
+/* 高密度资源区用同一层淡底标明控制区，树行、表格和日志正文保留原有行高。 */
+html[data-ui-style] .app-shell :is(.wb-code-tree-title, .vc-chg-top, .dbx-side-head, .meta-side-head, .lg-detail-head) {
+  background:hsl(var(--selection-marker) / .065);
+}
+html[data-ui-style] .app-shell :is(.wb-settings-search input, .dbx-side-filter, .meta-search input)::placeholder {
+  color:hsl(var(--muted-foreground)); opacity:1;
+}
 html[data-ui-style] .app-shell .meta-panel.is-drawer { background: hsl(var(--card)); border-radius: var(--r-pane); box-shadow: var(--material-depth); overflow: hidden; }
 html[data-ui-style] .app-shell .meta-panel.is-drawer :is(.meta-side, .meta-drawer-head) { background: hsl(var(--card)); border-color: transparent; }
 /* All transient surfaces share one material; reading surfaces never inherit blur. */

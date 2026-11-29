@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EmptyEditor } from "./EmptyEditor";
 import { recordRecent } from "../../lib/recentFiles";
+import { fileFormat } from "../../lib/fileFormats";
 
 const h = vi.hoisted(() => ({ openPalette: vi.fn() }));
 vi.mock("../../lib/paletteStore", () => ({ openPalette: h.openPalette }));
@@ -24,6 +25,7 @@ it("最近文件仍按工程隔离并保持最近顺序，点击传递完整路�
   const files = Array.from(host.querySelectorAll<HTMLButtonElement>('.wb-empty-file'));
   expect(files).toHaveLength(5);
   expect(files[0].textContent).toContain("File5.java");
+  expect(files[0].querySelector("svg")?.getAttribute("data-tone")).toBe(fileFormat(files[0].title).tone);
   expect(files[0].textContent).toContain("src\\目录");
   expect(host.textContent).not.toContain("Other.java");
   expect(host.textContent).not.toContain("File0.java");
@@ -40,4 +42,8 @@ it("没有最近文件时保留明确引导、打开入口和完整快捷键", (
   expect(host.querySelector('[aria-label="编辑器快捷键"]')?.textContent).toContain("全工程搜索");
   act(() => host.querySelector<HTMLButtonElement>('.wb-empty-go')!.click());
   expect(h.openPalette).toHaveBeenCalledExactlyOnceWith("file");
+  for (const button of host.querySelectorAll<HTMLButtonElement>("button.wb-empty-key")) {
+    act(() => button.click());
+  }
+  expect(h.openPalette.mock.calls.map(([mode]) => mode)).toEqual(["file", "search", "type", "cmd"]);
 });

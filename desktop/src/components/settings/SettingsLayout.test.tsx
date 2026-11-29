@@ -31,7 +31,7 @@ afterEach(async () => {
 async function render(): Promise<ReactElement> {
   const el = <SettingsLayout sections={[
     { label: "外观与常规", aliases: ["外观", "常规"], group: "工作台", content: <SettingsRow id="density" label="界面密度" keywords={["density"]} valueText="标准" control={<button>标准</button>} /> },
-    { label: "编辑器", group: "工作台", content: <>
+    { label: "编辑器", icon: "code", group: "工作台", content: <>
       <SettingsRow id="font" label="字体" keywords={["font"]} valueText="默认字体" control={<input aria-label="字体草稿" defaultValue="" />} />
       <SettingsGroup title="保存" summary="自动保存关"><ToggleRow id="autosave" label="自动保存" checked={false} onChange={() => {}} /></SettingsGroup>
     </> },
@@ -71,6 +71,7 @@ describe("设置中心搜索与导航", () => {
     expect(visiblePage()?.dataset.settingsSection).toBe("外观与常规");
     await scroll(menu, { deltaY: 20 });
     expect(visiblePage()?.dataset.settingsSection).toBe("编辑器");
+    expect(menu.querySelector('[aria-current="page"] svg[aria-hidden="true"]:not([data-tone])')).not.toBeNull();
     await scroll(menu, { deltaY: 1, deltaMode: 1 });
     await scroll(menu, { deltaY: 120 });
     expect(visiblePage()?.dataset.settingsSection).toBe("关于");

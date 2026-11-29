@@ -33,7 +33,7 @@ export function RevisionPatchPreview({ root, repositoryPath, entry, onClose }: {
     </div>
     <div className="vc-commit-foot">
       {!!mixed.length && <label><input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)}/> 已核对混改</label>}
-      <button type="button" className="vc-btn vc-btn-primary" disabled={!rows.length || (!!mixed.length && !checked)} onClick={() => void copy()}>复制版本清单</button>
+      <button type="button" className="vc-btn vc-btn-primary" disabled={!rows.length || (!!mixed.length && !checked)} onClick={() => void copy()}><Icon name="copy" size={13} aria-hidden="true" />复制版本清单</button>
     </div>
   </aside>;
 }

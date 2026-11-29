@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import { Icon, type IconName } from "../ui/icon";
+import { Icon } from "../ui/icon";
+import { DB_TABLE, objectSpec, type IconSpec } from "../../lib/iconTone";
 import { ContextMenu, type ContextMenuItem } from "../workspace/ContextMenu";
 import { EnvDot } from "./EnvChips";
 import { dbApi } from "../../lib/dbApi";
@@ -17,15 +18,9 @@ import { toast } from "../ui/toast";
 
 const OPEN_KEY = "ncforge-db-fav-open";
 
-const OBJECT_ICON: Record<string, IconName> = {
-  PACKAGE: "package",
-  PROCEDURE: "file",
-  FUNCTION: "file",
-  TRIGGER: "activity",
-  SEQUENCE: "activity",
-  SYNONYM: "external",
-  TYPE: "package",
-};
+/** 收藏行的图标与色相走 `lib/iconTone.ts`：改造前这里又抄了一份 `PROCEDURE: "file"`，
+ *  与 `ConnObjects` 那份漂移时没人会发现。表收藏不记 kind，一律按「表」给绿色网格。 */
+const favoriteSpec = (f: FavoriteItem): IconSpec => (f.kind === "table" ? DB_TABLE : objectSpec(f.otype));
 
 /** 失效判断要对象清单；ConnObjects 展开时才拉，收藏区不能等它，按连接单独取一份。
  *  不做跨刷新缓存：DDL / 重连之后清单会变，缓存留着只会让失效标记一直停在旧结论。 */
@@ -193,6 +188,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
           const conn = byId.get(f.connId)!;
           const isStale = stale(f);
           const label = f.name.toLowerCase();
+          const spec = favoriteSpec(f);
           const title = `${label}${f.kind === "object" && f.otype ? ` · ${f.otype}` : ""}${isStale ? "（对象不存在）" : ""} · ${conn.name}（${conn.user}@${conn.url}）`;
           return (
             <button
@@ -217,7 +213,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
                 setMenu({ x: r.left + 12, y: r.bottom, items: menuItems(f) });
               }}
             >
-              <Icon name={f.kind === "table" ? "database" : (OBJECT_ICON[f.otype ?? ""] ?? "package")} size={12} />
+              <Icon name={spec.icon} tone={spec.tone} size={12} />
               <span className="nm">{label}</span>
               <span className="dbx-fav-conn">
                 <EnvDot env={conn.env} />

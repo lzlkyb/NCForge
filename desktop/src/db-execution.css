@@ -2,6 +2,8 @@
 .dbx-console .dbx-execution-bar {
   display:flex; align-items:center; flex-wrap:nowrap; gap:8px;
   min-height:var(--h-toolbar); padding:calc(var(--gap-control) / 2) var(--gap-control);
+  /* 分隔线占用底部留白的一像素，单行工具栏与密度档位对齐。 */
+  padding-bottom:calc(var(--gap-control) / 2 - 1px);
   border-bottom:1px solid var(--dbx-seam); background:var(--dbx-command);
   overflow:visible;
 }

@@ -84,6 +84,7 @@ const paths = {
     "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
   upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12",
+  relation: "M3 3h5v5H3zM16 9h5v5h-5zM16 17h5v5h-5zM8 5.5h4v14h4M12 11.5h4",
   terminal: "M4 17l6-6-6-6M12 19h8",
   // 对话气泡：CC 对话页（实验功能）的侧栏入口。不复用 sparkles——那个留给"助手消息头像"。
   message: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
@@ -133,16 +134,41 @@ const paths = {
   layoutRows: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 11h18",
   paintbrush:
     "M14.622 17.897l-10.68-2.913M18.376 2.622a1.2 1.2 0 1 1 3 3l-9.013 9.013a2.857 2.857 0 0 1-4.24.24l-1.39-1.39a2.857 2.857 0 0 1 .24-4.24z",
+  /* —— 数据库对象类别（2026-11-28 新增） ——
+     之前这些类别在复用一个泛化图标：过程/函数都用 file、触发器/序列都用 activity，
+     等于让用户从名字猜类型。形状必须能自证，颜色只是第二层线索（见 lib/iconTone.ts）。 */
+  // 表：2 列 × 3 行的网格（DBX 同款语义），刻意不用圆柱——圆柱是「库」不是「表」。
+  table: "M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14",
+  // 存储过程：脚本页 + 右下角执行三角。
+  procedure: "M15 3H5v18h10M15 3v4h4M8 11h5M8 15h3.5M16.5 15.5 21 18 16.5 20.5z",
+  // 函数：fx 字形。与过程的「页」区分开，函数是表达式不是过程体。
+  function: "M14 4c-2.5 0-3.5 1.2-3.5 3.5V17c0 2.3-1 3.5-3.5 3.5M7.5 9.5h6M15 9l6 7M21 9l-6 7",
+  // 触发器：闪电（事件驱动）。语义上比 activity 心电图准得多。
+  trigger: "M13 2 4 14h6l-1 8 9-12h-6z",
+  // 序列：编号列表。与同义词的「两个等价框」区分。
+  sequence: "M4 5h2M4 12h2M4 19h2M9 5h11M9 12h11M9 19h11",
+  // 同义词：两个等价命名框由线相连。
+  synonym: "M4 9h5v6H4zM15 9h5v6h-5zM9 12h6",
 };
 
 export type IconName = keyof typeof paths;
 
+/**
+ * 图标语义色档位。**不是「颜色选择器」**——只能从这里取，因为每个档位绑定了固定的
+ * 语义（见 `lib/iconTone.ts` 的映射表与 DESIGN.md R4.1）。
+ *
+ * 缺省不传 = `currentColor`，也就是维持 842 处调用现有的单色行为。
+ * 染色必须由调用方显式决定：工具栏 / 按钮 / 菜单**一律不传**，只有「对象类型图标」才传。
+ */
+export type IconTone = "blue" | "sky" | "teal" | "green" | "amber" | "violet" | "rose" | "slate";
+
 export function Icon({
   name,
   size = 16,
+  tone,
   className = "",
   ...props
-}: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
+}: { name: IconName; size?: number; tone?: IconTone } & SVGProps<SVGSVGElement>) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -155,6 +181,7 @@ export function Icon({
       strokeLinejoin="round"
       className={`ui-icon ${className}`}
       data-icon-size={size}
+      data-tone={tone}
       {...props}
     >
       <path d={paths[name]} />

@@ -45,7 +45,7 @@ const glyphs = {
 };
 
 export type WorkspaceGlyphName = keyof typeof glyphs;
-export type WorkspaceGlyphTone = "blue" | "teal" | "violet" | "amber" | "slate" | "green";
+export type WorkspaceGlyphTone = "blue" | "sky" | "teal" | "green" | "amber" | "violet" | "rose" | "slate";
 
 export function WorkspaceGlyph({ name, tone, size = 16, className = "" }: {
   name: WorkspaceGlyphName;

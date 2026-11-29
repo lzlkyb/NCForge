@@ -82,7 +82,8 @@ export const TreeDirRow = memo(function TreeDirRow({
       title={sourceRoot ? path : name}
     >
       <WorkspaceGlyph name="right" size={14} className="wb-row-icon wb-row-disclosure" />
-      <WorkspaceGlyph name={sourceRoot ? "source" : packageDir ? "package" : "folder"} tone={sourceRoot ? "teal" : "slate"} />
+      {/* 目录统一天蓝（DBX / Seti 口径），源码根用青以示区别；改造前是 slate，和普通文件挤在一起。 */}
+      <WorkspaceGlyph name={sourceRoot ? "source" : packageDir ? "package" : "folder"} tone={sourceRoot ? "teal" : "sky"} />
       <span className="wb-row-name" data-split={split > 0 || undefined}>
         {split > 0 ? <><span className="wb-row-prefix">{name.slice(0, split)}</span><span className="wb-row-tail">{name.slice(split)}</span></> : name}
       </span>

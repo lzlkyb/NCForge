@@ -14,6 +14,7 @@ import { ensureConnected } from "../../lib/dbConfirm";
 import { deleteConn, disconnectConn, duplicateConn, moveConn, newConsole, openDict, openTable, refreshMeta } from "../../lib/dbActions";
 import { defaultConnId, loadConns, openConnDialog, rtOf, showObjectFinder, useDbConns, useDbRt, useDbSelector } from "../../lib/dbStore";
 import { rankDbObjects } from "../../lib/dbObjectRanking";
+import { DB_CONN } from "../../lib/iconTone";
 
 /**
  * 侧栏：连接列表 + 已连上连接下的对象（收藏 / 表 / 视图）。
@@ -170,7 +171,6 @@ export const ConnTree = memo(function ConnTree() {
             icon="database"
             description="还没有数据库连接。可从 NC prop.xml 导入，或手动填写。"
             className="py-8"
-            bigIconSize={64}
             iconSize={22}
             action={
               <button type="button" className="dbx-btn" onClick={() => openConnDialog(null)}>
@@ -237,6 +237,7 @@ export const ConnTree = memo(function ConnTree() {
                       }}
                     >
                       <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} />
+                      <Icon name={DB_CONN.icon} tone={DB_CONN.tone} size={13} />
                       <span className="dbx-conn-label"><b>{c.name}</b><span className="u">{c.user}@{dbNameOf(c.url)}</span></span>
                       <span className="dbx-conn-env" data-prod={c.env === "prod" || undefined}>{ENV_LABEL[c.env]}</span>
                       <ConnectionStatus status={rt.status} />

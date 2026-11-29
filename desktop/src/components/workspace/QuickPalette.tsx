@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import "../../palette.css";
 import { Icon } from "../ui/icon";
+import { WorkspaceGlyph } from "./WorkspaceGlyph";
+import { fileFormat } from "../../lib/fileFormats";
 import type { PaletteMode } from "../../lib/keymap";
 import { requestOpenFile } from "../../lib/openFileRequest";
 import { requestSearchOpen } from "../../lib/searchOpenRequest";
@@ -253,17 +255,22 @@ function PaletteBody({ mode, initialQuery, activeTab, onNavigate, onExecute }: {
           )}
         </div>
         <div className="qp-list" id="qp-listbox" ref={listRef} role="listbox" aria-label="候选" aria-busy={loadState === "loading"}>
-          {items.map((it, i) => (
-            <div key={it.key} role="presentation">
-            {it.group && (i === 0 || items[i - 1]?.group !== it.group) && <div className="qp-group" aria-hidden="true">{it.group}</div>}
-            <div id={`qp-opt-${i}`} role="option" aria-label={it.group ? `${it.group} · ${it.title}${it.detail ? ` · ${it.detail}` : ""}` : undefined} aria-selected={i === sel} data-sel={i === sel} data-group={it.group} className="qp-li" onMouseMove={() => i !== sel && setSel(i)} onClick={() => runAt(i)}>
-              {it.kind ? <span className="qp-k" data-k={it.kind}>{it.kind}</span> : mode === "file" ? <Icon name={it.group === "正文" ? "search" : it.group === "命令" ? "terminal" : "file"} size={14} /> : null}
-              <span className="qp-title" title={it.title}><Marked text={it.title} ranges={it.ranges} /></span>
-              {it.badge && <span className="qp-badge">{it.badge}</span>}
-              {it.hint ? <kbd className="qp-h">{it.hint}</kbd> : <span className="qp-h" title={it.detail}>{it.detail}</span>}
-            </div>
-            </div>
-          ))}
+          {items.map((it, i) => {
+            const format = it.group === "文件" ? fileFormat(it.title) : undefined;
+            return (
+              <div key={it.key} role="presentation">
+                {it.group && (i === 0 || items[i - 1]?.group !== it.group) && <div className="qp-group" aria-hidden="true">{it.group}</div>}
+                <div id={`qp-opt-${i}`} role="option" aria-label={it.group ? `${it.group} · ${it.title}${it.detail ? ` · ${it.detail}` : ""}` : undefined} aria-selected={i === sel} data-sel={i === sel} data-group={it.group} className="qp-li" onMouseMove={() => i !== sel && setSel(i)} onClick={() => runAt(i)}>
+                  {format && <WorkspaceGlyph name={format.icon} tone={format.tone} />}
+                  {it.kind && <span className="qp-k" data-k={it.kind}>{it.kind}</span>}
+                  {!format && !it.kind && mode === "file" && <Icon name={it.group === "正文" ? "search" : it.group === "命令" ? "terminal" : "file"} size={14} />}
+                  <span className="qp-title" title={it.title}><Marked text={it.title} ranges={it.ranges} /></span>
+                  {it.badge && <span className="qp-badge">{it.badge}</span>}
+                  {it.hint ? <kbd className="qp-h">{it.hint}</kbd> : <span className="qp-h" title={it.detail}>{it.detail}</span>}
+                </div>
+              </div>
+            );
+          })}
         </div>
         </>}
         <div className="qp-foot">

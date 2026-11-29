@@ -149,10 +149,10 @@ afterEach(async () => {
 describe("文件页", () => {
   it("没有工作区时保留工作台框架与打开引导，不创建编辑器", async () => {
     await render();
-    expect(container.textContent).toContain("还没有打开工程目录");
+    expect(container.querySelector(".wb-start h2")?.textContent).toBe("打开工作区");
     expect(container.querySelector('[data-testid="editor-pane"]')).toBeNull();
     expect(container.querySelector(".wb-root")).toBeTruthy();
-    // 不再手填路径：只有「选择工程目录」按钮，没有输入框
+    // 工程路径仍由系统文件夹选择器提供。
     expect(container.querySelector("input")).toBeNull();
     expect(buttonByText("选择工程目录…")?.disabled).toBe(false);
   });

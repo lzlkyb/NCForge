@@ -119,17 +119,22 @@ export function DbTab() {
                         : "选一个连接开始写 SQL，或直接查数据字典。"
                   }
                   action={
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       {db.loadError ? (
                         <button type="button" className="dbx-btn pri" onClick={() => void loadConns()}>
                           <Icon name="refresh" size={12} />
                           重试读取连接
                         </button>
                       ) : db.conns.length === 0 ? (
-                        <button type="button" className="dbx-btn pri" onClick={() => openConnDialog(null)}>
-                          <Icon name="plus" size={12} />
-                          新建连接
-                        </button>
+                        <>
+                          <button type="button" className="dbx-btn pri" onClick={() => openConnDialog(null)}>
+                            <Icon name="plus" size={12} />
+                            新建连接
+                          </button>
+                          <button type="button" className="dbx-btn" onClick={() => openConnDialog(null, "prop")}>
+                            <Icon name="download" size={12} />从 prop.xml 导入
+                          </button>
+                        </>
                       ) : (
                         <>
                           <button type="button" className="dbx-btn pri" onClick={() => void newConsole()}>

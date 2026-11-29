@@ -4,6 +4,7 @@ import type { StaticStatus } from "../../lib/types";
 import { railAriaKey, railKeyLabel } from "../../lib/keymap";
 import { PAGES } from "../../lib/pages";
 import { Icon, type IconName } from "../ui/icon";
+import { pageTone } from "../../lib/iconTone";
 import { Collapse } from "../ui/Collapse";
 import { UpdateBadge } from "./UpdateBadge";
 import { UpdateRailItem } from "./UpdateRailItem";
@@ -129,7 +130,7 @@ function SideNavImpl({
             title={collapsed ? item.label : undefined}
             onClick={() => onNavigate(item.key)}
           >
-            <Icon name={item.icon} size={collapsed ? 19 : 16} className="app-side-icon" />
+            <Icon name={item.icon} tone={pageTone(item.key)} size={collapsed ? 19 : 16} className="app-side-icon" />
             <span className="app-side-label">{collapsed && item.key === "svn" ? "版本" : collapsed && item.key === "logs" ? "日志" : item.label}</span>
           </button>
         ))}
@@ -149,7 +150,7 @@ function SideNavImpl({
               title={collapsed ? p.label : undefined}
               onClick={() => onNavigate(p.key)}
             >
-              <Icon name={p.icon} size={collapsed ? 19 : 16} className="app-side-icon" />
+              <Icon name={p.icon} tone={pageTone(p.key)} size={collapsed ? 19 : 16} className="app-side-icon" />
               <span className="app-side-label">{collapsed ? "日志" : p.label}</span>
             </button>
           ))}
@@ -174,7 +175,7 @@ function SideNavImpl({
             title={collapsed || unreadCount > 0 ? unreadCount > 0 ? "设置 · 查看本版新内容" : "设置" : undefined}
             onClick={() => onNavigate("settings")}
           >
-            <Icon name="settings" size={16} className="app-side-icon" />
+            <Icon name="settings" tone={pageTone("settings")} size={16} className="app-side-icon" />
             <span className="app-side-label">设置</span>
             {unreadCount > 0 && <span className="app-side-badge changelog-dot" aria-hidden="true" />}
           </button>

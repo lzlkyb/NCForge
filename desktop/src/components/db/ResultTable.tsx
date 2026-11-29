@@ -204,9 +204,9 @@ export function ResultTable({ columns, rows, meta, table, edit, blockedHint, zh,
             { label: "自适应列宽", icon: "fitColumns", onSelect: fitAll },
           ] });
         }}><Icon name="visibleColumns" size={14} /><span className="dbx-action-label">显示</span><Icon name="chevronDown" size={12} /></button>
-        {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"external",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
+        {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"relation",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
         {onRelated && (requery || !snapshot) && <button type="button" className="dbx-btn ghost" disabled={!sel || !!edit?.isDraftRow?.(sel.r)}
-          onClick={() => sel && onRelated(rows[sel.r])}>关联记录</button>}
+          onClick={() => sel && onRelated(rows[sel.r])}><Icon name="relation" size={13} aria-hidden="true" />关联记录</button>}
         <span className="dbx-sp" />
         {!snapshot && <span className="meta">{meta}</span>}
         {tools}

@@ -61,28 +61,32 @@
 /* 不可用时（如没有 manifest 的 NC 结构视图）要能看出点不了，而不是 hover 高亮后没反应 */
 .wb-icon-btn:disabled { opacity: var(--disabled-opacity, .62); cursor: not-allowed; }
 .wb-pane-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
-.wb-root-recent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px 8px;
-  font-size: 11.5px;
+.wb-start { display:flex; flex:1; min-width:0; min-height:0; overflow:auto; padding:clamp(12px,4%,44px); }
+/* Auto margins center short content but let the first action scroll into reach in a short pane. */
+.wb-start-content { width:min(100%,570px); margin:auto; }
+.wb-start-panel {
+  padding:clamp(20px,5%,36px); border:1px solid hsl(var(--border)); border-radius:var(--r-work);
+  background:linear-gradient(115deg,hsl(var(--selection-marker) / .11),transparent),hsl(var(--card));
+  box-shadow:var(--material-pane-depth);
 }
-.wb-root-recent-empty { padding: 0; max-width: 420px; justify-content: center; }
-.wb-root-recent-label { color: hsl(var(--muted-foreground)); flex-shrink: 0; }
+.wb-start-mark {
+  display:inline-grid; place-items:center; width:46px; height:46px; margin-bottom:18px;
+  border-radius:var(--r-card); color:hsl(var(--primary-foreground)); background:hsl(var(--primary));
+}
+.wb-start-panel h2 { font-size:var(--fs-h1); line-height:var(--lh-h1); font-weight:600; }
+.wb-start-panel p { margin-top:6px; font-size:13px; line-height:1.65; color:hsl(var(--muted-foreground)); }
+.wb-start-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+.wb-start-panel .wb-root-error { margin-top:12px; }
+.wb-root-recent { margin-top:24px; }
 .wb-root-recent-item {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: hsl(var(--secondary));
-  color: hsl(var(--foreground));
-  font-weight: 550;
+  display:flex; width:100%; min-width:0; align-items:center; gap:12px; padding:9px 12px;
+  border-radius:var(--r-control); color:hsl(var(--muted-foreground)); text-align:left;
 }
-.wb-root-recent-item:hover { background: hsl(var(--primary) / 0.14); color: hsl(var(--primary)); }
+.wb-root-recent-item:hover:enabled { background:hsl(var(--selection-hover)); color:hsl(var(--primary)); }
+.wb-root-recent-item:disabled { opacity:var(--disabled-opacity); }
+.wb-root-recent-name,.wb-root-recent-path { display:block; overflow-wrap:anywhere; }
+.wb-root-recent-name { font-size:13px; font-weight:500; color:hsl(var(--foreground)); }
+.wb-root-recent-path { font-size:12px; color:hsl(var(--muted-foreground)); }
 .wb-root-error {
   display: flex;
   gap: 6px;
@@ -147,30 +151,38 @@
   inset-inline-start: max(4px, calc(var(--wb-row-indent) - 29px));
 }
 .wb-row:hover { background: hsl(var(--secondary)); }
-.wb-row[data-selected] { background: hsl(var(--ring) / .10); }
+/* 选中底 10% → 16%：10% 叠在深色 card 上只差 1.5pt，键盘选中几乎看不见；
+   16% 既保留「品牌青」的身份，又比 hover 的中性 secondary 明显一层。 */
+.wb-row[data-selected] { background: hsl(var(--primary) / .16); }
 .wb-row[data-active] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); font-weight: 650; }
 .wb-tree-list:focus-visible .wb-row[data-selected],
 .wb-row[data-active][data-selected] { box-shadow: inset 0 0 0 1px hsl(var(--ring) / .60); }
 /* 工程行与普通行同构（Eclipse Package Explorer 口径）：不加粗、不另给行高、
    没有「当前」高亮——编译 / SVN 范围只在标题栏说明行（.wb-tree-scope）表达。 */
-/* 7.5：图标色由主题 token 派生。--foreground 在 .dark 翻转（深墨 ↔ 亮字），
-   故 color-mix 自动得到浅色深墨 / 深色亮字，不再需要第二份 .dark hex 块。 */
+/* 7.6（2026-11-28）：色相改为引用 index.css 的 `--icon-*` 语义令牌。
+   旧写法是 `color-mix(in srgb, hsl(var(--foreground)) 55%, <色相>)` —— 55% 前景墨色
+   把色相压成了灰，深色主题下前景还是亮字，两边都洗色。这就是「图标太素」的根因。
+   现在明暗两档的字面值只在 index.css 定义一份，这里只做 kebab 命名的转发。 */
 :root {
-  --wb-icon-blue:   color-mix(in srgb, hsl(var(--foreground)) 55%, hsl(216 58% 42%));
-  --wb-icon-teal:   color-mix(in srgb, hsl(var(--foreground)) 45%, hsl(var(--primary)));
-  --wb-icon-violet: color-mix(in srgb, hsl(var(--foreground)) 55%, hsl(270 36% 45%));
-  --wb-icon-amber:  color-mix(in srgb, hsl(var(--foreground)) 55%, hsl(27 70% 40%));
-  --wb-icon-slate:  color-mix(in srgb, hsl(var(--foreground)) 55%, hsl(210 24% 42%));
-  --wb-icon-green:  color-mix(in srgb, hsl(var(--foreground)) 55%, hsl(142 34% 38%));
+  --wb-icon-blue:   hsl(var(--icon-blue));
+  --wb-icon-sky:    hsl(var(--icon-sky));
+  --wb-icon-teal:   hsl(var(--icon-teal));
+  --wb-icon-violet: hsl(var(--icon-violet));
+  --wb-icon-amber:  hsl(var(--icon-amber));
+  --wb-icon-slate:  hsl(var(--icon-slate));
+  --wb-icon-green:  hsl(var(--icon-green));
+  --wb-icon-rose:   hsl(var(--icon-rose));
   --wb-icon-cut:    hsl(var(--card));
 }
 .wb-workspace-icon { display:block; flex:none; }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="blue"] { color:var(--wb-icon-blue); }
+:is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="sky"] { color:var(--wb-icon-sky); }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="teal"] { color:var(--wb-icon-teal); }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="violet"] { color:var(--wb-icon-violet); }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="amber"] { color:var(--wb-icon-amber); }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="slate"] { color:var(--wb-icon-slate); }
 :is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="green"] { color:var(--wb-icon-green); }
+:is(.wb-workspace-icon,.wb-tree-type-badge)[data-tone="rose"] { color:var(--wb-icon-rose); }
 .wb-file-disclosure {
   position:absolute; inset-block:0; inset-inline-start:max(2px, calc(var(--wb-row-indent) - 20px));
   width:18px; display:grid; place-items:center; border-radius:var(--r-control); color:hsl(var(--muted-foreground));
@@ -911,33 +923,31 @@ button.wb-status-chip:hover { background: hsl(var(--secondary)); color: hsl(var(
 
 /* 空编辑器页：最近打开 + 快捷键 */
 .wb-empty-box { flex:none; width:min(780px,100%); margin:auto; }
-.wb-empty-head { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:24px; }
+.wb-empty-head { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:24px; padding:18px; border-radius:var(--r-card); background:hsl(var(--selection-marker) / .075); }
 .wb-empty-project { flex:1; min-width:0; }
 .wb-empty-box h2 { font-size:var(--fs-h1,18px); font-weight:600; overflow-wrap:anywhere; }
 .wb-empty-sub { margin:4px 0 0; font-size:12px; line-height:1.5; color:hsl(var(--muted-foreground)); overflow-wrap:anywhere; }
 .wb-empty-layout { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:32px; }
-.wb-empty-section { min-width:0; border-top:1px solid hsl(var(--border)); padding-top:12px; }
-.wb-empty-h { margin:0 0 8px; font-size:12px; font-weight:600; color:hsl(var(--muted-foreground)); }
+.wb-empty-section { min-width:0; }
+.wb-empty-h { margin:0 0 8px; padding-bottom:8px; border-bottom:1px solid hsl(var(--border-subtle)); font-size:var(--fs-h2); font-weight:600; }
 .wb-empty-row { display:flex; align-items:center; gap:8px; width:100%; min-height:32px; padding:6px 8px; border-radius:var(--r-control); font-size:12.5px; text-align:left; }
-button.wb-empty-row:hover { background: hsl(var(--secondary)); }
+button.wb-empty-row:hover { background:hsl(var(--selection-hover)); }
 .wb-empty-file { min-height:44px; gap:10px; }
-.wb-empty-file > svg { flex:none; color:hsl(var(--muted-foreground)); }
 .wb-empty-file-meta { display:grid; flex:1; min-width:0; gap:2px; }
 .wb-empty-name,.wb-empty-mu { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wb-empty-mu { font-size:11px; color:hsl(var(--muted-foreground)); }
-.wb-empty-key { flex-wrap:wrap; row-gap:4px; padding-inline:0; }
-.wb-empty-key kbd { margin-left:auto; font:11px Consolas,monospace; padding:1px 5px; border:1px solid hsl(var(--border)); border-radius:4px; color:hsl(var(--muted-foreground)); white-space:nowrap; }
-.wb-empty-go { display:inline-flex; flex:none; align-items:center; gap:6px; min-height:30px; padding:0 12px; border-radius:var(--r-control); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-size:12px; }
+.wb-empty-key { flex-wrap:wrap; row-gap:4px; }
+.wb-empty-key kbd,.wb-empty-go kbd { font:11px var(--font-mono,monospace); white-space:normal; overflow-wrap:anywhere; }
+.wb-empty-key kbd { margin-left:auto; padding:2px 5px; border:1px solid hsl(var(--border)); border-radius:var(--r-chip); color:hsl(var(--muted-foreground)); }
+.wb-empty-go kbd { padding-left:6px; border-left:1px solid currentColor; }
+.wb-empty-go { max-width:100%; }
+.wb-layout-hint { margin-top:6px; color:hsl(var(--muted-foreground)); font-size:12px; }
 .wb-empty-note { font-size:12px; line-height:1.6; color:hsl(var(--muted-foreground)); }
 @container empty-editor (max-width:780px) { .wb-empty-layout { grid-template-columns:minmax(0,1fr); gap:24px; } }
 @container editor-group (max-width:440px) { .wb-editor-empty { padding:20px 16px; } }
 
 .wb-sedit-row[data-changed] { background: hsl(var(--warning) / 0.09); }
 
-.wb-root-recent-empty {width:min(420px,calc(100% - 32px));flex-direction:column;align-items:stretch;gap:6px;}
-.wb-root-recent-empty .wb-root-recent-item {display:flex;flex-direction:column;align-items:flex-start;max-width:none;min-width:0;padding:8px 12px;border-radius:var(--r-control);text-align:left;white-space:normal;}
-.wb-root-recent-name {font-size:13px;font-weight:600;overflow-wrap:anywhere;}
-.wb-root-recent-path {font-size:12px;font-weight:400;line-height:1.5;color:hsl(var(--muted-foreground));overflow-wrap:anywhere;}
 
 /* P1-22：柔光玻璃下历史/结构/右键浮层用统一材质阅读面，消除与半透壳的接缝。 */
 html[data-ui-style="glass"] :is(.wb-hist, .wb-outline, .wb-ctx) { background: var(--glass-reading); }

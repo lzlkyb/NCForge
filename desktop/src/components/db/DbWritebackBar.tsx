@@ -17,7 +17,7 @@ export function DbWritebackBar({ count, dirty = count > 0, saving, disabled, err
     <span role={error ? "alert" : "status"}>{error || (count ? `${count} 行待写回` : "有未写回的草稿")}</span>
     <span className="dbx-sp" />
     {children}
-    <button type="button" className="dbx-btn ghost" disabled={saving} onClick={onUndo}>撤销改动</button>
+    <button type="button" className="dbx-btn ghost" disabled={saving} onClick={onUndo}><Icon name="rollback" size={12} aria-hidden="true" />撤销改动</button>
     {count > 0 && <button type="button" className="dbx-btn pri" disabled={disabled || saving || !!error} onClick={onSave} title="写回数据库 · Ctrl+S">
       <Icon name={saving ? "spinner" : "check"} size={12} />
       {saving ? "写回中…" : `写回 ${count} 行`}

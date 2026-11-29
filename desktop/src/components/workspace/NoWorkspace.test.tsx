@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NoWorkspace } from "./NoWorkspace";
+import { clearSettingsRequest, getSettingsRequest } from "../../lib/settingsJump";
 
 const h = vi.hoisted(() => ({ pickFolder: vi.fn() }));
 vi.mock("../../lib/folderPicker", () => ({
@@ -58,6 +59,21 @@ const chooseButton = (el: HTMLElement) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent?.includes("选择工程目录"))!;
 
 describe("NoWorkspace 目录选择", () => {
+  it("可直接进入 NC 安装与检测", () => {
+    const navigate = vi.fn();
+    window.addEventListener("ncforge-navigate", navigate);
+    try {
+      const el = render();
+      const settings = [...el.querySelectorAll("button")].find(b => b.textContent?.includes("配置 NC 环境"));
+      act(() => settings!.click());
+      expect(getSettingsRequest()?.section).toBe("NC 安装与检测");
+      expect(navigate.mock.calls[0][0].detail).toBe("settings");
+      expect(h.pickFolder).not.toHaveBeenCalled();
+    } finally {
+      clearSettingsRequest();
+      window.removeEventListener("ncforge-navigate", navigate);
+    }
+  });
   it("选中目录后交给打开流程，失败原因留在按钮下方", async () => {
     h.pickFolder.mockResolvedValueOnce("C:\\work\\newar");
     onOpen.mockResolvedValueOnce("无法打开目录：路径不存在");

@@ -25,7 +25,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkSingleSource } from "./lib/token-geometry.mjs";
-import { checkThemePairs } from "./lib/token-layers.mjs";
+import { checkThemePairs, checkIconTone, checkSurfaces } from "./lib/token-layers.mjs";
 import { checkDeprecated } from "./lib/deprecated-ui.mjs";
 import { checkModalWidth } from "./lib/modal-width.mjs";
 
@@ -122,6 +122,28 @@ function main() {
     console.error("❌ 语义色没有在明暗两个主题里成对定义（var(...) 引用型除外）：");
     for (const p of pairs.missingInDark) console.error(`  - src/index.css:${p.line} ${p.token} 只在 :root，缺 .dark`);
     for (const p of pairs.missingInLight) console.error(`  - src/index.css:${p.line} ${p.token} 只在 .dark，缺 :root`);
+    process.exit(1);
+  }
+
+  // 图标语义色：不许用 color-mix 派生（会被前景色洗成灰）、不许在调用点写字面量色相（DESIGN.md R4.1）
+  const iconTone = checkIconTone(
+    files
+      .filter((f) => f.endsWith(".css") || f.endsWith(".tsx"))
+      .map((f) => ({ path: rel(f), text: readFileSync(f, "utf8") })),
+  );
+  if (iconTone.length) {
+    console.error("❌ 图标语义色不合规（DESIGN.md R4.1）：");
+    for (const v of iconTone) console.error(`  - ${v.path}:${v.line} ${v.reason}`);
+    process.exit(1);
+  }
+
+  // 表面与边框（DESIGN.md R4.2）：border 不得带 alpha、不得用 color-mix(card,border) 派生
+  const surfaces = checkSurfaces(
+    files.filter((f) => f.endsWith(".css")).map((f) => ({ path: rel(f), text: readFileSync(f, "utf8") })),
+  );
+  if (surfaces.length) {
+    console.error("❌ 表面/边框不合规（DESIGN.md R4.2）：");
+    for (const v of surfaces) console.error(`  - ${v.path}:${v.line} ${v.reason}`);
     process.exit(1);
   }
 

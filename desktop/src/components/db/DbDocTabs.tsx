@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, useEffect, useRef, useState, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Icon } from "../ui/icon";
 import { DockRegion, useWorkbenchDock } from "../workspace/WorkbenchDock";
 import { newConsole, requestActivateTab, requestCloseTab, requestRestoreClosedTab } from "../../lib/dbActions";
 import { pendingForTab, useEditRevision } from "../../lib/dbDirtyEdits";
 import {
   clearRecentlyClosed, connOf, getDb, moveDbTab,
-  useDbConns, useDbSelector,
+  useDbConns, useDbSelector, type TableTab,
 } from "../../lib/dbStore";
+import { objectSpec, tableSpec } from "../../lib/iconTone";
 import { getKeymap, isReopenTabKey } from "../../lib/keymap";
 import { isImeComposing } from "../../lib/utils";
 import { useViewActive } from "../../lib/viewActivity";
@@ -15,6 +16,20 @@ import { dbPanelId, dbTabId, dbTabLabel } from "../../lib/dbPendingSessions";
 import { DbAllTabsMenu, DbClosedTabsMenu } from "./DbTabMenus";
 import { SelectionIndicator } from "../ui/SelectionIndicator";
 import { useTabReflow } from "../../hooks/useTabReflow";
+
+const TableTabGlyph = memo(function TableTabGlyph({ tab }: { tab: TableTab }) {
+  const tables = useDbSelector(({ rt }) => {
+    const conn = rt[tab.connId];
+    const schema = conn?.currentSchema ?? conn?.info?.schema;
+    // 同一连接下切换过 Schema 时，缓存里可能是另一个同名对象。
+    if (tab.otype || (tab.schema && schema && tab.schema.toUpperCase() !== schema.toUpperCase())) return undefined;
+    return conn?.tables;
+  });
+  const name = tab.table.toUpperCase();
+  const kind = tables?.find(table => table.name.toUpperCase() === name)?.kind ?? "TABLE";
+  const { icon, tone } = tab.otype ? objectSpec(tab.otype) : tableSpec(kind);
+  return <Icon name={icon} tone={tone} size={13} aria-hidden="true" />;
+});
 
 /**
  * 数据库的文档标签（SQL 控制台 / 表页），停靠在**文档面自己的标签条**（`doctabs`）里。
@@ -144,7 +159,7 @@ export function DbDocTabs() {
             const dirty = pendingForTab(t.id);
             const sameName = t.kind === "table" && db.tabs.some((other) => other.id !== t.id && other.kind === "table" && other.table.toUpperCase() === t.table.toUpperCase());
             const shortConn = c && c.name.length > 12 ? `${c.name.slice(0, 11)}…` : c?.name;
-            const icon = t.kind === "sql" ? "terminal" : t.kind === "dict" ? "clipboard" : t.kind === "compare" ? "layers" : "database";
+            const icon = t.kind === "sql" ? "terminal" : t.kind === "dict" ? "clipboard" : "layers";
             const on = docOpen && db.active === t.id;
             return (
               <div
@@ -175,7 +190,7 @@ export function DbDocTabs() {
                   onDragEnd={endDrag}
                 >
                 {c && <span className={`dbx-tab-env e-${c.env}`} aria-hidden="true" />}
-                <Icon name={icon} size={13} />
+                {t.kind === "table" ? <TableTabGlyph tab={t} /> : <Icon name={icon} size={13} />}
                 {dirty > 0 && <span className="dbx-dirty-dot" role="img" aria-label={`有 ${dirty} 处未写回的改动`} title={`有 ${dirty} 处未写回的改动`} />}
                 <span className="wb-tab-name">
                   {label}

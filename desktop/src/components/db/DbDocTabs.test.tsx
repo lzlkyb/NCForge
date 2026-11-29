@@ -6,9 +6,9 @@ const mocks = vi.hoisted(() => ({ showDocument: vi.fn(), requestCloseTab: vi.fn(
 vi.mock("../../lib/dbActions", () => ({ requestActivateTab: mocks.requestActivateTab, requestCloseTab: mocks.requestCloseTab, requestRestoreClosedTab: mocks.requestRestoreClosedTab, newConsole: mocks.newConsole }));
 vi.mock("../workspace/WorkbenchDock", () => ({ DockRegion: ({ children }: { children: ReactNode }) => children, useWorkbenchDock: () => ({ documentOpen: true, showDocument: mocks.showDocument, hosts: { doctabs: null } }) }));
 import { DbDocTabs } from "./DbDocTabs";
-import { __resetDbForTest, activateTab, closeTab, getDb, openSqlTab, openTableTab, restoreClosedTab, setConns, sqlTabOf } from "../../lib/dbStore";
+import { __resetDbForTest, activateTab, closeTab, getDb, loadMeta, openSqlTab, openTableTab, restoreClosedTab, setConns, sqlTabOf } from "../../lib/dbStore";
 import { dbPanelId, dbTabId } from "../../lib/dbPendingSessions";
-import type { DbConn } from "../../lib/dbApi";
+import { dbApi, type DbConn } from "../../lib/dbApi";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
@@ -44,6 +44,25 @@ describe("数据库文档标签键盘规则", () => {
     key(second, " "); expect(getDb().active).toBe(second);
     expect(document.getElementById(dbTabId(second))?.getAttribute("aria-controls")).toBe(dbPanelId(second));
     expect(mocks.showDocument).toHaveBeenCalled();
+  });
+  it("视图等对象沿用连接树的类别图标，同名的跨 Schema 表不借用当前视图的图标", async () => {
+    const tables = vi.spyOn(dbApi, "tables").mockResolvedValue({ tables: [{ name: "ITEMS", kind: "VIEW" }] });
+    const schemas = vi.spyOn(dbApi, "schemas").mockResolvedValue({ schemas: ["MAIN"], current: "MAIN", user: "MAIN" });
+    const names = vi.spyOn(dbApi, "ncNames").mockResolvedValue({ names: {} });
+    const cache = vi.spyOn(dbApi, "schemaCache").mockResolvedValue(null);
+    try {
+      const view = openTableTab("c1", "ITEMS", "data", undefined, "MAIN");
+      const table = openTableTab("c1", "ITEMS", "data", undefined, "ARCHIVE");
+      const fn = openTableTab("c1", "LOAD_ITEMS", "source", "FUNCTION", "MAIN");
+      render();
+      await act(async () => loadMeta("c1"));
+      const glyph = (id: string) => document.getElementById(dbTabId(id))?.querySelector('svg[aria-hidden="true"]');
+      expect(glyph(view)?.getAttribute("data-tone")).toBe("violet");
+      expect(glyph(table)?.getAttribute("data-tone")).toBe("green");
+      expect(glyph(fn)?.getAttribute("data-tone")).toBe("teal");
+    } finally {
+      tables.mockRestore(); schemas.mockRestore(); names.mockRestore(); cache.mockRestore();
+    }
   });
   it("同名表以连接和文字环境区分，关闭名称包含标签名，关闭键不激活标签", async () => {
     const conn: DbConn = { id: "c1", name: "开发库", env: "dev", source: "manual", url: "", user: "u", propDs: null, autoCommit: false, note: "", hasPassword: false, engine: "java" };

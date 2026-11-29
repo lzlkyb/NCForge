@@ -78,7 +78,7 @@ export function LogSearchBar({
         </button>
         {state.phase !== "idle" && (
           <button type="button" className="lg-btn" onClick={onClear}>
-            清除
+            <Icon name="close" size={13} aria-hidden="true" />清除
           </button>
         )}
         {hasHits && (

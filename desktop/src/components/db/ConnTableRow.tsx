@@ -3,6 +3,7 @@ import { Icon } from "../ui/icon";
 import type { ColumnInfo, TableInfo } from "../../lib/dbApi";
 import { openTable } from "../../lib/dbActions";
 import { columnsOf, useDbSelector } from "../../lib/dbStore";
+import { tableSpec } from "../../lib/iconTone";
 
 /** 表/视图一行：点开数据，箭头展开字段。 */
 export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
@@ -16,6 +17,7 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
   const [cols, setCols] = useState<ColumnInfo[] | "loading" | null>(null);
   const request = useRef(0);
   const [error, setError] = useState(false);
+  const spec = tableSpec(table.kind);
   // 只订阅「自己是不是当前打开的那张表」这一个布尔值：几百行表各自订阅整库的话，
   // 任何连接状态、查询结果的变化都会把整棵对象树重画一遍
   const active = useDbSelector((s) => {
@@ -65,7 +67,7 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
         >
           <Icon name={cols ? "chevronDown" : "chevronRight"} size={11} />
         </span>
-        <Icon name={table.kind === "VIEW" ? "eye" : "database"} size={12} />
+        <Icon name={spec.icon} tone={spec.tone} size={12} />
         <span className="nm">{table.name.toLowerCase()}</span>
         {zh && <span className="zh">{zh}</span>}
         <FavStar fav={fav} name={table.name.toLowerCase()} onToggle={onToggleFav} />

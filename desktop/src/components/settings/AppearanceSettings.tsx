@@ -63,7 +63,7 @@ export function AppearanceSettings() {
         valueText={appearance === "glass" ? "柔光玻璃" : "经典"}
         {...feedback.材质}
         label="界面材质"
-        sub={theme === "dark" ? "柔光玻璃使用墨蓝灰背景，经典使用中性实色" : "柔光玻璃使用雾银背景，经典使用中性实色"}
+        sub={theme === "dark" ? "经典使用深蓝实底，柔光玻璃使用墨蓝灰背景" : "经典使用浅青实底，柔光玻璃使用雾银背景"}
         info="标题栏保留柔光，搜索、菜单和 SQL 助手使用局部模糊。代码、数据库表格与日志使用实底。开启系统高对比或减少透明效果时自动切换为实底。材质偏好保存在本机。"
         control={
           <div className="flex flex-wrap items-center gap-2"><SettingsChoice

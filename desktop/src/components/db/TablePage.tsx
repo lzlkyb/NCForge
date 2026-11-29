@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../ui/icon";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/EmptyState";
 import { toast } from "../ui/toast";
 import { ImportDialog } from "./ImportDialog";
 import { StructDiffDialog } from "./StructDiffDialog";
@@ -14,8 +16,9 @@ import { friendlyDbError, qualifyTable } from "../../lib/db";
 import type { ColumnInfo } from "../../lib/dbApi";
 import { trackOperation } from "../../lib/operations";
 import { dbTaskSpec } from "../../lib/dbOperations";
-import { columnsOf, patchTab, useConnRt, type TableSub, type TableTab } from "../../lib/dbStore";
-import { ask } from "../../lib/dbConfirm";
+import { columnsOf, patchTab, useConnRt, useDbSelector, type ConnRuntime, type TableSub, type TableTab } from "../../lib/dbStore";
+import { ask, ensureConnected } from "../../lib/dbConfirm";
+import { objectSpec, tableSpec } from "../../lib/iconTone";
 import { pendingEdits, tableEditKey } from "../../lib/dbDirtyEdits";
 
 import { returnRelated } from "../../lib/dbRelations";
@@ -34,6 +37,22 @@ const OBJ_SUBS: { key: TableSub; label: string }[] = [
   { key: "ddl", label: "DDL" },
 ];
 
+function TableConnectionPrompt({ connId, runtime }: { connId: string; runtime: ConnRuntime }) {
+  const name = useDbSelector(s => s.conns.find(c => c.id === connId)?.name);
+  const connecting = runtime.status === "connecting";
+  const title = connecting ? "正在连接数据库" : runtime.error ? "数据库连接失败" : "数据库未连接";
+  return (
+    <EmptyState icon="plug" className="dbx-empty" title={title}
+      description={runtime.error || (name ? `连接「${name}」后即可查看当前对象。` : "请在连接列表中确认此对象所属的连接。")}
+      action={name && (
+        <Button type="button" isLoading={connecting} loadingText="连接中" onClick={() => void ensureConnected(connId)}>
+          <Icon name="plug" size={14} />连接数据库
+        </Button>
+      )}
+    />
+  );
+}
+
 /** 表页：数据 / 结构（含 NC 中文名）/ 索引 / DDL。对象页（`tab.otype` 有值）只保留源码与 DDL。 */
 export function TablePage({ tab }: { tab: TableTab }) {
   const tabRefs = useRef(new Map<TableSub, HTMLButtonElement>());
@@ -47,6 +66,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
   const schemaMismatch = !!tab.schema && !!currentSchema && tab.schema.toUpperCase() !== currentSchema.toUpperCase();
   const isObj = !!tab.otype;
   const isView = !schemaMismatch && rt.tables?.find((t) => t.name === tab.table)?.kind === "VIEW";
+  const objectIcon = tab.otype ? objectSpec(tab.otype) : tableSpec(isView ? "VIEW" : "TABLE");
   // 导入按「当前默认 schema」取表结构、写数据，与表页固化的 tab.schema 会串表，
   // 所以和右上「表操作」下拉同一口径停用。查询态（loading/saving）不影响导入，不进这里。
   const importBlocked = schemaMismatch
@@ -102,7 +122,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
       {tab.trail?.length ? <nav className="dbx-read-status" aria-label="关联浏览路径">{tab.trail.map((step,i)=><button type="button" className="dbx-lk" key={`${step.tabId}:${i}`} onClick={()=>returnTo(step)}>{step.label} → </button>)}{tab.table}<button type="button" className="dbx-btn" onClick={()=>returnTo(tab.trail![tab.trail!.length-1])}>返回上一表</button></nav>:null}
       <div className="dbx-subtabs" role="tablist" aria-label="数据库对象视图">
         <span className="title">
-          <Icon name={isObj ? "file" : isView ? "eye" : "database"} size={14} />
+          <Icon name={objectIcon.icon} tone={objectIcon.tone} size={14} />
           <span className="dbx-mono" title={tableRef}>{tab.schema ? `${tab.schema.toLowerCase()}.${lower}` : lower}</span>
           <span className="dbx-muted" style={{ fontWeight: 400 }}>{tab.otype ?? rt.ncNames?.[lower]}</span>
         </span>
@@ -154,7 +174,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
         <TransferRowsDialog tabId={tab.id} connId={tab.connId} table={lower} onClose={() => setDlg(null)} />
       )}
       <div id={panelId} role="tabpanel" aria-labelledby={`dbx-object-${tab.id}-${tab.sub}`} style={{ display: "contents" }}>
-      {rt.status !== "connected" && <div className="dbx-empty">连接已断开，先在左侧连上</div>}
+      {rt.status !== "connected" && <TableConnectionPrompt connId={tab.connId} runtime={rt} />}
       {err && <div className="dbx-err">{err}</div>}
       {rt.status === "connected" && !isObj && tab.sub === "data" && (
         <TableData tab={tab} cols={cols} isView={isView} zh={zh} onImport={openImport} importBlocked={importBlocked} />

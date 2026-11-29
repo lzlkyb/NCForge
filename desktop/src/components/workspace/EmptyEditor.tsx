@@ -1,5 +1,9 @@
-import { Icon } from "../ui/icon";
-import { getKeymap, paletteKeysLabel, WORKSPACE_SEARCH_KEY } from "../../lib/keymap";
+import { Icon, type IconName } from "../ui/icon";
+import { Button } from "../ui/button";
+import { getKeymap, paletteKeysLabel, prettyChord, type PaletteMode } from "../../lib/keymap";
+import { getBindingOverride } from "../../lib/keybindings";
+import { fileFormat } from "../../lib/fileFormats";
+import { WorkspaceGlyph } from "./WorkspaceGlyph";
 import { openPalette } from "../../lib/paletteStore";
 import { getRecent } from "../../lib/recentFiles";
 import { baseName, dirName } from "../../lib/workspace";
@@ -12,12 +16,10 @@ export function EmptyEditor({ root, onOpen }: { root: string; onOpen: (path: str
   const keymap = getKeymap();
   const recent = getRecent(root).slice(0, 5);
   const rel = (p: string) => dirName(p).slice(root.length).replace(/^[\\/]+/, "");
-  const keys: [string, string][] = [
-    ["转到文件", paletteKeysLabel("file", keymap)],
-    ["转到类型", paletteKeysLabel("type", keymap)],
-    ["命令面板", paletteKeysLabel("cmd", keymap)],
-    ["全工程搜索", WORKSPACE_SEARCH_KEY],
-    ["切换侧栏 / 底部面板", "Ctrl+B / Ctrl+J"],
+  const actions: [string, PaletteMode, IconName][] = [
+    ["全工程搜索", "search", "search"],
+    ["转到类型", "type", "code"],
+    ["命令面板", "cmd", "terminal"],
   ];
   return (
     <div className="wb-editor-empty">
@@ -27,33 +29,38 @@ export function EmptyEditor({ root, onOpen }: { root: string; onOpen: (path: str
             <h2>{baseName(root)}</h2>
             <p className="wb-empty-sub" title={root}>{root}</p>
           </div>
-          <button type="button" className="wb-empty-go" onClick={() => openPalette("file")}>
+          <Button type="button" className="wb-empty-go" onClick={() => openPalette("file")}>
             <Icon name="search" size={16} />
-            转到文件…
-          </button>
+            转到文件 <kbd>{paletteKeysLabel("file", keymap)}</kbd>
+          </Button>
         </div>
         <div className="wb-empty-layout">
           <section className="wb-empty-section" aria-label="最近打开的文件">
             <h3 className="wb-empty-h">最近打开</h3>
-            {recent.map((p) => (
-              <button key={p} type="button" className="wb-empty-row wb-empty-file" onClick={() => onOpen(p)} title={p}>
-                <Icon name="file" size={16} />
-                <span className="wb-empty-file-meta">
-                  <span className="wb-empty-name">{baseName(p)}</span>
-                  <span className="wb-empty-mu">{rel(p) || "工作区根目录"}</span>
-                </span>
-              </button>
-            ))}
+            {recent.map((p) => {
+              const kind = fileFormat(p);
+              return (
+                <button key={p} type="button" className="wb-empty-row wb-empty-file" onClick={() => onOpen(p)} title={p}>
+                  <WorkspaceGlyph name={kind.icon} tone={kind.tone} />
+                  <span className="wb-empty-file-meta">
+                    <span className="wb-empty-name">{baseName(p)}</span>
+                    <span className="wb-empty-mu">{rel(p) || "工作区根目录"}</span>
+                  </span>
+                </button>
+              );
+            })}
             {recent.length === 0 && <p className="wb-empty-note">暂无最近文件。从左侧资源树打开文件，或使用“转到文件”。</p>}
           </section>
           <section className="wb-empty-section" aria-label="编辑器快捷键">
-            <h3 className="wb-empty-h">快捷键</h3>
-            {keys.map(([label, k]) => (
-              <div key={label} className="wb-empty-row wb-empty-key">
-                {label}
-                <kbd>{k}</kbd>
-              </div>
+            <h3 className="wb-empty-h">常用操作</h3>
+            {actions.map(([label, mode, icon]) => (
+              <button key={mode} type="button" className="wb-empty-row wb-empty-key" onClick={() => openPalette(mode)}>
+                <Icon name={icon} size={15} />{label}<kbd>{paletteKeysLabel(mode, keymap)}</kbd>
+              </button>
             ))}
+            <p className="wb-empty-row wb-empty-key wb-layout-hint">切换侧栏 / 底部面板
+              <kbd>{prettyChord(getBindingOverride("layout.side") ?? "ctrl+b")} / {prettyChord(getBindingOverride("layout.panel") ?? "ctrl+j")}</kbd>
+            </p>
           </section>
         </div>
       </div>

@@ -104,3 +104,111 @@ export function checkThemePairs(rawText) {
 
   return { missingInDark, missingInLight };
 }
+
+/**
+ * 图标语义色检查（DESIGN.md R4.1，2026-11-28）。
+ *
+ * 查两条，都是「今天没错、明天会错」的回归口子：
+ *
+ * 1. **`--icon-*` 不得用 `color-mix(... var(--foreground) ...)` 派生。**
+ *    这是「图标太素」的原始病因：改造前 `--wb-icon-blue` 写成
+ *    `color-mix(in srgb, hsl(var(--foreground)) 55%, 色相)`，55% 前景墨色把色相压成灰，
+ *    而且深色主题下前景是亮字，两边都洗色。光把值改对不够——不钉死写法，
+ *    下一次「顺手统一一下」就会把它改回去，且没有任何测试会红。
+ *
+ * 2. **`<Icon tone="…">` 不许写字面量。**
+ *    色相必须来自 `src/lib/iconTone.ts` 的映射（唯一真源）。字面量一多，
+ *    「表格是绿」这种约定就会散落到各处，改一次色相要 grep 全仓。
+ *
+ * @param {{path:string,text:string}[]} files
+ * @returns {{path:string,line:number,reason:string}[]}
+ */
+export function checkIconTone(files) {
+  const out = [];
+  const ICON_TOKEN = /^\s*(--icon-[\w-]+|--wb-icon-[\w-]+)\s*:\s*([^;]+);/;
+  const LITERAL_TONE = /<Icon\b[^>]*?\btone="[^"]*"/g;
+
+  for (const file of files) {
+    const lines = stripCssComments(file.text).split("\n");
+    lines.forEach((line, i) => {
+      const m = ICON_TOKEN.exec(line);
+      if (m && /color-mix\s*\(/.test(m[2])) {
+        out.push({
+          path: file.path,
+          line: i + 1,
+          reason: `${m[1]} 用 color-mix 派生 —— 前景色会把色相洗成灰，请直接引用 --icon-* 字面值`,
+        });
+      }
+    });
+
+    if (!file.path.endsWith(".tsx") || /components\/ui\/icon\.tsx$/.test(file.path)) continue;
+    const body = stripTsComments(file.text);
+    for (const hit of body.matchAll(LITERAL_TONE)) {
+      out.push({
+        path: file.path,
+        line: body.slice(0, hit.index).split("\n").length,
+        reason: `${hit[0]} —— 图标色相必须取自 lib/iconTone.ts，不要在调用点写字面量`,
+      });
+    }
+  }
+  return out;
+}
+
+/** 去掉注释但不改行数（行号要对得上源文件）。 */
+function stripTsComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/\/\/[^\n]*/g, (m) => " ".repeat(m.length));
+}
+
+/**
+ * 表面与边框检查（DESIGN.md R4.2，2026-11-29）。
+ *
+ * 两条禁令都是「今天对了、明天会错」的口子：
+ *
+ * 1. `--border*` 必须是裸 HSL 三角组。全仓有 20 处 `hsl(var(--border) / n)` 二次叠加，
+ *    一旦某个主题把 `--border` 写成 rgba，那些地方会生成非法颜色而**静默失效**
+ *    （浏览器整条声明丢弃，边框直接消失），且不会有任何测试变红。
+ * 2. 不许 `color-mix(card N%, border)` 派生表面/分隔线。浅色下 card 比 border 亮、
+ *    深色下 card 比 border 暗，同一个 mix 在两侧得到**相反的明暗方向** ——
+ *    `--dbx-grid-rule` 在深色下正是这样退化成 `= border`，让表格溶成网格纸。
+ *
+ * @param {{path:string,text:string}[]} files
+ * @returns {{path:string,line:number,reason:string}[]}
+ */
+export function checkSurfaces(files) {
+  const out = [];
+  const BORDER = /^\s*(--border|--border-subtle|--border-strong)\s*:\s*([^;]+);/;
+  const HSL_TRIPLE = /^[\d.]+\s+[\d.]+%\s+[\d.]+%$/;
+  const VAR_REF = /^var\(--[\w-]+\)$/;
+
+  for (const file of files) {
+    const lines = stripCssComments(file.text).split("\n");
+    lines.forEach((line, i) => {
+      const m = BORDER.exec(line);
+      if (m) {
+        const v = m[2].trim();
+        if (!HSL_TRIPLE.test(v) && !VAR_REF.test(v)) {
+          out.push({
+            path: file.path,
+            line: i + 1,
+            reason: `${m[1]} 必须是裸 HSL 三角组（如 \`215 15% 23%\`）或 var() 转发，实际是 \`${v}\` —— 全仓 20 处 hsl(var(--border) / n) 二次叠加会静默失效`,
+          });
+        }
+      }
+      if (
+        /color-mix\s*\(\s*in\s+[a-z-]+/.test(line) &&
+        /var\(--color-card\)/.test(line) &&
+        /var\(--color-border\)/.test(line)
+      ) {
+        out.push({
+          path: file.path,
+          line: i + 1,
+          reason:
+            "color-mix(card, border) 派生表面/分隔线 —— 明暗两侧方向相反，深色会退化成与 border 等重（表格溶成网格纸）",
+        });
+      }
+    });
+  }
+  return out;
+}

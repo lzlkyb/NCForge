@@ -16,7 +16,8 @@
 .wb-settings-nav { display:flex; flex-direction:column; gap:20px; }
 .wb-settings-nav-group { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .wb-settings-nav-heading { padding:0 10px 5px; color:hsl(var(--muted-foreground)); font-size:12px; }
-.wb-settings-nav-group > button { display:block; width:100%; min-width:0; min-height:34px; padding:7px 10px; text-align:left; font-size:13px; border-radius:var(--r-control); white-space:nowrap; transition:background var(--dur-fast) var(--ease); }
+.wb-settings-nav-group > button { display:flex; align-items:center; gap:8px; width:100%; min-width:0; min-height:34px; padding:7px 10px; text-align:left; font-size:13px; border-radius:var(--r-control); white-space:nowrap; transition:background var(--dur-fast) var(--ease); }
+.wb-settings-nav-group > button > span { overflow:hidden; text-overflow:ellipsis; }
 .wb-settings-nav-group > button:hover { background:hsl(var(--secondary)); }
 .wb-settings-nav-group > button[aria-current] { background:hsl(var(--accent)); color:hsl(var(--accent-foreground)); font-weight:600; }
 .wb-settings-body { flex:1; min-width:0; min-height:0; overflow:auto; padding:20px 24px; container:settings-pane / inline-size; }
@@ -26,7 +27,10 @@
 .wb-settings-page-header p,.wb-settings-body .srow .d { max-width:70ch; }
 .wb-settings-pages > section[hidden] { display:none !important; }
 .wb-settings-pages > section:not([hidden]) { animation:settings-page-in var(--dur-page) var(--ease); }
-.wb-settings-page-header { display:flex; flex-direction:column; gap:7px; }
+.wb-settings-page-header {
+  display:flex; flex-direction:column; gap:6px; padding:16px 20px;
+  background:hsl(var(--selection-marker) / .075); border-radius:var(--r-card);
+}
 .wb-settings-page-header h1 { font-size:18px; line-height:1.4; font-weight:600; color:hsl(var(--foreground)); }
 .wb-settings-page-header h1:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
 .wb-settings-page-header p { font-size:13px; line-height:1.6; color:hsl(var(--muted-foreground)); }

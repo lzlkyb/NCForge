@@ -87,7 +87,7 @@ export function LogToolbar({
         </label>
         <button type="button" className="lg-btn" aria-expanded={advanced} aria-controls={advancedId}
           onClick={onToggleAdvanced} title={filterHint || "来源、慢 SQL 阈值与原始记录"}>
-          高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={12} />
+          <Icon name="filter" size={13} aria-hidden="true" />高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={12} />
         </button>
         <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
           <Icon name="refresh" size={14} className={busy ? "lg-spin" : undefined} />

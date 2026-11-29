@@ -88,18 +88,11 @@ function retainRecent(toasts: ToastItem[]): ToastItem[] {
   return toasts.filter((t) => recentErrors.includes(t) || ordinary.includes(t));
 }
 
-const variantStyles: Record<ToastVariant, string> = {
-  success: "border-success/30 bg-success/10 text-success-ink",
-  error: "border-destructive/30 bg-destructive/10 text-destructive-ink",
-  warning: "border-warning/30 bg-warning/10 text-warning-ink",
-  info: "border-primary/30 bg-primary/10 text-primary",
-};
-
 const variantIcons: Record<ToastVariant, IconName> = {
   success: "check",
-  error: "alertTriangle",
+  error: "alert",
   warning: "alertTriangle",
-  info: "activity",
+  info: "info",
 };
 
 const variantIconBoxes: Record<ToastVariant, string> = {
@@ -190,7 +183,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           </p>
         )}
         {errors.length > 0 && (
-          <div className="pointer-events-auto flex justify-end">
+          <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
             <button type="button" onClick={() => setShowErrors(v => !v)} aria-expanded={showErrors}
               className="rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-foreground">
               {showErrors ? "返回通知" : `查看错误（${errors.length}）`}
@@ -254,7 +247,7 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
         isError || item.action ? "cursor-default" : "cursor-pointer select-none"
       } ${
         isError ? "err" : item.variant === "warning" ? "warn" : ""
-      } ${variantStyles[item.variant]}`}
+      } border-border bg-popover text-popover-foreground`}
     >
       <span
         className={`grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg ${variantIconBoxes[item.variant]}`}
@@ -280,7 +273,7 @@ function ToastItemView({ item, onDismiss }: { item: ToastItem; onDismiss: (id: n
           e.stopPropagation();
           setOpen(false);
         }}
-        className="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+        className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
         aria-label="关闭"
       >
         <Icon name="close" size={12} />
