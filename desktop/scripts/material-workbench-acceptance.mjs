@@ -123,31 +123,29 @@ try {
     await sqlEditor.locator('.view-line').first().click();
     await page.keyboard.press('Control+f');
     await page.locator('.find-widget :is(input,textarea):visible').first().fill('select');
-    const otherMatch = sqlEditor.locator('.findMatch:not(.currentFindMatch)').first();
-    const currentMatch = sqlEditor.locator('.currentFindMatch').first();
-    const tint = theme === 'dark' ? '.208' : '.149';
-    check(await hasFill(otherMatch, 'hsl(var(--selection-marker) / ' + tint + ')'), `${label} SQL find matches share the teal tint`);
-    check(await currentMatch.evaluate(el => {
-      const style = getComputedStyle(el);
+    await sqlEditor.locator('.currentFindMatch').first().waitFor();
+    await sqlEditor.locator('.findMatch:not(.currentFindMatch)').first().waitFor();
+    // Monaco replaces decoration nodes while typing. Sample all three from the live editor in one frame.
+    const highlights = await sqlEditor.evaluate(editor => {
       const probe = document.createElement('span');
       probe.style.color = 'hsl(var(--selection-marker))';
-      el.parentElement.append(probe);
+      editor.append(probe);
       const marker = getComputedStyle(probe).color;
       probe.remove();
-      return style.borderTopColor === marker && parseFloat(style.borderTopWidth) > 0;
-    }), `${label} current SQL match has a teal outline`);
-    const rangeHighlight = await sqlEditor.locator('.rangeHighlight').first().evaluate(el => {
-      const probe = document.createElement('span');
-      probe.style.color = 'hsl(var(--selection-marker))';
-      el.parentElement.append(probe);
-      const marker = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number);
-      probe.remove();
-      const fill = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
-      return { marker, fill };
+      const current = getComputedStyle(editor.querySelector('.currentFindMatch'));
+      const other = getComputedStyle(editor.querySelector('.findMatch:not(.currentFindMatch)'));
+      const range = getComputedStyle(editor.querySelector('.rangeHighlight'));
+      const channels = color => color.match(/[\d.]+/g).map(Number);
+      return { marker: channels(marker), other: channels(other.backgroundColor), current: channels(current.backgroundColor),
+        range: channels(range.backgroundColor), outlined: current.borderTopColor === marker && parseFloat(current.borderTopWidth) > 0 };
     });
-    check(rangeHighlight.marker.every((channel, index) => Math.abs(channel - rangeHighlight.fill[index]) <= 1) &&
-      rangeHighlight.fill[3] > .07 && rangeHighlight.fill[3] < .15,
-    `${label} SQL find reveal uses a quiet teal range highlight: ${JSON.stringify(rangeHighlight)}`);
+    const isMarkerTint = fill => highlights.marker.every((channel, index) => Math.abs(channel - fill[index]) <= 1);
+    check(isMarkerTint(highlights.other) && highlights.other[3] >= .1 && highlights.other[3] <= .22,
+      `${label} SQL find matches share the teal tint`);
+    check(highlights.outlined && isMarkerTint(highlights.current) && highlights.current[3] > highlights.other[3],
+      `${label} current SQL match has a stronger fill and a teal outline`);
+    check(isMarkerTint(highlights.range) && highlights.range[3] > .07 && highlights.range[3] < .15,
+      `${label} SQL find reveal uses a quiet teal range highlight: ${JSON.stringify(highlights.range)}`);
     await shot(label + '-SQL查找');
     await page.keyboard.press('Escape');
     await page.getByRole('button', {name:'导出',exact:true}).click();

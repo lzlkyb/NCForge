@@ -15,9 +15,10 @@ import { registerJsonLanguage } from "./monacoJson";
 import { registerNcXml, xmlThemeRules } from "./monacoNcXml";
 import { wireFixedContextViewGuard } from "./monacoContextViewGuard";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
-import { javaPalette, javaTokenRules } from "./javaColors";
+import { javaTokenRules } from "./javaColors";
 import { getStoredTheme, type Theme } from "./theme";
 import { subscribeAppearance } from "./appearance";
+import { buildThemeColors, readPalette } from "./monacoTheme";
 import { getTableLookup } from "./tableLookup";
 import { OPEN_TABLE_COMMAND, buildTableHover } from "./tableHover";
 import { openTableInDb } from "./openTableFromHover";
@@ -28,136 +29,34 @@ self.MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
 
-/** 读一个 `--xxx: H S% L%` 形式的 CSS 变量，转成 `#rrggbb`（Monaco 主题只认十六进制）。 */
-function tokenHex(name: string): string {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const m = raw.match(/^([\d.]+)\s+([\d.]+)%\s+([\d.]+)%/);
-  if (!m) return "#808080";
-  const h = Number(m[1]);
-  const s = Number(m[2]) / 100;
-  const l = Number(m[3]) / 100;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(255 * c).toString(16).padStart(2, "0");
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
-
 const THEME_NAME = "nc-forge";
+const strip = (hex: string) => hex.slice(1);
 
-/** 用壳子的真实 token 重建 Monaco 主题；切换浅/深色后需要再调一次。 */
+/**
+ * 用壳子的真实 token 重建 Monaco 主题；切换浅/深色后需要再调一次。
+ *
+ * `rules`（语法高亮）留在这里，`colors`（界面配色）在 `monacoTheme` 里生成：
+ * 前者要挂各语言的 token 规则，后者是一张「键缺了就回落 VS Code 基色」的表，
+ * 拆出去才能单测覆盖率 —— 漏一个键不会报错，只会露出一块不属本主题的灰。
+ */
 export function applyMonacoTheme(theme: Theme): void {
-  const bg = tokenHex("--card");
-  const fg = tokenHex("--foreground");
-  const muted = tokenHex("--muted-foreground");
-  const border = tokenHex("--border");
-  const primary = tokenHex("--primary");
-  const accent = tokenHex("--accent");
-  const selection = tokenHex("--selection-bg");
-  const selectionInk = tokenHex("--selection-fg");
-  const inactiveSelection = tokenHex("--selection-inactive");
-  const marker = tokenHex("--selection-marker");
-  // Translucent matches keep token colors and diagnostic decorations legible.
-  const occurrence = marker + (theme === "dark" ? "1C" : "20");
-  const match = marker + (theme === "dark" ? "24" : "2A");
-  const diffLineOpacity = "0D";
-  const diffTextOpacity = "16";
-  const strip = (hex: string) => hex.slice(1);
+  const palette = readPalette();
   monaco.editor.defineTheme(THEME_NAME, {
     base: theme === "dark" ? "vs-dark" : "vs",
     inherit: true,
     rules: [
-      { token: "keyword", foreground: strip(primary) },
-      { token: "string", foreground: strip(tokenHex("--success-ink")) },
-      { token: "comment", foreground: strip(muted), fontStyle: "italic" },
-      { token: "type", foreground: strip(tokenHex("--warning-ink")) },
-      { token: "number", foreground: strip(tokenHex("--destructive-ink")) },
-      { token: "function", foreground: strip(primary) },
-      { token: "annotation", foreground: strip(tokenHex("--success-ink")) },
+      { token: "keyword", foreground: strip(palette.primary) },
+      { token: "string", foreground: strip(palette.successInk) },
+      { token: "comment", foreground: strip(palette.muted), fontStyle: "italic" },
+      { token: "type", foreground: strip(palette.warningInk) },
+      { token: "number", foreground: strip(palette.destructiveInk) },
+      { token: "function", foreground: strip(palette.primary) },
+      { token: "annotation", foreground: strip(palette.successInk) },
       ...javaTokenRules(theme),
       ...xmlThemeRules(theme),
       ...sqlThemeRules(),
     ],
-    colors: {
-      "focusBorder": marker,
-      "inputOption.activeBorder": marker,
-      "inputOption.activeBackground": selection,
-      "inputOption.activeForeground": selectionInk,
-      "list.activeSelectionBackground": selection,
-      "list.activeSelectionForeground": selectionInk,
-      "list.inactiveSelectionBackground": inactiveSelection,
-      "list.focusOutline": marker,
-      "editor.background": bg,
-      "editor.foreground": fg,
-      "editorLineNumber.foreground": muted,
-      "editorLineNumber.activeForeground": fg,
-      "editor.lineHighlightBackground": tokenHex("--selection-hover") + "99",
-      "editor.selectionBackground": selection,
-      "editor.inactiveSelectionBackground": inactiveSelection,
-      "editor.selectionHighlightBackground": occurrence,
-      "editor.wordHighlightBackground": occurrence,
-      "editor.wordHighlightTextBackground": occurrence,
-      "editor.wordHighlightStrongBackground": match,
-      "editor.findMatchHighlightBackground": occurrence,
-      "editor.findMatchBackground": match,
-      "editor.findMatchBorder": marker,
-      "editor.rangeHighlightBackground": marker + (theme === "dark" ? "1F" : "16"),
-      "diffEditor.insertedLineBackground": tokenHex("--success-ink") + diffLineOpacity,
-      "diffEditor.removedLineBackground": tokenHex("--destructive-ink") + diffLineOpacity,
-      "diffEditor.insertedTextBackground": tokenHex("--success-ink") + diffTextOpacity,
-      "diffEditor.removedTextBackground": tokenHex("--destructive-ink") + diffTextOpacity,
-      "editorOverviewRuler.findMatchForeground": marker + "80",
-      "editorOverviewRuler.selectionHighlightForeground": marker + "60",
-      "minimap.findMatchHighlight": marker,
-      "minimap.selectionOccurrenceHighlight": marker + "A0",
-      "editorCursor.foreground": primary,
-      // 执行行痕的 overview ruler 标记色：canvas 不解析 CSS var，必须走主题色键（随浅/深重建）。
-      "ncforge.runTrace": primary,
-      "editorIndentGuide.background1": border,
-      "editorIndentGuide.activeBackground1": primary + "80",
-      "editorBracketMatch.background": occurrence,
-      "editorBracketMatch.border": primary,
-      // 括号六档：从 `javaColors` 的 bracket 数组取，六色互不相同才能看出嵌套层级。
-      // 引线用同色低透明度：实色引线在密集代码里会把版面切碎。
-      ...Object.fromEntries(javaPalette(theme).bracket.flatMap((hex, i) => [
-        [`editorBracketHighlight.foreground${i + 1}`, `#${hex}`],
-        [`editorBracketPairGuide.background${i + 1}`, `#${hex}33`],
-        [`editorBracketPairGuide.activeBackground${i + 1}`, `#${hex}80`],
-      ])),
-      // 诊断色必须与行尾 Error Lens 同源（`src/error-lens.css` 用的是 --*-ink）：
-      // 不覆盖的话波浪线走 Monaco 基色（深色 #f14c4c），同一个错误会显示成两个红。
-      "editorError.foreground": tokenHex("--destructive-ink"),
-      "editorWarning.foreground": tokenHex("--warning-ink"),
-      "editorInfo.foreground": `#${javaPalette(theme).namespace}`,
-      "editorWidget.background": bg,
-      "editorWidget.border": border,
-      "editorSuggestWidget.background": bg,
-      "editorSuggestWidget.border": border,
-      "editorSuggestWidget.foreground": fg,
-      "editorSuggestWidget.selectedBackground": selection,
-      "editorSuggestWidget.selectedForeground": selectionInk,
-      "editorSuggestWidget.highlightForeground": primary,
-      "editorHoverWidget.background": bg,
-      "editorHoverWidget.foreground": fg,
-      "editorHoverWidget.border": border,
-      "editorHoverWidget.statusBarBackground": accent,
-      "editorWidget.foreground": fg,
-      "editorMarkerNavigation.background": bg,
-      "peekViewEditor.background": bg,
-      "peekViewEditorGutter.background": bg,
-      "peekViewResult.background": bg,
-      "peekViewResult.lineForeground": fg,
-      "peekViewResult.fileForeground": fg,
-      "peekViewResult.selectionBackground": selection,
-      "peekViewResult.selectionForeground": selectionInk,
-      "peekViewTitle.background": bg,
-      "peekViewTitleLabel.foreground": fg,
-      "peekViewTitleDescription.foreground": muted,
-      "peekView.border": border,
-      "scrollbarSlider.background": border + "99",
-    },
+    colors: buildThemeColors(palette, theme),
   });
   monaco.editor.setTheme(THEME_NAME);
 }
