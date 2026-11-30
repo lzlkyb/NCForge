@@ -700,7 +700,11 @@ jobs:
             Write-Error "缺少 desktop/release-policy.json：发版脚本每次都会写入它（默认 enforced:false）。"
             exit 1
           }
-          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_KEY_FILE
+          # signer sign 的 TAURI_SIGNING_PRIVATE_KEY 是密钥**字符串**，传路径会被当
+          # base64 解码（Invalid symbol 58 = 盘符的 ':'）。文件必须用 _PATH；两者同时
+          # 存在时 clap 报冲突，所以先删字符串变量（v0.7.0 发版实测）。
+          Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
+          $env:TAURI_SIGNING_PRIVATE_KEY_PATH = $env:TAURI_KEY_FILE
           $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
           npm run policy:generate
           if (-not (Test-Path dist\update-policy.json)) {

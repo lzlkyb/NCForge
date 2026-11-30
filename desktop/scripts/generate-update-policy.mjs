@@ -51,8 +51,17 @@ function signPolicy(payload) {
     fs.writeFileSync(input, payload, "utf-8");
     const cli = path.join(ROOT, "node_modules", "@tauri-apps", "cli", "tauri.js");
     if (!fs.existsSync(cli)) throw new Error(`找不到 tauri CLI: ${cli}（先 npm ci）`);
-    // 与安装包签名共用同一对密钥：TAURI_SIGNING_PRIVATE_KEY（内容或文件路径）。
-    execFileSync(process.execPath, [cli, "signer", "sign", input], { stdio: "pipe" });
+    // 与安装包签名共用同一对密钥。CLI 的 TAURI_SIGNING_PRIVATE_KEY 只接受密钥
+    // **字符串**；传文件路径会被当 base64 解码（Invalid symbol 58 = 盘符的 ':'）。
+    // 检测到路径时改走 TAURI_SIGNING_PRIVATE_KEY_PATH，并删掉字符串变量——
+    // 两个同时设置时 clap 会报 cannot be used with（v0.7.0 CI 实测）。
+    const env = { ...process.env };
+    const key = env.TAURI_SIGNING_PRIVATE_KEY;
+    if (key && !env.TAURI_SIGNING_PRIVATE_KEY_PATH && fs.existsSync(key)) {
+      env.TAURI_SIGNING_PRIVATE_KEY_PATH = key;
+      delete env.TAURI_SIGNING_PRIVATE_KEY;
+    }
+    execFileSync(process.execPath, [cli, "signer", "sign", input], { stdio: "pipe", env });
     return fs.readFileSync(`${input}.sig`, "utf-8");
   } catch (e) {
     const detail = e.stderr ? e.stderr.toString().trim() : e.message;
