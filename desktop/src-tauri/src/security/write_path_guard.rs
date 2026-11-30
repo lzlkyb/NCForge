@@ -14,6 +14,10 @@ impl WritePathGuard {
         let parent = path
             .parent()
             .ok_or_else(|| "目标路径没有上级目录".to_string())?;
+        // 这个 `mut` 只在 Windows 的 `guard.handles.push(...)` 用到。不能把它拆成
+        // 局部 Vec 最后再构造 guard：错误路径上已打开的句柄要靠 guard 的 Drop 关掉。
+        // 非 Windows 上没有 handles 字段，按平台精确抑制。
+        #[allow(unused_mut)]
         let mut guard = Self {
             #[cfg(windows)]
             handles: Vec::new(),
@@ -113,9 +117,12 @@ fn open_pinned_directory(path: &Path) -> Result<windows::Win32::Foundation::HAND
     Ok(handle)
 }
 
-#[cfg(windows)]
+// Drop 必须无条件实现：只在 Windows 下有 Drop 的话，mac 上 `drop(guard)` 会被
+// clippy 判成 `drop_non_drop`（-D warnings 直接失败），而且非 Windows 上也确实
+// 没有要释放的句柄。平台差异收进函数体。
 impl Drop for WritePathGuard {
     fn drop(&mut self) {
+        #[cfg(windows)]
         for handle in &self.handles {
             let _ = unsafe { windows::Win32::Foundation::CloseHandle(*handle) };
         }

@@ -542,12 +542,14 @@ mod tests {
 
     #[test]
     fn 模块名取工作区下第一段() {
-        let root = Path::new("C:\\ws");
+        // 用正斜杠路径：Windows / macOS 都按目录分量解析。写 `C:\ws` 的话在 Unix 上
+        // 整串只是一个分量，strip_prefix 必然失配（mac 门禁实测）。
+        let root = Path::new("/ws");
         assert_eq!(
-            module_of(Path::new("C:\\ws\\ic\\src\\private\\a\\B.java"), root),
+            module_of(Path::new("/ws/ic/src/private/a/B.java"), root),
             "ic"
         );
-        assert_eq!(module_of(Path::new("D:\\other\\a\\B.java"), root), "");
+        assert_eq!(module_of(Path::new("/other/a/B.java"), root), "");
     }
 
     /// jar 目标的 URI 必须能被既有的反编译链路反向解析出同一个类。

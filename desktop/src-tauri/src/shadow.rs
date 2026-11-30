@@ -667,8 +667,10 @@ mod tests {
             project_name_for(Path::new("C:/ws/newar")),
             "nc-forge-shadow-newar"
         );
+        // 正斜杠：`C:\aier\pm` 在 Unix 上整串只是一个分量，file_name() 拿不到 `pm`，
+        // 会走进有损名分支（mac 门禁实测）。
         assert_eq!(
-            project_name_for(Path::new(r"D:\aier\pm")),
+            project_name_for(Path::new("D:/aier/pm")),
             "nc-forge-shadow-pm"
         );
         // 大小写/尾斜杠不影响（路径哈希只用于有损名，这里顺带钉住无损名的稳定性）

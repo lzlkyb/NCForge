@@ -1542,17 +1542,20 @@ mod tests {
 
     #[test]
     fn 索引缓存按工作区与环境隔离() {
-        let base = Path::new("C:\\cfg\\lang");
-        let ws = Path::new("C:\\work\\aier\\newar");
-        let home = Path::new("D:\\ncc\\1909home");
-        let ls = Path::new("C:\\cfg\\jdtls-1.40");
+        // 用正斜杠根路径：Windows / macOS 的分量解析一致。写 `C:\cfg\lang` 的话
+        // 在 Unix 上整串只是一个分量，`file_name` / `starts_with` 的断言全部失配
+        // （mac 门禁实测）。大小写去重由 stable_hash 的小写归一保证，与平台无关。
+        let base = Path::new("/cfg/lang");
+        let ws = Path::new("/work/aier/newar");
+        let home = Path::new("/ncc/1909home");
+        let ls = Path::new("/cfg/jdtls-1.40");
         let a = data_dir_for(base, ws, home, ls, ShadowMode::Flat);
         // 同一组参数必须落到同一目录（关掉再开才能复用），大小写不影响
         assert_eq!(
             a,
             data_dir_for(
                 base,
-                Path::new("c:\\WORK\\aier\\newar"),
+                Path::new("/WORK/aier/newar"),
                 home,
                 ls,
                 ShadowMode::Flat
@@ -1568,23 +1571,11 @@ mod tests {
         // 工作区 / NC home / jdt.ls 版本 / 形态任一变化都换目录
         assert_ne!(
             a,
-            data_dir_for(
-                base,
-                Path::new("C:\\work\\other"),
-                home,
-                ls,
-                ShadowMode::Flat
-            )
+            data_dir_for(base, Path::new("/work/other"), home, ls, ShadowMode::Flat)
         );
         assert_ne!(
             a,
-            data_dir_for(
-                base,
-                ws,
-                Path::new("D:\\ncc\\nc65home"),
-                ls,
-                ShadowMode::Flat
-            )
+            data_dir_for(base, ws, Path::new("/ncc/nc65home"), ls, ShadowMode::Flat)
         );
         assert_ne!(
             a,
@@ -1592,7 +1583,7 @@ mod tests {
                 base,
                 ws,
                 home,
-                Path::new("C:\\cfg\\jdtls-1.41"),
+                Path::new("/cfg/jdtls-1.41"),
                 ShadowMode::Flat
             )
         );
@@ -1601,13 +1592,7 @@ mod tests {
         // 🔴 模块不在签名里，是编译期保证：flat 下一个实例覆盖全工作区，按模块分会各导一遍
         //    全工作区（3~6 分钟 × 63），比按模块切工程还慢。
         // 工作区名里的怪字符不能跑出缓存根
-        let odd = data_dir_for(
-            base,
-            Path::new("C:\\x\\..\\x y"),
-            home,
-            ls,
-            ShadowMode::Flat,
-        );
+        let odd = data_dir_for(base, Path::new("/x/../x y"), home, ls, ShadowMode::Flat);
         assert_eq!(odd.parent().unwrap(), base.join("jdtls-ws"));
     }
 
