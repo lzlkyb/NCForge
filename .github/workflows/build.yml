@@ -520,7 +520,12 @@ jobs:
     # always() 会让「版本号不一致」也照跑 Windows，等于把前置检查废掉。改成显式：
     # preflight 必须 success（确定性检查，不会偶发红）；mac 只要不是 cancelled 就继续。
     needs: [preflight, build-macos]
+    # 🔴 必须以 !cancelled() 起头：GitHub 对 needs 里被 skipped 的 job 会隐式追加
+    # success() 检查，而 build-macos 在默认「只发 Windows」时就是 skipped——
+    # 不加状态函数，Windows 构建会被静默跳过（v0.7.0 实测：tag run 绿但零产物）。
+    # !cancelled() 让下面的显式判断生效：preflight 必须 success，mac 只要不是 cancelled。
     if: >
+      !cancelled() &&
       (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag) &&
       needs.preflight.result == 'success' &&
       needs.build-macos.result != 'cancelled'
