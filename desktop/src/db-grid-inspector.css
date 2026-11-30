@@ -2,30 +2,32 @@
 .dbx-header-action { display:flex;align-items:center;width:100%;height:100%;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer; }
 .dbx-gh[data-has-menu]:is(:hover,:focus-within) .dbx-header-action { width:calc(100% - 18px); }
 .dbx-header-action .nm { flex:0 0 auto;max-width:100%; }
-.dbx-column-keys { display:inline-flex;align-items:center;flex:none;gap:calc(var(--gap-control) / 3);margin-inline-end:calc(var(--gap-control) / 2); }
+.dbx-column-keys { display:inline-flex;align-items:center;flex:none;gap:calc(var(--gap-control) / 3);margin-inline-start:var(--gap-control); }
 /* 约束标记用文字而不是图形：列头只有约 12px 的位置，钥匙/链接缩到这个尺寸会糊成一团，
    而两字母缩写的笔画在这个字号下仍完整。字号随密度走（em）但下限卡 10px —— compact 密度下列头
    正文 12px，纯 em 会掉到 9.4px，那是本仓库 UI 约定里禁止的字号。 */
 .dbx-key-badge { display:inline-flex;align-items:center;justify-content:center;flex:none;
-  min-width:1.9em;height:1.5em;padding:0 .3em;border:1px solid color-mix(in srgb,currentColor 34%,transparent);
-  border-radius:3px;background:color-mix(in srgb,currentColor 12%,transparent);
-  font-family:var(--font-mono);font-size:max(10px,.78em);font-weight:700;line-height:1;letter-spacing:.02em; }
+  padding:.18em .36em;border:1px solid transparent;border-radius:calc(var(--r-control) / 2);
+  background:color-mix(in srgb,currentColor var(--dbx-key-tint, 6%),transparent);
+  font-family:var(--font-sans);font-size:max(10px,.78em);font-weight:600;line-height:1;letter-spacing:.025em; }
 .dbx-header-action:has(.dbx-column-keys) .nm { flex:0 1 auto;min-width:0;white-space:nowrap; }
-.dbx-column-keys [data-key-kind="P"] { color:hsl(var(--icon-amber)); }
-.dbx-column-keys [data-key-kind="R"] { color:hsl(var(--icon-slate)); }
+.dbx-column-keys [data-key-kind="P"],.dbx-tree-primary-key { color:hsl(var(--icon-amber)); }
+.dbx-column-keys [data-key-kind="P"] { --dbx-key-tint:12%; }
+.dbx-column-keys [data-key-kind="R"] { --dbx-key-tint:9%;color:hsl(var(--icon-slate)); }
 .dbx-column-keys [data-key-kind="U"] { color:hsl(var(--muted-foreground)); }
-.dbx-column-keys [data-key-kind="NC"] { color:hsl(var(--icon-violet)); }
+.dbx-column-keys [data-key-kind="NC"] { color:color-mix(in srgb,hsl(var(--muted-foreground)) 48%,hsl(var(--icon-violet))); }
 /* 高对比模式下 color-mix 会被系统色板顶掉，只留边框保证「这是个标记」还看得出来。 */
 @media (forced-colors:active) { .dbx-key-badge { background:none;border-color:currentColor; } }
 .dbx-key-source { margin:0;color:hsl(var(--muted-foreground));font-family:var(--font-mono);overflow-wrap:anywhere; }
 .dbx-key-details { display:grid;gap:var(--gap-control);padding-block:var(--gap-control);overflow-wrap:anywhere; }
-@container (max-width: 92px) {
+@container (max-width: 100px) {
   .dbx-header-action:has(.dbx-column-keys) {
     display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;
     row-gap:calc(var(--gap-control) / 3);line-height:1.15;
   }
-  .dbx-column-keys { grid-column:1 / -1;margin:0; }
-  .dbx-header-action:has(.dbx-column-keys) .so { margin-inline-start:calc(var(--gap-control) / 3); }
+  .dbx-column-keys { grid-column:1 / -1;grid-row:1;margin:0; }
+  .dbx-header-action:has(.dbx-column-keys) .nm { grid-column:1;grid-row:2; }
+  .dbx-header-action:has(.dbx-column-keys) .so { grid-column:2;grid-row:2;margin-inline-start:calc(var(--gap-control) / 3); }
 }
 .dbx-header-action .t { min-width:0; }
 .dbx-header-action .so { display:none;flex:none;margin-inline-start:var(--gap-control); }

@@ -77,7 +77,7 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
       {Array.isArray(cols) &&
         cols.map((c) => (
           <div key={c.name} className="dbx-trow" style={{ paddingLeft: 28 }} title={c.comment ?? c.zh ?? ""}>
-            {c.pk ? <Icon name="key" size={16} /> : <span style={{ width: 16 }} />}
+            {c.pk ? <Icon name="key" className="dbx-tree-primary-key" size={16} /> : <span style={{ width: 16 }} />}
             <span className="nm">{c.name.toLowerCase()}</span>
             {c.zh && <span className="zh">{c.zh}</span>}
             <span className="ty">{c.full}</span>

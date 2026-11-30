@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { friendlyDbError, isConnLost, parseDbError } from "./db";
+import { DEFAULT_DB_PAGE_SIZE } from "./dbPageSize";
 import {
   dbApi,
   type Cell,
@@ -292,7 +293,7 @@ export interface DbState {
 
 const TABS_KEY = "ncforge-db-tabs";
 const CLOSED_KEY = "ncforge-db-closed-tabs";
-export const DEFAULT_MAX_ROWS = 500;
+export const DEFAULT_MAX_ROWS = DEFAULT_DB_PAGE_SIZE;
 /**
  * 新建标签的等待上限（秒）。30s 对 NC 上的多表关联/月结查询偏短，默认第一次跑就超时；
  * 60s 覆盖常见的报表查询，超长查询仍可在「查询设置」或表页筛选栏往下调。

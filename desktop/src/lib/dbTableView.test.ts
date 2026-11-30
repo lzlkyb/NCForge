@@ -18,6 +18,7 @@ describe("TableView", () => {
       order: "pk_material",
       params: ["CG%"],
       page: 3,
+      pageSize: 1000,
       filterKey: "fp",
     });
     expect(loadTableView("c1", "bd_material", "fp")).toEqual({
@@ -25,6 +26,7 @@ describe("TableView", () => {
       order: "pk_material",
       params: ["CG%"],
       page: 3,
+      pageSize: 1000,
       filterKey: "fp",
     });
   });
@@ -49,6 +51,11 @@ describe("TableView", () => {
     const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
     localStorage.setItem("ncforge.db.tableView:c1:bd_material", JSON.stringify({ where: "dr = 0", order: "", params: [], page: 0, filterKey: "k", savedAt: old }));
     expect(loadTableView("c1", "bd_material", "k")).toBeNull();
+  });
+
+  it("旧视图保留筛选并回到第一页，避免用 500 行偏移恢复 200 行的旧页码", () => {
+    localStorage.setItem("ncforge.db.tableView:c1:bd_material", JSON.stringify({ where: "dr = 0", order: "", params: [], page: 3, filterKey: "k", savedAt: Date.now() }));
+    expect(loadTableView("c1", "bd_material", "k")).toMatchObject({ where: "dr = 0", page: 0, pageSize: undefined });
   });
 
   it("没有时间戳的旧数据不恢复（换了存储位置所以不存在迁移问题）", () => {

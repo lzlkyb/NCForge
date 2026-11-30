@@ -6,7 +6,7 @@ import { friendlyDbError, parseDbError, qualifyTable, thousands, type DbError } 
 import { dbApi, type BoundCell, type Cell, type ColumnInfo } from "../../lib/dbApi";
 import { reconnectSession } from "../../lib/dbConfirm";
 import { askDiscardEdits } from "../../lib/tableDiscard";
-import { claimCursor, connOf, DEFAULT_TABLE_TIMEOUT, openTableFollowup, patchTab, rtOf, setTx, type TableTab } from "../../lib/dbStore";
+import { claimCursor, connOf, DEFAULT_TABLE_TIMEOUT, patchTab, rtOf, setTx, type TableTab } from "../../lib/dbStore";
 import { beginOperation, useOperationActive } from "../../lib/operations";
 import { dbCancelled, dbTaskSpec } from "../../lib/dbOperations";
 import { PAGE, pageSql, tableQuerySql, stripPage } from "../../lib/tableEdit";
@@ -38,11 +38,11 @@ import { tableBlockedHint, tableCellEditable, tableFootHint } from "../../lib/ta
 import { TableRestoreNotice } from "./TableRestoreNotice";
 import { TableChangePreview } from "./TableChangePreview";
 import { resultFilterQuery } from "../../lib/dbResultFollowup";
-import { ResultFollowupDialog } from "./ResultFollowupDialog";
+import { TableFollowupHost } from "./TableFollowupHost";
 import { useViewActive } from "../../lib/viewActivity";
 
 /**
- * 表页·数据：WHERE / ORDER BY + 分页（每页 200 行，默认按主键排）。
+ * 表页·数据：WHERE / ORDER BY + 分页（默认每页 500 行，按主键排）。
  * 双击单元格编辑，改过的格子标黄；「预览 SQL」看将要执行的 update；写回走当前连接的事务模式。
  * 没有主键的表或视图不给编辑入口——定位不到唯一行。
  */
@@ -53,7 +53,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   // 打开表页时的 schema 固化在标签上：之后切默认 schema，这一页的查询、写回、
   // 结构读取仍指向原来的表，不会悄悄改到另一个 schema 的同名表。
   const tableRef = useMemo(() => qualifyTable(tab.schema, tab.table), [tab.schema, tab.table]);
-  const [q, setQ] = useState<{where:string;order:string;params:BoundCell[];page:number} | null>(null);
+  const [q, setQ] = useState<ReturnType<typeof loadTableView>>(null);
   // 上次看到的页码 / 条件：切走再回来接着看；常用筛选改过（指纹不同）就让新条件生效。
   const filterKey = JSON.stringify(loadFilter(tab.connId, tab.table));
   const tableView = useRef<ReturnType<typeof loadTableView>>();
@@ -112,15 +112,16 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
     const task=beginOperation({...dbTaskSpec(`table:${tab.id}:${my}`,"查询表数据",tab.connId,`${tableRef} · 第 ${q.page+1} 页`,connOf(tab.connId)?.name,tab.id),cancel:()=>dbApi.cancel(tab.connId,null),cancelled:dbCancelled});
     try {
       claimCursor(tab.connId, null, tab.id); // 表页仍共用 primary：上限与「停止」是当前对策，根治要把表页放进独立会话槽
-      const key = JSON.stringify([tab.connId,tableRef,q.where,q.params,order]);
-      const seek = !isView && !q.order && cols?.filter(c=>c.pk).every(c=>c.nullable===false) ? seekPage(tableRef.toLowerCase(),q.where,pk,key,q.page,anchor.current) : null;
-      const sql = seek?.sql ?? pageSql(tableRef.toLowerCase(), q.where, order, q.page);
+      const size = q.pageSize ?? PAGE;
+      const key = JSON.stringify([tab.connId,tableRef,q.where,q.params,order,size]);
+      const seek = !isView && !q.order && cols?.filter(c=>c.pk).every(c=>c.nullable===false) ? seekPage(tableRef.toLowerCase(),q.where,pk,key,q.page,anchor.current,size) : null;
+      const sql = seek?.sql ?? pageSql(tableRef.toLowerCase(), q.where, order, q.page, size);
       const context = captureResultContext(tab.connId,connOf(tab.connId),tab.schema ?? rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema,sql);
-      const r = await dbApi.execBound(tab.connId, sql, [...q.params,...(seek?.params ?? [])], PAGE + 1, timeout.current);
+      const r = await dbApi.execBound(tab.connId, sql, [...q.params,...(seek?.params ?? [])], size + 1, timeout.current);
       if (my !== gen.current) {task?.finish("cancelled","已被后续查询取代");return;}
       if (r.kind !== "rows") throw new Error("不是查询结果");
       setTx(tab.connId, r.tx);
-      const result = stripPage(r.columns, r.rows);
+      const result = stripPage(r.columns, r.rows, size);
       if (seek?.reverse) { result.rows.reverse(); result.hasNext = true; }
       anchor.current = {key,page:q.page,columns:result.columns,rows:result.rows};
       setData({ ...result, context, ms: r.ms, at:Date.now(), sql, pageNumber:q.page+1, exportSql:tableQuerySql(tableRef.toLowerCase(),q.where,order), params:q.params.map(p=>p && typeof p === "object" ? {...p} : p) });
@@ -128,7 +129,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
       if (!tab.trail?.length) saveTableView(tab.connId, tableRef, { ...q, filterKey: JSON.stringify(loadFilter(tab.connId, tab.table)) }); // 追查键只在当前路径中生效
       setConnectionError(null);
       setChanged(new Map());resetDrafts();
-      task?.finish("success",`已读取 ${Math.min(r.rows.length,PAGE)} 行${r.rows.length>PAGE ? "，可继续翻页" : ""}`);
+      task?.finish("success",`已读取 ${result.rows.length} 行${result.hasNext ? "，可继续翻页" : ""}`);
     } catch (e) {
       task?.finish("failed","查询失败，返回数据库页查看详细错误");
       if (my !== gen.current) return;
@@ -175,8 +176,8 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
 
   // 相同条件也重新查，让用户读到其他会话的最新改动。
   const apply = async (where:string,order:string,params:BoundCell[]) => {
-    const next = {where,order,params,page:0};
-    if (JSON.stringify(next) !== JSON.stringify(q)) return navTo(next);
+    const next = {where,order,params,page:0,pageSize:q?.pageSize};
+    if (!q || q.page !== 0 || q.where !== where || q.order !== order || JSON.stringify(q.params) !== JSON.stringify(params)) return navTo(next);
     if (!(await confirmDiscard())) return false;
     await load();
     return true;
@@ -184,9 +185,10 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   const viewRows = drafts.rows ?? [];
   // 先确认丢弃草稿，再清除恢复提示和查询记忆。
   const clearRestored = async () => {
-    if (!(await navTo({ where: "", order: "", params: [], page: 0 }))) return;
+    const next = { where: "", order: "", params: [], page: 0, pageSize: q?.pageSize };
+    if (!(await navTo(next))) return;
     setRestored(false);
-    if (tab.connId && !tab.trail?.length) saveTableView(tab.connId, tableRef, { where: "", order: "", params: [], page: 0, filterKey });
+    if (tab.connId && !tab.trail?.length) saveTableView(tab.connId, tableRef, { ...next, filterKey });
   };
   // 大文本「加载完整值」按主键定位这一行；没有主键 / 主键为 NULL 时不给入口。
   const lob = tab.connId && page ? tableLobSource({ connId: tab.connId, tableRef, page, pk }) : undefined;
@@ -217,14 +219,8 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   return (
     <>
       {active && ui.relationRow && page && <TableRelations tab={tab} columns={page.columns} row={ui.relationRow} onClose={()=>setUi(v=>({...v,relationRow:null}))} />}
-      {active && followup && page && <ResultFollowupDialog query={followup} target={`${page.context.source} · ${tableRef}`}
-        onClose={() => setFollowup(null)} onRun={() => {
-          const rt = rtOf(tab.connId);
-          const issue = resultTargetIssue(page.context, connOf(tab.connId), rt.currentSchema ?? rt.info?.schema);
-          if (issue) { toast(issue, "warning"); return; }
-          openTableFollowup(tab, tab.table, { where: followup.predicate, params: followup.params, order });
-          setFollowup(null);
-        }} />}
+      {active && followup && page && <TableFollowupHost tab={tab} tableRef={tableRef} order={order}
+        context={page.context} followup={followup} onClose={() => setFollowup(null)} />}
       {cols && <TableFilterBar connId={tab.connId} table={tab.table} filterScope={tableRef}
         appliedQuery={page ? tableView.current : null} cols={cols} disabled={saving || loading || txLocked} busy={loading}
         timeoutSec={timeoutSec} onTimeout={n=>patchTab(tab.id,{timeoutSec:n})}
@@ -242,7 +238,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
       {page && q && (
         <ResultTable editOwner={tab.id}
           columnKeys={columnKeys}
-          key={`${q.where}|${order}|${q.page}|${page.at}`}
+          key={`${q.where}|${order}|${q.page}|${q.pageSize ?? PAGE}|${page.at}`}
           columns={page.columns}
           rows={viewRows}
           table={tableRef.toLowerCase()}
@@ -285,6 +281,8 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
                 target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={edits.undoChange} />}
               <TableDataFooter rows={page.rows.length} elapsedMs={page.ms} related={!!tab.trail?.length}
                 pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
+                pageSize={tableView.current?.pageSize ?? PAGE} pageSizeDisabled={loading || saving || txLocked}
+                onPageSize={size=>void navTo({...q,page:0,pageSize:size})}
                 previousDisabled={saving || loading || q.page===0} nextDisabled={saving || loading || !page.hasNext}
                 onPrevious={()=>void navTo({...q,page:q.page-1})} onNext={()=>void navTo({...q,page:q.page+1})}
                 hint={tableFootHint({ readonly, isView, pk, editable, timeoutSec })} />

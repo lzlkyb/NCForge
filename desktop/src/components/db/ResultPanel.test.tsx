@@ -19,7 +19,7 @@ import type { RowChange } from "../../lib/dbOptimisticEdit";
 import { dbApi } from "../../lib/dbApi";
 import { forgetColumnZh } from "../../lib/dbColumnZh";
 import type { ResultEntry, SqlTab } from "../../lib/dbStore";
-import { claimCursor, closeTab, openSqlTab, patchTab, useActiveDbTab } from "../../lib/dbStore";
+import { claimCursor, closeTab, openSqlTab, patchTab, sqlTabOf, useActiveDbTab } from "../../lib/dbStore";
 import { planDeepDive, relationHintOf } from "../../lib/resultRelationHint";
 import { ResultPanel } from "./ResultPanel";
 
@@ -152,6 +152,13 @@ describe("ResultPanel 多结果集", () => {
     }
     try {
       await act(async () => root.render(<ConnectedPanel />));
+      const size = host.querySelector<HTMLSelectElement>('select[aria-label="每批行数"]')!;
+      expect(size.value).toBe("500");
+      await act(async () => {
+        size.value = "1000";
+        size.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(sqlTabOf(id)?.maxRows).toBe(1000);
       const resultTab = host.querySelector<HTMLButtonElement>(".dbx-rtab")!;
       const outputTab = [...host.querySelectorAll<HTMLButtonElement>(".dbx-rtab")].find(button => button.textContent?.includes("输出"))!;
       await act(async () => outputTab.click());
@@ -208,7 +215,7 @@ describe("ResultPanel 多结果集", () => {
   it("取到上限截断：提示调大行数重跑，且不给「加载下 N 行」", async () => {
     const sets = [set("A", [["1"]], true)];
     await mount(entry({ sets, columns: sets[0].columns, rows: sets[0].rows }));
-    expect(text()).toContain("调整查询设置后重新执行");
+    expect(text()).toContain("调整每批行数后重新执行");
     expect(text()).not.toContain("加载下");
   });
 

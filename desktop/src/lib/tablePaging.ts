@@ -23,7 +23,7 @@ export interface TablePage {
 }
 
 /** Only default, non-null primary-key order is seekable. Custom SQL keeps the old paginator. */
-export function seekPage(table: string, where: string, pk: string[], key: string, page: number, previous: PageAnchor | null): {sql: string; params: BoundCell[]; reverse: boolean} | null {
+export function seekPage(table: string, where: string, pk: string[], key: string, page: number, previous: PageAnchor | null, size = PAGE): {sql: string; params: BoundCell[]; reverse: boolean} | null {
   if (!previous || previous.key !== key || !pk.length || pk.some(p => !/^[a-z_][a-z_0-9$#]*$/i.test(p))) return null;
   const direction = page - previous.page;
   if (Math.abs(direction) !== 1 || !previous.rows.length) return null;
@@ -48,5 +48,5 @@ export function seekPage(table: string, where: string, pk: string[], key: string
   }).join(" or ");
   const condition = `${where.trim() ? `(${where.trim()}) and ` : ""}(${predicate})`;
   const order = pk.map(p => `${p} ${direction > 0 ? "asc" : "desc"}`).join(", ");
-  return {sql:`select * from (${tableQuerySql(table, condition, order)}) where rownum <= ${PAGE + 1}`,params,reverse:direction < 0};
+  return {sql:`select * from (${tableQuerySql(table, condition, order)}) where rownum <= ${size + 1}`,params,reverse:direction < 0};
 }

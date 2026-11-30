@@ -257,6 +257,20 @@ try {
     await keyHeader.waitFor();
     check(await keyHeader.locator('[data-key-kind="P"]').count() === 1 &&
       await page.locator('.dbx-ghead [data-key-kind="U"]').count() === 1, `${label} grid identifies primary, foreign and unique keys`);
+    check(await keyHeader.evaluate(header => {
+      const width = header.style.width;
+      const name = header.querySelector('.nm'), badges = header.querySelector('.dbx-column-keys');
+      const box = element => element.getBoundingClientRect();
+      try {
+        header.style.width = '110px';
+        const narrow = box(badges).bottom <= box(name).top + 1;
+        header.style.width = '230px';
+        const wide = box(name).right <= box(badges).left && box(name).top < box(badges).bottom && box(badges).top < box(name).bottom;
+        return narrow && wide;
+      } finally {
+        header.style.width = width;
+      }
+    }), `${label} constraint badges sit above narrow names and after wide names`);
     check(await page.locator('.dbx-gc[data-active-cell]').evaluate(el => parseFloat(getComputedStyle(el, '::after').borderTopWidth) >= 1), `${label} grid selection remains visible`);
     {
       await page.keyboard.press('Shift+ArrowRight');

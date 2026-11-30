@@ -1,5 +1,6 @@
 import type { BoundCell } from "./dbApi";
 import type { TableFilter } from "./dbConditions";
+import { DB_PAGE_SIZES, DEFAULT_DB_PAGE_SIZE } from "./dbPageSize";
 
 /** 表页上次看到的查询状态：切到「结构」再回来、切文档再回来都还能接着看。 */
 export interface TableView {
@@ -7,6 +8,7 @@ export interface TableView {
   order: string;
   params: BoundCell[];
   page: number;
+  pageSize?: number;
   /** 存这一页时的「常用筛选」指纹：常用筛选改过之后，旧视图不再顶替新条件。 */
   filterKey?: string;
 }
@@ -34,8 +36,10 @@ export function loadTableView(connId: string, tableRef: string, filterKey: strin
     if (!v || typeof v.where !== "string" || typeof v.order !== "string" || !Array.isArray(v.params)) return null;
     if (!fresh(v.savedAt)) return null;
     if (v.filterKey !== filterKey) return null;
-    const page = typeof v.page === "number" && Number.isInteger(v.page) && v.page >= 0 ? v.page : 0;
-    return { where: v.where, order: v.order, params: v.params, page, filterKey };
+    const pageSize = typeof v.pageSize === "number" && DB_PAGE_SIZES.includes(v.pageSize) ? v.pageSize : undefined;
+    // Older views used 200 rows per page. Their page number cannot be reused at the new size.
+    const page = pageSize && typeof v.page === "number" && Number.isSafeInteger(v.page) && v.page >= 0 ? v.page : 0;
+    return { where: v.where, order: v.order, params: v.params, page, filterKey, pageSize };
   } catch {
     return null;
   }
@@ -53,7 +57,7 @@ export function hasViewState(view: TableView | null): boolean {
 
 export function saveTableView(connId: string, tableRef: string, view: TableView): void {
   try {
-    localStorage.setItem(key(connId, tableRef), JSON.stringify({ ...view, savedAt: Date.now() }));
+    localStorage.setItem(key(connId, tableRef), JSON.stringify({ ...view, pageSize: view.pageSize ?? DEFAULT_DB_PAGE_SIZE, savedAt: Date.now() }));
   } catch {
     // 存不下（隐私模式 / 配额满）就算了：本次会话仍在内存里。
   }

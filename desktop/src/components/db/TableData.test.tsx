@@ -10,6 +10,7 @@ vi.mock("../../lib/dbConfirm",()=>({confirmProdWrite:mocks.confirm,ask:mocks.ask
 vi.mock("./ResultTable",()=>({ResultTable:({edit,rows,tools,foot}:{edit?:GridEdit;rows:Cell[][];tools:ReactNode;foot:ReactNode})=><><output>{JSON.stringify(rows)}</output><output data-can-edit-memo="1">{String(edit?.canEdit?.(2,0))}</output><button onClick={()=>edit?.onEdit(0,1,"new-A")}>edit A</button><button onClick={()=>edit?.onEdit(1,1,"new-B")}>edit B</button><button onClick={()=>edit?.onEdit(2,0,"900")}>fill draft id</button><button onClick={()=>edit?.onEdit(2,1,"new-row")}>fill draft code</button><button onClick={()=>edit?.onDeleteRow?.(0)}>delete row 0</button><button onClick={()=>edit?.onEdit(0,2,"new-memo")}>edit memo</button>{tools}{foot}</>}));
 import { TableData } from "./TableData";
 import { __resetDbForTest, connect, setConns, type TableTab } from "../../lib/dbStore";
+import { DEFAULT_DB_PAGE_SIZE } from "../../lib/dbPageSize";
 (globalThis as unknown as {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 const cols:ColumnInfo[]=[{name:"ID",type:"NUMBER",size:0,zh:null,full:"NUMBER",pk:true,nullable:false,default:null,comment:null},{name:"CODE",type:"VARCHAR2",size:0,zh:null,full:"VARCHAR2",pk:false,nullable:true,default:null,comment:null}];
 const tab:TableTab={kind:"table",id:"t",connId:"c",table:"TEST",sub:"data"};
@@ -57,15 +58,15 @@ it("uses bound primary-key seeks for next and previous pages and restores ascend
  mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>{
   if(cmd!=="db_exec_bound") return base(cmd,args);
   const sql=String(args.sql).toLowerCase(), descending=sql.includes("id desc");
-  const start=sql.includes("id > ?")?201:1;
-  const rows=Array.from({length:201},(_,i)=>[descending?200-i:start+i,"value"]);
+  const start=sql.includes("id > ?")?DEFAULT_DB_PAGE_SIZE+1:1;
+  const rows=Array.from({length:DEFAULT_DB_PAGE_SIZE+1},(_,i)=>[descending?DEFAULT_DB_PAGE_SIZE-i:start+i,"value"]);
   return Promise.resolve({kind:"rows",columns:cols,rows,hasMore:true,tx,ms:1});
  });
  await act(async()=>button("查询").click());
  await act(async()=>button("下一页").click());
  const calls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==="db_exec_bound");
  expect(calls()[calls().length-1][1].sql.toLowerCase()).toContain("id > ?");
- expect(calls()[calls().length-1][1].params).toEqual([{number:"200"}]);
+ expect(calls()[calls().length-1][1].params).toEqual([{number:String(DEFAULT_DB_PAGE_SIZE)}]);
  await act(async()=>button("上一页").click());
  expect(calls()[calls().length-1][1].sql.toLowerCase()).toContain("id < ?");
  expect(JSON.parse(host.querySelector("output")!.textContent!)[0]).toEqual([1,"value"]);
@@ -77,16 +78,40 @@ it("keeps loaded counts visible and never calls the final page a complete table 
  mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>{
   if(cmd!=="db_exec_bound") return base(cmd,args);
   const next=String(args.sql).toLowerCase().includes("id > ?");
-  return Promise.resolve({kind:"rows",columns:cols,rows:next ? [[201,"last"]] : Array.from({length:201},(_,i)=>[i+1,"value"]),hasMore:!next,tx,ms:1});
+  return Promise.resolve({kind:"rows",columns:cols,rows:next ? [[DEFAULT_DB_PAGE_SIZE+1,"last"]] : Array.from({length:DEFAULT_DB_PAGE_SIZE+1},(_,i)=>[i+1,"value"]),hasMore:!next,tx,ms:1});
  });
  await act(async()=>button("查询").click());
- expect(host.querySelector(".dbx-rfoot")?.textContent).toContain("已加载 200 行");
+ expect(host.querySelector(".dbx-rfoot")?.textContent).toContain("已加载 500 行");
  expect(host.querySelector(".dbx-completeness")?.hasAttribute("data-partial")).toBe(true);
  await act(async()=>button("下一页").click());
  expect(host.querySelector(".dbx-rfoot")?.textContent).toContain("已加载 1 行");
  expect(host.querySelector(".dbx-rfoot")?.textContent).toContain("第 2 页");
  expect(host.querySelector(".dbx-completeness")?.textContent).toBe("当前页数据");
  expect(button("下一页").disabled).toBe(true);
+});
+it("changes page size through real query limits, preserves drafts on cancel, and restores the saved size", async () => {
+ const latest = () => mocks.invoke.mock.calls.filter(([cmd])=>cmd==="db_exec_bound").pop()![1];
+ const select = () => host.querySelector<HTMLSelectElement>('select[aria-label="每页行数"]')!;
+ const resize = async (size: string) => act(async () => {
+   select().value = size;
+   select().dispatchEvent(new Event("change", { bubbles: true }));
+ });
+ expect(select().value).toBe("500");
+ expect(latest().maxRows).toBe(501);
+ act(()=>button("edit A").click());
+ mocks.ask.mockResolvedValueOnce(false);
+ await resize("100");
+ expect(latest().maxRows).toBe(501);
+ expect(select().value).toBe("500");
+ expect(button("复核修改").disabled).toBe(false);
+ await resize("100");
+ expect(latest().maxRows).toBe(101);
+ expect(latest().sql).toContain("rownum <= 101");
+ expect(latest().sql).toContain("RN__ > 0");
+ await act(async()=>root.unmount());root=createRoot(host);
+ await act(async()=>root.render(<TableData tab={tab} cols={cols} isView={false} zh={{}}/>));
+ expect(select().value).toBe("100");
+ expect(latest().maxRows).toBe(101);
 });
 it("shows changed source identity beside retained table rows and blocks writing them to another account",async()=>{
  act(()=>button("edit A").click());act(()=>button("复核修改").click());

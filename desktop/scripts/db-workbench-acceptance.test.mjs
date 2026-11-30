@@ -59,6 +59,12 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
   await page.locator('#dbx-conn-c').click({timeout:45000});
   const firstCode=page.getByRole('gridcell',{name:'A',exact:true});
   await firstCode.waitFor();
+  const pageSize=page.getByRole('combobox',{name:'每页行数',exact:true});
+  assert.equal(await pageSize.inputValue(),'500');
+  await pageSize.selectOption('100');
+  await page.waitForFunction(()=>window.dbCalls.some(({cmd,args})=>cmd==='db_exec_bound' && args.maxRows===101 && args.sql.includes('rownum <= 101')));
+  await pageSize.selectOption('500');
+  await page.waitForFunction(()=>window.dbCalls.filter(({cmd})=>cmd==='db_exec_bound').slice(-1)[0]?.args.maxRows===501);
   await page.locator('.dbx-ghead [data-key-kind="P"]').waitFor();
   await firstCode.click();await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowDown');await page.keyboard.press('Shift+ArrowRight');await page.keyboard.press('Control+c');
   await page.waitForFunction(async expected => await navigator.clipboard.readText() === expected,'A\t甲\r\nB\t乙\r\nC\t丙');
@@ -100,7 +106,8 @@ test('database workflow: selection, layouts, filters, snapshots, query-only, rel
    if(width<=560 && await page.locator('.wb-tree').isVisible()) {
      await page.getByRole('button',{name:'关闭资源侧栏',exact:true}).click();await page.locator('.wb-tree').waitFor({state:'hidden'});
    }
-   if(await page.locator('.toast').count()) await page.locator('.toast').first().waitFor({state:'hidden',timeout:10000});
+   await page.mouse.move(0,0);
+   if(await page.locator('.toast').count()) await page.locator('.toast').first().waitFor({state:'hidden',timeout:20000});
    if(await page.getByRole('button',{name:'更多筛选',exact:true}).isVisible()) await page.getByRole('button',{name:'更多筛选',exact:true}).click();
    const m=await page.evaluate(()=>({width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,grid:document.querySelector('.dbx-grid')?.getBoundingClientRect().height,filter:document.querySelector('.dbx-filterbar')?.getBoundingClientRect().toJSON(),context:document.querySelector('.dbx-context')?.getBoundingClientRect().toJSON()}));measurements.push({name,...m});assert.equal(m.overflow,false,name+' external overflow');assert.ok(m.grid>60,name+' readable grid');if(width<=560) assert.equal(await page.locator('.wb-side-backdrop:not([hidden])').isVisible(),false,name+' document unobscured');
    const header=page.locator('.dbx-filter-header');

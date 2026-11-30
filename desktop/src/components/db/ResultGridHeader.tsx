@@ -70,10 +70,10 @@ export function ResultGridHeader({columns,columnKeys,sort,zh,order,visible,viewp
           aria-keyshortcuts={onHeaderMenu ? "Enter Space Shift+F10" : "Enter Space"}
           title={[roleText, `Enter 排序已加载行；左右键换列；${onHeaderMenu ? "Shift+F10 打开列菜单；" : ""}下箭头返回数据`].filter(Boolean).join("\n")}
           onClick={e=>{if(e.shiftKey && order.length){onSel({r:order[0],c:k});onSel({r:order[order.length-1],c:k},true);}else onSort(k);}}>
+          <span className="nm">{c.name.toLowerCase()}{codec?.encoded(k) && <i className="dbx-codec" data-on={codec.active(k) || undefined} aria-hidden="true" />}</span>
           {kinds.length > 0 && <span className="dbx-column-keys" aria-hidden="true">
             {kinds.map(kind => <span key={kind} className="dbx-key-badge" data-key-kind={kind}>{keyBadges[kind]}</span>)}
           </span>}
-          <span className="nm">{c.name.toLowerCase()}{codec?.encoded(k) && <i className="dbx-codec" data-on={codec.active(k) || undefined} aria-hidden="true" />}</span>
           <span className="so" aria-hidden="true"><Icon name="chevronDown" className={sort?.col === k && sort.dir === "asc" ? "dbx-chevron-up" : undefined} size={16} /></span>
           {/* 第二行：有中文名时「中文名 · 类型」，没有就只放类型。
               只放中文名的话，用户分不清 `NUMBER` 和 `VARCHAR2`（写 SQL 时要用），

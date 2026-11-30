@@ -3,6 +3,7 @@ import { Icon } from "../ui/icon";
 import { DbWritebackBar } from "./DbWritebackBar";
 import { ResultTable } from "./ResultTable";
 import { QuerySettings } from "./QuerySettings";
+import { ResultSetStatus } from "./ResultSetStatus";
 import { EditBlockedPanel } from "./EditBlockedPanel";
 import { EditTargetDialog } from "./EditTargetDialog";
 import { DbWritebackDialog } from "./DbWritebackDialog";
@@ -232,12 +233,9 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
           <DbWritebackBar count={editData.count} dirty={editData.dirty} error={editData.planError || undefined}
             disabled={!editData.edit} saving={editData.saving} onUndo={editData.reset} onSave={openPreview} />
           <div className="dbx-rfoot">
-            <strong>已加载 {thousands(rows.length)} 行</strong>
-            <span>{thousands(entry.ms)} ms</span>
-            <span className="dbx-completeness" data-partial={!complete || undefined}>{complete ? "完整结果" : expired ? "部分结果" : "尚未取完"}</span>
-            {entry.moreError && <span role="status">{entry.moreError}</span>}
-            {staleAfterRollback && <span role="status" data-stale="1">事务已回滚，结果可能过期 · 重新执行</span>}
-            {expired && !entry.moreError && <span role="status">游标已失效 · 重新执行可刷新结果</span>}
+            <ResultSetStatus rows={rows.length} ms={entry.ms} complete={complete} expired={expired} snapshotOnly={snapshotOnly}
+              disconnected={entry.disconnected} moreError={entry.moreError} stale={staleAfterRollback} size={tab.maxRows}
+              disabled={isRunning(tab) || entry.loadingMore} onPageSize={maxRows => patchTab<SqlTab>(tab.id, { maxRows })} />
             {entry.disconnected && (replay || onReviewOriginal) && <button type="button" className="dbx-lk" disabled={isRunning(tab)} onClick={() => {
               if (replay) setFollowup(replay);
               else onReviewOriginal?.(entry.sql);
@@ -255,7 +253,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
             )}
             {truncated && (
               <span className="dbx-muted">
-                已达读取上限；隐式结果集不能续取，可调整查询设置后重新执行
+                已达读取上限；隐式结果集不能续取，可调整每批行数后重新执行
               </span>
             )}
           </div>

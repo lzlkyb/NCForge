@@ -1,0 +1,2 @@
+export const DEFAULT_DB_PAGE_SIZE = 500;
+export const DB_PAGE_SIZES = [100, 200, DEFAULT_DB_PAGE_SIZE, 1000, 2000, 5000];
