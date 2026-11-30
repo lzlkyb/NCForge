@@ -297,6 +297,22 @@ async function main() {
   run(`node ${path.join(__dirname, "sync-version.mjs")}`, DESKTOP);
   console.log(`\x1b[32m[3/8]\x1b[0m 已同步 tauri.conf.json + package.json`);
 
+  // 3b. Cargo.lock 的根包版本同步。门禁在升版之前已经跑完，后面不会再有 cargo 调用，
+  //      lock 会停在旧版本；不写这一笔，发版 commit 里的 lock 与 Cargo.toml 不一致，
+  //      下一次本地 cargo 又会把它改脏。
+  const lockPath = path.join(DESKTOP, "src-tauri", "Cargo.lock");
+  if (fs.existsSync(lockPath)) {
+    const pkgName = cargoTxt.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
+    if (pkgName) {
+      const lockText = fs.readFileSync(lockPath, "utf-8");
+      const bumpedLock = lockText.replace(
+        new RegExp(`(name = "${pkgName}"\\r?\\nversion = ")[^"]+(")`),
+        `$1${next}$2`,
+      );
+      if (bumpedLock !== lockText) fs.writeFileSync(lockPath, bumpedLock, "utf-8");
+    }
+  }
+
   // 4. 收集 git log 生成变更草稿
   let logEntries = [];
   try {
@@ -535,8 +551,11 @@ async function main() {
     "desktop/src/lib/changelog.generated.ts",
     "desktop/release-policy.json",
   ];
-  run(`git add ${files.map((f) => `"${f}"`).join(" ")}`);
-  // 防漏纳：确认 7 个发版文件都已进入暂存区（CHANGELOG 写入异常时 git add 会静默跳过）。
+  const quotedFiles = files.map((f) => `"${f}"`).join(" ");
+  run(`git add ${quotedFiles}`);
+  // 防漏纳：只核对「相对 HEAD 有变化」的发版文件（CHANGELOG 写入异常时 git add 会静默跳过）。
+  // Cargo.lock 在依赖没变、release-policy.json 在本来就不强制时不会产生 diff，
+  // git add 不会把它们放进暂存区；按全量清单查会把正常发版判成漏纳（2026-12-01 v0.7.0 踩到）。
   // 注意：不能用 `git status --porcelain` 判空——git add 之后这些文件在 porcelain 里
   // 显示为已暂存（首列 M），输出必然非空，会误判为漏纳而中止。改查暂存区文件清单。
   const staged = execSync("git diff --cached --name-only", { cwd: ROOT, stdio: "pipe" })
@@ -544,7 +563,12 @@ async function main() {
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
-  const missing = files.filter((f) => !staged.includes(f));
+  const changed = execSync(`git diff --name-only HEAD -- ${quotedFiles}`, { cwd: ROOT, stdio: "pipe" })
+    .toString()
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const missing = changed.filter((f) => !staged.includes(f));
   if (missing.length) {
     console.error(
       `\x1b[31m[RELEASE ERROR]\x1b[0m 以下发版文件未被 git 纳入暂存区，已中止以免漏发：\n${missing.join("\n")}`,
