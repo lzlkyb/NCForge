@@ -64,6 +64,15 @@ html[data-ui-style="glass"] {
 .dbx-tab-env.e-prod { background: hsl(var(--destructive)); }
 .dbx-tab-env.e-other { background: hsl(var(--muted-foreground)); }
 @media (forced-colors:active) { .dbx-tab-env { background:CanvasText; } }
+/* SQL 控制台标题只有「SQL n」：连接名常显（弱化），生产环境再补一个字标。
+   字标不参与标题省略，标题再长也不会把「生产」挤掉。 */
+.dbx-tab-conn { color: hsl(var(--muted-foreground)); font-weight: 500; }
+.dbx-tab-prod { flex: none; padding: 0 4px; border-radius: 6px; background: hsl(var(--destructive) / .12); color: hsl(var(--destructive-ink)); font-size: var(--dbx-fs-badge); font-weight: 600; line-height: 16px; white-space: nowrap; }
+.dbx-doctab:has(.dbx-tab-conn, .dbx-tab-prod) { max-width: 320px; }
+/* 行内重命名：只换标题编辑区，连接名/生产标记继续显示，避免改名时丢失“改的是哪个库”。 */
+.dbx-tab-editing { cursor: default; }
+.dbx-tab-rename { width: 140px; min-width: 60px; max-width: 100%; height: 22px; padding: 0 5px; border: 1px solid hsl(var(--ring)); border-radius: 4px; background: hsl(var(--card)); color: hsl(var(--foreground)); font: inherit; font-size: 12.5px; font-weight: 500; }
+.dbx-tab-rename::placeholder { color: hsl(var(--muted-foreground)); font-weight: 400; }
 .dbx-doctab .dbx-edot { width: 7px; height: 7px; }
 .dbx-tabadd { width: 30px; height: var(--dbx-h-tab); display: grid; place-items: center; color: hsl(var(--muted-foreground)); flex-shrink: 0; }
 .dbx-tabadd:hover { color: hsl(var(--foreground)); background: hsl(var(--secondary) / .6); }

@@ -727,15 +727,33 @@ export const sqlTabOf = (id: string | null | undefined) => {
   return t?.kind === "sql" ? t : null;
 };
 
-export function openSqlTab(connId: string | null, sql = "", review?: QueryReview): string {
-  // 用「最小未使用编号」而不是「标签数 + 1」：关掉中间一个后新建，不会和已有标签重名。
-  const used = new Set(state.tabs.map((t) => (t.kind === "sql" ? /^SQL (\d+)$/.exec(t.title)?.[1] : null)).filter(Boolean));
+/**
+ * 新建控制台 / 清空重命名时的默认标题：最小未占用编号。
+ *
+ * `exceptId` 只给「恢复默认名」用：把当前标签排除在外，才不会因为它自己还叫
+ * `SQL 3` 就把空闲号一路推到 4。
+ */
+export function freeSqlTitle(exceptId?: string): string {
+  const used = new Set(state.tabs.map((t) => (t.kind === "sql" && t.id !== exceptId ? /^SQL (\d+)$/.exec(t.title)?.[1] : null)).filter(Boolean));
   let n = 1;
   while (used.has(String(n))) n++;
-  const tab = newSqlTab(connId, sql, `SQL ${n}`);
+  return `SQL ${n}`;
+}
+
+export function openSqlTab(connId: string | null, sql = "", review?: QueryReview): string {
+  // 用「最小未使用编号」而不是「标签数 + 1」：关掉中间一个后新建，不会和已有标签重名。
+  const tab = newSqlTab(connId, sql, freeSqlTitle());
   if (review) tab.review = review;
   set({ tabs: [...state.tabs, tab], active: tab.id });
   return tab.id;
+}
+
+/** 重命名 SQL 控制台；空白 = 恢复默认编号。只改标题，连接名仍由 `connId` 实时派生。 */
+export function renameSqlTab(id: string, title: string): void {
+  const tab = sqlTabOf(id);
+  if (!tab) return;
+  const next = title.trim() || freeSqlTitle(id);
+  if (next !== tab.title) patchTab<SqlTab>(id, { title: next });
 }
 
 /** One comparison document holds two immutable snapshots; replacing it is an explicit comparison action. */

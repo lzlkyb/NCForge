@@ -7,6 +7,7 @@ import {
   clearRecentlyClosed, connOf, getDb, moveDbTab,
   useDbConns, useDbSelector, type TableTab,
 } from "../../lib/dbStore";
+import { useDbTabRename } from "../../hooks/useDbTabRename";
 import { objectSpec, tableSpec } from "../../lib/iconTone";
 import { getKeymap, isReopenTabKey } from "../../lib/keymap";
 import { isImeComposing } from "../../lib/utils";
@@ -14,6 +15,7 @@ import { useViewActive } from "../../lib/viewActivity";
 import { ENV_LABEL } from "../../lib/dbApi";
 import { dbPanelId, dbTabId, dbTabLabel } from "../../lib/dbPendingSessions";
 import { DbAllTabsMenu, DbClosedTabsMenu } from "./DbTabMenus";
+import { DbTabRenameField } from "./DbTabRenameField";
 import { SelectionIndicator } from "../ui/SelectionIndicator";
 import { useTabReflow } from "../../hooks/useTabReflow";
 
@@ -50,8 +52,10 @@ export function DbDocTabs() {
   const viewActive = useViewActive();
   // 有未写回改动时标签上加圆点；登记表变了要重画这一条
   const editRevision = useEditRevision();
-  const refs = useRef(new Map<string, HTMLButtonElement>());
+  const refs = useRef(new Map<string, HTMLElement>());
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const focusTab = (id: string) => requestAnimationFrame(() => refs.current.get(id)?.focus());
+  const { editing, inputRef: renameInput, begin: beginRename, setDraft, commit: commitRename, cancel: cancelRename } = useDbTabRename(focusTab);
   const signature = db.tabs.map(tab => tab.id).join("|");
   useTabReflow(scrollRef, `${signature}:${!!dock?.hosts.doctabs}`);
   const showDoc = useRef(dock?.showDocument);
@@ -161,6 +165,8 @@ export function DbDocTabs() {
             const shortConn = c && c.name.length > 12 ? `${c.name.slice(0, 11)}…` : c?.name;
             const icon = t.kind === "sql" ? "terminal" : t.kind === "dict" ? "clipboard" : "layers";
             const on = docOpen && db.active === t.id;
+            const renamingThis = editing?.id === t.id;
+            const tip = t.kind === "compare" ? `${label} · A ${t.before.source} → B ${t.after.source}` : c ? `${label} · ${c.name} · ${ENV_LABEL[c.env]}（${c.user}）` : label;
             return (
               <div
                 key={t.id}
@@ -169,10 +175,25 @@ export function DbDocTabs() {
                 data-path={t.id}
                 data-active={on || undefined}
                 data-drop-target={dropTarget === t.id || undefined}
-                draggable
-                title={t.kind === "compare" ? `${label} · A ${t.before.source} → B ${t.after.source}` : c ? `${label} · ${c.name} · ${ENV_LABEL[c.env]}（${c.user}）` : label}
+                draggable={!renamingThis}
+                title={t.kind === "sql" ? `${tip} · 双击或 F2 重命名` : tip}
                 onAuxClick={(e) => e.button === 1 && void close(t.id)}
               >
+                {renamingThis ? (
+                  <DbTabRenameField
+                    tabId={dbTabId(t.id)}
+                    label={label}
+                    active={on}
+                    panelId={dbPanelId(t.id)}
+                    env={c?.env}
+                    connLabel={shortConn ?? "未选连接"}
+                    draft={editing?.draft ?? ""}
+                    inputRef={renameInput}
+                    onDraft={setDraft}
+                    onCommit={commitRename}
+                    onCancel={cancelRename}
+                  />
+                ) : (
                 <button
                   type="button"
                   id={dbTabId(t.id)}
@@ -181,9 +202,14 @@ export function DbDocTabs() {
                   tabIndex={i === rovingIndex ? 0 : -1}
                   aria-selected={on}
                   aria-controls={on ? dbPanelId(t.id) : undefined}
+                  aria-keyshortcuts={t.kind === "sql" ? "F2" : undefined}
                   className="wb-tab-main"
                   onClick={() => show(t.id)}
-                  onKeyDown={(e) => onKey(e, i, t.id)}
+                  onDoubleClick={(e) => { if (t.kind === "sql") { e.preventDefault(); beginRename(t); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "F2" && t.kind === "sql") { e.preventDefault(); beginRename(t); return; }
+                    onKey(e, i, t.id);
+                  }}
                   onDragStart={(e) => startDrag(e, t.id)}
                   onDragOver={(e) => overTab(e, t.id)}
                   onDrop={(e) => dropOnTab(e, t.id)}
@@ -194,12 +220,18 @@ export function DbDocTabs() {
                 {dirty > 0 && <span className="dbx-dirty-dot" role="img" aria-label={`有 ${dirty} 处未写回的改动`} title={`有 ${dirty} 处未写回的改动`} />}
                 <span className="wb-tab-name">
                   {label}
-                  {/* 身份段收进 title tooltip；只有同名表跨连接/未选连接时才保留可见连接名消歧。 */}
+                  {/* SQL 控制台标题只有编号，必须常显连接名；表页本身说明了对象，仍只在同名跨连接/未选连接时加消歧。 */}
+                  {t.kind === "sql" && (
+                    <span className="dbx-tab-conn"> · {shortConn ?? "未选连接"}</span>
+                  )}
                   {t.kind === "table" && (sameName || !c) && (
                     <span className="dbx-muted"> · {shortConn ?? "未选连接"}</span>
                   )}
                 </span>
+                {/* 颜色点之外再给文字：色弱用户和新同事也能一眼看出生产库。 */}
+                {c?.env === "prod" && <span className="dbx-tab-prod" title="生产环境：写操作需要确认">生产</span>}
                 </button>
+                )}
                 <button
                   type="button"
                   className="wb-tab-x"

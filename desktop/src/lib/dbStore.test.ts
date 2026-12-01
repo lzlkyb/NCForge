@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("./tauri", () => ({ invoke: mocks.invoke }));
 
-import { __resetDbForTest, closeTab, connect, disconnect, ensureSlot, execOne, getDb, loadMeta, openSqlTab, patchTab, sqlTabOf, summaryOf, type ResultEntry, type SqlTab } from "./dbStore";
+import { __resetDbForTest, closeTab, connect, disconnect, ensureSlot, execOne, getDb, loadMeta, openSqlTab, patchTab, renameSqlTab, sqlTabOf, summaryOf, type ResultEntry, type SqlTab } from "./dbStore";
 
 describe("首次查询优先", () => {
   beforeEach(()=>{__resetDbForTest();mocks.invoke.mockReset();});
@@ -100,6 +100,22 @@ describe("独立槽申请期间的标签身份", () => {
     expect(await task).toBeNull();
     expect(mocks.invoke).toHaveBeenCalledWith("db_slot_release", { id: "c1", slot: "7" });
     expect(sqlTabOf(id)?.slot).not.toBe("7");
+  });
+});
+
+describe("SQL 标签重命名", () => {
+  beforeEach(() => __resetDbForTest());
+  it("去掉首尾空白；留空恢复为最小未占用编号（排除自己）", () => {
+    const first = openSqlTab("c1");
+    openSqlTab("c1");
+    renameSqlTab(first, "  应收单查询  ");
+    expect(sqlTabOf(first)?.title).toBe("应收单查询");
+    renameSqlTab(first, "   ");
+    // 另一个标签仍是 SQL 2，排除自己后 1 号空闲 ⇒ 恢复 SQL 1
+    expect(sqlTabOf(first)?.title).toBe("SQL 1");
+  });
+  it("不存在的标签静默忽略，不抛错", () => {
+    expect(() => renameSqlTab("missing", "x")).not.toThrow();
   });
 });
 
