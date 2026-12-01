@@ -987,12 +987,22 @@ mod tests {
     #[test]
     fn 端口在监听时可连_关闭后不可连() {
         use std::net::TcpListener;
+        use std::time::{Duration, Instant};
         // 绑 0 让系统分一个空闲端口：测试不能碰真实的 80，机器上可能正跑着 NC
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         assert!(port_reachable(port, None), "正在 listen 的端口应当可连");
         drop(listener);
-        assert!(!port_reachable(port, None), "端口关闭后不该可连");
+        // macOS 释放监听 socket 有一小段窗口期：连接队列里还压着上面的探测连接时，
+        // 紧跟着的 connect 可能仍被内核接受（release 下实测偶发）。判据是「最终
+        // 连不上」，给 2s 上限；真没关（端口仍 listen）时依然会红。
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while port_reachable(port, None) {
+            if Instant::now() >= deadline {
+                panic!("端口关闭 2s 后仍可连");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
