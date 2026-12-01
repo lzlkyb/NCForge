@@ -19,7 +19,12 @@ export const GATE_JOB_NAMES = [
 ];
 
 /** 产物类 job：跑的是打包，成功也不代表门禁绿。 */
-export const BUILD_JOB_NAMES = ["Build Windows exe + installer", "Build macOS app (arm64)"];
+export const BUILD_JOB_NAMES = [
+  "Build Windows exe + installer",
+  "Build macOS app (arm64)",
+  // 2026-12-01 起清单合并与 Release 上传都在 publish；它失败 = 产物没出全。
+  "Publish release (Windows + macOS)",
+];
 
 /** GitHub 的「跑完了但没成功」。skipped / neutral 不算红——tag 触发本来就会跳几个。 */
 const FAILED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "action_required", "stale"]);

@@ -174,7 +174,7 @@ APP_UPDATE_ENDPOINT=http://127.0.0.1:8787/updater.json npm run tauri dev
 - **引新依赖前**先评估二进制体积增量（红线：NSIS 本体 ≤ 15MB，不含随包资源）。
 - **加后台循环前**过一遍 CLAUDE.md §8.1 六条检查项（让出点 / 生产端异常 / 流结束信号 / 单轮成本 / 兜底上限 / 平台分支验证）。
 - **改 UI 前**先读 `src/index.css` 的 token 与真实组件源码，再出 HTML 设计稿（`design/`），确认后落代码；组件有体量红线（300 行 + 8 个状态），由门禁机器执行、棘轮式管理存量。
-- **提交 / 发版**走门禁与 `npm run release`，不手动起 cargo 抢 target 锁；Gitee 镜像只在本地跑（境外 CI runner 到 Gitee ~50KB/s 必断），推 tag 默认只出 Windows，mac 包 `gh workflow run build.yml --ref vX.Y.Z -f with_macos=true`。
+- **提交 / 发版**走门禁与 `npm run release`，不手动起 cargo 抢 target 锁；Gitee 镜像只在本地跑（境外 CI runner 到 Gitee ~50KB/s 必断）。推 tag 后 CI 并行构建 Windows 与 macOS，publish job 合并两平台清单后统一发布；只在需要跳过 mac 时用 `-f with_macos=false` 手动派发。
 - **测试临时目录**必须用 `crate::test_support::tmp`（canonicalize 过的路径），避免 Windows 短名 / macOS `/private/var` 造成的「本地绿、CI 红」。
 
 ## 许可

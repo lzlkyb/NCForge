@@ -739,8 +739,9 @@ pub fn check_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
                     log::info!("[Update] 候选源 {}/{} 报告已是最新", idx + 1, total_groups);
                     continue;
                 }
-                // 本平台这一版没出包（如 mac 默认不发时的 darwin 条目缺失）：
-                // 不是故障，记录后继续问后续源；全部源都这样就在循环外发 uptodate。
+                // 本平台这一版没出包（mac 构建失败或显式 with_macos=false 时的
+                // darwin 条目缺失）：不是故障，记录后继续问后续源；全部源都这样
+                // 就在循环外发 uptodate。
                 Err(e) if is_platform_absent(&e) => {
                     log::info!(
                         "[Update] 候选源 {}/{} 的清单无当前平台条目，本平台这一版未发布",
@@ -788,8 +789,9 @@ mod tests {
 
     #[test]
     fn platform_absent_means_no_update_for_this_platform() {
-        // 背景：mac 默认不随每次发版发布（2026-11-29），Windows-only 的清单里
-        // 没有 darwin 键，插件返回 TargetNotFound。它必须是「本平台本版未发布」，
+        // 背景：mac 可能缺席某次发版（2026-12-01 起默认并行构建，但失败或
+        // with_macos=false 时仍会缺），Windows-only 的清单里没有 darwin 键，
+        // 插件返回 TargetNotFound。它必须是「本平台本版未发布」，
         // 而不是「检查更新失败」——否则 mac 用户每发一次版就看到一次报错。
         for target in ["darwin-aarch64", "darwin-x86_64"] {
             let err = UpdaterError::TargetNotFound(target.to_string());

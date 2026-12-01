@@ -11,8 +11,8 @@
  * 用法：
  *   node scripts/reship.mjs v0.4.0                  # 自动诊断：GitHub 自洽就只补镜像，否则重新构建
  *   node scripts/reship.mjs v0.4.0 --mirror-only     # 只重做 Gitee 镜像 + 端到端验签（几秒~一分钟）
- *   node scripts/reship.mjs v0.4.0 --full --yes      # 强制重新构建（删 tag 重推，30~50 分钟）
- *   node scripts/reship.mjs v0.4.0 --full --mac --yes # 重新构建并包含 macOS 产物
+ *   node scripts/reship.mjs v0.4.0 --full --yes      # 强制重新构建（Windows + macOS 并行，30~50 分钟）
+ *   node scripts/reship.mjs v0.4.0 --full --mac --yes # 兼容旧参数：macOS 现在每次都构建
  *   node scripts/reship.mjs v0.4.0 --dry-run         # 只诊断 + 打印计划，不动任何东西
  *
  * 判据（不是版本号，是签名）：
@@ -58,7 +58,7 @@ const opt = (n) => {
 const TAG = (argv.find((a) => /^v\d+\.\d+\.\d+/.test(a)) || "").trim();
 const FULL = argv.includes("--full");
 const MIRROR_ONLY = argv.includes("--mirror-only");
-const WANT_MAC = argv.includes("--mac");
+const WANT_MAC = argv.includes("--mac"); // 兼容旧参数：2026-12-01 起 Windows + macOS 默认并行构建
 const YES = argv.includes("--yes");
 const DRY = argv.includes("--dry-run");
 const NO_MIRROR = argv.includes("--no-mirror");
@@ -192,13 +192,7 @@ function retag(head) {
   sh("git", ["tag", "-d", TAG], { allowFail: true });
   sh("git", ["tag", TAG]);
   sh("git", ["push", "origin", `refs/tags/${TAG}`]);
-  ok(`tag ${TAG} → ${head.slice(0, 7)}，CI 已触发`);
-
-  if (WANT_MAC) {
-    const w = sh(GH, ["workflow", "run", "build.yml", "--ref", TAG, "-f", "with_macos=true"], { allowFail: true });
-    if (w.status === 0) ok("已触发 macOS 构建（约 +26 分钟）");
-    else warn(`触发 macOS 构建失败：${tail(w.stderr)}，可稍后手动跑 gh workflow run build.yml --ref ${TAG} -f with_macos=true`);
-  }
+  ok(`tag ${TAG} → ${head.slice(0, 7)}，CI 已触发（Windows + macOS 并行）`);
 }
 
 function describeGap(r) {
@@ -225,7 +219,7 @@ async function waitForRelease(notBefore) {
       if (view && !view.isDraft && view.assets?.length) {
         const manifest = fetchUpdaterManifest(tmp);
         if (manifest) {
-          const ready = releaseReadiness(manifest, view.assets, { wantMac: WANT_MAC, notBefore });
+          const ready = releaseReadiness(manifest, view.assets, { wantMac: true, notBefore });
           if (ready.ready) {
             ok(`Release 就绪：${view.assets.length} 个资产，updater.json v${manifest.version}`);
             return { ok: true, manifest };
@@ -342,7 +336,7 @@ async function main() {
 
   const { mode, why } = decideMode({ githubOk, giteeOk, full: FULL, mirrorOnly: MIRROR_ONLY });
   console.log(`\n${C.magenta}结论：${mode === "full" ? "重新构建" : mode === "mirror" ? "只重做镜像" : "无需重发"}${C.off} —— ${why}`);
-  if (WANT_MAC && mode !== "full") warn("--mac 只在重新构建时生效，本次忽略");
+  if (WANT_MAC) warn("--mac 已无意义：Windows 与 macOS 现在默认并行构建，本次忽略");
 
   if (mode === "none") {
     console.log(`${C.green}✅ ${TAG} 的更新链路本来就是一致的，没有需要重发的东西。${C.off}`);
@@ -352,8 +346,7 @@ async function main() {
   if (DRY) {
     console.log(
       mode === "full"
-        ? `\n${C.dim}--dry-run 到此为止。真跑会：取消该 tag 的旧 run → 删远端 tag → 重打到 ${head.slice(0, 7)} → 推送` +
-            `${WANT_MAC ? " + 触发 macOS" : ""} → 等 CI（≤${TIMEOUT_MIN} 分钟） → 镜像 Gitee → 端到端验签。${C.off}`
+        ? `\n${C.dim}--dry-run 到此为止。真跑会：取消该 tag 的旧 run → 删远端 tag → 重打到 ${head.slice(0, 7)} → 推送（并行构建 Windows + macOS）→ 等 CI（≤${TIMEOUT_MIN} 分钟） → 镜像 Gitee → 端到端验签。${C.off}`
         : `\n${C.dim}--dry-run 到此为止。真跑会：重新生成两份 Gitee 清单 → 幂等补齐附件 → 推 raw 分支 → 端到端验签（验不过再全量重传）。${C.off}`,
     );
     return;

@@ -21,7 +21,8 @@
     "scripts/fake-update-server.mjs",
     "scripts/fetch-ncdb.mjs",
     "scripts/preview.vite.config.mjs",
-    "scripts/update-release-notes.d.mts"
+    "scripts/update-release-notes.d.mts",
+    "scripts/verify-release-artifacts.mjs"
   ],
   "project": [
     "src/**/*.{ts,tsx}",

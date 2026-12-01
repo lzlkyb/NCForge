@@ -32,10 +32,11 @@
  *   5. 重新生成 changelog.generated.ts
  *   6. gate.mjs 门禁（不过不提交）。全量 15 项；--skip-tests 时只跑前端 scope + cargo check
  *   7. git add 相关文件 → commit → push origin main → tag vX.Y.Z → push tag
- *   8. 打印两条后续命令（都不在 CI 里做）：要 mac 包怎么触发
+ *   8. 推 tag 后 CI 并行构建 Windows + macOS，publish job 合并两平台 updater.json /
+ *      resources.json，草稿上传、回读校验后公开；Release 正文取 CHANGELOG 用户向说明
  *   9. Gitee 镜像：**默认不在前台等**（2026-11-29 改）。推完 tag 就退出，打印
  *      「看 CI / 补镜像」两条命令；产物齐了随手跑 mirror-gitee.mjs 约 2 分钟（幂等）。
- *      加 --wait 恢复旧行为：轮询等 Release（最长 45 分钟）+「门禁绿/红」与
+ *      加 --wait 恢复旧行为：轮询等 Release（最长 60 分钟）+「门禁绿/红」与
  *      「产物齐/缺」分开核对 + 自动镜像；--no-mirror 只打印提醒。
  *      产物没出全会中止镜像；门禁红不挡（tag 构建本来就不让门禁阻断出包）。
  *
@@ -47,10 +48,11 @@
  * 另有兜底：.github/workflows/gitee-mirror-check.yml 每小时对账 GitHub latest 与
  * Gitee raw 的版本号，落后就开 issue 报警（镜像补齐后自动关闭）。
  *
- * 发版口径（2026-11-05 起）：推 tag 的 CI **只构建 Windows**（约 28 分钟）。
- * mac 默认不发——它的作业 26 分钟且与 Windows 串行，v0.1.1 为此跑了 53 分钟。
- * 需要 mac 包时不要再推一次 tag，在本脚本跑完后手动触发（脚本会把这行打出来）：
- *   gh workflow run build.yml --ref vX.Y.Z -f with_macos=true
+ * 发版口径（2026-12-01 起）：推 tag 后 CI **并行**构建 Windows 与 macOS，两者只上传
+ * artifact，最后由 publish job 合并 updater.json / resources.json 并统一发布。总时长
+ * 取决于较慢的平台（缓存命中时约 30~35 分钟），不再串行叠加。
+ * 只想发 Windows（例如只修 Windows 的事故包）时，在 tag 上手动触发：
+ *   gh workflow run build.yml --ref vX.Y.Z -f release_tag=vX.Y.Z -f with_macos=false
  *
  * 设计要点：
  *   - 版本号只动 Cargo.toml 一处，其余全自动同步（治愈"漏改版本号"）。
@@ -90,7 +92,7 @@ const SUMMARY = getOpt("--summary");
 const SKIP_TESTS = hasFlag("--skip-tests");
 const NO_MIRROR = hasFlag("--no-mirror");
 // 第 9 步默认**不再前台等**：推完 tag 就退出，把「看 CI」「补镜像」两条命令打出来。
-// 理由：等 CI 出包（最长 45m）+ 上传 Gitee（40–60m）全由发版人坐在屏幕前承担，
+// 理由：等 CI 出包（最长 60m）+ 上传 Gitee（40–60m）全由发版人坐在屏幕前承担，
 // 而这两件事都不需要人在场。`--wait` 恢复旧行为（等齐 + 自动镜像）。
 // 忘记补镜像的风险由 .github/workflows/gitee-mirror-check.yml 每小时对账兜住。
 const WAIT_MIRROR = hasFlag("--wait");
@@ -253,7 +255,7 @@ async function main() {
       NO_MIRROR
         ? `  9. [--no-mirror] 跳过 Gitee 镜像（记得手动跑：npm run mirror:gitee -- ${tagName}）`
         : WAIT_MIRROR
-          ? "  9. [--wait] 等 GitHub CI 出完 Release（最长 45 分钟）→ 自动跑 Gitee 镜像"
+          ? "  9. [--wait] 等 GitHub CI 出完 Release（最长 60 分钟）→ 自动跑 Gitee 镜像"
           : "  9. 推完即退出，打印「看 CI / 补镜像」两条命令（要等就加 --wait）",
     );
     return;
@@ -591,10 +593,8 @@ async function main() {
   run(`git push origin main`, ROOT, true, PUSH_ENV);
   run(`git tag ${tagName}`);
   run(`git push origin ${tagName}`, ROOT, true, PUSH_ENV);
-  console.log(`\x1b[32m✅ 发版 ${tagName} 完成，CI 正在构建 Windows 包（约 28 分钟）。\x1b[0m`);
-  // mac 默认不发（见文件头说明）：把"要 mac 时敲什么"直接打出来，省得回头翻 workflow。
-  console.log(`\x1b[36m   需要 macOS 包（+约 26 分钟，别重推 tag）：\x1b[0m`);
-  console.log(`   gh workflow run build.yml --ref ${tagName} -f with_macos=true`);
+  console.log(`\x1b[32m✅ 发版 ${tagName} 完成，CI 正在并行构建 Windows + macOS（约 30~35 分钟）。\x1b[0m`);
+  console.log(`\x1b[36m   publish job 会在两平台都完成后合并清单、草稿校验并公开 Release（正文取用户向更新说明）。\x1b[0m`);
 
   if (NO_MIRROR) {
     console.log(`\x1b[33m[--no-mirror] 跳过 Gitee 镜像。\x1b[0m 等 CI 出完 Release 后手动跑（别忘——v0.2.0 就是忘在这）：`);
@@ -647,7 +647,7 @@ function findGiteeToken() {
 }
 
 /** 每 60s 探一次 Release：已发布且更新清单与安装包齐全才就绪。超时返回 false。 */
-async function waitForReleaseAssets(tagName, timeoutMin = 45) {
+async function waitForReleaseAssets(tagName, timeoutMin = 60) {
   const ghRepo = resolveGithubRepo();
   const deadline = Date.now() + timeoutMin * 60_000;
   console.log(`\x1b[35m[9] 等待 GitHub Release ${tagName} 出全产物（校验更新清单及安装包，最长 ${timeoutMin} 分钟）…\x1b[0m`);
@@ -731,7 +731,7 @@ async function autoMirror(tagName) {
   const ghRepo = resolveGithubRepo();
   if (!(await waitForReleaseAssets(tagName))) {
     console.error(
-      `\x1b[31m[GITEE MIRROR ERROR]\x1b[0m 等了 45 分钟 Release 还没出全（CI 挂了或很慢）。\n` +
+      `\x1b[31m[GITEE MIRROR ERROR]\x1b[0m 等了 60 分钟 Release 还没出全（CI 挂了或很慢）。\n` +
         `发版本身已完成；镜像请手动补（可先查 CI：gh run list -R ${ghRepo} -L 3）：\n` +
         `  NO_PROXY=gitee.com npm run mirror:gitee -- ${tagName}`,
     );

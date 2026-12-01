@@ -78,8 +78,19 @@ test("两个产物 job 只成了一个 = build-missing（残缺 Release 镜像�
   assert.equal(r.verdict, "build-missing");
 });
 
+test("publish 失败 = 产物没出全（哪怕两个构建都成功）", () => {
+  const r = summarizeRunJobs([
+    job(FE, "success"),
+    job(BWIN, "success"),
+    job(BMAC, "success"),
+    job("Publish release (Windows + macOS)", "failure"),
+  ]);
+  assert.equal(r.buildOk, false);
+  assert.equal(r.verdict, "build-missing");
+});
+
 test("只跑了 Windows 产物（本轮没带 mac）不算缺产物", () => {
-  // build-macos 只在 with_macos=true 时出现；那时 run 里压根没有这个 job，
+  // build-macos 默认会跑；只有显式 with_macos=false 时 run 里压根没有这个 job，
   // 不能因为「清单里列了 mac」就判缺产物，否则每次普通发版都会中止镜像。
   const r = summarizeRunJobs([job(FE, "success"), job(BWIN, "success")]);
   assert.equal(r.buildOk, true);

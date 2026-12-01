@@ -1,14 +1,13 @@
 name: Build
 
-# ── 发版口径：tag 只出 Windows，mac 按需手动触发 ─────────────────────────
-# 推 tag 后只跑 build-windows（约占发版总时长的全部）。要 mac 包时，**不要再推一次
-# tag**，直接在已有 tag 上手动触发：
-#   gh workflow run build.yml --ref v0.1.2 -f with_macos=true
-# 如果问题出在工作流本身（例如 v0.3.0 的 mac 资源包被 vite build 清掉），用 main 上
-# 的修复版重建同一个 tag，不必移动 tag：
-#   gh workflow run build.yml --ref main -f with_macos=true -f release_tag=v0.3.0
-# 为什么默认关：mac 作业实测 25m50s，且与 Windows 串行（Windows 要合并 mac 的
-# updater 平台片段）——v0.1.1 因此跑满 53 分钟。mac 用户占比低，每次发版陪跑不值。
+# ── 发版口径（2026-12-01 起）：tag 同时构建 Windows + macOS，并行 ───────────
+# 推 tag 后 build-windows 与 build-macos 并行编译；两者都只上传 artifact，最后由
+# publish job 合并 updater.json / resources.json、做清单/签名/策略自洽校验，再以
+# 「草稿 → 回读校验 → 公开」的方式发布（Release 正文取 CHANGELOG 用户向说明）。
+# 平台清单的合并从「Windows 等 mac 26 分钟」改成「并行构建 + 串行发布」。
+# 只想发 Windows（例如只修复 Windows 的热修重发）：
+#   gh workflow run build.yml --ref main -f release_tag=vX.Y.Z -f with_macos=false
+# 工作流本身有问题时，仍从 main 带 release_tag 重建同一个 tag，不必移动 tag。
 #
 # ── Gitee 镜像为什么不在 CI 里做（2026-11-05 实测）────────────────────────
 # GitHub 的 runner 在境外，到 Gitee 的上传只有 ~50 KB/s：85MB 要推半小时以上，
@@ -23,7 +22,7 @@ name: Build
 # 🔴 Gitee 账号是 lzul，与 GitHub 的 lzlkyb 不是同一个，别照抄仓库路径。
 on:
   push:
-    # tag → 发版（build-windows，mac 默认不发）；main → 只跑测试门禁。
+    # tag → 发版（Windows + macOS 并行，publish 统一发布）；main → 只跑测试门禁。
     #
     # 为什么要加 main（沿用 cc-bridge 2026-09-02 的教训）：之前只有 `pull_request`
     # 会触发，而发版流程里 `git push origin main` 是**直推**的（不走 PR）——于是
@@ -35,12 +34,12 @@ on:
   workflow_dispatch:
     inputs:
       with_macos:
-        description: '同时构建 macOS 包（默认不发，构建期间 Windows 要等它 ~26 分钟）'
+        description: '同时构建 macOS 包（默认开启；设 false 可只发 Windows）'
         type: boolean
-        default: false
+        default: true
       # 修 CI 脚本但不想动已发布 tag 时用：从 main 触发，把 tag 作为**代码检查点**
       # 去构建并发布到该 tag 的 Release。不填则照旧按 github.ref 判断。
-      #   gh workflow run build.yml --ref main -f with_macos=true -f release_tag=v0.3.0
+      #   gh workflow run build.yml --ref main -f release_tag=v0.3.0
       release_tag:
         description: '要重建的已有版本 tag（从分支触发时填，如 v0.3.0；留空=用当前 ref）'
         type: string
@@ -52,6 +51,10 @@ env:
   SCCACHE_GHA_ENABLED: "true"
   RUSTC_WRAPPER: "sccache"
 
+# 默认最小权限：构建/门禁只需读仓库；只有 publish 在 job 级声明 contents: write。
+permissions:
+  contents: read
+
 jobs:
   # ── 发版前置检查（30 秒，不占 runner 编译时间）────────────────────────────
   # 为什么放在构建之前且让构建 job 依赖它：tag 一推上去 build-windows 就开始
@@ -60,14 +63,28 @@ jobs:
   #
   # 与 frontend / test 那些门禁不同，这里的检查是**确定性**的：同样输入永远同样
   # 结论，不会偶发红，所以可以放心让构建依赖它——不存在"一个抖动就出不了包"。
+  # 另外校验 tag 的提交必须在 origin/main 历史内：tag 打在未合并提交上时，
+  # 产物没有任何主线门禁背书（cc-bridge 2026 的同款前置）。
   preflight:
-    name: Preflight (tag ↔ 版本号 ↔ CHANGELOG)
+    name: Preflight (tag / 版本号 / CHANGELOG / main 归属)
     if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.release_tag || github.sha }}
+          # 判 tag 归属要 main 的历史。
+          fetch-depth: 0
+      - name: tag 提交必须在 origin/main 历史内
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::tag 的提交不在 origin/main 历史内"
+            echo "先把提交合进 main 再打 tag：否则这份产物没有任何主线门禁背书。"
+            exit 1
+          fi
+          echo "✅ tag 提交在 origin/main 历史内"
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -194,7 +211,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Sccache Setup (跨 PR 编译缓存)
         uses: mozilla/sccache-action@v0.0.10
       - uses: Swatinem/rust-cache@v2
@@ -254,9 +271,23 @@ jobs:
   #   ③ tauri-build 在 build.rs 阶段校验 frontendDist 存在，缺 dist 直接 panic
   #      ⇒ 必须先产出前端产物。
   warm-release:
-    name: Warm release cache (Windows)
+    name: Warm release cache (${{ matrix.os }} / ${{ matrix.flavor }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows：与 build-windows 的 cargo test 完全同口径（release + no-default）。
+          - os: windows-latest
+            flavor: nodefault-tests
+            build: cargo test --release --no-default-features --no-run
+          # macOS：并发发版后 mac 每版都会冷编。一次预热两种口径：
+          #   · cargo build --release       → tauri build（默认 features）
+          #   · cargo test --release ...    → build-macos 里的 cargo test
+          - os: macos-latest
+            flavor: default+nodefault
+            build: cargo build --release && cargo test --release --no-default-features --no-run
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -264,8 +295,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
+      # Windows 不装 sccache（命令行 32767 上限）；macOS 保留。
       - name: Sccache Setup
+        if: runner.os == 'macOS'
         uses: mozilla/sccache-action@v0.0.10
       - uses: Swatinem/rust-cache@v2
         with:
@@ -279,13 +312,15 @@ jobs:
       - name: 生成前端产物（build.rs 要求 dist 存在）
         run: npm run prebuild && npm run vite:build
         working-directory: desktop
-      # 与 build-windows 完全同口径：release profile、--no-default-features、
-      # 关 sccache（Windows 命令行 32767 上限，见 build-windows 的长注释）。
-      # --no-run 让测试目标也一起编出来，build-windows 的 cargo test 直接复用。
-      - name: 编译 release 与测试目标
+      - name: 编译 release 与测试目标（Windows）
+        if: runner.os == 'Windows'
         env:
           RUSTC_WRAPPER: ""
-        run: cargo test --release --no-default-features --no-run
+        run: ${{ matrix.build }}
+        working-directory: desktop/src-tauri
+      - name: 编译 release 与测试目标（macOS）
+        if: runner.os == 'macOS'
+        run: ${{ matrix.build }}
         working-directory: desktop/src-tauri
 
   # macOS 编译门禁。为何需要它：多数桌面项目主力平台是 Windows、开发机也是
@@ -297,14 +332,14 @@ jobs:
   check-macos:
     name: Rust check + test (macOS)
     # 唯一保留按 tag 跳过的门禁 job（2026-11-12 决定）：macOS runner 计费 10x，
-    # 而 `build-macos` 一旦触发（`gh workflow run build.yml --ref vX -f with_macos=true`）
-    # 自己就会跑 `cargo test --release`，mac 侧不至于完全没人验。代价是「只发 Windows
-    # 的那趟，mac 编译覆盖为零」——已知并接受，要比对就手动带 with_macos 跑一次。
+    # 而 `build-macos` 现在默认与发版并行，自己就会跑 `cargo test --release`，
+    # mac 侧不至于完全没人验。只有显式 `-f with_macos=false` 的那趟，
+    # mac 编译覆盖为零——已知并接受，要比对就手动带 with_macos 跑一次。
     if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Sccache Setup
         uses: mozilla/sccache-action@v0.0.10
       - uses: Swatinem/rust-cache@v2
@@ -320,16 +355,13 @@ jobs:
         run: node scripts/gate.mjs --only rust-test
         working-directory: desktop
 
-  # ── macOS 打包 / 发版（默认不发，需手动触发）──────────────────────────
-  # 产出 .app.tar.gz + .sig + 平台片段（updater-macos.json），
-  # 平台片段只作为 artifact 传给 build-windows 合并，不 attach 到 Release。
+  # ── macOS 打包 / 发版（与 Windows 并行，默认开启）────────────────────
+  # 产出 .app.tar.gz + .sig + 资源包，全部只作为 artifact 传给 publish 合并发布。
   #
-  # `if` 两道门，缺一不可：
-  #   · startsWith(refs/tags/v) —— workflow_dispatch 也能在 main 上跑，那时没有
-  #     Release 可 attach，构建纯浪费；
-  #   · github.event.inputs.with_macos —— push 触发的 tag 事件里 inputs 不存在，
-  #     `null == 'true'` 为 false，于是推 tag 默认不发 mac。
-  # 手动触发：gh workflow run build.yml --ref v0.1.2 -f with_macos=true
+  # 默认与 build-windows 并行构建。`if` 只排除显式 with_macos=false：
+  #   · push 触发的 tag 事件里 inputs 不存在（null），`null != 'false'` 为 true，
+  #     所以推 tag 默认发 mac；
+  #   · 手动触发可 -f with_macos=false 只发 Windows（见文件顶部说明）。
   build-macos:
     name: Build macOS app (arm64)
     # preflight 失败时 mac 也不该跑（版本号都不对，产出的包没法发）。
@@ -337,10 +369,8 @@ jobs:
     needs: [preflight]
     # 两种入口：在 tag 上手动触发；或从分支（通常是 main 上的 CI 修复）触发并
     # 用 release_tag 指定要重建的 tag——代码按 tag 检出，工作流定义按分支执行。
-    if: github.event.inputs.with_macos == 'true' && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
+    if: github.event.inputs.with_macos != 'false' && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
     runs-on: macos-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -369,7 +399,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
       - name: Sccache Setup
         uses: mozilla/sccache-action@v0.0.10
       - uses: Swatinem/rust-cache@v2
@@ -401,6 +431,17 @@ jobs:
           npx tauri build --bundles app
         working-directory: desktop
 
+      # publish 阶段才生成 updater.json；签名若为空，要等两个平台都构建完
+      # （白跑十几分钟）才会红。这里先用 3 秒挡住「空签名被当成签名」。
+      - name: 确认 macOS 更新包签名非空
+        working-directory: desktop
+        run: |
+          set -e
+          SIG=$(ls src-tauri/target/release/bundle/macos/*.app.tar.gz.sig)
+          BYTES=$(wc -c < "$SIG" | tr -d ' ')
+          test "$BYTES" -gt 0
+          echo "✅ 签名非空（${BYTES} 字节）"
+
       # 🔴 必须放在 `npm run prebuild` 之后：prebuild 里的 `vite build` 会清空
       # desktop/dist，把这里打好的资源包与 resources.json 一起删掉。放前面的
       # 后果是 Build macOS 步骤成功、Collect artifacts 才报 `No such file`。
@@ -411,6 +452,8 @@ jobs:
           RESOURCES_PLATFORMS: macos
           RESOURCES_ONLY: ncdb
           GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+          # 与 Windows / publish 同口径：合并后的清单里 mac 资源包也要走镜像 URL。
+          RESOURCES_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
         run: |
           set -e
           for arch in arm64 x64; do
@@ -421,31 +464,8 @@ jobs:
             node scripts/generate-resources-json.mjs
           done
 
-      # 平台片段由 build-windows 合并进 updater.json（它要 darwin-aarch64 那条）。
-      # 片段里的 version/notes 不重要：合并时只取 platforms，顶层字段由 Windows 侧提供。
-      # Gitee 变体的片段不再在 CI 生成——镜像已挪到本地（见文件顶部说明）。
-      - name: 生成 mac 平台片段（GitHub 路径）
-        run: |
-          set -e
-          UPDATER_OUTPUT_FILENAME=updater-macos.json npm run updater:generate
-        working-directory: desktop
-        env:
-          GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
-          UPDATER_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
-
-      - name: 校验 darwin-aarch64 签名非空
-        run: |
-          node -e "
-            const j=require('./dist/updater-macos.json');
-            const p=j.platforms['darwin-aarch64'];
-            if(!p || !p.signature || !p.signature.trim()){
-              console.error('❌ updater-macos.json 的 darwin-aarch64.signature 为空。');
-              console.error('   mac 客户端会下载到包但验签失败、永远装不上。');
-              process.exit(1);
-            }
-            console.log('darwin-aarch64 签名校验通过，url=' + p.url);
-          "
-        working-directory: desktop
+      # updater.json / resources.json 的合并统一在 publish job 做：
+      # 那里同时拿到两平台的 bundle 产物，一次生成完整清单。
 
       - name: 📦 打包给用户下载的 zip
         working-directory: desktop
@@ -463,8 +483,7 @@ jobs:
       - name: Collect artifacts
         # cwd 必须落在 desktop：下面 cp 的 src-tauri/... 与 dist/... 都是相对
         # desktop 的路径。漏了这行的后果不是报错而是**静默收集空**——
-        # cp 带 2>/dev/null || true，ls 只列 dist-out，attach 又是
-        # fail_on_unmatched_files: false，一路绿灯但产物一个都没上去。
+        # cp 带 2>/dev/null || true，upload 找不到文件只 warn 不失败。
         working-directory: desktop
         run: |
           set -e
@@ -472,8 +491,6 @@ jobs:
           cp src-tauri/target/release/bundle/macos/*.app.tar.gz dist-out/ 2>/dev/null || true
           cp src-tauri/target/release/bundle/macos/*.app.tar.gz.sig dist-out/ 2>/dev/null || true
           cp nc-forge_*_aarch64-apple-darwin.zip dist-out/ 2>/dev/null || true
-          # 平台片段只作为 artifact 传给 build-windows 合并，**不** attach 到 Release
-          cp dist/updater-macos.json dist-out/ 2>/dev/null || true
           cp dist/resource-packs/ncdb-macos-*.zip dist-out/
           cp dist/resources.json dist-out/resources-macos.json
           ls -l dist-out
@@ -481,74 +498,31 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: nc-forge-macos
-          # 🔴 uses: 步骤没有 working-directory（配了也被忽略），cwd 永远是
-          # 仓库根。上面 Collect artifacts 的 cwd 是 desktop（它的 cp 路径
-          # 按 desktop 相对写），所以这里必须带 desktop/ 前缀——写 dist-out/*
-          # 会在仓库根找不到目录，upload 只 warn "No files were found" 然后
-          # 静默跳过（warning 不 fail job），下游 Windows job 下载不到片段，
-          # updater.json 缺 mac 条目，而两个 job 全是绿的。
+          # 下游 publish job 按仓库根取 desktop/dist-out/*，这条注释同样适用：
+          # uses: 步骤忽略 working-directory，path 必须带 desktop/ 前缀，
+          # 写错时 upload 只 warn "No files were found" 然后静默跳过。
           path: desktop/dist-out/*
-
-      # 只 attach 用户/updater 要下载的东西。updater.json 由 build-windows 合并后统一 attach，
-      # 在这里 attach 会与它冲突。
-      - name: Attach macOS 产物到 GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          # 同 upload：uses: 步骤 cwd 是仓库根，产物在 desktop/dist-out/。
-          # 少了 desktop/ 前缀时 fail_on_unmatched_files: false 会让 attach
-          # 静默跳过，Release 上永远看不到 mac 产物而 job 全绿。
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          files: |
-            desktop/dist-out/*.app.tar.gz
-            desktop/dist-out/*.app.tar.gz.sig
-            desktop/dist-out/*.zip
-          fail_on_unmatched_files: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # 发版构建：仅 tag 触发。test(release) 与 build 同 job 内复用 release target，
   # 依赖 crate 只编译一遍；sccache 让依赖不变时后续发版秒级命中。
   build-windows:
     name: Build Windows exe + installer
-    # needs 使它在 mac 之后跑——因为它要合并 mac 的平台片段。两条前提：
-    #   · mac 默认被 `if` 关掉时，needs 立即满足，Windows 立刻起跑（不白等）；
-    #   · mac job 失败时 Windows 仍要能发（Windows 是主平台，不应被 mac 拖累）；
-    #     此时下载片段会被跳过，generate 脚本对缺失的 UPDATER_MERGE_INTO 只 warn，
-    #     于是降级为只发 Windows 条目。
-    #
-    # 🔴 原来这里用 `always()` 表达第二条，现在 preflight 也进了 needs，继续用
-    # always() 会让「版本号不一致」也照跑 Windows，等于把前置检查废掉。改成显式：
-    # preflight 必须 success（确定性检查，不会偶发红）；mac 只要不是 cancelled 就继续。
-    needs: [preflight, build-macos]
+    # 与 build-macos 并行：本 job 只产出 Windows 侧 artifact（exe/sig、便携版、
+    # 资源包 zip + manifest、update-policy.json），updater.json / resources.json
+    # 由下游 publish job 拿两平台 artifact 一次合并生成。
+    needs: [preflight]
     # 🔴 必须以 !cancelled() 起头：GitHub 对 needs 里被 skipped 的 job 会隐式追加
-    # success() 检查，而 build-macos 在默认「只发 Windows」时就是 skipped——
-    # 不加状态函数，Windows 构建会被静默跳过（v0.7.0 实测：tag run 绿但零产物）。
-    # !cancelled() 让下面的显式判断生效：preflight 必须 success，mac 只要不是 cancelled。
+    # success() 检查（preflight 在非发版触发时可被 skip），不加状态函数时本 job
+    # 会被静默跳过（v0.7.0 实测：tag run 绿但零产物）。
     if: >
       !cancelled() &&
       (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag) &&
-      needs.preflight.result == 'success' &&
-      needs.build-macos.result != 'cancelled'
+      needs.preflight.result == 'success'
     runs-on: windows-latest
-    permissions:
-      contents: write   # 创建 GitHub Release 需要写权限（默认 token 只读）
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.release_tag || github.sha }}
-
-      # 拉 mac 的平台片段与产物。mac 默认不发（job 被 skipped），此时不必去下载：
-      # download-artifact 找不到 artifact 会红色报错（靠 continue-on-error 兜住），
-      # 日志里一条多余的失败很容易被当成真故障。continue-on-error 仍保留，
-      # 因为 mac 真跑起来但产物上传失败时，Windows 不该被连带拖死。
-      - name: 下载 mac 产物（用于合并 updater.json；缺失则降级为只发 Windows）
-        id: dl-mac
-        if: needs.build-macos.result == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@v5
-        with:
-          name: nc-forge-macos
-          path: mac-artifact
 
       - name: 🔑 准备签名密钥（文件路径方式）
         shell: pwsh
@@ -571,7 +545,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Sccache Setup (跨发版编译缓存)
         uses: mozilla/sccache-action@v0.0.10
@@ -641,51 +615,9 @@ jobs:
         run: node scripts/pack-resources.mjs
         working-directory: desktop
 
-      - name: 生成 resources.json（ghproxy 镜像 URL）
-        shell: pwsh
-        run: |
-          if (Test-Path "${{ github.workspace }}\mac-artifact\resources-macos.json") { $env:RESOURCES_MERGE_INTO = "${{ github.workspace }}\mac-artifact\resources-macos.json" }
-          npm run resources:json
-        working-directory: desktop
-        env:
-          GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
-          # 与 updater.json 同口径：zip 下载走 ghproxy 镜像；元数据检查另有
-          # tauri.conf.json 的 GitHub Release 端点兜底（两个端点，见 resource_pack.rs）。
-          RESOURCES_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
-
-      - name: 抽取更新说明 (CHANGELOG)
-        shell: pwsh
-        run: |
-          $changelog = Get-Content -Raw -Path CHANGELOG.md
-          # 抽取「用户向分类小节」（含顶部 ### 更新摘要，渲染为弹框高亮卡片），写入更新弹框。
-          # 每个小节下列 1~3 条人话要点（无代码符号、无根因），让用户一眼看懂升级了什么。
-          # 正则要求版本号形如 x.y.z，避免误抓 [Unreleased]；抓到下一个版本头为止。
-          # 剔除不进弹框的小节：### 用户摘要 / ### 技术细节 / ### 实现说明 / ### 开发者。
-          if ($changelog -match '(?s)##\s*\[\d+\.\d+\.\d+\][^\n]*\n(.*?)(?=\n##\s\[|$)') {
-            $notes = $matches[1].Trim()
-            $notes = $notes -replace '(?s)\n###\s*(用户摘要|技术细节|实现说明|开发者)[\s\S]*?(?=\n###\s|\n##\s|$)', ''
-            $notes = $notes.Trim()
-            "UPDATER_NOTES<<EOF" >> $env:GITHUB_ENV
-            $notes >> $env:GITHUB_ENV
-            "EOF" >> $env:GITHUB_ENV
-            Write-Host "已抽取用户向分类说明 ($($notes.Length) 字符)"
-          } else {
-            Write-Host "未在 CHANGELOG 中找到已发布版本段，使用默认说明"
-          }
-
-      - name: 生成 updater.json（合并 mac 平台条目）
-        shell: pwsh
-        run: npm run updater:generate
-        working-directory: desktop
-        env:
-          GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
-          # 合并 mac 片段：不接这一句的后果是 mac 条目根本不进 updater.json，
-          # mac 用户永远检测不到更新且不报错。指向不存在的文件时脚本只 warn，
-          # 所以 mac job 挂了也不会把 Windows 发版带倒。
-          UPDATER_MERGE_INTO: ${{ github.workspace }}\mac-artifact\updater-macos.json
-          # 二进制下载走 ghproxy 镜像，解决国内用户下载慢；元数据检查另有 tauri.conf.json 的 GitHub 端点兜底。
-          # 注意：updater.json 的 url 为单值、无二进制级兜底，故 ghproxy 域名需稳定；若失效改此 env + config 即可。
-          UPDATER_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
+      # resources.json / updater.json / 更新说明统一在 publish job 生成：
+      # 那里有 mac 侧 artifact，一次生成两平台完整清单（本 job 不提前生成，
+      # 避免 Windows 清单缺 darwin/资源包而在 Release 上短暂可见）。
 
       - name: 生成 update-policy.json（强制更新策略）
         shell: pwsh
@@ -712,34 +644,6 @@ jobs:
             exit 1
           }
         working-directory: desktop
-
-      - name: 校验 updater.json 签名非空
-        shell: pwsh
-        run: |
-          $json = Get-Content -Raw -Path desktop/dist/updater.json | ConvertFrom-Json
-          $sig = $json.platforms.'windows-x86_64'.signature
-          if ([string]::IsNullOrWhiteSpace($sig)) {
-            Write-Error "updater.json 的 windows-x86_64.signature 为空，自动更新将无法校验签名。请确认 TAURI_SIGNING_PRIVATE_KEY 已配置且构建产生 .sig。"
-            exit 1
-          }
-          Write-Host "updater.json windows-x86_64 签名校验通过"
-
-          # mac 条目的合并结果必须显式确认：它缺失时**不会报错**，mac 用户只是
-          # 永远检测不到更新——这种静默失效必须在发版时就看到。
-          $macFragment = "${{ github.workspace }}\mac-artifact\updater-macos.json"
-          $darwin = $json.platforms.'darwin-aarch64'
-          if (Test-Path $macFragment) {
-            if ($null -eq $darwin -or [string]::IsNullOrWhiteSpace($darwin.signature)) {
-              Write-Error "mac 片段存在但 darwin-aarch64 未合并进 updater.json（或签名为空）。这会让 mac 用户静默失去自动更新，终止发版。"
-              exit 1
-            }
-            Write-Host "updater.json darwin-aarch64 已合并，url=$($darwin.url)"
-          } else {
-            Write-Host "⏭️ 本次未包含 mac（发版默认不发 mac）。updater.json 只含 Windows 条目。"
-            Write-Host "   要补 mac：gh workflow run build.yml --ref ${{ github.ref_name }} -f with_macos=true"
-            Write-Host "   （不要重推 tag；该命令在同一个 tag 上重跑，产物会 attach 到同一个 Release。）"
-          }
-          Write-Host "最终平台条目：$($json.platforms.PSObject.Properties.Name -join ', ')"
 
       - name: 📦 打包绿色便携版
         shell: pwsh
@@ -769,7 +673,6 @@ jobs:
           mkdir dist-out -ErrorAction SilentlyContinue
           Copy-Item desktop\src-tauri\target\release\bundle\nsis\*.exe dist-out\ -ErrorAction SilentlyContinue
           Copy-Item desktop\src-tauri\target\release\bundle\nsis\*.exe.sig dist-out\ -ErrorAction SilentlyContinue
-          Copy-Item desktop\dist\updater.json dist-out\ -ErrorAction SilentlyContinue
           # 策略文件缺失不会有任何报错：客户端拿不到就按「不强制」放行，强制形同虚设。
           # 生成步骤已校验过存在，这里仍显式检查一次，避免路径写错时静默漏发。
           if (-not (Test-Path desktop\dist\update-policy.json)) {
@@ -778,24 +681,296 @@ jobs:
           }
           Copy-Item desktop\dist\update-policy.json dist-out\
           Copy-Item nc-forge_*.zip dist-out\ -ErrorAction SilentlyContinue
-          # 资源包（方案 B）：三个 zip + 客户端首启读的 resources.json。
-          # 漏了 zip 的后果不是报错而是静默：resources.json 在 Release 上，
-          # 客户端按 url 下载 404 → 首启组件下载全部失败（event error）。
+          # 资源包 zip 与 manifest：zip 是 Release 资产，manifest 供 publish 合并
+          # 两平台 resources.json（缺它时 publish 无法重建清单，必须显式检查）。
           Copy-Item desktop\dist\resource-packs\*.zip dist-out\ -ErrorAction SilentlyContinue
-          Copy-Item mac-artifact\ncdb-macos-*.zip dist-out\ -ErrorAction SilentlyContinue
-          Copy-Item desktop\dist\resources.json dist-out\ -ErrorAction SilentlyContinue
+          if (-not (Test-Path desktop\dist\resource-packs\manifest.json)) {
+            Write-Error "resource-packs\manifest.json 缺失：publish 无法合并两平台资源清单。"
+            exit 1
+          }
+          Copy-Item desktop\dist\resource-packs\manifest.json dist-out\resource-manifest.json
 
       - uses: actions/upload-artifact@v5
         with:
           name: nc-forge-windows
           path: dist-out/*
 
-      - name: Attach to GitHub Release
-        uses: softprops/action-gh-release@v3
+  # ── 统一发布：合并两平台清单并 attach 到 Release ──────────────────────────
+  # 构建并行、发布串行：这里拿到 Windows / macOS 两套 artifact 后，一次生成
+  # updater.json（windows-x86_64 + darwin-aarch64）与 resources.json（两平台资源包），
+  # 再统一上传。任何平台缺产物都在这里显式报红，而不是在客户端静默失效。
+  publish:
+    name: Publish release (Windows + macOS)
+    needs: [preflight, build-windows, build-macos]
+    # macOS 默认会跑；-f with_macos=false 时它是 skipped，这里仍然发布 Windows。
+    # mac 构建失败也不连带阻塞 Windows（主平台可用性优先）：publish 按实际产物
+    # 生成清单，整条 run 仍会因 mac job 红而显眼，避免「静默只发了一半」。
+    if: >
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-macos.result != 'cancelled'
+    runs-on: windows-latest
+    permissions:
+      contents: write   # 创建 / 更新 GitHub Release
+    # 同一个 tag 的发布串行执行：重跑 workflow 时避免两个 publish 同时往
+    # 同一个 Release 传资产（后到的会覆盖同名文件，交错上传会留下半套清单）。
+    concurrency:
+      group: release-publish-${{ github.event.inputs.release_tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
         with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          files: dist-out/*
-          fail_on_unmatched_files: false
+          ref: ${{ github.event.inputs.release_tag || github.sha }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: 下载 Windows 产物
+        uses: actions/download-artifact@v5
+        with:
+          name: nc-forge-windows
+          path: release-input/windows
+
+      - name: 下载 macOS 产物
+        if: needs.build-macos.result == 'success'
+        uses: actions/download-artifact@v5
+        with:
+          name: nc-forge-macos
+          path: release-input/macos
+
+      - name: 组装发布输入（两平台 bundle + 资源 manifest）
+        shell: pwsh
+        run: |
+          $bundle = "desktop\src-tauri\target\release\bundle"
+          New-Item -ItemType Directory -Force "$bundle\nsis", "$bundle\macos" | Out-Null
+          Copy-Item release-input\windows\*.exe "$bundle\nsis\"
+          Copy-Item release-input\windows\*.exe.sig "$bundle\nsis\"
+          # mac 侧 bundle 只有 app.tar.gz + .sig；updater 生成器按目录扫描自动
+          # 产出 darwin-aarch64。没有 app.tar.gz 时视为 mac 构建不完整，直接红。
+          if (Test-Path release-input\macos) {
+            if (-not (Test-Path release-input\macos\*.app.tar.gz)) {
+              Write-Error "macOS artifact 缺少 .app.tar.gz，无法生成 darwin 更新条目。"
+              exit 1
+            }
+            Copy-Item release-input\macos\*.app.tar.gz "$bundle\macos\"
+            Copy-Item release-input\macos\*.app.tar.gz.sig "$bundle\macos\"
+          }
+          # resources 生成器只读 manifest.json（不读 zip 内容），Windows 侧
+          # manifest 已由 pack-resources 生成，拷到固定位置供合并。
+          New-Item -ItemType Directory -Force desktop\dist\resource-packs | Out-Null
+          Copy-Item release-input\windows\resource-manifest.json desktop\dist\resource-packs\manifest.json
+          # updater:generate 的新鲜度闸要求「产物 mtime 不早于版本文件」。publish 在
+          # 两个构建 job 结束后才 checkout，版本文件 mtime 比半天前构建的产物还新——
+          # 不刷新会误判成「bump 后忘了 rebuild」而中止。产物本来就是本 run 构建的。
+          Get-ChildItem "$bundle\nsis\*", "$bundle\macos\*" -File | ForEach-Object {
+            $_.LastWriteTime = Get-Date
+          }
+
+      - name: 抽取更新说明 (CHANGELOG)
+        shell: pwsh
+        run: |
+          $notes = ''
+          $changelog = Get-Content -Raw -Path CHANGELOG.md
+          # 抽取「用户向分类小节」（含顶部 ### 更新摘要，渲染为弹框高亮卡片），写入更新弹框。
+          # 每个小节下列 1~3 条人话要点（无代码符号、无根因），让用户一眼看懂升级了什么。
+          # 正则要求版本号形如 x.y.z，避免误抓 [Unreleased]；抓到下一个版本头为止。
+          # 剔除不进弹框的小节：### 用户摘要 / ### 技术细节 / ### 实现说明 / ### 开发者。
+          if ($changelog -match '(?s)##\s*\[\d+\.\d+\.\d+\][^\n]*\n(.*?)(?=\n##\s\[|$)') {
+            $notes = $matches[1].Trim()
+            $notes = $notes -replace '(?s)\n###\s*(用户摘要|技术细节|实现说明|开发者)[\s\S]*?(?=\n###\s|\n##\s|$)', ''
+            $notes = $notes.Trim()
+            "UPDATER_NOTES<<EOF" >> $env:GITHUB_ENV
+            $notes >> $env:GITHUB_ENV
+            "EOF" >> $env:GITHUB_ENV
+            Write-Host "已抽取用户向分类说明 ($($notes.Length) 字符)"
+          } else {
+            Write-Host "未在 CHANGELOG 中找到已发布版本段，使用默认说明"
+          }
+          # 同一份说明落盘给 GitHub Release 页面（body_path / --notes-file）。
+          # 此前只喂给 updater.json，Release 网页正文恒为空，从网页看更新内容的人什么也看不到。
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = '本版更新说明见 [CHANGELOG.md](CHANGELOG.md)。'
+          }
+          $notesPath = Join-Path $env:GITHUB_WORKSPACE 'release-notes.md'
+          # 无 BOM UTF-8：BOM 会让正文开头多一个不可见字符，markdown 首行可能不成标题。
+          [System.IO.File]::WriteAllText($notesPath, $notes, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "Release 说明已写入 $notesPath（$($notes.Length) 字符）"
+
+      - name: 生成 updater.json（Windows + macOS）
+        shell: pwsh
+        run: npm run updater:generate
+        working-directory: desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+          # 二进制下载走 ghproxy 镜像，解决国内用户下载慢；元数据检查另有 tauri.conf.json 的 GitHub 端点兜底。
+          # 注意：updater.json 的 url 为单值、无二进制级兜底，故 ghproxy 域名需稳定；若失效改此 env + config 即可。
+          UPDATER_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
+
+      - name: 生成 resources.json（Windows + macOS 资源包）
+        shell: pwsh
+        run: |
+          if (Test-Path "${{ github.workspace }}\release-input\macos\resources-macos.json") {
+            $env:RESOURCES_MERGE_INTO = "${{ github.workspace }}\release-input\macos\resources-macos.json"
+          }
+          npm run resources:json
+        working-directory: desktop
+        env:
+          GITHUB_RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+          # 与 updater.json 同口径：zip 下载走 ghproxy 镜像；元数据检查另有
+          # tauri.conf.json 的 GitHub Release 端点兜底（两个端点，见 resource_pack.rs）。
+          RESOURCES_DOWNLOAD_BASE: "https://gh-proxy.com/https://github.com/${{ github.repository }}/releases/download"
+
+      - name: 校验发布清单（缺平台条目即终止）
+        shell: pwsh
+        run: |
+          $updater = Get-Content -Raw -Path desktop/dist/updater.json | ConvertFrom-Json
+          $win = $updater.platforms.'windows-x86_64'
+          if ($null -eq $win -or [string]::IsNullOrWhiteSpace($win.signature)) {
+            Write-Error "updater.json 缺少有效的 windows-x86_64 签名，自动更新无法校验。"
+            exit 1
+          }
+
+          # mac 是否本次构建：看 artifact 是否存在，而非 job 状态——with_macos=false
+          # 时 mac job 被 skip，updater.json 就应只有 Windows 条目（不多也不少）。
+          $macBuilt = Test-Path release-input\macos
+          $darwin = $updater.platforms.'darwin-aarch64'
+          if ($macBuilt) {
+            if ($null -eq $darwin -or [string]::IsNullOrWhiteSpace($darwin.signature)) {
+              Write-Error "mac 产物存在但 darwin-aarch64 未进入 updater.json（或签名为空）。mac 用户会静默失去自动更新。"
+              exit 1
+            }
+            Write-Host "darwin-aarch64 已合并，url=$($darwin.url)"
+          } elseif ($null -ne $darwin) {
+            Write-Error "本次未构建 mac，但 updater.json 出现了 darwin-aarch64 条目（残留清单？）。"
+            exit 1
+          } else {
+            Write-Host "⚠️ 本次未纳入 macOS（build-macos=${{ needs.build-macos.result }}），只发布 Windows 条目。"
+          }
+
+          $resources = Get-Content -Raw -Path desktop/dist/resources.json | ConvertFrom-Json
+          $packCount = ($resources.packs | Measure-Object).Count
+          if ($packCount -lt 1) {
+            Write-Error "resources.json 没有任何资源包条目，客户端首启组件会全部下载失败。"
+            exit 1
+          }
+
+          Write-Host "平台条目：$($updater.platforms.PSObject.Properties.Name -join ', ')"
+          Write-Host "资源包条目：$packCount"
+
+      - name: 收集发布资产
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist-out | Out-Null
+          Copy-Item release-input\windows\*.exe dist-out\
+          Copy-Item release-input\windows\*.exe.sig dist-out\
+          # Windows 侧 zip = 绿色便携版 + 各资源包；全部都是 Release 资产。
+          Copy-Item release-input\windows\*.zip dist-out\
+          if (-not (Test-Path desktop\dist\update-policy.json)) {
+            Write-Error "update-policy.json 缺失，客户端将永远读不到强制策略。"
+            exit 1
+          }
+          Copy-Item release-input\windows\update-policy.json dist-out\
+          if (Test-Path release-input\macos) {
+            Copy-Item release-input\macos\*.app.tar.gz dist-out\
+            Copy-Item release-input\macos\*.app.tar.gz.sig dist-out\
+            Copy-Item release-input\macos\*.zip dist-out\
+          }
+          Copy-Item desktop\dist\updater.json dist-out\
+          Copy-Item desktop\dist\resources.json dist-out\
+          # 清单 → 资产的闭包校验：URL 指向但没上传 = 客户端 404（资源包缺失时
+          # upload 只 warn，整条流水线可以全绿）。这里逐个对文件名硬验。
+          function Get-UrlFileName([string]$url) {
+            $clean = ($url -split '[?#]')[0]
+            return [Uri]::UnescapeDataString($clean.Substring($clean.LastIndexOf('/') + 1))
+          }
+          $refs = @()
+          $updater = Get-Content -Raw desktop\dist\updater.json | ConvertFrom-Json
+          foreach ($p in $updater.platforms.PSObject.Properties) {
+            $refs += Get-UrlFileName $p.Value.url
+          }
+          $resources = Get-Content -Raw desktop\dist\resources.json | ConvertFrom-Json
+          foreach ($p in $resources.packs) {
+            $refs += Get-UrlFileName $p.url
+          }
+          $missing = @($refs | Sort-Object -Unique | Where-Object { -not (Test-Path (Join-Path dist-out $_)) })
+          if ($missing.Count -gt 0) {
+            Write-Error "清单引用的文件未进发布产物：$($missing -join '、')"
+            exit 1
+          }
+          Get-ChildItem dist-out | Sort-Object Name | Format-Table Name, Length
+
+      - name: 校验发布产物（清单 / 安装包签名 / 策略签名）
+        shell: pwsh
+        run: |
+          # 从 main 重建旧 tag 时，tag 代码里还没有这个脚本（工作流定义来自 main，
+          # 脚本来自 tag）。这种恢复路径降级为旧行为并显式告警；正常 tag 发版里
+          # 脚本与工作流同一提交，不会走到这个分支。
+          if (-not (Test-Path desktop\scripts\verify-release-artifacts.mjs)) {
+            Write-Host "⚠️ 该 tag 的代码早于发布校验脚本，跳过清单/签名自洽校验（仅限旧 tag 重建）。"
+            exit 0
+          }
+          node desktop/scripts/verify-release-artifacts.mjs dist-out
+
+      - name: 发布到 GitHub Release（草稿 → 回读校验 → 公开）
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.event.inputs.release_tag || github.ref_name }}"
+          $files = @(Get-ChildItem -File dist-out)
+          if ($files.Count -eq 0) { throw "dist-out 为空，拒绝发布" }
+          $paths = @($files | ForEach-Object { $_.FullName })
+
+          # 不把 Latest 从更高版本回退到旧 tag：旧 tag 只更新该 Release 的附件。
+          $isOlder = $false
+          $latestTag = gh release view --json tagName --jq .tagName 2>$null
+          if ($LASTEXITCODE -eq 0 -and $latestTag -match '^v\d+\.\d+\.\d+$') {
+            if ([version]($latestTag.TrimStart('v')) -gt [version]($tag.TrimStart('v'))) {
+              $isOlder = $true
+              Write-Host "⚠️ 当前 Latest 是 $latestTag（比 $tag 新）：本次只更新附件，不把 Latest 回退。"
+            }
+          }
+
+          # 新建时先做草稿：上传中途失败时用户看不到半套 Release。
+          gh release view $tag --json isDraft 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --verify-tag --draft --title $tag --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw "创建草稿 Release 失败" }
+            Write-Host "已创建草稿 Release $tag"
+          } else {
+            gh release edit $tag --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw "更新 Release 说明失败" }
+          }
+
+          gh release upload $tag @paths --clobber
+          if ($LASTEXITCODE -ne 0) { throw "上传 Release 附件失败" }
+
+          # 上传返回成功 ≠ 资产完整：按 name+size 回读确认后才允许公开。
+          # 刚上传完偶有短暂不可见，退避重试几次再判失败。
+          $state = $null
+          for ($i = 1; $i -le 3; $i++) {
+            $state = gh release view $tag --json isDraft,assets | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "回读 Release 失败" }
+            $missing = @($files | Where-Object {
+              $f = $_
+              -not ($state.assets | Where-Object { $_.name -eq $f.Name -and $_.size -eq $f.Length })
+            })
+            if ($missing.Count -eq 0) { break }
+            Write-Host "附件尚未全部可见（缺 $($missing.Name -join '、')，第 $i/3 次），稍后重试…"
+            if ($i -lt 3) { Start-Sleep -Seconds ($i * 2) }
+          }
+          if ($missing.Count -gt 0) {
+            throw "Release 附件缺失或大小不符：$($missing.Name -join '、')"
+          }
+
+          if ($state.isDraft) {
+            if ($isOlder) { gh release edit $tag --draft=false } else { gh release edit $tag --draft=false --latest }
+            if ($LASTEXITCODE -ne 0) { throw "公开 Release 失败" }
+            Write-Host "✅ Release $tag 已校验并公开（$($files.Count) 个附件）"
+          } else {
+            if (-not $isOlder) { gh release edit $tag --latest }
+            Write-Host "✅ Release $tag 附件已更新并通过校验（$($files.Count) 个）"
+          }
 
