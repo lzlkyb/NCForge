@@ -85,7 +85,7 @@ NCForge/
 ├── design/                    # HTML 设计稿（改 UI 前先出稿）
 ├── tools/fingerprint.py       # 装机环境指纹（排"我这能跑你那不能"用）
 ├── .github/workflows/build.yml    # CI：门禁（--only 单项）+ tag 双平台发版
-├── .githooks/                 # pre-commit（30s 内三项）+ pre-push（全量门禁）
+├── .githooks/                 # pre-commit（按暂存后缀挑的静态项）+ pre-push（全量门禁）
 └── desktop/
     ├── src/
     │   ├── index.css                # 设计 token 体系（改 UI 先读它）
@@ -115,13 +115,13 @@ npm run vite:build     # 只构建前端（tsc + vite）
 npm test               # vitest 单测
 npm run lint           # eslint（react-hooks 规则是重点）
 
-node scripts/gate.mjs  # 门禁单一入口（15 项）：--list 看清单、--only <id> 跑单项
-                       # pre-commit 只跑 token/fmt/tsc 三项（~8s），pre-push 全量，
+node scripts/gate.mjs  # 门禁单一入口：--list 看清单与项数、--only <id> 跑单项
+                       # pre-commit 跑 PRECOMMIT 静态项（按暂存后缀挑），pre-push 全量，
                        # CI 每步就是 gate.mjs --only <id>，三者同源不漂移
 
-cd src-tauri
-cargo clippy --all-targets --no-default-features -- -D warnings
-cargo test  --no-default-features     # 900+ 单测 + 更新链路集成测试
+# Rust 检查走 rust-gate（不要裸跑 cargo）：自动限并发并把测试临时目录钉到 target/test-tmp
+node scripts/rust-gate.mjs clippy --all-targets --no-default-features -- -D warnings
+node scripts/rust-gate.mjs test  --no-default-features   # 900+ 单测 + 更新链路集成测试
                                      # （本地假源无头跑通「检查→下载→验签失败」）
 
 cd desktop && npm run release -- --patch    # 发版：改版本 → CHANGELOG → README → tag → CI

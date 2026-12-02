@@ -39,9 +39,9 @@
 
 用户确认后才在 `desktop/` 目录执行 `npm run build`（= `tauri build`，产出 `<app-name>.exe` + NSIS 安装包）。构建前先结束占用进程（`taskkill //F //IM <app-name>.exe`）。
 
-## 4. 改动 UI 要先出 HTML 设计稿
+## 4. 改动 UI 先读真实源码，再出 HTML 设计稿
 
-涉及界面变更时，先生成 HTML 设计稿让用户确认效果，再改代码。设计稿放 `design/`（见规则 13）。
+涉及界面变更时，先读相关 `.tsx` 与样式（`index.css` / TailwindCSS 变量）源码，设计稿的样式、结构、图标、文案必须与真实代码一致；再生成 HTML 设计稿放 `design/`（见 §12）让用户确认，最后改代码。不得凭空自创。
 
 ## 5. 等用户说「提交」再 commit
 
@@ -55,7 +55,7 @@
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd desktop; npm run dev" -WindowStyle Minimized
 ```
 
-🔴 **跑 dev 前先确认没有同 identifier 的已安装版本在跑**：`tauri-plugin-single-instance` 无条件注册，安装版持锁会让 dev 秒退。启动失败先查这个，不是配置问题。
+🔴 **跑 dev 前先结束同 identifier 的安装版**（`taskkill //F //IM nc-forge.exe`）：`tauri-plugin-single-instance` 无条件注册，安装版持锁时 dev 的 exe 会把旧窗口提到前台然后自己退出——现象是「dev 看着起来了，但窗口是旧的、`boot-history.jsonl` 不多一行、热更新无效」。启动失败先查这个，不是配置问题；反向地，dev 在跑时 `cargo test` 也必红（exe 被占用，见 §8.3.3）。
 
 ## 7. 方案设计需考虑代码架构
 
@@ -88,17 +88,7 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd desktop; npm r
 
 **ESLint**（`desktop/eslint.config.mjs`）：为 `react-hooks` 两条规则（`rules-of-hooks` / `exhaustive-deps`）而上——依赖数组不全导致的"闭包拿陈旧值" tsc 完全看不出来。壳子基线**零豁免**；若确需存量豁免，用 `eslint . --suppress-all` 生成 `eslint-suppressions.json`（棘轮，只许减少），修好后跑 `npm run lint:prune` 收紧。
 
-**Rust 后端规则**——提交前跑 `node scripts/gate.mjs`，保持零警告。三项已在清单里，想单独复现时：
-
-```bash
-node scripts/gate.mjs --only fmt         # = cargo fmt --check
-node scripts/gate.mjs --only clippy      # = rust-gate clippy --all-targets --no-default-features -- -D warnings
-node scripts/gate.mjs --only rust-test   # = rust-gate test --no-default-features（含 tests/update_flow.rs：本地假源无头跑通更新链路）
-```
-
-`--no-default-features` 与 `--all-targets` 不是可选项——已经写死在清单里，不靠记性。
-
-🔴 **不要手敲裸 `cargo test` / `cargo clippy`**，走 `scripts/rust-gate.mjs`（`npm run gate:rust` 亦可）。它把 `TEMP`/`TMP` 指到 `desktop/src-tauri/target/test-tmp`（跑完清空）、把编译并发压到 3 路，并在跑完自检「有没有临时文件漏回 C 盘 / target 有没有涨破 6GB」。完整规则与实测数据见 **§8.3**。
+**Rust 后端规则**——提交前跑 `node scripts/gate.mjs`，保持零警告；`--no-default-features` / `--all-targets` 已写死在清单里。**不要手敲裸 `cargo test` / `cargo clippy`**：唯一入口见 **§8.3.1**，并发见 §8.3.2，临时目录见 §8.3.4；单独复现某项用 `node scripts/gate.mjs --only <id>`（id 见 `--list`）。
 
 **Windows 测试二进制 0xc0000139 的根因与修复**（2026-10-27 定位，改 build.rs 前必读）：mock 应用集成测试会把 wry 运行时的原生对话框代码链进测试二进制，导入表含 `comctl32.dll!TaskDialogIndirect`（仅 comctl32 v6 有）。tauri-build 只给 **bin** 目标嵌 Common-Controls v6 manifest，测试目标拿不到 ⇒ 加载器给 comctl32 v5 ⇒ 进程启动即 STATUS_ENTRYPOINT_NOT_FOUND。`build.rs` 用 `embed_resource::compile_for_tests` 给测试目标补嵌了同款 manifest；且该指令**只作用于 `tests/` 集成测试目标**，不覆盖 `cargo test --lib`——所以构建 mock 应用的测试必须放 `tests/` 下，不能放 `#[cfg(test)] mod tests`。
 
@@ -110,20 +100,20 @@ node scripts/gate.mjs --only rust-test   # = rust-gate test --no-default-feature
 
 **JS 产物体积预算**（`scripts/check-bundle-size.mjs` + `bundle-budget.json`）带 **5% 余量**：`--update` 自动按「实际 × 1.05 向上取整到 10KB」写预算，**不要手工贴着实际值写**——那会让正常开发涨 1~2KB 就把发版构建打红（2026-11-05 v0.1.2 与 11-07 的 mac 补发构建两次踩中）。余量只防日常增长误伤，真拖进大依赖（几百 KB 级）依然会被拦住。
 
-**启动路径的定量目标**（2026-11-22 定）：
+**启动路径的定量目标**（2026-11-22 定；实测与已证伪路线见 `docs/工程门禁与构建坑位档案-2026-12-02.md` §1）：
 
 | 形态 | 目标 | 本机实测（2026-11-22） |
 | --- | --- | --- |
 | 安装版 / 内嵌 dist：exe 启动 → 前端首帧 | **≤ 2000 ms** | 1675 / 1692 / 1947 ms |
 | `npm run dev`：cargo 秒过 → 首帧 | **≤ 8000 ms** | 6099 / 6440 ms（cargo 有编译那趟 2513 ms） |
 
-**dev 那一行要连读**：首帧快慢取决于 preheat 是被 cargo 编译期吸收、还是与窗口抢 CPU。cargo 有活干时 preheat 藏在编译期里，窗口 2.5s 就出来；cargo 秒过时两者并行，首帧落在 6~6.5s。**别拿 2.5s 当常态**——日常改前端代码走的正是后一条路。
+**dev 那一行要连读**：2.5s 只在 preheat 被 cargo 编译期吸收时出现；cargo 秒过时与窗口抢 CPU，首帧落在 6~6.5s。**别拿 2.5s 当常态**。
 
-判据只认 `boot-history.jsonl`（`boot_timing::append_history_once` 每次启动落一条，按 `mode` 分 `dev` / `app` 两组），**不认任务管理器、不认感觉**。门禁 `boot-budget`（`npm run boot:check`，在 `win` scope）取各形态最近 10 次的中位数比 `scripts/boot-budget.json`，超 20% 红。**基线文件不入库**（`.gitignore` 已忽略，机器相关的数字对别人没意义），新机器第一次校验前跑 `npm run boot:update`；文件缺失或指纹（主机名）不符时只跳过、不判红。**改启动路径后必须真启动一次应用**，否则历史里没有样本，门禁只会打印「样本不足」。
+判据只认 `boot-history.jsonl`（`boot_timing::append_history_once` 每次启动落一条，按 `mode` 分 `dev` / `app` 两组），**不认任务管理器、不认感觉**。门禁 `boot-budget`（`npm run boot:check`，在 `win` scope）取各形态最近 10 次的中位数比 `scripts/boot-budget.json`，超 20% 红。**基线文件不入库**，新机器第一次校验前跑 `npm run boot:update`；文件缺失或指纹（主机名）不符时只跳过、不判红。**改启动路径后必须真启动一次应用**，否则门禁只会打印「样本不足」。
 
-🔴 **dev 首帧的大头是 vite 的 `transformIndexHtml` 首次调用（实测 8.2s，tailwind 懒初始化），不是 dep 预打包、也不是 monaco**。`vite.config.ts` 的 `ncforge-preheat-html` 插件把它挪到 cargo 编译期间执行 ⇒ 首帧 10.3s → 2.5s。**删掉这个插件，每次 dev 首帧回退 8 秒**，而它自己只会留一行 `[preheat]` 日志。挂载点必须是 `configureServer` **返回的 post 钩子**——在本体里 `httpServer` 还是 null，`once("listening")` 永远不触发（已踩）。四个已证伪的路子别再试：`optimizeDeps.exclude: ["monaco-editor"]`（首开编辑器 1.6→3.3s）、BFS 递归预热模块图（抢 CPU，首帧 7.1→23.3s）、tailwind `@source not "../target"`（无效）、`server.warmup`（预热模块而非 HTML）。
+🔴 **`vite.config.ts` 的 `ncforge-preheat-html` 插件必须保留**：它把 `transformIndexHtml` 首次调用（实测 8.2s）挪到 cargo 编译期，删掉后 dev 首帧回退约 8 秒；挂载点必须是 `configureServer` **返回的 post 钩子**。四个已证伪路线见档案 §1.3，别再试。
 
-🔴 **采启动样本的 exe 必须来自 `npx tauri build --debug --no-bundle`，不能用 `cargo build` 的产物**：后者出的 exe（58MB）启动即静默退出、一条历史都不写，白等一轮（2026-11-22 踩过）。tauri CLI 那一步的资源嵌入 / config 合并是它能跑起来的前提。采样方式是「启动 → 轮询 `boot-history.jsonl` 新增一行 → 立刻关闭」，一轮 3 次，`npm run boot:update` 按形态各取中位数。
+🔴 **采启动样本的 exe 必须来自 `npx tauri build --debug --no-bundle`**，不能用 `cargo build` 的产物（启动即静默退出、不写历史）；采样方式见档案 §1.4。
 
 ### 8.1 常驻循环 / 后台任务的硬性检查项（每新增一个就过一遍）
 
@@ -142,7 +132,7 @@ node scripts/gate.mjs --only rust-test   # = rust-gate test --no-default-feature
 
 ### 8.3 本机构建 / 测试的资源红线（硬性规则）
 
-开发机 15.8GB 内存，2026-11-01 连续两次 `0x10E VIDEO_MEMORY_MANAGEMENT_INTERNAL` 蓝屏（10-31 另有三次）；显卡 TDR 先于蓝屏 3 分钟发生。高内存压力会放大 iGPU 共享显存上的这类故障，所以**跑重任务时不许把机器顶满**。2026-11-02 又量到另一半代价：**跑一次测试会在 C 盘留 512MB 垃圾、内存顶到 99%**。下面五小节是规则，不是建议。
+开发机 15.8GB 内存，2026-11-01 连续两次 `0x10E VIDEO_MEMORY_MANAGEMENT_INTERNAL` 蓝屏（10-31 另有三次）；高内存压力会放大 iGPU 共享显存故障，所以**跑重任务时不许把机器顶满**。跑一次测试另会往 C 盘留垃圾、把内存顶到 99%。下面五小节是规则，不是建议；事故数字与一次性清理命令见 `docs/工程门禁与构建坑位档案-2026-12-02.md` §2。
 
 #### 8.3.1 唯一入口：`desktop/scripts/rust-gate.mjs`（禁止裸跑 cargo）
 
@@ -152,7 +142,7 @@ node scripts/rust-gate.mjs test  --no-default-features     # 等价 npm run gate
 node scripts/rust-gate.mjs clippy --all-targets --no-default-features -- -D warnings
 ```
 
-- **不许**再手敲 `cargo test` / `cargo clippy`——在 `src-tauri/` 里也不行，pre-push 钩子里的这两步已经改成调它。
+- **不许**再手敲 `cargo test` / `cargo clippy`——在 `src-tauri/` 里也不行，pre-push 钩子里的 clippy/test 已改成调它。
 - 它替你做三件裸 cargo 不做的事：`TEMP`/`TMP` → `src-tauri/target/test-tmp`（跑完清空）、`CARGO_BUILD_JOBS=3`、`CARGO_INCREMENTAL=0`；test 还自动补 `--test-threads=2`。
 - 跑完会自检并告警：**本轮有没有把临时文件写回 C 盘的 `%TEMP%`**、`target/debug` 有没有涨破 6GB。看到告警按 §8.3.4 修，别当噪音。
 
@@ -166,23 +156,9 @@ node scripts/rust-gate.mjs clippy --all-targets --no-default-features -- -D warn
 
 #### 8.3.3 磁盘：不许给依赖开全量 debuginfo
 
-- 现状（2026-11-02 定）：`[profile.dev/test] debug = "line-tables-only"` + `[profile.dev/test.package."*"] debug = false`。改前 `target/debug/deps` **14.24GB，其中 93 个 `.pdb` 占 9.46GB**；改后 `target/debug` 只有 **2.35GB**、`.pdb` 0.33GB。
-- **别为了「能单步进依赖」把 `package."*"` 长期改回 `true`**：那 9GB 不只是磁盘，它更是 link.exe 峰值内存的主要来源。真要钻依赖就临时改、调完改回来。
-- 新增依赖 / 测试目标后 `target/debug` 又涨过 6GB，**别直接 `cargo clean` 糊过去**（会连依赖 rlib 一起废掉，下次全量重编）。
-- 🔴 **debuginfo 关掉之后，涨破 6GB 的元凶换人了**（2026-11-13 实测 17.18GB；`.pdb` 只占 2.36GB，且经时间戳核对**全是新产物、没有一份是 11-02 前的历史遗留**）：
-
-  | 位置 | 大小 | 成因 |
-  |---|---|---|
-  | `target/debug/incremental/` | 8.11 GB | 增量缓存（`.bin` 6.03 + `.o` 1.93），只增不减 |
-  | `deps/` 里同名旧 hash | 6.03 GB | 196 个测试目标各产一份 `exe+pdb`，cargo 不回收上一轮的 hash |
-  | `build/` 重复目录 | 0.88 GB | 同一 crate 多份 `-<hash>` 目录，只该留最新 |
-
-  清理顺序（实测 17.18GB → 2.16GB，随后 `cargo check` 重编 4 分钟通过，属预期代价）：
-  1. 整删 `target/debug/incremental`；
-  2. `deps` 下 `.exe/.pdb/.rlib/.rmeta` 按「去掉 16 位 hash 后的同 base，只留 mtime 最新一份」删；
-  3. `build` 下同一 crate 的多个 `-<hash>` 目录只留最新（旧目录约 36MB/份）。
-- 🔴 **dev 在跑时 `cargo test` 必红**：Windows 不允许替换正在运行的 `target/debug/nc-forge.exe`，cargo 以 `failed to remove file … (os error 5)` 退出。别当成代码问题——先 `Get-Process nc-forge` 与 `Win32_Process` 的 `ParentProcessId` 确认是不是有人开着 `cargo run` / `tauri dev`。
-- 🔴 **安装版在跑时 `npm run dev` 会「假死」**：`tauri-plugin-single-instance` 无条件注册，dev 的 exe 一启动就把**已存在的安装版窗口**提到前台、自己退出。现象是「dev 看着起来了，但窗口是旧的、`boot-history.jsonl` 不多一行、热更新无效」。启动 dev 前先 `taskkill //F //IM nc-forge.exe`。这与上一条是同一个单实例锁的两面（2026-11-22 从 cc-bridge 的同款规则学来，它记的是同一个现象）。
+- 现状（2026-11-02 定）：`[profile.dev/test] debug = "line-tables-only"` + `[profile.dev/test.package."*"] debug = false`。**别为了「能单步进依赖」把 `package."*"` 长期改回 `true`**：debuginfo 不只是磁盘，也是 link.exe 峰值内存的主要来源；真要钻依赖就临时改、调完改回来。
+- 新增依赖 / 测试目标后 `target/debug` 涨过 6GB，**别直接 `cargo clean` 糊过去**（会连依赖 rlib 一起废掉）。元凶分布与清理顺序见档案 §2.2：关掉 debuginfo 后大头是 `incremental/`、`deps/` 旧 hash 与 `build/` 重复目录。
+- 🔴 **dev 在跑时 `cargo test` 必红**：Windows 不允许替换正在运行的 `target/debug/nc-forge.exe`，cargo 以 `failed to remove file … (os error 5)` 退出。别当成代码问题——先 `Get-Process nc-forge` 与 `Win32_Process` 的 `ParentProcessId` 确认是不是有人开着 `cargo run` / `tauri dev`。安装版与 dev 抢单实例锁的现象见 §6。
 
 #### 8.3.4 测试临时目录：不许落系统盘，不许造大文件
 
@@ -192,16 +168,9 @@ node scripts/rust-gate.mjs clippy --all-targets --no-default-features -- -D warn
 - **新增涉及落盘 / 大对象的测试后**，本地跑一次门禁，确认输出里没有 `[gate] ⚠️` 开头的临时目录泄漏告警。
 - 清理历史残留**只删本工具自己的前缀**（`ncf-*` / `nc-forge*` / `ncforge-*`），不许对 `%TEMP%` 整体 `rm -rf`——那里还有系统和其他软件的文件。
 
-#### 8.3.5 怀疑反弹时的核对命令
+#### 8.3.5 怀疑反弹时的核对
 
-```bash
-# target/debug 体积（先按一级目录分组看，pdb 早已不是大头）
-powershell.exe -NoProfile -Command "$p='desktop\src-tauri\target\debug'; '{0:N2} GB' -f ((Get-ChildItem $p -Recurse -File | Measure-Object Length -Sum).Sum/1GB)"
-# 谁在占：逐个子目录算（incremental / deps / build）
-powershell.exe -NoProfile -Command "$p='desktop\src-tauri\target\debug'; Get-ChildItem $p -Directory | ForEach-Object { '{0,-16} {1,7:N2} GB' -f $_.Name, ((Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum/1GB) }"
-# C 盘残留目录数（健康值是 0~个位数）
-powershell.exe -NoProfile -Command "Get-ChildItem $env:TEMP -Directory | Where-Object Name -like 'nc*' | Measure-Object"
-```
+先看 `target/debug` 一级目录体积与 C 盘 `nc*` 残留目录数（健康值 0~个位数）；核对命令见档案 §2.3。
 
 ## 9. 方案设计需考虑用户体验
 
@@ -211,16 +180,9 @@ powershell.exe -NoProfile -Command "Get-ChildItem $env:TEMP -Directory | Where-O
 
 `tauri dev` 运行中，前端改动 Vite HMR 自动热更新；**改动 Rust 后端（`src-tauri/`）HMR 不生效**，须重启 dev 或重新 build。
 
-## 11. 改动 UI 前必须读取真实组件源码
+## 11. 判「有没有 / 做没做」一律以代码为准，旧台账不可信
 
-生成 HTML 设计稿前，先读相关 `.tsx` 与样式（`index.css` / TailwindCSS 变量）源码，设计稿的样式、结构、图标、文案必须与真实代码一致，不得凭空自创。
-
-## 11.1 判「有没有 / 做没做」一律以代码为准，旧台账不可信
-
-🔴 **`docs/` 里的对标台账与方案会过期，而且过期得很安静。** 2026-11-15 实测复核发现
-`NCForge-能力台账-对标IDEA-20261102.md` 有 **9 条判定是错的**：3 条标「缺」的早已实现、
-6 条标「不做」的也早已实现（文件模板、提取参数、移动类/改签名/内联重构、SSR、批量检查、
-Inlay Hints、jar 内搜索）。**该文已停用**，头部与 §0 有逐条更正。
+🔴 **`docs/` 里的对标台账与方案会过期，而且过期得很安静**：2026-11-15 复核时发现旧能力台账有多条判定已失效（3 条标「缺」、6 条标「不做」的其实都已实现，细节见 `docs/工程门禁与构建坑位档案-2026-12-02.md`）。**该文已停用**，更正见该文头部。
 
 **规矩**：
 1. 判「缺 / 不做 / 待验证」之前**当场 grep**，不许引用任何台账的结论。台账只当线索。
@@ -311,7 +273,7 @@ HTTPS_PROXY=http://127.0.0.1:7897 NO_PROXY=gitee.com,localhost,127.0.0.1 \
 4. **令牌只从环境变量传**，不写进任何入库文件、不落 `.env`。
 5. **验收（脚本自检之外再抽查一次）**：`raw/releases/latest/updater-gitee.json` 跟随重定向后 200、`version` 与 tag 一致、`url` 指向 `gitee.com/<repo>/releases/download/<tag>/...`；各附件 `Content-Length` 与本地 `assets/` 内文件大小逐个相等。
 
-> CI 说明：main push 跑 `frontend`（体量/knip/契约/token/UI/Rust 临时目录棘轮/eslint/tsc/vitest/vite build/体积预算）、Windows `test`（fmt/machete/clippy/test）、macOS `check`（clippy/test）；**tag 时 `test` job 被 `if` 跳过**，改由 `build-macos` → `build-windows` 串联，Windows 内先 `cargo test --release` 再打包。tag 前确认测试可过。
+> CI 说明：main push 跑 `frontend`；Windows `test`（fmt/machete/clippy/test）；macOS `check`（clippy/test）；**tag 时 `test` job 被 `if` 跳过**，改由 `build-macos` → `build-windows` 串联，Windows 内先 `cargo test --release` 再打包。tag 前确认测试可过。各 job 的步骤 id 序列由 `--verify-ci` 对 `gate-plan` 断言，别在这里维护明细。
 
 > ⚠️ **pre-push 钩子会自己跑全部门禁，push 前不要手动起独立 `cargo test`**（会争抢 `target/` 构建锁导致钩子失败）。
 >
@@ -321,9 +283,9 @@ HTTPS_PROXY=http://127.0.0.1:7897 NO_PROXY=gitee.com,localhost,127.0.0.1 \
 > - 一致性：`node scripts/gate.mjs --verify-ci` —— 断言每个 job 的 id 序列 == 清单里该 scope 的序列；少了、多了、顺序漂了、或谁又手写了一遍命令都会红（本地 `npm test` 的 `pretest` 也会跑这条断言）
 > - 看清单：`node scripts/gate.mjs --list`
 >
-> 当前 15 项，按「失败越快越靠前」排。历史教训（11-06）：清单原先抄在三处（钩子 + build.yml 的两个 job），`cargo fmt --check` 因此从 11-05 起在 CI 里一次都没跑过；按记忆手动跑又漏了 knip / 设计 token / UI 约定 / 体积预算四项，push 后 CI 三个 job 全红。
+> 项数与顺序以 `gate-plan.mjs` 为准，按「失败越快越靠前」排；**不要在任何文档里抄数字或命令**。历史上清单抄成三处，导致 `cargo fmt --check` 长期没在 CI 跑、又漏了四项门禁（详见档案 §3）。
 >
-> **pre-commit（提交前，30 秒内）**：只有三项 —— 设计 token / `cargo fmt` / `tsc`，清单同样在 `gate-plan.mjs` 的 `PRECOMMIT`。它按**暂存文件后缀**挑：只改文档时三项都跳过并打印「跳过：…」，改 `.rs` 跑 fmt、改 `.ts/.tsx` 跑 tsc、改 `.css/.tsx` 跑 token。eslint / vitest / clippy / cargo test 一律不进——钩子一旦超过半分钟就会被 `--no-verify` 绕过，等于没有。tsc 带增量缓存（`node_modules/.cache/tsc.tsbuildinfo`）：冷跑 ~23s，热跑 ~8s。同工作树里别人的半成品把 tsc 弄红时，用 `git commit --no-verify` 跳过，不要改自己的代码去迁就它。
+> **pre-commit（同一条清单的 `PRECOMMIT`，按暂存文件后缀挑）**：只改文档时全跳过并打印「跳过：…」；`.rs` 跑 Rust 静态项，`.ts/.tsx` 跑 tsc / 体量 / 架构，`.css/.tsx` 跑 token / UI 约定。eslint / vitest / clippy / cargo test 一律不进——钩子一旦超过半分钟就会被 `--no-verify` 绕过，等于没有。tsc 带增量缓存（`node_modules/.cache/tsc.tsbuildinfo`）：冷跑 ~23s，热跑 ~8s。同工作树里别人的半成品把 tsc 弄红时，用 `git commit --no-verify` 跳过，不要改自己的代码去迁就它。
 >
 > 🔴 钩子靠 `core.hooksPath` 生效：`npm install`（postinstall）与 `npm run dev`（predev）会自动设好，手工修复是 `git config core.hooksPath .githooks`。用传统 `cp` 方式装的话记得 `chmod +x`——没有可执行位的钩子会被 git 静默跳过，一项门禁都不跑。钩子没启用时 `node scripts/gate.mjs` 会打印一行提醒。
 

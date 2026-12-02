@@ -30,7 +30,7 @@
  *   3. 在 CHANGELOG.md 顶部插新版本段（更新摘要交互填写；变更列表由 git log 自动分类生成草稿）
  *   4. 在 README 版本历史表插行
  *   5. 重新生成 changelog.generated.ts
- *   6. gate.mjs 门禁（不过不提交）。全量 15 项；--skip-tests 时只跑前端 scope + cargo check
+ *   6. gate.mjs 门禁（不过不提交）。全量；--skip-tests 时只跑前端 scope + cargo check
  *   7. git add 相关文件 → commit → push origin main → tag vX.Y.Z → push tag
  *   8. 推 tag 后 CI 并行构建 Windows + macOS，publish job 合并两平台 updater.json /
  *      resources.json，草稿上传、回读校验后公开；Release 正文取 CHANGELOG 用户向说明
@@ -238,7 +238,7 @@ async function main() {
   if (DRY_RUN) {
     console.log("[dry-run] 以下为将执行步骤，不改动任何文件：");
     if (!SKIP_TESTS)
-      console.log("  1. gate.mjs 门禁全量 15 项（前端 + fmt/machete/clippy/rust-test，约 12 分钟）");
+      console.log("  1. gate.mjs 门禁全量（前端 + fmt/machete/clippy/rust-test，约 12 分钟）");
     else console.log("  1. [--skip-tests] 门禁只跑前端 scope + cargo check 保底");
     console.log(`  2. Cargo.toml version: ${current} → ${next}`);
     console.log("  3. node scripts/sync-version.mjs（同步 tauri.conf.json + package.json）");
@@ -280,7 +280,7 @@ async function main() {
   // 项都是秒级到十几秒，没有跳的理由。
   const gateCli = `node "${path.join(__dirname, "gate.mjs")}"`;
   if (!SKIP_TESTS) {
-    console.log("\x1b[32m[1/8]\x1b[0m 门禁全量 15 项（前端 + fmt/machete/clippy/rust-test，约 12 分钟）");
+    console.log("\x1b[32m[1/8]\x1b[0m 门禁全量（前端 + fmt/machete/clippy/rust-test，约 12 分钟）");
     run(gateCli, DESKTOP);
   } else {
     // cargo check 不是清单里的门禁项，是「至少能编译」的保底，所以留在这里。
@@ -586,7 +586,7 @@ async function main() {
     console.log(`  git push origin main && git tag v${next} && git push origin v${next}`);
     return;
   }
-  // 第 1 步刚跑完全量 15 项（≈12 分钟），这里再让 pre-push 跑一遍是纯重复，
+  // 第 1 步刚跑完全量门禁（≈12 分钟），这里再让 pre-push 跑一遍是纯重复，
   // 而且 main 与 tag 是两次 push ⇒ 24 分钟白等。所以显式告诉钩子「已验过」。
   // 这不是绕过门禁：门禁就在上面第 1 步，失败的话根本走不到这行。
   const PUSH_ENV = { NCFORGE_PUSH_GATE: "0" };

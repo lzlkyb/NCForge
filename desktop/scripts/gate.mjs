@@ -96,7 +96,7 @@ function printHelp() {
   node scripts/gate.mjs                   全量（${STEPS.length} 项，pre-push 用的就是这个）
   node scripts/gate.mjs --scope frontend  只跑某 scope：${SCOPES.join(" / ")}
   node scripts/gate.mjs --only clippy     只跑某项，可逗号分隔
-  node scripts/gate.mjs --precommit       提交前八项（${PRECOMMIT.map((p) => p.id).join(" / ")}，按暂存文件后缀挑）
+  node scripts/gate.mjs --precommit       提交前 ${PRECOMMIT.length} 项（${PRECOMMIT.map((p) => p.id).join(" / ")}，按暂存文件后缀挑）
   node scripts/gate.mjs --list            打印清单
   node scripts/gate.mjs --verify-ci       断言 CI 与发版脚本都没绕开门禁
 
