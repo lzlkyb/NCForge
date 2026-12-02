@@ -218,3 +218,106 @@ fn 取消能中断正在执行的语句() {
     );
     assert!(took < Duration::from_secs(15), "取消没生效：等了 {took:?}");
 }
+
+/// 分组执行（`execScript`）在 JVM 桥上同样成立：出错即停 / 跳过继续 / 输出分组 / 复位。
+///
+/// 为什么必须真桥：这条路径跨语言——Rust 拼 `\t` 分隔的行、Java 拆行并按对取参数。
+/// 两边各自「单测通过」并不能保证对得上；而且 `dbms_output` 的延迟取法只有真的
+/// 打印过才知道有没有被吞掉。
+#[test]
+#[ignore = "要连真实数据库"]
+fn 分组执行在jvm桥上出错即停并可切换继续() {
+    let Some(nc_home) = home() else {
+        println!("没有设 NC_HOME，跳过");
+        return;
+    };
+    let ds = std::env::var("NC_DB_DS").unwrap_or_else(|_| "design".into());
+    let home_s = nc_home.display().to_string();
+    let bridge = Arc::new(db_bridge::Bridge::new(env_for(&nc_home)));
+    let e = EngineHandle::java(bridge.clone(), "grp-a");
+    e.call_blocking(
+        "connectProp",
+        &[&home_s, &ds, "false"],
+        Duration::from_secs(60),
+    )
+    .expect("应该连得上（先确认 VPN 与 prop.xml）");
+
+    let ok_sql = "insert into plan_table(statement_id) values ('g')";
+    let bad_sql = "insert into no_such_table_g values (1)";
+
+    let stopped = e
+        .call_blocking(
+            "execScript",
+            &[
+                "10", "30", "false", "stop", ok_sql, "g1", bad_sql, "g2", ok_sql, "g3",
+            ],
+            Duration::from_secs(120),
+        )
+        .expect("SQL 错不该让整批失败");
+    let rs = stopped["results"].as_array().expect("要有 results");
+    assert_eq!(rs.len(), 2, "出错即停就该只回两条：{stopped}");
+    assert_eq!(rs[1]["kind"], "error");
+    assert!(rs[1]["error"].as_str().unwrap_or("").contains("ORA-00942"));
+
+    let cont = e
+        .call_blocking(
+            "execScript",
+            &[
+                "10", "30", "false", "continue", ok_sql, "h1", bad_sql, "h2", ok_sql, "h3",
+            ],
+            Duration::from_secs(120),
+        )
+        .expect("SQL 错不该让整批失败");
+    let rs = cont["results"].as_array().expect("要有 results");
+    assert_eq!(rs.len(), 3, "跳过继续就该三条都回：{cont}");
+    assert_eq!(rs[1]["kind"], "error");
+    assert_eq!(rs[2]["kind"], "update");
+
+    let out = e
+        .call_blocking(
+            "execScript",
+            &[
+                "10",
+                "30",
+                "false",
+                "stop",
+                ok_sql,
+                "o1",
+                "begin dbms_output.put_line('group-line'); end;",
+                "o2",
+            ],
+            Duration::from_secs(120),
+        )
+        .expect("PL/SQL 块应成功");
+    let groups = out["outputs"].as_array().expect("要有 outputs");
+    assert_eq!(groups[0][0], 2, "输出应挂在第 2 条之后：{out}");
+    assert!(groups[0][1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v.as_str().unwrap_or("").contains("group-line")));
+
+    // 批次结束后普通 exec 还得能取到输出（deferOutput 必须复位）
+    let after = e
+        .call_blocking(
+            "exec",
+            &[
+                "begin dbms_output.put_line('after-batch'); end;",
+                "10",
+                "30",
+                "false",
+            ],
+            Duration::from_secs(60),
+        )
+        .expect("单条 exec 应成功");
+    assert!(
+        after["output"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("after-batch"))),
+        "批次结束后输出没复位：{after}"
+    );
+
+    let _ = e.call_blocking("rollback", &[], Duration::from_secs(60));
+    e.shutdown();
+    bridge.shutdown();
+}

@@ -8,6 +8,7 @@ import { connOf, rtOf, type SqlTab } from "../../lib/dbStore";
 import { dbSourceOf, ENV_LABEL } from "../../lib/dbApi";
 import { isWrite } from "../../lib/sqlSplit";
 import { failuresToSql, useScriptReplay } from "../../lib/scriptReplay";
+import { ScriptRunSettings } from "./ScriptRunSettings";
 import { canParameterizeQuery, canReviewQuery, queryParameters } from "../../lib/sqlQueryParameters";
 import { connectionKey } from "../../lib/dbResultContext";
 import { reviewFingerprint, type QueryReviewSource } from "../../lib/dbQueryReview";
@@ -26,10 +27,14 @@ const firstLine = (sql: string) => sql.split("\n").find((l) => l.trim() !== "")?
  * 脚本会把正在调的东西顶掉；而且现场脚本多是 GBK，编辑器里直接粘会乱码。
  * 这里读文件、定编码、切分都在前端完成，执行仍走 `runStatements`（生产库确认、
  * 事务状态、出错定位都与「执行脚本」同一套规则）。
+ *
+ * 出错怎么办 / 什么时候提交 / 结果长什么样：不在这里另设一套，直接用「脚本执行设置」
+ * （`ScriptRunSettings`，按连接记住）。以前这里只有一个「出错后继续」勾选框，勾了
+ * 就永远回滚不了，也跟编辑器里的策略各说各话。
  */
 export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () => void }) {
   const conn = tab.connId ? connOf(tab.connId) : null;
-  const { state, ignoreErrors, setIgnoreErrors, pick, run, cancel, reset } = useScriptReplay(tab);
+  const { state, pick, run, cancel, reset } = useScriptReplay(tab);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [importAction, setImportAction] = useState<{ kind: "review" | "template"; source: QueryReviewSource } | null>(null);
 
@@ -134,8 +139,8 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
           <div className="dbx-sr-alert" data-tone="warn">
             <Icon name="alert" size={16} />
             <span>
-              生产库：脚本里有 <b>{writes}</b> 条会改数据或结构的语句。执行时每条写语句会要求确认
-              （确认框里可以勾选「10 分钟内不再提醒」）。
+              生产库：脚本里有 <b>{writes}</b> 条会改数据或结构的语句。开始回放时整批确认
+              一次（列出前 5 条），确认后不再逐条打断。
             </span>
           </div>
         )}
@@ -144,20 +149,9 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
         </p>}
 
         {file && (
-          <label className="dbx-sr-opt">
-            <input
-              type="checkbox"
-              checked={ignoreErrors}
-              disabled={running}
-              onChange={(e) => setIgnoreErrors(e.target.checked)}
-            />
-            <span>
-              出错后继续执行剩余语句
-              <span className="dbx-muted">
-                （失败会逐条记下来；不勾就出错即停，后续语句不执行）
-              </span>
-            </span>
-          </label>
+          <div className="dbx-sr-policy">
+            <ScriptRunSettings tab={tab} running={running} />
+          </div>
         )}
 
         {prog && (
@@ -207,6 +201,15 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
                 <span>生产库确认被取消，后面的语句没有执行。</span>
               </div>
             )}
+            {outcome.rolledBack !== undefined && (
+              <div className="dbx-sr-alert" data-tone="warn">
+                <Icon name="alert" size={16} />
+                <span>
+                  已回滚到脚本开始：撤掉 <b>{outcome.rolledBack}</b> 条 DML。
+                  脚本里执行过的 DDL 已被 Oracle 隐式提交，撤不回来。
+                </span>
+              </div>
+            )}
             {outcome.failures.length > 0 && (
               <div className="dbx-sr-fails">
                 <table className="dbx-sr-table">
@@ -234,14 +237,14 @@ export function ScriptReplayDialog({ tab, onClose }: { tab: SqlTab; onClose: () 
               </div>
             )}
             <div className="dbx-muted dbx-sr-hint">
-              脚本里的改动还在当前标签的事务里：去下面的「事务」条提交或回滚。
+              改动按上面「脚本执行设置」里的提交方式处理：没提交的还在当前标签的事务里，去下面的「事务」条提交或回滚。
             </div>
           </div>
         )}
       </div>
 
       <div className="ft">
-        <span className="dbx-muted">逐条执行 · 与「执行脚本」同一套生产库确认</span>
+        <span className="dbx-muted">逐条执行 · 与「执行脚本」同一套策略与生产库确认</span>
         <span className="dbx-sp" />
         <button type="button" className="dbx-btn" disabled={running} onClick={close}>
           关闭

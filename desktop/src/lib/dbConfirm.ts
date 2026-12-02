@@ -48,6 +48,18 @@ export interface QuitRow {
   message?: string;
 }
 
+/** 整批确认时给弹框的摘要：脚本里 500 条写语句只问一次，不再逐条弹。 */
+export interface ProdBatch {
+  /** 本次要执行的语句总数。 */
+  total: number;
+  /** 其中会写库的条数。 */
+  writes: number;
+  /** 其中「没有 WHERE 的 UPDATE / DELETE」的条数。 */
+  dangerous: number;
+  /** 前几条写语句原文（让用户看见到底要跑什么）。 */
+  samples: string[];
+}
+
 export type Pending =
   | {
       kind: "tx";
@@ -76,7 +88,7 @@ export type Pending =
       onSave: (onProgress: (done: number, total: number) => void) => Promise<SaveFailure[]>;
       resolve: (c: FileQuitChoice) => void;
     }
-  | { kind: "prod"; connId: string; tabId: string; sql: string; target?: { schema?: string | null; rows: number }; resolve: (ok: boolean, quiet: boolean) => void }
+  | { kind: "prod"; connId: string; tabId: string; sql: string; target?: { schema?: string | null; rows: number }; batch?: ProdBatch; resolve: (ok: boolean, quiet: boolean) => void }
   | { kind: "password"; connId: string; error: string | null; temporary?: boolean; resolve: (r: { password: string; remember: boolean } | null) => void }
   | { kind: "ask"; title: string; message: string; ok: string; danger: boolean; resolve: (ok: boolean) => void };
 
@@ -263,7 +275,7 @@ export async function guardSlotTx(
 const quietUntil = new Map<string, number>();
 
 /** 生产库执行写语句前确认。「10 分钟内不再询问」按标签记。 */
-export async function confirmProdWrite(tabId: string, connId: string, sql: string, target?: { schema?: string | null; rows: number }): Promise<boolean> {
+export async function confirmProdWrite(tabId: string, connId: string, sql: string, target?: { schema?: string | null; rows: number }, batch?: ProdBatch): Promise<boolean> {
   if (connOf(connId)?.env !== "prod") return true;
   // 静默期按「标签 + 连接」记：只记标签的话，同一个 SQL 标签切到另一个生产库后
   // 会继承上一个库的免确认，对着第二个生产库写也不问了。
@@ -276,6 +288,7 @@ export async function confirmProdWrite(tabId: string, connId: string, sql: strin
       tabId,
       sql,
       target,
+      batch,
       resolve: (ok, quiet) => {
         if (ok && quiet) quietUntil.set(quietKey, Date.now() + 10 * 60_000);
         resolve(ok);

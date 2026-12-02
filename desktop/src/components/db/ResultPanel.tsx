@@ -5,6 +5,8 @@ import { DbErrorBox } from "./DbErrorBox";
 import { PlanView } from "./PlanView";
 import { RowsEntryView } from "./RowsEntryView";
 import { ResultTabList, resultTabId } from "./ResultTabList";
+import { ScriptRunView } from "./ScriptRunView";
+import { isScriptRun, pendingTabs, scriptTabResults, scriptViewId } from "../../lib/scriptRun";
 import { ResultPaneHeading } from "./ResultPaneHeading";
 import { ResultBaselineSummary } from "./ResultCompare";
 import { thousands } from "../../lib/db";
@@ -14,7 +16,7 @@ import { ask } from "../../lib/dbConfirm";
 import { useTxEpoch } from "../../lib/dbTxEpoch";
 import { txStateText } from "../../lib/txResultState";
 import { clearEditsForTab, pendingResultEdits, pendingForTab, useEditRevision } from "../../lib/dbDirtyEdits";
-import { pendingResults, resultPairOf } from "../../lib/dbResultLayout";
+import { resultPairOf } from "../../lib/dbResultLayout";
 import { guessTable } from "../../lib/resultExport";
 import { statementTitle } from "../../lib/sqlStatementTitle";
 import type { SqlQuickFix } from "../../lib/sqlQuickFix";
@@ -33,19 +35,26 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
   const [kept, setKept] = useState<string[]>([]);
   // A single replacement query has its status in the header. Keep the old result tabs fixed until it returns.
   const hasResults = tab.results.length > 0;
-  const pending = useMemo(() => hasResults && tab.batch?.statements.length === 1 ? [] : pendingResults({ batch: tab.batch }),
-    [hasResults, tab.batch]);
+  /**
+   * 脚本回执：语句数 > 10 时整段只占**一个**页签。
+   *
+   * 以前这里把 `batch.statements` 里所有未执行的语句都做成待执行页签（一条一个
+   * `<button>`，无虚拟化），进度又每条更新一次 ⇒ 2000 条脚本仅渲染就要 76 秒。
+   */
+  const scriptBatch = isScriptRun(tab.batch) ? tab.batch : undefined;
+  const scriptId = scriptBatch ? scriptViewId(scriptBatch.id) : null;
+  const pending = useMemo(() => pendingTabs(tab.batch, hasResults), [hasResults, tab.batch]);
   const options = useMemo(() => [...tab.results, ...pending], [tab.results, pending]);
-  const valid = tab.view === "output" || tab.view === "plan" && tab.plan || options.some(r => r.id === tab.view);
-  const view = valid ? tab.view! : tab.results[0]?.id ?? pending[0]?.id ?? "output";
+  const valid = tab.view === scriptId || tab.view === "output" || tab.view === "plan" && tab.plan || options.some(r => r.id === tab.view);
+  const view = valid ? tab.view! : scriptId ?? tab.results[0]?.id ?? pending[0]?.id ?? "output";
   const layout = options.length > 1 ? tab.resultLayout ?? "tabs" : "tabs";
   const pair = useMemo(() => resultPairOf(options.map(r => r.id), tab.resultPair, view), [options, tab.resultPair, view]);
-  const visible = useMemo(() => options.some(r => r.id === view) ? layout === "dual" ? pair : [view] : [], [options, view, layout, pair]);
+  const visible = useMemo(() => view === scriptId ? (scriptId ? [scriptId] : []) : options.some(r => r.id === view) ? layout === "dual" ? pair : [view] : [], [options, view, layout, pair, scriptId]);
   const cur = tab.results.find((r) => r.id === view);
   const selectedResult = options.find(r => r.id === view);
   const [outputVisited, setOutputVisited] = useState(view === "output");
   useEffect(() => { if (view === "output") setOutputVisited(true); }, [view]);
-  const showOutput = view === "output" || view !== "plan" && !selectedResult;
+  const showOutput = view === "output" || view !== "plan" && view !== scriptId && !selectedResult;
   useEditRevision();
   useEffect(() => {
     const next = tab.results.filter(r => r.kind === "rows" && (visible.includes(r.id) || kept.includes(r.id))).map(r => r.id);
@@ -63,8 +72,20 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
   const rt = rtOf(tab.connId);
   const tables = useMemo(() => (rt.tables ?? []).map(t => t.name), [rt.tables]);
   const prefix = `dbx-results-${tab.id}`;
+  /** 回执模式下只给前几个查询结果留页签，其余从回执里点开（页签数不随语句数增长）。 */
+  const stripResults = scriptId ? scriptTabResults(tab.results) : tab.results;
   const items = [
-    ...tab.results.map(r => {
+    ...(scriptId && scriptBatch ? [{
+      id: scriptId,
+      title: `脚本 · ${scriptBatch.statements.length} 条语句`,
+      label: <>
+        <Icon name={scriptBatch.status === "running" ? "spinner" : scriptBatch.status === "done" ? "check" : scriptBatch.status === "failed" ? "alert" : "stop"} size={16} />
+        <span className="dbx-result-tab-name">脚本</span>
+        <span className="dbx-cnt">{thousands(scriptBatch.completed)} / {thousands(scriptBatch.statements.length)}</span>
+        {(scriptBatch.script?.failed ?? 0) > 0 && <span className="bad">{thousands(scriptBatch.script!.failed)} 失败</span>}
+      </>,
+    }] : []),
+    ...stripResults.map(r => {
       const dirty = r.kind === "rows" ? pendingResultEdits(tab.id, r.id) : 0;
       const table = r.kind === "rows" ? guessTable(r.sql) : null;
       // 紧贴语句的那行注释就是它的名字（`-- 物料主档`）；没有注释才退回序号。
@@ -112,6 +133,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
         <ResultBaselineSummary /><SqlExecutionFeedback tabId={tab.id} executionId={tab.run?.id} previousAt={cur ? cur.completedAt ?? 0 : undefined} />
         {cur?.parentResultId && options.some(result => result.id === cur.parentResultId) &&
           <button type="button" className="dbx-lk" onClick={() => setView(cur.parentResultId!)}>返回来源结果</button>}
+        {scriptId && view !== scriptId && <button type="button" className="dbx-lk" onClick={() => setView(scriptId)}>返回脚本回执</button>}
         {cur?.kind === "rows" && <button type="button" className="dbx-ibtn" aria-pressed={!!cur.pinned}
           aria-label={cur.pinned ? "取消固定结果" : "固定结果"}
           title={pendingResultEdits(tab.id, cur.id) ? "写回或撤销改动后可固定结果" : cur.pinned ? "取消固定结果" : "固定已读取的查询结果"}
@@ -121,7 +143,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
         {layout === "tabs" && selectedResult && onLocate && <button type="button" className="dbx-ibtn"
           aria-label={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`} title={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`}
           onClick={() => onLocate(selectedResult.startLine ?? 1)}><Icon name="locateSql" size={16} /></button>}
-        {options.length > 1 && <div className="dbx-result-layout" role="group" aria-label="结果布局">{(["tabs", "dual"] as const).map(mode => {
+        {options.length > 1 && !scriptId && <div className="dbx-result-layout" role="group" aria-label="结果布局">{(["tabs", "dual"] as const).map(mode => {
           const label = mode === "tabs" ? "标签" : "双栏";
           return <button key={mode} type="button" aria-label={label} title={label} aria-pressed={layout === mode} onClick={() => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] })}><Icon name={mode === "tabs" ? "panel" : "columns"} size={16} /></button>;
         })}</div>}
@@ -133,6 +155,9 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
       <div className="dbx-result-view" id={`${prefix}-panel`} role="tabpanel" tabIndex={0} aria-labelledby={resultTabId(prefix, view)}>
       <ViewActivityContext.Provider value={active}>
       <div className="dbx-result-panes" data-layout={layout}>
+      {scriptId && scriptBatch && <section className="dbx-result-keep" hidden={view !== scriptId} aria-label="脚本回执">
+        <ScriptRunView tab={tab} batch={scriptBatch} onLocate={onLocate} onOpenResult={setView} />
+      </section>}
       {rowViews.map(r => <section key={r.id} className="dbx-result-keep" hidden={!visible.includes(r.id)} style={{ order: visible.indexOf(r.id) }} aria-label={`查询 ${r.index} 结果`}>
         {paneHeading(r)}
         <RowsEntryView tab={rowTab} entry={r} isLast={ownsCursor(tab.connId, tab.slot, r.id)} onLocate={onLocate} onFillSql={onFillSql} onReviewOriginal={onReviewOriginal} />

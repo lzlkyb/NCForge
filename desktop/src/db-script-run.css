@@ -1,0 +1,158 @@
+/*
+ * 脚本回执（语句数 > 10 时接管结果区）。
+ *
+ * 只引用语义令牌：颜色走 --color-* 对应的 hsl(var(--x))，几何走 --dbx-* / --r-*。
+ * 行高 26px 与 `ScriptRunView.tsx` 的 ROW 常量一致——虚拟滚动就按它算位置。
+ */
+.dbsr {
+  display: flex; flex-direction: column; gap: 10px;
+  flex: 1; min-height: 0; overflow: auto;
+  padding: 10px 12px 16px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-size: var(--dbx-fs-body);
+}
+
+/* ── 顶部：状态 + 进度 + 当前语句 ───────────────────────────── */
+.dbsr-head { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.dbsr-statusline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dbsr-status { font-weight: 500; }
+.dbsr-meta { color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-meta); }
+.dbsr-statusline .dbsr-meta { margin-left: 2px; }
+.dbsr-track {
+  height: 6px; border-radius: 99px; background: hsl(var(--surface-3));
+  overflow: hidden; margin-top: 2px;
+}
+.dbsr-track > i { display: block; height: 100%; background: hsl(var(--primary)); border-radius: 99px; transition: width .12s linear; }
+.dbsr-current { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--dbx-fs-meta); }
+.dbsr-current .k { flex: none; color: hsl(var(--muted-foreground)); }
+.dbsr-current code {
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px;
+  background: hsl(var(--surface-3)); color: hsl(var(--foreground));
+  padding: 1px 6px; border-radius: 4px;
+  max-width: 640px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ── 计数卡 ────────────────────────────────────────────────── */
+.dbsr-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; flex: none; }
+.dbsr-card {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 7px 10px; min-width: 0;
+  border: 1px solid hsl(var(--border-subtle)); border-radius: var(--r-control);
+  background: hsl(var(--surface-4));
+}
+.dbsr-card .lab { font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); }
+.dbsr-card .val { font-family: var(--font-mono, ui-monospace, monospace); font-size: 17px; font-weight: 600; line-height: 1.2; }
+.dbsr-card .note { font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbsr-card[data-tone="bad"] .val { color: hsl(var(--destructive-ink)); }
+
+/* ── 分节标题 ──────────────────────────────────────────────── */
+.dbsr-fail, .dbsr-detail, .dbsr-selects { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.dbsr-secthead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dbsr-secthead .t { font-weight: 500; font-size: var(--dbx-fs-meta); }
+.dbsr-secthead .dbx-sp { flex: 1; }
+
+/* ── 失败表 ────────────────────────────────────────────────── */
+.dbsr-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--dbx-fs-meta); }
+.dbsr-table th {
+  text-align: left; font-weight: 500; font-size: var(--dbx-fs-badge);
+  color: hsl(var(--muted-foreground)); background: hsl(var(--surface-3));
+  padding: 4px 8px; border-bottom: 1px solid hsl(var(--border-subtle));
+  white-space: nowrap;
+}
+.dbsr-table td { padding: 5px 8px; border-bottom: 1px solid hsl(var(--border-subtle)); vertical-align: top; }
+.dbsr-table tr:last-child td { border-bottom: 0; }
+.dbsr-table td.num { font-family: var(--font-mono, ui-monospace, monospace); color: hsl(var(--muted-foreground)); white-space: nowrap; }
+.dbsr-table td.err { color: hsl(var(--destructive-ink)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbsr-table td.sql code {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px;
+  color: hsl(var(--muted-foreground)); background: none; padding: 0;
+}
+.dbsr-table td.act { text-align: right; }
+.dbsr-more { display: flex; align-items: center; gap: 10px; font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); }
+
+/* ── 明细（窗口化） ────────────────────────────────────────── */
+.dbsr-seg { display: inline-flex; border: 1px solid hsl(var(--border)); border-radius: var(--r-chip); overflow: hidden; }
+.dbsr-seg > button {
+  padding: 0 8px; height: calc(var(--h-control) - 8px); min-height: 20px;
+  font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); background: none;
+}
+.dbsr-seg > button[aria-pressed="true"] { background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg)); }
+.dbsr-rows {
+  position: relative; max-height: 246px; overflow: auto;
+  border: 1px solid hsl(var(--border-subtle)); border-radius: var(--r-control);
+  background: hsl(var(--surface-4));
+}
+.dbsr-row {
+  display: flex; align-items: center; gap: 8px; height: 26px;
+  padding: 0 8px; font-size: var(--dbx-fs-meta); cursor: default;
+  border-bottom: 1px solid hsl(var(--border-subtle));
+}
+.dbsr-row:hover { background: hsl(var(--surface-3)); }
+.dbsr-row:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.dbsr-row .num { flex: none; width: 58px; font-family: var(--font-mono, ui-monospace, monospace); color: hsl(var(--muted-foreground)); }
+.dbsr-row code {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px;
+  background: none; padding: 0; color: hsl(var(--foreground));
+}
+.dbsr-row .ms { flex: none; font-family: var(--font-mono, ui-monospace, monospace); color: hsl(var(--muted-foreground)); }
+.dbsr-row .flag { flex: none; font-size: var(--dbx-fs-badge); }
+.dbsr-row[data-tone="bad"] .flag { color: hsl(var(--destructive-ink)); }
+.dbsr-row[data-tone="slow"] .flag { color: hsl(var(--warning-ink)); }
+
+/* ── 折叠的查询结果 ────────────────────────────────────────── */
+.dbsr-sel { display: flex; align-items: center; gap: 10px; font-size: var(--dbx-fs-meta); padding: 2px 0; }
+.dbsr-sel .num { font-family: var(--font-mono, ui-monospace, monospace); color: hsl(var(--muted-foreground)); }
+
+/* ── 说明行 ────────────────────────────────────────────────── */
+.dbsr-note {
+  flex: none; font-size: var(--dbx-fs-meta); color: hsl(var(--muted-foreground));
+  padding: 6px 10px; border-radius: var(--r-control);
+  background: hsl(var(--surface-3));
+}
+
+/* ── 设置面板（就地展开） ──────────────────────────────────── */
+.dbsr-set { margin-left: auto; flex: none; }
+.dbsr-set > summary {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  font-size: var(--dbx-fs-meta); color: hsl(var(--muted-foreground));
+  padding: 2px 6px; border-radius: var(--r-chip); list-style: none;
+}
+.dbsr-set > summary::-webkit-details-marker { display: none; }
+.dbsr-set > summary:hover { color: hsl(var(--foreground)); background: hsl(var(--secondary)); }
+.dbsr-set[open] > summary { color: hsl(var(--foreground)); }
+.dbsr-set-body {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 6px; padding: 10px 12px;
+  border: 1px solid hsl(var(--border)); border-radius: var(--r-control);
+  background: hsl(var(--surface-4));
+}
+.dbsr-set-body fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dbsr-set-body legend { font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); padding: 0 0 2px; }
+.dbsr-set-body fieldset[disabled] { opacity: .6; }
+.dbsr-radio { display: flex; align-items: flex-start; gap: 7px; font-size: var(--dbx-fs-meta); cursor: pointer; }
+.dbsr-radio > input { margin-top: 3px; flex: none; }
+.dbsr-radio > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dbsr-radio em { font-style: normal; font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); }
+.dbsr-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.dbsr-chip {
+  height: 24px; padding: 0 9px; font-size: var(--dbx-fs-badge);
+  border: 1px solid hsl(var(--border)); border-radius: var(--r-chip);
+  color: hsl(var(--muted-foreground)); background: hsl(var(--card));
+}
+.dbsr-chip:hover:not(:disabled) { color: hsl(var(--foreground)); }
+.dbsr-chip[aria-pressed="true"] {
+  background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg));
+  border-color: transparent; font-weight: 500;
+}
+.dbsr-hint { margin: 0; font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); }
+.dbsr-hint.bad { color: hsl(var(--destructive-ink)); }
+.dbsr-set-foot { display: flex; align-items: center; gap: 10px; font-size: var(--dbx-fs-badge); color: hsl(var(--muted-foreground)); }
+.dbsr-set-foot > span { flex: 1; }
+
+@container sql-result-pane (max-width: 620px) {
+  .dbsr-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dbsr-current code { max-width: 320px; }
+}

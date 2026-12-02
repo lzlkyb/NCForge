@@ -81,6 +81,7 @@ export const TAURI_COMMANDS = [
   "db_exec",
   "db_exec_bound",
   "db_exec_result",
+  "db_exec_script",
   "db_export_cancel",
   "db_export_file",
   "db_export_insert",

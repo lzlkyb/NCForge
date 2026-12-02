@@ -15,7 +15,9 @@ import { dbSourceOf } from "../lib/dbApi";
 import { connectionKey } from "../lib/dbResultContext";
 import { bindQuery, canParameterizeQuery, canReviewQuery, queryParameters } from "../lib/sqlQueryParameters";
 import { connOf, rtOf, sqlTabOf, type SqlTab } from "../lib/dbStore";
-import { ensureConnected } from "../lib/dbConfirm";
+import { ask, ensureConnected } from "../lib/dbConfirm";
+import { SCRIPT_TAB_LIMIT, preflightScope } from "../lib/scriptRun";
+import { loadScriptPolicy } from "../lib/scriptRunOptions";
 import { reviewFingerprint, reviewSqlMatches, reviewTargetMatches, type QueryReviewTarget } from "../lib/dbQueryReview";
 import type { BoundCell } from "../lib/dbApi";
 import { querySnippet, type QueryParameterType, type Snippet } from "../lib/dbSnippets";
@@ -54,6 +56,27 @@ export function useSqlConsoleRun(tab: SqlTab, api: RefObject<SqlEditorApi | null
   const { danger, askDanger, takeDanger, cancelDanger, parameters, setParameters } = useSqlRunConfirm(tabId, tab.connId);
   const execute = useCallback(
     async (mode: SqlRunMode, stmts: RunStmt[], collectStats: boolean, bound?: { bindings?: ReturnType<typeof bindQuery>[]; targetCurrent?: () => boolean; dangerConfirmed?: boolean }) => {
+      /**
+       * 「停止并回滚到脚本开始」+ 脚本里含 DDL：Oracle 执行 DDL 前会隐式提交，
+       * 那条回滚撤不回来。跑之前把「能撤多少、撤不了多少」说清楚，不糊弄。
+       */
+      if (stmts.length > SCRIPT_TAB_LIMIT) {
+        const connId = sqlTabOf(tabId)?.connId;
+        if (loadScriptPolicy(connId, connOf(connId)?.env).onError === "rollback") {
+          const scope = preflightScope(stmts.map(s => s.text));
+          if (scope.ddl > 0) {
+            const ok = await ask(
+              "回滚到脚本开始？",
+              `这次脚本里有 ${scope.ddl} 条 DDL。Oracle 在执行 DDL 前会先提交事务，所以万一半路出错，`
+                + `「回滚到脚本开始」只能撤掉那 ${scope.dml} 条 DML——${scope.ddl} 条 DDL 已经生效、撤不回来。\n\n`
+                + "要继续吗？（也可以先在「脚本执行设置」里把出错策略改成「停止」，由你自己决定怎么收尾）",
+              "仍要执行",
+              true,
+            );
+            if (!ok) { toast("已取消执行，语句没有执行", "info"); return; }
+          }
+        }
+      }
       const executionScope = { tabId, selected: mode === "auto" && scopeRef.current?.tabId === tabId && scopeRef.current.selected, statements: stmts };
       api.current?.markRun?.(stmts);
       executingScopes.current.set(tabId, executionScope);

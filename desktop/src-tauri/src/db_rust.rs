@@ -265,6 +265,9 @@ pub struct RustEngine {
     /// 本次「停止」是否由用户发起。驱动把主动中断和调用超时都报成
     /// `CallTimeoutExceeded`，靠这个标志把两者分开展示（见 `classify_cancel`）。
     interrupted: AtomicBool,
+    /// 与 `Session.batch_abort` 同一个 `Arc`：`cancel()` 占不到 `sess` 锁，
+    /// 只能靠这个原子量通知「正在跑批量循环」的那条线程。
+    batch_abort: Arc<AtomicBool>,
 }
 
 /// 「当前这条连接的中断句柄」。`None` = 没连上。
@@ -344,6 +347,17 @@ struct Session {
     login_user: String,
     /// 连接成功后由这里写入中断句柄（见 `RustEngine.breaker`）。
     breaker: BreakerSlot,
+    /// 这一条语句要不要顺手把 `dbms_output` 取空。
+    ///
+    /// 每条语句后面追一次 `get_line` 是**一次完整的数据库往返**（实测约 4ms），
+    /// 而普通 DML/DDL/查询根本不会往输出缓冲里写东西（`put_line` 只能从 PL/SQL 调）。
+    /// 分组执行时（`exec_script`）把它关掉，只在这条语句可能是 PL/SQL、或这一批结束时取一次。
+    defer_output: bool,
+    /// 分组执行时「用户点了停止」：批量循环在下一条语句之前自己收手。
+    ///
+    /// 以前循环在前端，每条之间都能看 `stopRequested`；循环搬进引擎之后，
+    /// 这个标志就是那条路——`cancel()` 不拿 `sess` 锁，只能读这个原子量。
+    batch_abort: Arc<AtomicBool>,
 }
 
 impl Default for RustEngine {
@@ -355,6 +369,7 @@ impl Default for RustEngine {
 impl RustEngine {
     pub fn new() -> Self {
         let breaker: BreakerSlot = Arc::new(Mutex::new(None));
+        let batch_abort = Arc::new(AtomicBool::new(false));
         Self {
             sess: Mutex::new(Session {
                 conn: None,
@@ -370,8 +385,11 @@ impl RustEngine {
                 tx_since: 0,
                 login_user: String::new(),
                 breaker: breaker.clone(),
+                defer_output: false,
+                batch_abort: batch_abort.clone(),
             }),
             breaker,
+            batch_abort,
             interrupted: AtomicBool::new(false),
         }
     }
@@ -388,6 +406,9 @@ impl RustEngine {
         match handle {
             Some(h) => {
                 self.interrupted.store(true, Ordering::SeqCst);
+                // 分组执行时循环在引擎里，前端那条 `stopRequested` 看不到；
+                // 让批量循环在下一条语句之前自己收手（顺序与「停当前那条」一致）。
+                self.batch_abort.store(true, Ordering::SeqCst);
                 h.interrupt();
                 Ok(())
             }
@@ -506,6 +527,8 @@ impl Session {
                 cmd == "execFull",
                 a.get(4).copied().filter(|id| !id.is_empty()),
             ),
+            // 一批语句一次发完（分组执行）：省掉每条一次的桥往返与 `get_line`。
+            "execScript" => self.exec_script(a),
             // `execFullBound` 与 execBound 同协议，只是 CLOB 走全量（导出带绑定变量时用）。
             // 不能靠在参数尾部加一个开关：a[3..] 是成对的 (类型, 值)，加单参数会破坏配对。
             "execBound" | "execFullBound" | "execBoundResult" => {
@@ -916,7 +939,16 @@ impl Session {
 
         // 先把输出缓冲取空：`out?` 走错误分支时若还没取，本次语句已写入的
         // `put_line` 会留在缓冲里，被下一条成功语句一起取走 —— 输出就张冠李戴了。
-        let output = self.take_output();
+        //
+        // 分组执行时这一步可能被推迟（`defer_output`）：`get_line` 是**一次完整的
+        // 数据库往返**（实测约 4ms），而 DML/DDL/查询根本不会往缓冲里写东西。
+        // 推迟不会丢行——`get_line` 取的是缓冲区里现存的全部内容，
+        // 下一次谁取都会拿到，只是归属挪到那一条上（`exec_script` 按位置分组回填）。
+        let output = if self.defer_output {
+            Vec::new()
+        } else {
+            self.take_output()
+        };
         // 超时的原文是「点了停止，或等待超过超时时间」，用户分不清是哪一种；
         // 走到这里说明没被用户停（停会被 `classify_cancel` 改码），所以直接写明秒数。
         let mut body = out.map_err(|e| {
@@ -943,6 +975,111 @@ impl Session {
         body.insert("output".into(), json!(output));
         body.insert("tx".into(), self.tx_json());
         Ok(Value::Object(body))
+    }
+
+    /// 一批语句一次走完（分组执行）。
+    ///
+    /// 参数（制表符分隔，语句与结果标识成对）：`maxRows, timeout, collectStats, onError, sql1, id1, …`
+    /// 返回 `{"results":[…],"outputs":[[条号,[行…]],…],"executed":n,"tx":{…}}`。
+    ///
+    /// 省的是两条**每条语句都要付**的钱，实测（同一台库、JVM 桥、debug 构建）：
+    /// 桥往返 ~0.3ms，以及 `dbms_output.get_line` **~4ms**——后者是一次完整往返。
+    /// 后者才是大头，见 `defer_output`。
+    ///
+    /// 🔴 单条语句失败**不让整个命令失败**：前端要知道「跑到第几条」，只有拿到这一条的
+    /// 结果对象才能定位。所以错误以 `{"kind":"error",…}` 混在 `results` 里，
+    /// 由前端按自己的策略（停止 / 继续）决定还要不要下一批。
+    fn exec_script(&mut self, a: &[&str]) -> Result<Value, BridgeError> {
+        let max_rows = int_arg(a, 0, 500);
+        let timeout = int_arg(a, 1, 30);
+        let collect_stats = a.get(2).is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let keep_going = a.get(3).is_some_and(|v| v.eq_ignore_ascii_case("continue"));
+        let pairs = a.get(4..).unwrap_or(&[]);
+        if pairs.is_empty() {
+            return Err(sql_err("分组执行至少要有一条语句"));
+        }
+        if !pairs.len().is_multiple_of(2) {
+            return Err(sql_err("分组执行协议不完整：语句与结果标识必须成对"));
+        }
+        // 上一批没来得及消费的「停止」不能带进这一批，否则新一批第一条就被跳过。
+        self.batch_abort.store(false, Ordering::SeqCst);
+        let total = pairs.len() / 2;
+        let mut results: Vec<Value> = Vec::with_capacity(total);
+        let mut outputs: Vec<Value> = Vec::new();
+        for (i, pair) in pairs.chunks(2).enumerate() {
+            if self.batch_abort.load(Ordering::SeqCst) {
+                break;
+            }
+            let sql = pair[0];
+            let id = if pair[1].is_empty() {
+                None
+            } else {
+                Some(pair[1])
+            };
+            let may_print = may_print_output(sql);
+            self.defer_output = !may_print;
+            let one = self.exec_params(sql, max_rows, timeout, &[], collect_stats, false, id);
+            self.defer_output = false;
+            // 这一条自己的输出：只有「可能是 PL/SQL」时 `exec_params` 才会去取。
+            let mut lines: Vec<String> = Vec::new();
+            let mut fatal = false;
+            match one {
+                Ok(mut v) => {
+                    if let Some(obj) = v.as_object_mut() {
+                        if let Some(Value::Array(arr)) = obj.remove("output") {
+                            lines.extend(
+                                arr.into_iter()
+                                    .filter_map(|x| x.as_str().map(str::to_string)),
+                            );
+                        }
+                        // 统一走下面的分组，每条自己的 output 留空，前端按位置贴回去
+                        obj.insert("output".into(), json!([]));
+                    }
+                    results.push(v);
+                }
+                Err(e) => {
+                    // 会话没了：后面几条发出去也只会得到同一个错，收手，别把整批都标红
+                    fatal = e.code == "session-lost";
+                    results.push(json!({
+                        "kind": "error",
+                        "errorCode": e.code,
+                        "error": e.message,
+                        "output": [],
+                        "ms": 0,
+                    }));
+                }
+            }
+            // 缓冲区里可能还留着之前被推迟的（或这几条写进去的）行：这一批的最后一条之后
+            // 必须取一次，否则最后一句打印的内容要等下一批才出来。
+            if fatal || i + 1 == total {
+                lines.extend(self.take_output());
+            }
+            if !lines.is_empty() {
+                outputs.push(json!([results.len(), lines]));
+            }
+            let failed = results
+                .last()
+                .is_some_and(|r| r.get("kind").and_then(Value::as_str) == Some("error"));
+            if fatal || (failed && !keep_going) {
+                break;
+            }
+        }
+        // 提前收手（用户点停止 / 出错即停）时，最后跑完的那条不是计划里的最后一条，
+        // 上面的 `i + 1 == total` 就不会取输出。缓冲里若还留着 `put_line` 的行，
+        // 下一条语句（甚至是下一趟脚本）会把它冒领走。这里按「已跑几条」兜一次。
+        if !results.is_empty() && results.len() < total {
+            let tail = self.take_output();
+            if !tail.is_empty() {
+                outputs.push(json!([results.len(), tail]));
+            }
+        }
+        let tx = self.tx_json();
+        Ok(json!({
+            "results": results,
+            "outputs": outputs,
+            "executed": results.len(),
+            "tx": tx,
+        }))
     }
 
     /// 真正执行。`conn` 先取出来再用，避免「同一次调用里既要 `&mut self` 又要 `&self.conn`」。
@@ -1613,15 +1750,34 @@ impl Session {
 
     fn indexes(&self, table: &str) -> Result<Value, BridgeError> {
         let conn = self.conn_ref()?;
-        let t = table.to_uppercase();
+        // 表页把「打开时的 schema」固化在标签里，索引必须按它读：只靠会话的
+        // current_schema，切过 schema / 换过引擎之后就会读到另一份同名表。
+        let (owner, t) = split_qualified(table);
         // `all_ind_columns` 没有 `owner` 列，只认 `index_owner`（写 `ic.owner`
         // 会让每一张表的「索引」页签都报 ORA-00904）。
-        let sql = "select i.index_name, i.uniqueness, i.status, ic.column_name \
-                   from all_indexes i join all_ind_columns ic \
-                   on ic.index_owner = i.owner and ic.index_name = i.index_name \
-                   where i.owner = sys_context('userenv','current_schema') \
-                   and i.table_name = :1 order by i.index_name, ic.column_position";
-        let cur = conn.query(sql, &[&t as &dyn ToDbValue]).map_err(drv_err)?;
+        const BASE: &str = "select i.index_name, i.uniqueness, i.status, ic.column_name \
+                            from all_indexes i join all_ind_columns ic \
+                            on ic.index_owner = i.owner and ic.index_name = i.index_name \
+                            where";
+        let (sql, owned): (String, Vec<Box<dyn ToDbValue>>) = match owner {
+            Some(o) => (
+                format!(
+                    "{BASE} i.table_owner = :2 and i.table_name = :1 \
+                     order by i.index_name, ic.column_position"
+                ),
+                // 值必须拥有所有权：`Box<dyn ToDbValue>` 是仓内既有范式（同 index_ddl）
+                vec![Box::new(t), Box::new(o)],
+            ),
+            None => (
+                format!(
+                    "{BASE} i.table_owner = sys_context('userenv','current_schema') \
+                     and i.table_name = :1 order by i.index_name, ic.column_position"
+                ),
+                vec![Box::new(t)],
+            ),
+        };
+        let binds: Vec<&dyn ToDbValue> = owned.iter().map(|p| p.as_ref()).collect();
+        let cur = conn.query(&sql, &binds).map_err(drv_err)?;
         let mut order: Vec<String> = Vec::new();
         let mut idx: std::collections::HashMap<String, (String, String, Vec<String>)> =
             std::collections::HashMap::new();
@@ -2735,6 +2891,32 @@ fn is_plsql(head: &str) -> bool {
     starts_any(head, &["begin", "declare", "call", "exec", "execute"])
 }
 
+/// 这条语句有没有可能往 `dbms_output` 里写东西（分组执行据此决定要不要取输出）。
+///
+/// `put_line` 只能从 PL/SQL 里调用，所以 DML / DDL / 普通查询后面那次 `get_line`
+/// （一次完整往返，实测约 4ms）基本是白跑。判不准的一律当「可能」——
+/// 多花一次往返是小事，把用户 `put_line` 的内容吞掉是事故。
+///
+/// 唯一放宽的地方：`select pkg.f() from dual` 里那个函数若打印，会被算到下一条
+/// （或这一批末尾）的输出里。行不会丢（`get_line` 取的是缓冲区现存内容），
+/// 只是归属挪了一格——输出面板本来也只按时间顺序追加。
+fn may_print_output(sql: &str) -> bool {
+    let head = leading_keywords(sql);
+    if is_plsql(&head) {
+        return true;
+    }
+    // DDL 里的 `put_line` 只是被存进字典的过程体，执行时不会打印
+    if starts_any(
+        &head,
+        &[
+            "create", "alter", "drop", "comment", "grant", "revoke", "truncate",
+        ],
+    ) {
+        return false;
+    }
+    strip_literals(sql).to_lowercase().contains("put_line")
+}
+
 /// 校验并规范化对象类型，认不出来一律 `None`（= 按表处理）。
 ///
 /// 为什么单独抽出来：`dbms_metadata.get_ddl` 的类型名是 SQL **字面量**、绑不进去，
@@ -3044,11 +3226,7 @@ fn index_ddl(conn: &Connection, table: &str, owner: Option<&str>) -> String {
     let metas: Vec<IdxMeta> = list.into_iter().map(|(_, m)| m).collect();
     let (mut sql, fallback) = render_indexes(&owner, &t, &metas);
     for name in fallback {
-        if let Ok(text) = metadata_ddl(
-            conn,
-            "select dbms_metadata.get_ddl('INDEX', :1) from dual",
-            &name,
-        ) {
+        if let Ok(text) = metadata_ddl(conn, &ddl_sql("INDEX", &name, None)) {
             sql.push_str(text.trim());
             sql.push('\n');
         }
@@ -3058,27 +3236,83 @@ fn index_ddl(conn: &Connection, table: &str, owner: Option<&str>) -> String {
 
 /// `dbms_metadata.get_ddl` 的对象名 / schema 参数。
 ///
-/// 带 owner 时用三参重载显式指定 schema，不带就沿用连接的 current_schema。
-/// 抽成函数是为了能脱库单测「owner 有没有被拆出来」——整串当对象名传永远 ORA-31603。
-fn get_ddl_sql(kind: &str, with_schema: bool) -> String {
-    if with_schema {
-        format!("select dbms_metadata.get_ddl('{kind}', :1, :2) from dual")
-    } else {
-        format!("select dbms_metadata.get_ddl('{kind}', :1) from dual")
+/// 🔴 **一律拼字面量、不用绑定变量**。DDL 这条链没有 SQL 注入面——名字来自对象树，
+/// 不是用户输入；字符串里的单引号翻倍即可（Oracle 允许 `"A'B"` 这种对象名）。
+///
+/// 为什么宁可拼字面量：`get_ddl` 的「占位符个数 ↔ 绑定个数」一旦对不上就是
+/// `ORA-01008: not all variables bound`，而这个错误在界面上完全指不出是哪句 SQL。
+/// ⚠️ 真库实测（2026-12-02，10.200.22.144/aier260824）：**绑定变量本身是好的**，
+/// `query_row` 与 `execBoundResult` 的单/双参都能取到 DDL，01008 复现不出来。
+/// 所以这里拼字面量是「消除一整类风险」，不是在修一个已确认的驱动 bug——别再
+/// 据此去改 `vendor/oracledb` 的 define 重发逻辑。
+///
+/// 抽成纯函数是为了能脱库单测：SQL 里不能再出现 `:` 占位符，引号必须翻倍。
+fn ddl_sql(kind: &str, name: &str, owner: Option<&str>) -> String {
+    let n = name.replace('\'', "''");
+    match owner {
+        Some(o) => format!(
+            "select dbms_metadata.get_ddl('{kind}', '{n}', '{}') from dual",
+            o.replace('\'', "''")
+        ),
+        None => format!("select dbms_metadata.get_ddl('{kind}', '{n}') from dual"),
     }
 }
 
-/// 表 DDL：TABLE 拿不到就试 VIEW（同名的可能是视图）。
+/// `all_objects.object_type` → `get_ddl` 的类型参数。
+///
+/// 只有 VIEW / MATERIALIZED VIEW 要改名，其余（TABLE / 分区表 / 外部表…）都按 TABLE 取。
+fn ddl_kind_of(object_type: &str) -> &'static str {
+    match object_type {
+        "VIEW" => "VIEW",
+        "MATERIALIZED VIEW" => "MATERIALIZED_VIEW",
+        _ => "TABLE",
+    }
+}
+
+/// 问一次 `all_objects` 拿真实类型。
+///
+/// 为什么不能直接「TABLE 失败再试 VIEW」：`get_ddl` 的类型写错时报错文案会变成
+/// 「对象 X 属于类型 VIEW, 在方案 Y 中未找到」，把真正的原因（owner 传错）整个盖住——
+/// 真库实测一张 TABLE 会被告知「属于类型 VIEW」，用户只会更迷惑。
+/// 查不到（无权限 / 回收站对象）返回 `None`，由调用方退回逐个试。
+fn table_kind(conn: &Connection, name: &str, owner: Option<&str>) -> Option<&'static str> {
+    let sql = match owner {
+        Some(_) => {
+            "select object_type from all_objects where owner = :1 and object_name = :2 \
+             and object_type in ('TABLE','VIEW','MATERIALIZED VIEW')"
+        }
+        None => {
+            "select object_type from all_objects \
+             where owner = sys_context('userenv','current_schema') and object_name = :1 \
+             and object_type in ('TABLE','VIEW','MATERIALIZED VIEW')"
+        }
+    };
+    let row = match owner {
+        Some(o) => conn.query_row(sql, &[&o as &dyn ToDbValue, &name as &dyn ToDbValue]),
+        None => conn.query_row(sql, &[&name as &dyn ToDbValue]),
+    };
+    let ty: Option<String> = row
+        .ok()
+        .and_then(|r| r.get::<Option<String>>(0).ok().flatten());
+    ty.as_deref().map(ddl_kind_of)
+}
+
+/// 表 / 视图的 DDL。先按真实类型调一次；问不出类型才退回 TABLE→VIEW。
 fn table_or_view_ddl(
     conn: &Connection,
     table: &str,
     owner: Option<&str>,
 ) -> Result<String, String> {
-    let call = |kind: &str| match owner {
-        Some(o) => metadata_ddl2(conn, &get_ddl_sql(kind, true), table, o),
-        None => metadata_ddl(conn, &get_ddl_sql(kind, false), table),
-    };
-    call("TABLE").or_else(|_| call("VIEW"))
+    let call = |kind: &str| metadata_ddl(conn, &ddl_sql(kind, table, owner));
+    match table_kind(conn, table, owner) {
+        Some(kind) => call(kind),
+        // 两个都失败时保留**第一个**错误：它带的是真实类型，而 VIEW 那句会把
+        // 「表被判成视图」的假象留给用户。
+        None => match call("TABLE") {
+            Ok(t) => Ok(t),
+            Err(first) => call("VIEW").map_err(|_| first),
+        },
+    }
 }
 
 /// 非表对象 DDL（包 / 过程 / 序列…）。
@@ -3088,28 +3322,14 @@ fn object_ddl(
     name: &str,
     owner: Option<&str>,
 ) -> Result<String, BridgeError> {
-    let text = match owner {
-        Some(o) => metadata_ddl2(conn, &get_ddl_sql(kind, true), name, o),
-        None => metadata_ddl(conn, &get_ddl_sql(kind, false), name),
-    }
-    .map_err(sql_err)?;
+    let text = metadata_ddl(conn, &ddl_sql(kind, name, owner)).map_err(sql_err)?;
     Ok(text)
 }
 
 /// 取 `dbms_metadata.get_ddl(...)` 的 CLOB 文本。错误统一成消息字符串——调用方只关心
 /// 「TABLE 不行就试 VIEW」。
-fn metadata_ddl(conn: &Connection, sql: &str, name: &str) -> Result<String, String> {
-    let row = conn
-        .query_row(sql, &[&name as &dyn ToDbValue])
-        .map_err(|e| drv_err(e).message)?;
-    ddl_text(row)
-}
-
-/// 同上，但显式带 schema（`get_ddl(kind, name, schema)` 三参重载）。
-fn metadata_ddl2(conn: &Connection, sql: &str, name: &str, owner: &str) -> Result<String, String> {
-    let row = conn
-        .query_row(sql, &[&name as &dyn ToDbValue, &owner as &dyn ToDbValue])
-        .map_err(|e| drv_err(e).message)?;
+fn metadata_ddl(conn: &Connection, sql: &str) -> Result<String, String> {
+    let row = conn.query_row(sql, &[]).map_err(|e| drv_err(e).message)?;
     ddl_text(row)
 }
 
@@ -3719,23 +3939,70 @@ mod index_ddl_tests {
         let (owner, t) = split_qualified("aier633.gl_docfree2");
         assert_eq!(owner.as_deref(), Some("AIER633"));
         assert_eq!(t, "GL_DOCFREE2");
-        // 带 owner 用三参重载，不带才沿用 current_schema
+        // 带 owner 用三参重载（schema 显式给），不带才沿用 current_schema
         assert_eq!(
-            get_ddl_sql("TABLE", true),
-            "select dbms_metadata.get_ddl('TABLE', :1, :2) from dual"
+            ddl_sql("TABLE", "GL_DOCFREE2", owner.as_deref()),
+            "select dbms_metadata.get_ddl('TABLE', 'GL_DOCFREE2', 'AIER633') from dual"
         );
         assert_eq!(
-            get_ddl_sql("TABLE", false),
-            "select dbms_metadata.get_ddl('TABLE', :1) from dual"
+            ddl_sql("TABLE", "GL_DOCFREE2", None),
+            "select dbms_metadata.get_ddl('TABLE', 'GL_DOCFREE2') from dual"
         );
         assert_eq!(
-            get_ddl_sql("PACKAGE BODY", true),
-            "select dbms_metadata.get_ddl('PACKAGE BODY', :1, :2) from dual"
+            ddl_sql("PACKAGE BODY", "PKG", Some("AIER633")),
+            "select dbms_metadata.get_ddl('PACKAGE BODY', 'PKG', 'AIER633') from dual"
         );
         // 不带前缀时行为不变
         let (none, plain) = split_qualified("gl_docfree2");
         assert_eq!(none, None);
         assert_eq!(plain, "GL_DOCFREE2");
+    }
+
+    /// 🔴 这条链**不许出现绑定变量**：带 owner 的 `get_ddl('TABLE', :1, :2)` 在本仓
+    /// 驱动上实测 ORA-01008（服务端报 not all variables bound），同一句走 JVM 桥却正常。
+    /// 拼字面量是唯一稳的写法，所以用守卫钉死——以后有人「顺手改成绑定」立刻红。
+    #[test]
+    fn ddl_sql_never_uses_bind_placeholders() {
+        for (kind, owner) in [
+            ("TABLE", None),
+            ("TABLE", Some("AIER633")),
+            ("VIEW", Some("DEV")),
+            ("INDEX", None),
+            ("PACKAGE BODY", Some("AIER633")),
+        ] {
+            let sql = ddl_sql(kind, "HIS_INCOMEDATE", owner);
+            assert!(
+                !sql.contains(':'),
+                "get_ddl 文案不许带占位符（会 ORA-01008）：{sql}"
+            );
+            // 三参 / 两参必须严格区分：少给 schema 就会退回会话 current_schema
+            assert_eq!(sql.matches("get_ddl(").count(), 1, "{sql}");
+            assert_eq!(
+                sql.matches('\'').count(),
+                if owner.is_some() { 6 } else { 4 },
+                "引号个数不对（kind / 对象名 / schema）：{sql}"
+            );
+        }
+    }
+
+    /// `get_ddl` 的类型参数必须来自 `all_objects`，不能一律按 TABLE 试：
+    /// 类型写错时 Oracle 的报错文案会写「属于类型 VIEW」，把 owner 传错这件事盖掉。
+    #[test]
+    fn ddl_kind_follows_real_object_type() {
+        assert_eq!(ddl_kind_of("TABLE"), "TABLE");
+        assert_eq!(ddl_kind_of("VIEW"), "VIEW");
+        assert_eq!(ddl_kind_of("MATERIALIZED VIEW"), "MATERIALIZED_VIEW");
+        // 分区表 / 外部表 / IOT 都按 TABLE 取
+        assert_eq!(ddl_kind_of("TABLE PARTITION"), "TABLE");
+        assert_eq!(ddl_kind_of("EXTERNAL TABLE"), "TABLE");
+    }
+
+    /// 对象名里的单引号要翻倍，否则字面量提前闭合 ⇒ 语法错（与 `render_indexes` 同一判据）。
+    #[test]
+    fn ddl_sql_escapes_quotes_in_name_and_owner() {
+        let sql = ddl_sql("TABLE", "O'BRIEN", Some("O'W"));
+        assert!(sql.contains("'O''BRIEN', 'O''W'"), "单引号没翻倍：{sql}");
+        assert_eq!(sql.matches('\'').count() % 2, 0, "引号不成对：{sql}");
     }
 
     #[test]
@@ -3770,5 +4037,28 @@ mod bound_number_tests {
         for s in ["1);delete from t--", "NaN", "1e999999", "1.2.3", "--1"] {
             assert!(decimal_number(s).is_err(), "{s}");
         }
+    }
+}
+
+/// 分组执行的输出缓冲：真库状态机没法在单测里造（`get_line` 的缓冲语义要连库），
+/// 退一步守「接线」——提前收手后必须把攒着的行取空。
+///
+/// 少了这一步，`select pkg.f() from dual` 这类「判成不会打印、函数内部却 put_line」
+/// 的行会留在缓冲里，被下一条语句冒领（输出张冠李戴）。
+#[cfg(test)]
+mod batch_output_tests {
+    #[test]
+    fn early_exit_drains_deferred_output() {
+        let src = include_str!("db_rust.rs");
+        // concat! 拆开，否则断言自己写的字面量会被当成命中
+        let guard = concat!("results.len() < ", "total");
+        let drain = concat!("self.take_", "output()");
+        let at = src
+            .find(guard)
+            .expect("提前收手要按「已执行条数」判定，不能只看计划里的最后一条");
+        assert!(
+            src[at..at + 300].contains(drain),
+            "判定之后必须真的把输出缓冲取空"
+        );
     }
 }

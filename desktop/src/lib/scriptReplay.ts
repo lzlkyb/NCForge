@@ -66,8 +66,6 @@ export function failuresToSql(failures: ScriptFailure[], fileName: string): stri
 
 export function useScriptReplay(tab: SqlTab) {
   const [state, setState] = useState<ReplayState>({ phase: "idle", error: null });
-  /** 默认不忽略错误：迁移脚本里出错还继续，很容易把库改到半截状态而不自知。 */
-  const [ignoreErrors, setIgnoreErrors] = useState(false);
 
   const pick = useCallback(async (file: File) => {
     if (file.size > MAX_SCRIPT_BYTES) {
@@ -103,14 +101,13 @@ export function useScriptReplay(tab: SqlTab) {
     const outcome = await runStatements(
       tab.id,
       file.stmts.map((s) => ({ text: s.text, startLine: s.startLine })),
-      {
-        ignoreErrors,
-        onProgress: (p) =>
-          setState((s) => (s.phase === "running" ? { ...s, progress: p } : s)),
-      },
+      // 出错怎么办 / 什么时候提交 / 结果长什么样，一律不在这里传：`runStatements`
+      // 自己会读「脚本执行设置」里按连接记住的那一份。回放以前只有一个「出错继续」
+      // 勾选框，勾了就永远回滚不了，还跟编辑器里的策略各说各话。
+      { onProgress: (p) => setState((s) => (s.phase === "running" ? { ...s, progress: p } : s)) },
     );
     setState({ phase: "done", file, outcome });
-  }, [state, ignoreErrors, tab.id, tab.connId]);
+  }, [state, tab.id, tab.connId]);
 
   /** 停当前那条；后面的循环由「出错即停」收尾（忽略错误时用户可再点一次停止）。 */
   const cancel = useCallback(() => {
@@ -122,5 +119,5 @@ export function useScriptReplay(tab: SqlTab) {
 
   const reset = useCallback(() => setState({ phase: "idle", error: null }), []);
 
-  return { state, ignoreErrors, setIgnoreErrors, pick, run, cancel, reset };
+  return { state, pick, run, cancel, reset };
 }

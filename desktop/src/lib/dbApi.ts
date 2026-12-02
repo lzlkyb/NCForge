@@ -273,6 +273,43 @@ export interface UpdateResult {
 
 export type ExecResult = RowsResult | UpdateResult;
 
+/**
+ * 分组执行里**某一条语句**失败：错误以结果对象带回，不是整批命令 reject。
+ *
+ * 🔴 别把它当 `ExecResult`：单条执行的失败走 IPC reject，`execOne` 的 catch 会
+ * 翻成错误结果项；批量通道没有 reject，未处理时会被当成 `update` 成功结果写回。
+ * `dbExecPrefetch.takeBuffered` 负责把它转回 `code|message` 形态抛给那条 catch。
+ */
+export interface ScriptErrorResult {
+  kind: "error";
+  errorCode: string;
+  error: string;
+  output: string[];
+  ms: number;
+  /** 与 `RowsResult.reconnected` 同义：整批走过自动重连时逐条带上。 */
+  reconnected?: boolean;
+}
+
+export type ScriptStmtResult = ExecResult | ScriptErrorResult;
+
+/**
+ * 分组执行（`db_exec_script`）的返回。
+ *
+ * `results` 逐条与请求里的语句一一对应（出错的那条是 `kind:"error"`，带 `errorCode`/`error`），
+ * 引擎按 `onError` 决定跑不跑后面那些——所以 `results` 可能比请求的条数少。
+ *
+ * `outputs` 是 `[第几条(1 起), 行…]` 的分组：批次里不再为每条语句各跑一次
+ * `dbms_output.get_line`（一次完整往返），攒到「可能是 PL/SQL 的那条」之后一起取。
+ * 前端把每组贴回对应那条语句即可。
+ */
+export interface ScriptExecOut {
+  results: ScriptStmtResult[];
+  outputs: [number, string[]][];
+  executed: number;
+  /** 这一批经过了「会话超时 → 自动重连」，与单条 `reconnected` 同义。 */
+  reconnected?: boolean;
+}
+
 export interface MoreResult {
   rows: Cell[][];
   rowCount: number;
@@ -724,6 +761,14 @@ export const dbApi = {
   /** SQL 结果独立持有游标，后续语句不会替换它。 */
   execResult: (id: string, sql: string, maxRows: number, timeoutSec: number, slot: string | null | undefined, collectStats: boolean, resultId: string) =>
     invoke<ExecResult>("db_exec_result", { id, sql, maxRows, timeoutSec, slot: slot || null, collectStats, resultId }),
+  /**
+   * 一批语句一次发完（分组执行）。只为「脚本」这条路准备：`runStatements` 会用
+   * `dbExecPrefetch` 预先取一批，循环里再按 `resultId` 取用。
+   *
+   * 🔴 别在普通单条执行里用它：一条语句走批量命令没有任何收益，反而多一层状态。
+   */
+  execScript: (id: string, stmts: { sql: string; resultId: string }[], maxRows: number, timeoutSec: number, slot: string | null | undefined, onError: "stop" | "continue") =>
+    invoke<ScriptExecOut>("db_exec_script", { id, stmts, maxRows, timeoutSec, slot: slot || null, onError }),
   moreResult: (id: string, maxRows: number, slot: string | null | undefined, resultId: string, fallback = false) =>
     invoke<MoreResult>("db_more_result", { id, maxRows, slot: slot || null, resultId, fallback }),
   closeResult: (id: string, slot: string | null | undefined, resultId: string) =>

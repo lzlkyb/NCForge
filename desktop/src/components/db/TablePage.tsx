@@ -16,7 +16,7 @@ import { friendlyDbError, qualifyTable } from "../../lib/db";
 import type { ColumnInfo } from "../../lib/dbApi";
 import { trackOperation } from "../../lib/operations";
 import { dbTaskSpec } from "../../lib/dbOperations";
-import { columnsOf, patchTab, useConnRt, useDbSelector, type ConnRuntime, type TableSub, type TableTab } from "../../lib/dbStore";
+import { changeSchema, columnsOf, patchTab, useConnRt, useDbSelector, type ConnRuntime, type TableSub, type TableTab } from "../../lib/dbStore";
 import { ask, ensureConnected } from "../../lib/dbConfirm";
 import { objectSpec, tableSpec } from "../../lib/iconTone";
 import { pendingEdits, tableEditKey } from "../../lib/dbDirtyEdits";
@@ -110,13 +110,36 @@ export function TablePage({ tab }: { tab: TableTab }) {
     patchTab<TableTab>(tab.id, { sub: next });
     return true;
   };
+  /**
+   * schema 不一致时的一步收口：把本页改挂到当前默认 schema。
+   *
+   * 数据页读写的是 `tab.schema` 的表，改挂之后同一批改动会落到**另一张同名表**上，
+   * 所以有未写回的改动必须先问一句（与切子页同一套判据）。
+   */
+  const rebindSchema = async () => {
+    if (!currentSchema || !tab.schema) return;
+    const count = pendingEdits(tableEditKey(tab.id));
+    if (count > 0) {
+      const ok = await ask(
+        "有未写回的改动",
+        `这张表还有 ${count} 处改动没有写回。改挂到 ${currentSchema} 之后，这些改动会指向 ${currentSchema} 的同名表；需要保留请先回到数据页点「写回」。`,
+        "丢弃并改挂",
+        true,
+      );
+      if (!ok) return;
+    }
+    patchTab<TableTab>(tab.id, { schema: currentSchema });
+    toast(`此表页已改挂到 ${currentSchema}`, "success");
+  };
 
   return (
     <div className="dbx-page">
       <DbContextBar connId={tab.connId} transactionMode={rt.tx ? rt.tx.autoCommit ? "自动提交" : "手动提交" : undefined} />
       {schemaMismatch && (
         <div className="dbx-read-status" role="status">
-          此表页属于 {tab.schema}，当前默认 schema 已是 {currentSchema}：数据仍读写 {tab.schema}；结构/索引/DDL 与导入等按当前 schema 取字典或写数据的入口已停用，避免串表。切回 {tab.schema} 或重新打开本表即可恢复。
+          此表页属于 {tab.schema}，当前默认 schema 已是 {currentSchema}：数据、结构/索引/DDL 都按 {tab.schema} 读写（不会串到 {currentSchema}），导入/导出等按当前 schema 取结构的入口已停用。
+          <button type="button" className="dbx-btn" onClick={() => void rebindSchema()}>改挂到 {currentSchema}</button>
+          <button type="button" className="dbx-btn ghost" onClick={() => void changeSchema(tab.connId, tab.schema!)}>切回 {tab.schema}</button>
         </div>
       )}
       {tab.trail?.length ? <nav className="dbx-read-status dbx-related-path" aria-label="关联浏览路径">

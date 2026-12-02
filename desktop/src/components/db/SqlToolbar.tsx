@@ -14,7 +14,7 @@ import type { SqlExecutionScope, SqlFormatScope, SqlRunMode } from "./SqlEditor"
 import type { SqlConsoleFocus } from "../../hooks/useSqlConsoleSplit";
 
 /** 连接上下文与执行工具条共用事务切换锁，切换模式时不能换库。 */
-export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, onFormat, onExport, onValueSearch, onScriptReplay, historyOpen, onHistory, snipsOpen, onSnips, memoryOpen, onMemory, sessionsOpen, onSessions, focusMode = "split", onFocusChange }: {
+export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, onFormat, onExport, onValueSearch, onScriptReplay, onScriptSettings, historyOpen, onHistory, snipsOpen, onSnips, memoryOpen, onMemory, sessionsOpen, onSessions, focusMode = "split", onFocusChange }: {
   tab: SqlTab;
   scope: SqlExecutionScope | null;
   scriptCount?: number;
@@ -30,6 +30,8 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
   onValueSearch: () => void;
   /** 选一个 .sql 文件逐条回放（现场迁移脚本）。 */
   onScriptReplay: () => void;
+  /** 脚本执行设置：出错怎么办、什么时候提交（执行前也能改）。 */
+  onScriptSettings?: () => void;
   historyOpen: boolean;
   onHistory: () => void;
   /** 片段抽屉是否打开（按钮高亮用）。 */
@@ -96,6 +98,7 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
     ...(onMemory ? [{ label: memoryOpen ? "收起补全记忆" : "补全记忆", icon: "history" as const, disabled: !tab.connId, onSelect: onMemory }] : []),
     planItem, historyItem, snippetsItem,
     { label: "回放 .sql 文件", icon: "upload", disabled: executionBlocked, onSelect: onScriptReplay },
+    ...(onScriptSettings ? [{ label: "脚本执行设置", icon: "settings" as const, hint: "出错时 · 提交", onSelect: onScriptSettings }] : []),
     { label: "导出 INSERT（光标处查询）", icon: "download", disabled: executionBlocked || !statements.length, onSelect: onExport },
     { label: "按值反查（只读）", icon: "search", disabled: executionBlocked, onSelect: onValueSearch },
     { label: sessionsOpen ? "收起会话与锁" : "会话与锁", icon: "lock", separator: true, disabled: !tab.connId, onSelect: onSessions },

@@ -208,6 +208,8 @@ async fn read_enums(
         .ok_or("此库的 NC 枚举值没有显示名")?;
     let attr = ormap_attribute(columns).ok_or("此库的 MD_ORMAP 没有可确认的属性列")?;
     // Identifiers come exclusively from the verified schema whitelist; the selected table stays bound.
+    // ⚠️ 这里必须留**两个**占位符：`read()` 固定绑两次同一个表名（`:1` / `:2`），
+    // 少写一个就会变成「绑定多于占位符」而报错。想合并成单个 `:1` 必须同时加一个单参 read。
     let sql=format!("select distinct sc.name FIELD, ev.\"{value}\" ENUM_VALUE, ev.\"{label}\" ENUM_LABEL from md_property p join {enum_table} en on en.id=p.datatype join md_ormap sm on sm.{attr}=p.id join md_column sc on sc.id=sm.columnid join md_table st on st.id=sc.tableid join MD_ENUMVALUE ev on ev.\"{reference}\"=en.id where nvl(p.dr,0)=0 and nvl(sm.dr,0)=0 and nvl(sc.dr,0)=0 and nvl(st.dr,0)=0 and upper(st.name)=:1 and upper(st.name)=:2");
     let deleted = [(enum_table, "en"), ("MD_ENUMVALUE", "ev")]
         .into_iter()
@@ -234,6 +236,32 @@ mod tests {
         assert!(FOREIGN_KEYS.contains("f.owner=sys_context('userenv','current_schema')"));
         assert!(FOREIGN_KEYS.contains("fc.owner=f.owner"));
         assert!(FOREIGN_KEYS.contains("pc.owner=p.owner"));
+    }
+    /// `read()` 固定绑两次同一个表名 ⇒ 走它的每条 SQL 必须**恰好两个**占位符。
+    ///
+    /// 多一个：只绑了两次却出现编号更大的占位符 ⇒ 服务端 `ORA-01008`（缺绑定）。
+    /// 少一个：占位符只有一个却送两次绑定 ⇒ 驱动直接拒（位置绑定数量不符）。
+    /// 两个方向的失败文案都指不出是哪句 SQL，所以钉在这里。
+    #[test]
+    fn every_read_sql_has_exactly_two_placeholders() {
+        for sql in [FOREIGN_KEYS, NC_REFS_TEMPLATE] {
+            assert_eq!(sql.matches(':').count(), 2, "占位符个数不对：{sql}");
+        }
+        // read_enums 的模板是运行时 format，扫源码里的字面量兜住它。
+        // 注意：断言里不能直接写占位符字面量——`include_str!` 会把本文件一起扫进来，
+        // 守卫会把「自己的断言」当成违规（第一次写就踩了）。
+        let src = include_str!("db_relations_cmds.rs");
+        // 同样用 concat! 拆开，否则断言里的字面量自己就满足了 contains（删掉 SQL 也绿）
+        let pair = concat!("upper(st.name)=:1 and upper(st.name)=:", "2");
+        assert!(
+            src.contains(pair),
+            "read_enums 必须保留两个占位符（与 read() 的两次绑定配对）"
+        );
+        let out_of_range = format!(":{}", 3);
+        assert!(
+            !src.contains(&out_of_range),
+            "read() 只绑两次，出现第 3 个占位符就是缺绑定"
+        );
     }
     #[test]
     fn nc_reference_requires_real_class_mapping() {

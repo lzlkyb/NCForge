@@ -17,6 +17,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::app_error::{AppError, ErrorClass};
 use crate::config::{AppConfig, DbConnConfig};
 use crate::db_bridge;
 use crate::db_engine::{EngineHandle, EngineKind};
@@ -826,11 +827,27 @@ fn seal_with(
 /// 表里**有键就是权威**（包括空串 = 用户明确切回登录账号）：不能用「空串当没设过」，
 /// 否则配置里写了 `AIER633` 时，用户切回登录账号后新开标签又跳回 `AIER633`。
 pub(crate) fn conn_with_runtime_schema(state: &AppState, conn: &DbConnConfig) -> DbConnConfig {
+    let runtime = state
+        .db_schemas
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&conn.id).cloned());
+    apply_runtime_schema(conn, runtime.as_deref())
+}
+
+/// 把「运行期手动切过的 schema」套到连接配置上。
+///
+/// 为什么单独抽出来：`setSchema` 切到另一个 schema 之后，**新开的结果槽 / JVM 兜底会话 /
+/// 断线自动重连**都必须用这个值建会话，而不是配置文件里的初始值——否则新会话的
+/// `current_schema` 会悄悄退回初始值，对象树、结构页、导入导出全部指向另一个方案，
+/// 就是用户看到的「schema 漂移」。
+///
+/// ⚠️ **空串是有效值**（= 用户明确切回登录账号的默认 schema），不能用
+/// `!s.is_empty()` 过滤掉；只有 `None`（从没切过）才保留配置值。
+pub(crate) fn apply_runtime_schema(conn: &DbConnConfig, runtime: Option<&str>) -> DbConnConfig {
     let mut c = conn.clone();
-    if let Ok(m) = state.db_schemas.lock() {
-        if let Some(s) = m.get(&conn.id) {
-            c.default_schema = s.clone();
-        }
+    if let Some(s) = runtime {
+        c.default_schema = s.to_string();
     }
     c
 }
@@ -1343,6 +1360,147 @@ pub async fn db_exec_result(
     .await
 }
 
+/// 分组执行里的一条语句：原文 + 它这次要占用的结果标识（游标按它命名）。
+#[derive(serde::Deserialize)]
+pub struct ScriptStmt {
+    pub sql: String,
+    #[serde(rename = "resultId")]
+    pub result_id: String,
+}
+
+/// 一批语句一次走完（分组执行）。
+///
+/// 前端仍然逐条处理结果（游标、事务、历史、写回都在它那侧），这里只负责**别为每条
+/// 语句各跑一趟桥**。省下的是两笔每条都要付的钱：
+/// ① 一次 IPC 往返（约 0.3ms）；
+/// ② 每条语句后面那次 `dbms_output.get_line`——**一次完整的数据库往返**（约 4ms）。
+/// ①②加起来，实测同一台库从 5.15ms/条 降到 2.37ms/条（约 2.2 倍）。
+///
+/// 服务端不给整批兜底：语句失败以结果对象形式带回，由前端按策略决定停不停。
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn db_exec_script(
+    state: tauri::State<'_, Arc<AppState>>,
+    id: String,
+    stmts: Vec<ScriptStmt>,
+    max_rows: Option<u32>,
+    timeout_sec: Option<u32>,
+    slot: Option<String>,
+    on_error: Option<String>,
+) -> Result<Value, AppError> {
+    run_script_batch(
+        state.inner(),
+        &id,
+        &stmts,
+        max_rows,
+        timeout_sec,
+        slot.as_deref(),
+        on_error,
+    )
+    .await
+    .map_err(script_batch_error)
+}
+
+/// 批量的实体。错误仍是 `code|message` 字符串（`code_label` / `call_with_reconnect`
+/// 整条链路都是字符串），只在命令边界翻一次结构。
+///
+/// 不在中间逐处 `.map_err`：那会把「哪一步失败」压成同一句话，反而更难排障。
+async fn run_script_batch(
+    state: &AppState,
+    id: &str,
+    stmts: &[ScriptStmt],
+    max_rows: Option<u32>,
+    timeout_sec: Option<u32>,
+    slot: Option<&str>,
+    on_error: Option<String>,
+) -> Result<Value, String> {
+    if stmts.is_empty() {
+        return Ok(serde_json::json!({ "results": [], "outputs": [], "executed": 0 }));
+    }
+    for s in stmts {
+        if s.sql.trim().is_empty() {
+            return Err(code_label("sql", "SQL 是空的"));
+        }
+        validate_result_id(&s.result_id)?;
+    }
+    let b = slot_bridge(state, id, slot)?;
+    // 把「批量处理不了」的语句切在批外。
+    //
+    // 两类：
+    // - 生产库整表 DML：`guard_prod_write` 会拦，但拦在批里就等于整批失败，
+    //   前面已经跑完的语句反而拿不到结果。切在它前面，那一条走单条路径，报错只落它头上。
+    // - REF CURSOR 形态（纯 Rust 引擎要路由到 JVM 桥）：批量通道没有回退能力，
+    //   同样切出来交给单条路径。
+    //
+    // 切出来的部分前端会当作「没预取到」，自己逐条跑——于是行为与今天完全一致。
+    let prod = state
+        .config
+        .read()
+        .await
+        .db_conns
+        .iter()
+        .find(|c| c.id == id)
+        .is_some_and(|c| c.env == "prod");
+    let mut keep = stmts.len();
+    for (i, s) in stmts.iter().enumerate() {
+        let blocked = prod
+            && crate::db_guard::guard_statement(&s.sql)
+                .is_some_and(|hit| crate::db_guard::must_block_on_prod(&hit));
+        let routed =
+            b.kind() == EngineKind::Rust && crate::db_engine::refcursor_need(&s.sql).is_some();
+        if blocked || routed {
+            keep = i;
+            break;
+        }
+    }
+    if keep == 0 {
+        // 第一条就得单跑：直接回空批，前端走常规单条路径
+        return Ok(serde_json::json!({ "results": [], "outputs": [], "executed": 0 }));
+    }
+    let rows = max_rows.unwrap_or(500).clamp(1, 10_000);
+    let timeout = timeout_sec.unwrap_or(30).clamp(1, 3600);
+    let mut args = vec![
+        rows.to_string(),
+        timeout.to_string(),
+        "false".to_string(),
+        on_error.unwrap_or_else(|| "stop".to_string()),
+    ];
+    for s in &stmts[..keep] {
+        args.push(s.sql.clone());
+        args.push(s.result_id.clone());
+    }
+    // 整批的等待上限按「每条都要等满」算，否则十几条慢语句必然超时。
+    // 上限 1 小时：再久就该去数据库那边看了，不该挂着一个永不返回的批量命令。
+    let limit =
+        Duration::from_secs((u64::from(timeout) + 30) * keep as u64).min(Duration::from_secs(3600));
+    call_with_reconnect(state, id, b, "execScript", args, limit, None).await
+}
+
+/// 批量执行的错误 → 结构化错误。
+///
+/// `detail` 原样保留 `code|message`：前端 `parseDbError` / `dbExecPrefetch.codeOf`
+/// 都按这个前缀判语义（`slot-gone` 要交回单条路径重试），改形等于破契约。
+/// `class` 只回答一个问题——**这个错用户能不能自己解决**：
+/// 语句写错/被生产库拦截算用户侧，会话与桥出问题算环境侧。
+fn script_batch_error(detail: String) -> AppError {
+    let class = match detail.split('|').next().unwrap_or_default() {
+        "sql" => ErrorClass::Data,
+        "danger" | "cancelled" => ErrorClass::Input,
+        "timeout"
+        | "busy"
+        | "slot-gone"
+        | "slots-full"
+        | "session-lost"
+        | "fallback-session-lost"
+        | "need-password"
+        | "auth"
+        | "unreachable"
+        | "bridge" => ErrorClass::Unavailable,
+        _ => ErrorClass::Data,
+    };
+    AppError::new("db.scriptBatch", class, detail)
+}
+
 pub(super) fn validate_result_id(id: &str) -> Result<(), String> {
     if id.trim().is_empty() || id.len() > 128 {
         return Err(code_label(
@@ -1776,6 +1934,11 @@ pub async fn db_set_schema(
             if let Err(e) = call(h, "setSchema", vec![name.clone()], Duration::from_secs(30)).await
             {
                 warnings.push(format!("{key}: {e}"));
+                // 🔴 切不动的会话不能留着：它停在**旧** schema 上，而界面已经按新 schema 显示，
+                // 这个槽接下来的查询就会读到另一个方案的同名对象（正是「schema 漂移」的形态）。
+                // 丢掉句柄，下次用的时候按上面记下的新值重建会话。
+                drop_bridge(state.inner(), &key);
+                forget_slot(&key);
             }
         }
     }
@@ -2743,6 +2906,32 @@ mod tests {
         )
         .expect("构造连接参数");
         assert_eq!(args[5], "true", "开了开关要如实传下去");
+    }
+
+    /// 断线重连 / 新结果槽 / JVM 兜底会话都要用「运行期切过的 schema」建，不是配置初始值。
+    ///
+    /// 这就是「会话 schema 漂移」的收口点：`alter session` 只活在上一条会话里，
+    /// 新会话一律靠连接参数里的 schema 重新设一次（见 `connect_args` 的最后一个参数）。
+    /// 空串必须**覆盖**而不是被当成"没切过"——它表示「明确切回登录账号的默认 schema」。
+    #[test]
+    fn 重连要用运行期切过的schema而不是配置初始值() {
+        let mut c = conn("a", "jdbc:oracle:thin:@//h:1521/s");
+        c.default_schema = "DEV".into();
+        assert_eq!(
+            super::apply_runtime_schema(&c, Some("AIER633")).default_schema,
+            "AIER633",
+            "切过的 schema 必须压过配置初始值"
+        );
+        assert_eq!(
+            super::apply_runtime_schema(&c, None).default_schema,
+            "DEV",
+            "从没切过才按配置"
+        );
+        assert_eq!(
+            super::apply_runtime_schema(&c, Some("")).default_schema,
+            "",
+            "空串 = 切回登录账号，必须照样覆盖"
+        );
     }
 
     #[test]

@@ -10,6 +10,7 @@ import { SessionDrawer } from "./SessionDrawer";
 import { InsertExportDialog } from "./InsertExportDialog";
 import { ValueSearchDialog } from "./ValueSearchDialog";
 import { ScriptReplayDialog } from "./ScriptReplayDialog";
+import { ScriptSettingsDialog } from "./ScriptRunSettings";
 import { SqlDangerDialog } from "./SqlDangerDialog";
 import { SqlOutlineBar } from "./SqlOutlineBar";
 import { explain, newConsole } from "../../lib/dbActions";
@@ -48,8 +49,8 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
   const [exp, setExp] = useState<{ sql: string; table: string } | null>(null);
   /** 全库按值反查（连接级工具，从工具条开）。 */
   const [vsOpen, setVsOpen] = useState(false);
-  /** 回放 .sql 文件（按名字取文件，不进编辑器）。 */
-  const [srOpen, setSrOpen] = useState(false);
+  /** 回放 .sql 文件（按名字取文件，不进编辑器）与脚本执行设置：互斥，合一个状态省一个 hook。 */
+  const [toolDialog, setToolDialog] = useState<"replay" | "scriptSettings" | null>(null);
   const [changeReviewTarget, setChangeReviewTarget] = useState(false);
   const reviewMismatch = useDbSelector(state => {
     if (!tab.review || !tab.connId) return !!tab.review;
@@ -159,7 +160,8 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
         onFormat={(scope) => api.current?.format(scope)}
         onExport={onExport}
         onValueSearch={() => setVsOpen(true)}
-        onScriptReplay={() => setSrOpen(true)}
+        onScriptReplay={() => setToolDialog("replay")}
+        onScriptSettings={() => setToolDialog("scriptSettings")}
         historyOpen={side === "history"}
         onHistory={() => setSide(side === "history" ? null : "history")}
         snipsOpen={side === "snips"}
@@ -195,8 +197,11 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
       {vsOpen && tab.connId && (
         <ValueSearchDialog tabId={tab.id} connId={tab.connId} onClose={() => setVsOpen(false)} />
       )}
-      {srOpen && tab.connId && (
-        <ScriptReplayDialog tab={tab} onClose={() => setSrOpen(false)} />
+      {toolDialog === "replay" && tab.connId && (
+        <ScriptReplayDialog tab={tab} onClose={() => setToolDialog(null)} />
+      )}
+      {toolDialog === "scriptSettings" && (
+        <ScriptSettingsDialog tab={tab} running={isRunning(tab)} onClose={() => setToolDialog(null)} />
       )}
       <div className="dbx-console-body">
         <div ref={split.bodyRef} className="dbx-console-main" data-focus={split.focus}>

@@ -220,6 +220,12 @@ export function friendlyDbError(e: unknown): string {
       // 否则「重新连接即可」这类话会把人带去重连一个本来好好的会话。
       return message;
     default:
+      // ORA-31603 = `dbms_metadata.get_ddl` 在指定方案里找不到这个对象。最常见的成因是
+      // 表页固化的 schema 与对象真实所属不一致（切过 schema / 换过引擎后打开的老页签），
+      // 所以别把 ORA 原文单独甩出来——把页头那两个按钮指出来才有用。
+      if (/ORA-31603/.test(message)) {
+        return `这个方案里没有该对象（ORA-31603）：表页记的 schema 可能和对象实际所属不一致，用页头的「改挂到 …」或「切回 …」对齐后再读（${message}）`;
+      }
       return message;
   }
 }

@@ -124,17 +124,25 @@ function TxBody({ p }: { p: Extract<Pending, { kind: "tx" }> }) {
 
 function ProdBody({ p }: { p: Extract<Pending, { kind: "prod" }> }) {
   const [quiet, setQuiet] = useState(false);
+  const batch = p.batch;
   return (
     <>
       <div className="hd" style={{ color: "hsl(var(--destructive-ink))" }}>
         <Icon name="alertTriangle" size={16} />
-        {p.target ? "确认写回生产库" : "在生产库上执行写语句"}
+        {p.target ? "确认写回生产库" : batch ? "在生产库上执行脚本" : "在生产库上执行写语句"}
       </div>
       <div className="bd one">
         <p style={{ marginBottom: 8 }}>
           <ConnLine connId={p.connId} />
         </p>
-        {p.target ? <>
+        {batch ? <>
+          <p>
+            这次要执行 <strong>{batch.total}</strong> 条语句，其中 <strong>{batch.writes}</strong> 条会写库
+            {batch.dangerous > 0 && <>，含 <strong>{batch.dangerous}</strong> 条没有有效 WHERE 的 UPDATE / DELETE</>}。
+          </p>
+          <p className="dbx-muted" style={{ marginTop: 6 }}>只确认这一次：后面每一条写语句都不再弹框。</p>
+          <details><summary>查看前 {batch.samples.length} 条写语句</summary><pre className="sql">{batch.samples.join("\n\n")}</pre></details>
+        </> : p.target ? <>
           <p>Schema · <code>{p.target.schema || "登录账号"}</code> · 拟写回 <strong>{p.target.rows}</strong> 行</p>
           <details><summary>查看写回 SQL</summary><pre className="sql">{p.sql}</pre></details>
         </> : <pre className="sql">{p.sql}</pre>}
@@ -150,7 +158,7 @@ function ProdBody({ p }: { p: Extract<Pending, { kind: "prod" }> }) {
           取消
         </button>
         <button type="button" className="dbx-btn bad" onClick={() => settle((x) => x.kind === "prod" && x.resolve(true, quiet))}>
-          {p.target ? "确认写回" : "执行"}
+          {batch ? "执行整批" : p.target ? "确认写回" : "执行"}
         </button>
       </div>
     </>

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大量脚本执行 · 体验重做设计稿 · 2026-12-02</title>
+<style>
+  /* ── 文档版式（与 docs/ 下既有方案稿一致） ───────────────────────── */
+  :root{
+    --ink:#29313a; --muted:#636d77; --faint:#8b949f;
+    --bg:#f6f7f8; --card:#fff; --line:#e6e8ea; --line-soft:#eef0f1;
+    --primary-ink:#24766e; --primary-soft:#eef5f4;
+    --bad:#a8443a; --bad-soft:#fbeeec; --warn:#8a5d18; --warn-soft:#fbf4e8;
+    --mono:"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:52px 32px 96px}
+  header{border-bottom:1px solid var(--line);padding-bottom:26px}
+  .eyebrow{font-size:12px;letter-spacing:.12em;color:var(--primary-ink);font-weight:600;margin:0 0 12px}
+  h1{font-size:29px;line-height:1.3;margin:0 0 14px;font-weight:650;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:15px;margin:0;max-width:820px}
+  .meta{margin-top:16px;font-size:12.5px;color:var(--faint);display:flex;flex-wrap:wrap;gap:6px 18px}
+  h2{font-size:20px;margin:54px 0 6px;font-weight:650}
+  h2 .num{color:var(--primary-ink);font-family:var(--mono);font-size:15px;margin-right:10px;font-weight:500}
+  h3{font-size:15.5px;margin:28px 0 8px;font-weight:650}
+  p{margin:10px 0}
+  .lead{color:var(--muted);margin:2px 0 18px;max-width:900px}
+  code{font-family:var(--mono);font-size:12.5px;background:#eef1f2;padding:1.5px 5px;border-radius:4px;color:#38424d}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0 6px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+  .kpi .lab{font-size:12px;color:var(--muted);margin:0 0 5px}
+  .kpi .val{font-family:var(--mono);font-size:23px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+  .kpi .val small{font-size:12.5px;font-weight:500;color:var(--muted);margin-left:2px}
+  .kpi.bad .val{color:var(--bad)} .kpi.good .val{color:var(--primary-ink)}
+  .kpi .note{font-size:11.5px;color:var(--faint);margin-top:3px}
+  table.doc{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+  table.doc th,table.doc td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  table.doc th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfb;border-bottom:1px solid var(--line)}
+  .caption{font-size:12.5px;color:var(--faint);margin:8px 0 0}
+  .note{font-size:12.5px;color:var(--faint);margin:8px 0 0}
+  .callout{background:var(--warn-soft);border:1px solid #efe0c6;border-radius:8px;padding:11px 14px;margin:14px 0;font-size:13.5px;color:#6d4d13}
+  .callout b{color:#57390a}
+  .ok-band{background:var(--primary-soft);border:1px solid #d6eae6;border-radius:8px;padding:11px 14px;margin:14px 0;font-size:13.5px;color:#1d5d57}
+
+  /* ── 产品界面还原：只用 index.css 的语义令牌，明暗跟随 ───────────── */
+  .mock{
+    --surface-0:hsl(168 23% 97%); --surface-1:hsl(169 24% 92%);
+    --surface-2:hsl(0 0% 100%);  --surface-3:hsl(170 16% 94.7%);
+    --surface-4:hsl(0 0% 100%);
+    --fg:hsl(211.76 17.17% 19.41%); --muted-fg:hsl(202 14% 38%);
+    --primary:hsl(174.15 53.25% 30.2%);
+    --border:hsl(175 15% 86%); --border-subtle:hsl(172 14% 92%);
+    --success-ink:hsl(142 71% 28%); --warning-ink:hsl(27 90% 35%); --destructive-ink:hsl(0 72% 40%);
+    --r-control:8px; --r-chip:6px; --r-card:14px; --r-dialog:18px;
+    --h-control:32px; --h-icon:28px; --fs-body:13px; --fs-meta:12px; --fs-badge:11px;
+    font:var(--fs-body)/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+    color:var(--fg); background:var(--surface-2);
+    border:1px solid var(--border); border-radius:var(--r-card); overflow:hidden;
+    box-shadow:0 1px 2px rgba(23,42,58,.06),0 12px 28px -18px rgba(23,42,58,.28);
+    margin:18px 0 6px;
+  }
+  .mock .mono{font-family:var(--mono);font-size:12px}
+  /* 顶栏 + 页签 */
+  .w-top{height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;
+    background:var(--surface-1);border-bottom:1px solid var(--border);font-size:12.5px}
+  .w-top .dot{width:9px;height:9px;border-radius:50%;background:var(--primary);opacity:.55}
+  .w-top .title{font-weight:500}
+  .w-top .right{margin-left:auto;display:flex;gap:14px;color:var(--muted-fg);font-size:11.5px}
+  /* 执行条 */
+  .w-bar{height:36px;display:flex;align-items:center;gap:6px;padding:0 8px;
+    background:var(--surface-4);border-bottom:1px solid var(--border);font-size:12.5px}
+  .b{height:var(--h-control);min-height:var(--h-control);padding:0 10px;display:inline-flex;align-items:center;gap:6px;
+    border:1px solid var(--border);border-radius:var(--r-control);background:var(--surface-2);
+    color:var(--fg);font-size:12.5px;cursor:default;white-space:nowrap}
+  .b.pri{background:var(--primary);border-color:transparent;color:#fff;font-weight:500}
+  .b.ghost{border-color:transparent;background:transparent}
+  .b.bad{color:var(--destructive-ink);border-color:var(--border)}
+  .b[data-on="true"]{background:hsl(162 27.78% 92.94%);color:hsl(172.39 51.82% 26.86%);border-color:transparent}
+  .b.sm{height:26px;min-height:26px;padding:0 8px;font-size:12px}
+  .sep{width:1px;height:16px;background:var(--border);margin:0 4px}
+  .spacer{flex:1}
+  .ctx{color:var(--muted-fg);font-size:12px;display:flex;align-items:center;gap:6px}
+  .ctx b{color:var(--fg);font-weight:500}
+  .chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--r-chip);
+    background:var(--surface-3);color:var(--fg);font-size:11px;border:1px solid var(--border-subtle)}
+  .chip.warn{background:#fdf3e6;color:var(--warning-ink);border-color:#f2dfc4}
+  /* 编辑器 */
+  .w-editor{background:var(--surface-2);padding:9px 0 11px;border-bottom:1px solid var(--border)}
+  .w-editor .ln{display:flex;gap:12px;font-family:var(--mono);font-size:12px;line-height:19px;white-space:pre}
+  .w-editor .ln i{width:38px;text-align:right;color:var(--faint);font-style:normal;flex:none;opacity:.75}
+  .w-editor .ln em{font-style:normal;color:var(--faint)}
+  .w-editor .ln b{font-weight:400;color:#8a4a9c}
+  .w-editor .ln s{text-decoration:none;color:#3d7a4e}
+  .w-editor .ln .hl{background:hsl(162 27.78% 92.94%);border-radius:3px;padding:0 2px;margin:0 -2px}
+  .splitbar{height:5px;background:var(--surface-3);border-bottom:1px solid var(--border-subtle)}
+  /* 结果区 */
+  .w-rhead{height:36px;display:flex;align-items:center;gap:6px;padding:0 8px;
+    background:var(--surface-4);border-bottom:1px solid var(--border)}
+  .rtab{height:24px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border-radius:var(--r-chip);
+    font-size:12px;color:var(--fg);background:var(--surface-3);border:1px solid var(--border-subtle)}
+  .rtab[data-on="true"]{background:hsl(162 27.78% 92.94%);color:hsl(172.39 51.82% 26.86%);border-color:#cfe4df;font-weight:500}
+  .rtab .n{font-family:var(--mono);font-size:11px;color:var(--muted-fg)}
+  .w-rhead .status{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-fg)}
+  .w-rhead .status .ok{color:var(--success-ink)}
+  .w-body{padding:0;background:var(--surface-2)}
+  /* 进度带 */
+  .prog{padding:11px 14px 10px;border-bottom:1px solid var(--border-subtle);background:var(--surface-2)}
+  .prog .row{display:flex;align-items:baseline;gap:10px;margin-bottom:7px}
+  .prog .big{font-family:var(--mono);font-size:15px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .prog .of{color:var(--muted-fg);font-size:12px}
+  .prog .rate{margin-left:auto;font-size:11.5px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+  .track{height:4px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+  .track i{display:block;height:100%;width:56.9%;background:var(--primary);border-radius:99px}
+  .curline{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--muted-fg);min-width:0}
+  .curline .k{flex:none;color:var(--muted-fg)}
+  .curline code{font-family:var(--mono);font-size:11.5px;background:var(--surface-3);color:var(--fg);
+    padding:1px 6px;border-radius:4px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* 统计条 */
+  .stats{display:flex;gap:0;border-bottom:1px solid var(--border-subtle)}
+  .stat{flex:1;padding:9px 14px;border-right:1px solid var(--border-subtle)}
+  .stat:last-child{border-right:0}
+  .stat .k{font-size:11px;color:var(--faint);display:flex;align-items:center;gap:5px}
+  .stat .v{font-family:var(--mono);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;letter-spacing:-.01em}
+  .stat .v small{font-family:inherit;font-size:11px;font-weight:500;color:var(--muted-fg);margin-left:3px}
+  .stat .v.good{color:var(--success-ink)} .stat .v.bad{color:var(--destructive-ink)}
+  .stat .v.warn{color:var(--warning-ink)}
+  .stat .s{font-size:11px;color:var(--faint);margin-top:1px}
+  /* 失败表 */
+  .sec{padding:10px 14px 12px;border-bottom:1px solid var(--border-subtle)}
+  .sec:last-child{border-bottom:0}
+  .sec-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .sec-head h4{margin:0;font-size:12.5px;font-weight:600}
+  .sec-head .cnt{font-family:var(--mono);font-size:11px;color:var(--destructive-ink);
+    background:#fbeeec;border:1px solid #f0d5d1;border-radius:99px;padding:0 7px;height:17px;display:inline-flex;align-items:center}
+  .sec-head .r{margin-left:auto;display:flex;gap:4px}
+  table.grid{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+  table.grid th{text-align:left;font-weight:500;color:var(--muted-fg);background:var(--surface-3);
+    padding:5px 8px;border-bottom:1px solid var(--border-subtle);font-size:11px;white-space:nowrap}
+  table.grid td{padding:6px 8px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
+  table.grid tr:last-child td{border-bottom:0}
+  table.grid td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--muted-fg);white-space:nowrap}
+  table.grid td.err{color:var(--destructive-ink);overflow-wrap:anywhere}
+  table.grid td.sql code{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font-family:var(--mono);font-size:11.5px;color:var(--muted-fg);background:none;padding:0}
+  table.grid td.act{text-align:right;white-space:nowrap}
+  .lk{color:var(--primary);font-size:11.5px;text-decoration:none;cursor:default}
+  /* 明细（虚拟列表观感） */
+  .rows{font-size:12px}
+  .rrow{display:grid;grid-template-columns:64px 1fr 74px 62px 26px;gap:10px;align-items:center;
+    padding:5px 8px;border-bottom:1px solid var(--border-subtle)}
+  .rrow:last-child{border-bottom:0}
+  .rrow .idx{font-family:var(--mono);font-size:11.5px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+  .rrow .sql{font-family:var(--mono);font-size:11.5px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rrow .ms{font-family:var(--mono);font-size:11px;color:var(--muted-fg);text-align:right;font-variant-numeric:tabular-nums}
+  .rrow .ms.slow{color:var(--warning-ink)}
+  .tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:10.5px;
+    border:1px solid transparent;white-space:nowrap}
+  .tag.ok{background:#eaf4ee;color:var(--success-ink);border-color:#d3e6dd}
+  .tag.bad{background:#fbeeec;color:var(--destructive-ink);border-color:#f0d5d1}
+  .tag.skip{background:var(--surface-3);color:var(--muted-fg);border-color:var(--border-subtle)}
+  .tag.slow{background:#fdf3e6;color:var(--warning-ink);border-color:#f2dfc4}
+  .rrow .chev{color:var(--faint);text-align:center}
+  .fade{height:22px;background:linear-gradient(180deg,rgba(255,255,255,0),var(--surface-2));margin-top:-22px;position:relative}
+  /* 折叠的 SELECT 结果 */
+  .fold{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px dashed var(--border);border-radius:var(--r-control);
+    margin:2px 0 0;font-size:12px;color:var(--muted-fg)}
+  .fold b{font-weight:500;color:var(--fg)}
+  /* 改造前对照 */
+  .before{border:1px solid var(--border);border-radius:var(--r-control);background:var(--surface-2);padding:9px 10px;margin-top:10px}
+  .before .cap{font-size:11px;color:var(--faint);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+  .before .strip{display:flex;gap:3px;flex-wrap:nowrap;overflow:hidden;align-items:center}
+  .before .mini{height:20px;padding:0 6px;display:inline-flex;align-items:center;border-radius:3px;
+    background:var(--surface-3);font-size:9.5px;color:var(--muted-fg);border:1px solid var(--border-subtle);flex:none}
+  .before .mini.run{background:#fdf3e6;color:var(--warning-ink);border-color:#f2dfc4}
+  .before .more{font-size:10px;color:var(--faint);margin-left:4px;flex:none}
+  /* 弹窗 */
+  .overlay{background:rgba(23,42,58,.34);padding:26px;display:flex;justify-content:center;align-items:flex-start}
+  .dlg{width:520px;background:var(--surface-4);border:1px solid var(--border);border-radius:var(--r-dialog);
+    box-shadow:0 24px 60px -24px rgba(16,32,45,.45);overflow:hidden}
+  .dlg-h{padding:16px 18px 6px;display:flex;gap:10px;align-items:flex-start}
+  .dlg-h .ic{width:26px;height:26px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:#fbeeec;color:var(--destructive-ink);margin-top:1px}
+  .dlg-h h3{margin:0;font-size:14.5px;font-weight:600}
+  .dlg-h p{margin:2px 0 0;font-size:12.5px;color:var(--muted-fg);line-height:1.6}
+  .dlg-b{padding:8px 18px 4px}
+  .kv{border:1px solid var(--border-subtle);border-radius:var(--r-control);overflow:hidden;margin:6px 0 10px}
+  .kv .r{display:flex;gap:10px;padding:7px 10px;font-size:12.5px;border-bottom:1px solid var(--border-subtle)}
+  .kv .r:last-child{border-bottom:0}
+  .kv .r .k{width:96px;flex:none;color:var(--muted-fg);font-size:12px}
+  .kv .r .v{flex:1;min-width:0}
+  .kv .r .v code{font-size:11.5px;background:var(--surface-3)}
+  .kv .r .v code.plain{background:none;padding:0;font-size:11px;color:var(--fg)}
+  .kv .r.warn{background:#fdf9f3}
+  .kv .r.warn .k{color:var(--warning-ink);font-weight:500}
+  .dlg-f{padding:10px 18px 16px;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+  .dlg-f .hint{margin-right:auto;font-size:11.5px;color:var(--faint);max-width:250px;line-height:1.5}
+  .opt{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--border);
+    border-radius:var(--r-control);margin:0 0 6px;background:var(--surface-2)}
+  .opt[data-on="true"]{border-color:hsl(174.15 53.25% 30.2% / .55);background:hsl(162 27.78% 92.94% / .45)}
+  .opt .radio{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--border);margin-top:3px;flex:none;
+    display:flex;align-items:center;justify-content:center;background:#fff}
+  .opt[data-on="true"] .radio{border-color:var(--primary)}
+  .opt[data-on="true"] .radio i{width:7px;height:7px;border-radius:50%;background:var(--primary)}
+  .opt .t{font-size:12.5px;line-height:1.45}
+  .opt .t b{font-weight:600}
+  .opt .t span{display:block;color:var(--muted-fg);font-size:11.5px;margin-top:1px}
+  .opt .badge{margin-left:auto;font-size:10px;color:var(--faint);border:1px solid var(--border-subtle);
+    border-radius:99px;padding:0 6px;height:16px;display:inline-flex;align-items:center;flex:none}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--r-control);overflow:hidden;background:var(--surface-2)}
+  .seg span{height:26px;display:inline-flex;align-items:center;padding:0 9px;font-size:12px;color:var(--muted-fg);
+    border-right:1px solid var(--border)}
+  .seg span:last-child{border-right:0}
+  .seg span[data-on="true"]{background:hsl(162 27.78% 92.94%);color:hsl(172.39 51.82% 26.86%);font-weight:500}
+  .small{font-size:12px;color:var(--muted-fg)}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted-fg);margin:10px 0 0}
+  .legend b{color:var(--fg);font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">NCForge · 数据库 · 设计稿</p>
+  <h1>大量脚本执行：把「N 个结果页签」换成「一张脚本回执」</h1>
+  <p class="sub">
+    目标一句话：<b>5,000 条脚本跑起来时，界面只在做「一行进度 + 一张失败表」，不再每跑一条就重绘几千个标签</b>。
+    同时补上业界标配的两组策略——出错怎么办、什么时候提交。
+  </p>
+  <div class="meta">
+    <span>2026-12-02</span>
+    <span>范围：SQL 控制台「执行整个脚本」+ .sql 回放</span>
+    <span>不改：表页 / 导入 / 连接管理</span>
+  </div>
+</header>
+
+<h2><span class="num">00</span>先看数字：慢在哪</h2>
+<p class="lead">三处都实测过（真库 <code>10.200.22.144/aier260824</code>，Rust 引擎直连；前端用 jsdom 量结果区）。结论和直觉相反——
+瓶颈不在数据库，在结果区。</p>
+<div class="kpis">
+  <div class="kpi bad"><p class="lab">2,000 条脚本 · 纯渲染</p><p class="val">76<small>秒</small></p><p class="note">每条一次进度更新 × 37.8ms</p></div>
+  <div class="kpi"><p class="lab">同规模 · 后端往返</p><p class="val">13<small>秒</small></p><p class="note">6.56ms/条（其中 2.71ms 是协议）</p></div>
+  <div class="kpi bad"><p class="lab">结果区 DOM 按钮</p><p class="val">1,999<small>个</small></p><p class="note">一条语句一个，无虚拟化</p></div>
+  <div class="kpi good"><p class="lab">改造后（目标）</p><p class="val">3<small>个</small></p><p class="note">一个页签 + 两张表</p></div>
+</div>
+<table class="doc">
+  <thead><tr><th>语句数</th><th>结果条首渲染</th><th>每次进度重渲染</th><th>累计纯渲染</th></tr></thead>
+  <tbody>
+    <tr><td>100</td><td>25.0 ms</td><td>5.9 ms</td><td>0.6 s</td></tr>
+    <tr><td>500</td><td>47.3 ms</td><td>12.1 ms</td><td>6.1 s</td></tr>
+    <tr><td>1,000</td><td>47.8 ms</td><td>22.9 ms</td><td>22.9 s</td></tr>
+    <tr><td>2,000</td><td>79.1 ms</td><td>37.8 ms</td><td><b>75.6 s</b></td></tr>
+  </tbody>
+</table>
+<p class="caption">同一份数据在真浏览器还要加布局与绘制，只会更差。后端那 13 秒里已经包含 Oracle 自身耗时，压不下去多少——<b>所以先改界面</b>。</p>
+
+<h2><span class="num">01</span>执行前：一组策略，记住上次</h2>
+<p class="lead">「执行整个脚本」不再只有一个按钮。点主按钮左侧的下拉，或者按住主按钮 300ms，展开这组设置；改完点「执行」，设置本身记住，下次不用再改。
+三条策略的默认值都是<b>现在已经在跑的行为</b>，先不改变任何人的肌肉记忆。</p>
+
+<div class="mock">
+  <div class="w-top"><span class="dot"></span><span class="title">移动端补丁.sql</span>
+    <span class="chip">AIER633</span>
+    <span class="right"><span>未保存</span><span>5,000 条语句</span></span></div>
+  <div class="w-bar">
+    <span class="b pri">执行 <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.5v9l8-4.5-8-4.5Z"/></svg></span>
+    <span class="b pri" style="padding:0 6px;margin-left:-4px;border-left:1px solid rgba(255,255,255,.28)"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 6.5 8 10l4-3.5z"/></svg></span>
+    <span class="sep"></span>
+    <span class="b ghost" aria-disabled="true" style="color:var(--faint)"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>停止</span>
+    <span class="b ghost">执行脚本</span>
+    <span class="spacer"></span>
+    <span class="ctx">连接 <b>AIER633</b> · 只读 <span class="sep"></span> schema <span class="chip">AIER633</span></span>
+  </div>
+  <div class="w-editor">
+    <div class="ln"><i>4125</i><span><em>-- 补丁 1/12：物料批次号</em></span></div>
+    <div class="ln"><i>4126</i><span><b>alter table</b> BD_MATERIAL <b>add</b> (VBATCHNO varchar2(40));</span></div>
+    <div class="ln"><i>4127</i><span class="hl"><b>update</b> BD_MATERIAL <b>set</b> VBATCHNO = 'X' <b>where</b> DR = 0;</span></div>
+    <div class="ln"><i>4128</i><span><em>-- …</em></span></div>
+  </div>
+  <div class="splitbar"></div>
+  <div class="w-rhead"><span class="rtab" data-on="true">脚本 · 5,000 条</span>
+    <span class="status" style="color:var(--faint)">脚本执行设置</span></div>
+
+  <!-- 设置面板 -->
+  <div class="w-body" style="padding:14px 16px 16px">
+    <div style="display:flex;gap:16px">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:11px;color:var(--faint);letter-spacing:.04em;margin:0 0 7px">出错时</div>
+        <div class="opt" data-on="true"><span class="radio"><i></i></span><span class="t"><b>停止</b> <span>已执行的改动留在事务里，由你决定提交还是回滚</span></span><span class="badge">默认 · 当前行为</span></div>
+        <div class="opt"><span class="radio"></span><span class="t"><b>停止并回滚到脚本开始</b> <span>撤掉本次脚本已执行的部分；DDL 无法撤销，会先告知</span></span></div>
+        <div class="opt"><span class="radio"></span><span class="t"><b>跳过并继续</b> <span>失败的逐条记进失败表，最后一起给你</span></span></div>
+      </div>
+      <div style="width:250px;flex:none">
+        <div style="font-size:11px;color:var(--faint);letter-spacing:.04em;margin:0 0 7px">提交</div>
+        <div class="seg" style="width:100%"><span data-on="true" style="flex:1;justify-content:center">脚本结束</span><span style="flex:1;justify-content:center">每 N 条</span><span style="flex:1;justify-content:center">不提交</span></div>
+        <div class="note" style="margin-top:6px">整段一个事务，跑完在事务条点提交。逐条提交实测慢 3.6ms/条，不建议。</div>
+        <div style="font-size:11px;color:var(--faint);letter-spacing:.04em;margin:12px 0 7px">结果</div>
+        <div class="seg" style="width:100%"><span data-on="true" style="flex:1;justify-content:center">脚本回执</span><span style="flex:1;justify-content:center">每条一个</span></div>
+        <div class="note" style="margin-top:6px">超过 10 条时默认汇总；≤10 条仍是每条一个结果，跟现在一样。</div>
+      </div>
+    </div>
+    <div class="callout" style="margin:14px 0 0">
+      <b>生产库 · 一次确认覆盖整批。</b>以前脚本里每条写语句都弹一次确认框（500 条写 = 最多 500 次）。
+      现在只在开跑前问一次，列出前 5 条写语句与总数，并标出其中含「没有 WHERE 的 UPDATE / DELETE」的条数。
+    </div>
+  </div>
+</div>
+<p class="caption">面板复用结果区的位置：开跑前它就是「脚本执行设置」，开跑后原地变成回执。不新开弹窗，不遮住编辑器。</p>
+
+<h2><span class="num">02</span>运行中：一行进度 + 失败即时可见</h2>
+<p class="lead">结果区只剩一个页签「脚本 · 5,000 条」。进度、当前语句、成功/失败计数、实时失败表全在同一页，不用等跑完才知道错了哪条。</p>
+
+<div class="mock">
+  <div class="w-top"><span class="dot"></span><span class="title">移动端补丁.sql</span><span class="chip">AIER633</span>
+    <span class="right"><span>5,000 条语句</span></span></div>
+  <div class="w-bar">
+    <span class="b" aria-disabled="true" style="opacity:.55">执行</span>
+    <span class="sep"></span>
+    <span class="b bad"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>停止</span>
+    <span class="spacer"></span>
+    <span class="ctx">连接 <b>AIER633</b> <span class="sep"></span> schema <span class="chip">AIER633</span> <span class="chip warn">事务 未提交 · 1,845 条</span></span>
+  </div>
+  <div class="w-editor" style="padding:8px 0 9px">
+    <div class="ln"><i>9130</i><span><span class="hl"><b>insert into</b> BD_MATERIAL_B (PK_MATERIAL, VBATCHNO) <b>values</b> ('1001…', 'X');</span></span></div>
+    <div class="ln"><i>9131</i><span><b>insert into</b> BD_MATERIAL_B (PK_MATERIAL, VBATCHNO) <b>values</b> ('1002…', 'X');</span></div>
+  </div>
+  <div class="splitbar"></div>
+  <div class="w-rhead">
+    <span class="rtab" data-on="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.2" stroke-dasharray="8 3"/></svg>脚本 <span class="n">2,847 / 5,000</span></span>
+    <span class="status"><span class="dbx-query-status" style="display:inline-flex;align-items:center;gap:6px">
+      <span style="width:7px;height:7px;border-radius:50%;background:var(--primary)"></span>执行中 · 已用 2.8 秒</span></span>
+  </div>
+  <div class="w-body">
+    <div class="prog">
+      <div class="row"><span class="big">2,847</span><span class="of">/ 5,000 条</span>
+        <span class="rate">1,024 条/秒 · 剩余约 2.1 秒</span></div>
+      <div class="track"><i></i></div>
+      <div class="curline"><span class="k">当前第 2,848 条 · 第 9,132 行</span>
+        <code>insert into BD_MATERIAL_B (PK_MATERIAL, VBATCHNO) values ('1003…', 'X');</code></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">成功</div><div class="v good">2,845</div><div class="s">含 12 条 DDL</div></div>
+      <div class="stat"><div class="k">失败</div><div class="v bad">2</div><div class="s">已跳过，继续跑</div></div>
+      <div class="stat"><div class="k">跳过</div><div class="v">0</div><div class="s">无</div></div>
+      <div class="stat"><div class="k">事务</div><div class="v warn">未提交<small>1,845 条</small></div><div class="s">脚本结束由你提交</div></div>
+    </div>
+    <div class="sec">
+      <div class="sec-head"><h4>失败</h4><span class="cnt">2 条</span>
+        <span class="r"><span class="b sm">导出失败语句</span></span></div>
+      <table class="grid">
+        <colgroup><col style="width:54px"><col style="width:60px"><col style="width:318px"><col><col style="width:52px"></colgroup>
+        <thead><tr><th>条</th><th>行</th><th>错误</th><th>语句</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="num">1,203</td><td class="num">4,127</td><td class="err">ORA-00904: "VBATCHNO": 标识符无效</td>
+            <td class="sql"><code>update BD_MATERIAL set VBATCHNO = 'X' where DR = 0;</code></td>
+            <td class="act"><a class="lk">定位</a></td></tr>
+          <tr><td class="num">2,847</td><td class="num">9,132</td><td class="err">ORA-00001: 违反唯一约束条件 (AIER633.PK_BD_MATERIAL_B)</td>
+            <td class="sql"><code>insert into BD_MATERIAL_B (PK_MATERIAL, VBATCHNO) values ('1003…', 'X');</code></td>
+            <td class="act"><a class="lk">定位</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="sec" style="padding-bottom:6px">
+      <div class="sec-head"><h4>明细</h4>
+        <span class="small" style="margin-left:2px">默认只列失败与慢语句（&gt;500ms）</span>
+        <span class="r"><span class="seg"><span data-on="true">异常</span><span>全部</span></span></span></div>
+      <div class="rows">
+        <div class="rrow"><span class="idx">2,847</span><span class="sql">insert into BD_MATERIAL_B …</span><span class="ms">612 ms</span><span><span class="tag bad">失败</span></span><span class="chev">›</span></div>
+        <div class="rrow"><span class="idx">2,101</span><span class="sql">update BD_MATERIAL set VBATCHNO …</span><span class="ms slow">884 ms</span><span><span class="tag slow">慢</span></span><span class="chev">›</span></div>
+        <div class="rrow"><span class="idx">1,203</span><span class="sql">update BD_MATERIAL set VBATCHNO …</span><span class="ms">3 ms</span><span><span class="tag bad">失败</span></span><span class="chev">›</span></div>
+        <div class="rrow"><span class="idx">418</span><span class="sql">alter table BD_MATERIAL add (VBATCHNO …)</span><span class="ms slow">1,204 ms</span><span><span class="tag slow">慢</span></span><span class="chev">›</span></div>
+      </div>
+      <div class="fade"></div>
+      <div class="small" style="padding:2px 8px 6px;color:var(--faint)">虚拟滚动 · 5,000 条只有可见的十几行在 DOM 里</div>
+    </div>
+  </div>
+</div>
+
+<div class="before">
+  <div class="cap"><b style="color:#8b949f;font-weight:500">改造前</b> · 同一条脚本：结果条被 5,000 个「等待」页签占满，每跑一条重绘一遍</div>
+  <div class="strip">
+    <span class="mini run">1 执行中</span><span class="mini">2 等待</span><span class="mini">3 等待</span><span class="mini">4 等待</span>
+    <span class="mini">5 等待</span><span class="mini">6 等待</span><span class="mini">7 等待</span><span class="mini">8 等待</span>
+    <span class="mini">9 等待</span><span class="mini">10 等待</span><span class="mini">11 等待</span><span class="mini">12 等待</span>
+    <span class="mini">13 等待</span><span class="mini">14 等待</span><span class="mini">15 等待</span>
+    <span class="more">… 还有 4,985 个</span>
+  </div>
+</div>
+
+<h2><span class="num">03</span>结束：一张回执，先给能行动的东西</h2>
+<p class="lead">跑完不换页、不弹「成功/失败」对话框。回执就地补齐四件事：总数与耗时、失败表（可定位可导出）、慢语句、被折叠的 SELECT 结果。</p>
+
+<div class="mock">
+  <div class="w-top"><span class="dot"></span><span class="title">移动端补丁.sql</span><span class="chip">AIER633</span>
+    <span class="right"><span>5,000 条语句</span></span></div>
+  <div class="w-bar">
+    <span class="b pri">执行</span><span class="sep"></span>
+    <span class="b ghost" style="color:var(--faint)">停止</span><span class="b ghost">执行脚本</span>
+    <span class="spacer"></span>
+    <span class="ctx">连接 <b>AIER633</b> <span class="sep"></span> <span class="chip warn">事务 未提交 · 3,291 条</span></span>
+  </div>
+  <div class="w-rhead" style="border-top:1px solid var(--border-subtle)">
+    <span class="rtab" data-on="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8.4l3.1 3.1L13 4.9"/></svg>脚本 <span class="n">5,000 / 5,000</span></span>
+    <span class="status"><span style="display:inline-flex;align-items:center;gap:6px;color:var(--success-ink)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 8.4l3.1 3.1L13 4.9"/></svg>脚本执行完成 · 4.9 秒</span></span>
+  </div>
+  <div class="w-body">
+    <div class="stats">
+      <div class="stat"><div class="k">总条数</div><div class="v">5,000</div><div class="s">1,024 条/秒</div></div>
+      <div class="stat"><div class="k">成功</div><div class="v good">4,986</div><div class="s">其中 12 条 DDL</div></div>
+      <div class="stat"><div class="k">失败</div><div class="v bad">14</div><div class="s">见下表，可导出</div></div>
+      <div class="stat"><div class="k">跳过</div><div class="v">0</div><div class="s">策略：跳过并继续</div></div>
+      <div class="stat"><div class="k">耗时</div><div class="v">4.9<small>s</small></div><div class="s">最慢一条 1,204ms</div></div>
+    </div>
+    <div class="sec">
+      <div class="sec-head"><h4>失败</h4><span class="cnt">14 条</span>
+        <span class="r"><span class="b sm ghost">复制错误</span><span class="b sm">导出失败语句</span></span></div>
+      <table class="grid">
+        <colgroup><col style="width:54px"><col style="width:60px"><col style="width:318px"><col><col style="width:52px"></colgroup>
+        <thead><tr><th>条</th><th>行</th><th>错误</th><th>语句</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="num">1,203</td><td class="num">4,127</td><td class="err">ORA-00904: "VBATCHNO": 标识符无效</td>
+            <td class="sql"><code>update BD_MATERIAL set VBATCHNO = 'X' where DR = 0;</code></td><td class="act"><a class="lk">定位</a></td></tr>
+          <tr><td class="num">1,204</td><td class="num">4,131</td><td class="err">ORA-00904: "VBATCHNO": 标识符无效</td>
+            <td class="sql"><code>update BD_MATERIAL set VBATCHNO = 'Y' where DR = 0;</code></td><td class="act"><a class="lk">定位</a></td></tr>
+          <tr><td class="num">2,847</td><td class="num">9,132</td><td class="err">ORA-00001: 违反唯一约束条件 (AIER633.PK_BD_MATERIAL_B)</td>
+            <td class="sql"><code>insert into BD_MATERIAL_B (PK_MATERIAL, VBATCHNO) values ('1003…', 'X');</code></td><td class="act"><a class="lk">定位</a></td></tr>
+          <tr><td class="num">3,902</td><td class="num">12,486</td><td class="err">ORA-02291: 违反完整约束条件 (AIER633.FK_MAT_CLASS) - 未找到父项关键字</td>
+            <td class="sql"><code>insert into BD_MATERIAL_B (PK_MATERIAL, PK_CLASS) values ('2201…', '99');</code></td><td class="act"><a class="lk">定位</a></td></tr>
+        </tbody>
+      </table>
+      <div class="small" style="padding:6px 8px 0;color:var(--faint)">显示 4 / 14 条 · <a class="lk">展开全部</a> · 失败语句可原样导出成 .sql，错误原因写成注释，改完直接再跑</div>
+    </div>
+    <div class="sec" style="padding-bottom:10px">
+      <div class="sec-head"><h4>查询结果</h4><span class="small" style="margin-left:2px">脚本里的 SELECT：前 3 个保留可点开，其余折叠</span>
+        <span class="r"><span class="seg"><span data-on="true">折叠</span><span>全部展开</span></span></span></div>
+      <div class="fold"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--muted-fg)" stroke-width="1.5"><rect x="2.2" y="3" width="11.6" height="10" rx="1.6"/><path d="M2.2 6.4h11.6M6.2 6.4V13"/></svg>
+        第 <b>3,204</b> 条 · 返回 <b>42</b> 行 · 11 ms<a class="lk" style="margin-left:auto">查看</a></div>
+      <div class="fold" style="margin-top:4px"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="var(--muted-fg)" stroke-width="1.5"><rect x="2.2" y="3" width="11.6" height="10" rx="1.6"/><path d="M2.2 6.4h11.6M6.2 6.4V13"/></svg>
+        第 <b>3,806</b> 条 · 返回 <b>7</b> 行 · 4 ms<a class="lk" style="margin-left:auto">查看</a></div>
+      <div class="small" style="padding:8px 0 0;color:var(--faint)">共 3 个查询结果 · 另有 1,190 条无结果语句（不占页签）</div>
+    </div>
+  </div>
+</div>
+
+<h2><span class="num">04</span>「回滚到脚本开始」：说清能撤什么、撤不了什么</h2>
+<p class="lead">Oracle 的 DDL 会隐式提交，所以「整段回滚」在含 DDL 的脚本里<b>做不到</b>。这里不糊弄：
+用 <code>SAVEPOINT</code> 能撤掉 DML，DDL 撤不掉——明细逐条列出来，让用户自己判断要不要继续。</p>
+
+<div class="mock">
+  <div class="overlay" style="padding:30px 20px">
+    <div class="dlg">
+      <div class="dlg-h">
+        <span class="ic"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4.4v4.2M8 11.3v.1"/><circle cx="8" cy="8" r="6"/></svg></span>
+        <div>
+          <h3>回滚到脚本开始？</h3>
+          <p>脚本在第 2,847 条失败。本次执行开始于 4.9 秒前，之后的所有改动都还在这个事务里。</p>
+        </div>
+      </div>
+      <div class="dlg-b">
+        <div class="kv">
+          <div class="r"><span class="k">可回滚</span><span class="v"><b>1,845 条 DML</b> · update / insert / delete 会恢复到脚本开始前的状态</span></div>
+          <div class="r warn"><span class="k">回滚不了</span><span class="v"><b>12 条 DDL</b> 已隐式提交：<code class="plain">alter table BD_MATERIAL add (VBATCHNO…)</code> 等<br>
+            <span style="color:var(--muted-fg);font-size:11.5px">Oracle 的 DDL 前会先提交事务，没有任何机制能撤回</span></span></div>
+        </div>
+        <p class="small" style="margin:0 0 8px">也可以不退：关掉这个框，改动仍在事务里，你可以修好那条 SQL 后从第 2,848 条接着跑，或者直接提交。</p>
+      </div>
+      <div class="dlg-f">
+        <span class="hint">回滚不会执行任何新语句，也不会动 DDL 建出来的列</span>
+        <span class="b">保留改动</span>
+        <span class="b bad">只回滚 DML</span>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="caption">只有脚本里真出现过 DDL 时才出现第二行；纯 DML 脚本这里就是一句「全部 1,845 条可回滚」，按钮文案变成「回滚全部」。</p>
+
+<h2><span class="num">05</span>小脚本：不动</h2>
+<p class="lead">≤10 条的脚本保持现在的样子——每条一个结果页签、出错即停。这套新界面只在「结果区会被铺满」的时候接管，避免为了大脚本牺牲日常手感。</p>
+<div class="mock" style="max-width:720px">
+  <div class="w-rhead">
+    <span class="rtab" data-on="true">查询 1 · BD_MATERIAL</span>
+    <span class="rtab">语句 2 · 影响 42 行</span>
+    <span class="rtab">语句 3 · 失败</span>
+    <span class="rtab">语句 4 · 等待</span>
+    <span class="status"><span class="ok">执行完成 · 96 ms</span></span>
+  </div>
+  <div class="w-body" style="height:96px;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12px">（3 条语句 · 与现在的行为完全一致）</div>
+</div>
+
+<h2><span class="num">06</span>交互细则</h2>
+<table class="doc">
+  <thead><tr><th style="width:170px">项</th><th>口径</th></tr></thead>
+  <tbody>
+    <tr><td>何时切成脚本回执</td><td>执行范围里<b>语句数 &gt; 10</b>，且用户没选「每条一个」；否则维持现状。阈值写在 <code>dbStore</code> 常量里，之后可做成设置项。</td></tr>
+    <tr><td>默认策略</td><td>出错＝<b>停止</b>；提交＝<b>脚本结束</b>（整段一个事务，不自动提交）；结果＝<b>脚本回执</b>。三项都等于当前行为。</td></tr>
+    <tr><td>记住上次</td><td>三项策略按连接记（<code>localStorage</code>），换连接各自独立；「跳过并继续」在生产库上不记忆，每次回落成「停止」，防止一次勾完一直跳过。</td></tr>
+    <tr><td>失败即时可见</td><td>每失败一条，立即插入失败表并更新计数；<b>不打断</b>执行、不弹 toast（一次脚本 50 条失败弹 50 个提示比不提示更糟）。</td></tr>
+    <tr><td>定位</td><td>失败表每行「定位」→ 编辑器跳到该语句首行并选中；与现在 <code>reveal(failLine)</code> 同一套。<b>跑的过程中就能点</b>，不必等结束。</td></tr>
+    <tr><td>停止</td><td>沿用现有取消语义（发 <code>cancel</code>，等 ORA-01013 回来收尾），进度带在「等待数据库停止确认」期间按钮禁用，避免连点。</td></tr>
+    <tr><td>空态 / 单条</td><td>1 条语句不显示进度带（没有「进度」可言），只显示结果，和现在一致。</td></tr>
+    <tr><td>键盘</td><td>Alt+X 执行脚本（不变）；执行中 Esc = 停止；失败表 ↑↓ 选行、Enter 定位；明细「异常 / 全部」用 <code>[</code> <code>]</code> 切。</td></tr>
+    <tr><td>可访问性</td><td>进度带 <code>role="status"</code> 每 500ms 播报一次（不逐条播，否则读屏被刷屏）；失败表是真 <code>&lt;table&gt;</code>，行可聚焦。</td></tr>
+    <tr><td>内存</td><td>回执只保留：失败全部 + 慢语句前 200 条 + 每条语句的 <code>{index, ms, kind}</code> 三元组，<b>不保留每条 SQL 原文</b>（5,000 条原文约 3MB，且现在也被复制进 store）。</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="num">07</span>落地边界</h2>
+<table class="doc">
+  <thead><tr><th style="width:96px">优先级</th><th>内容</th><th style="width:300px">落点</th></tr></thead>
+  <tbody>
+    <tr><td><b>P0</b></td><td>脚本回执（汇总 + 失败表 + 虚拟化明细 + 折叠 SELECT），≤10 条不变</td><td><code>ResultPanel.tsx</code> · <code>dbResultLayout.ts</code> · <code>dbActions.runStatements</code> 的写回策略</td></tr>
+    <tr><td><b>P0</b></td><td>生产库确认从「逐条」改为「整批一次」</td><td><code>dbActions</code> 循环里的 <code>confirmProdWrite</code> 提到循环外</td></tr>
+    <tr><td><b>P1</b></td><td>三条策略 + 提交策略；<code>SAVEPOINT</code> / <code>ROLLBACK TO SAVEPOINT</code></td><td><code>RunOptions</code> · <code>useSqlRunConfirm</code> · <code>dbStore</code></td></tr>
+    <tr><td><b>P1</b></td><td>.sql 回放并入同一套回执（现在它自己的对话框已经不错，但结果仍铺进页签）</td><td><code>ScriptReplayDialog</code> · <code>scriptReplay.ts</code></td></tr>
+    <tr><td><b>P2</b></td><td>分组执行（16 条/批）+ 批内不取 <code>dbms_output</code>、批完再取：5.15 → 2.37ms/条（约 2.2 倍）</td><td>两条引擎各加 <code>execScript</code> · <code>dbExecPrefetch.ts</code> · <code>scriptRun.planChunks</code></td></tr>
+    <tr style="background:#fbfbfc"><td><b>不做</b></td><td colspan="2">多语句并行（同会话做不到，多会话破坏事务语义）· 依赖 sqlplus/psql（无运行时，且与事务条冲突）· 脚本自动插 commit（把可回滚变成不可回滚）</td></tr>
+  </tbody>
+</table>
+
+<p class="note">落地进展（12-02）：<b>P0、P1、P2 已全部完成</b>——脚本回执、生产库整批确认、三条出错策略 + 提交间隔 + <code>SAVEPOINT</code> 回滚，以及 .sql 回放并入同一套「脚本执行设置」（原来那个「出错后继续」勾选框已删除，勾了就永远回滚不了，也跟编辑器各说各话）。</p>
+
+<p class="note"><b>P2 实测修正了原方案的前提。</b>「200 条/次，省 2.7ms/条的往返」站不住：本地 IPC 实测只有 0.60ms/条（JVM 桥纯 <code>hello</code> 0.262ms/次），那 2.71ms 量的是数据库 <code>ping</code> 往返。真正的大头是<b>每条语句后面那次 <code>dbms_output.get_line</code></b>——一次完整的数据库往返（约 4ms），而 DML/DDL/查询根本不写缓冲（<code>put_line</code> 只能从 PL/SQL 调）。于是做成「16 条一批 + 批内不取输出、批完再取」：本地桥 5.15 → 2.37ms/条，JVM 桥 5.70 → 2.57ms/条。前端<b>仍然逐条写回</b>（游标注册、事务、历史、结果预算、断线归档都在 <code>execOne</code> 里），预取只把「发命令」提前，命中 <code>resultId</code> 就复用、未命中自己发——<b>预取是优化，不是正确性前提</b>。生产库整表 DML 与 REF CURSOR 在命令层切在批外，仍走原单条路径。</p>
+
+<p class="note"><b>P2 落地后的对抗审查（同日）：</b>新命令 `execScript` 是「跨边界新增执行通道」，登记点最容易漏，实测查出并修掉四处：① `call_guarded` 的 `execution` 清单没加它 ⇒ 取消 epoch / <code>session_used</code> / 可能有未提交事务 / 闲置自动重连四项全被绕过（批里的 DML 可能因闲置回收丢数据）；顺带补上只读模式的<b>逐条</b>判据（<code>args[0]</code> 是 maxRows，照单条那样只判第一个参数会把整批 DML 放行）。② JVM 桥的 <code>CMDS</code> 白名单漏了它（连带 7 个历史漏项）⇒ 旧格式输入行会把命令名当会话名。③ 断线后 <code>closeQuietly()</code> 把 conn 置空，<code>dbmsOutput()</code> 只 catch SQLException ⇒ NPE 会让整批命令失败、部分结果全丢。⑤ <b>批内单条失败被当成成功写回</b>（最隐蔽）：引擎把失败作为 <code>kind:"error"</code> 结果对象带回，而 <code>ExecResult</code> 类型只有 rows/update 两个变体，<code>execOne</code> 没有 error 分支 ⇒ 会走 <code>kind:"update"</code> 写成成功，或因结果里没 <code>tx</code> 抛 TypeError。用户看不到 ORA 错误，出错策略也永远不触发。补了 <code>ScriptErrorResult</code> 类型，并让预取层把失败转回 <code>code|message</code> 形态抛给单条执行那条 catch（复用 <code>friendlyDbError</code> / 断连判定 / 取消判定 / 事务状态），同时引擎错误结果补齐 <code>output/ms</code> 形状。这条用 <code>dbStore.test.ts</code> 的端到端用例守：故意恢复缺陷时 <code>errorCode</code> 从 <code>sql</code> 变成 <code>other</code>（TypeError），精确变红。</p>
+
+<p class="note"><b>前端语义两处收口：</b>「每 N 条提交」与预取互斥（一批 16 条在引擎里一口气跑完，前端要等整批回来才数到第 N 条，提交间隔会被静默改掉）；点「停止」时引擎可能已经把当前批跑掉几条，这些语句数据库效果已发生，回执要继续消费已落地结果，不能当没执行。任务中心在等整批回包期间改显「批量执行第 i–j 条」，不再停在「第 1 条」像卡死。四处修复都配了守卫（逐条验过改坏会精确变红）。</p>
+
+<div class="ok-band" style="margin-top:26px">
+  <b>要你拍板的三处：</b>① 失败表默认显示 4 行还是展开全部（我倾向 4 行 + 展开，跑 5,000 条时 14 条失败一屏看得完）；
+  ② 「跳过并继续」在生产库回落成「停止」——是否接受这个安全策略；
+  ③ 回执里要不要保留「每条语句耗时」的完整列表（保留＝可事后找慢语句，代价是 5,000 条的内存）。
+</div>
+
+<p class="note" style="margin-top:30px">配套数字来自本轮真库探针与 jsdom 测量，明细见 <code>.workbuddy/memory/2026-12-02.md</code>「大量脚本执行」一节。</p>
+</div>
+</body>
+</html>

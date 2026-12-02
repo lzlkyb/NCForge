@@ -271,14 +271,17 @@ html[data-ui-style="glass"] .dbx-sql-action-preview > pre {
 }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row > .contents > .main > .left { flex:1 0 auto; min-width:0; max-width:100%; }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row > .contents > .main > .right { min-width:0; }
-.monaco-editor .dbx-suggest-fit .monaco-list .left .label-name { white-space:pre-wrap; overflow-wrap:anywhere; }
+.monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row .label-name { white-space:pre-wrap; overflow-wrap:anywhere; }
+/* 名称列优先换行，说明列（.right）才允许省略；行高由动态测量承担。 */
+.monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row .monaco-icon-label { white-space:normal; }
+.monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row .monaco-icon-label-container { white-space:normal; text-overflow:clip; }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row .suggest-icon { align-self:start; line-height:var(--sql-suggest-line-height, 1.5em); }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row[data-sql-key-column] .suggest-icon { color:var(--color-primary); }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row[data-sql-key-column] > .contents > .main > .left {
   flex:0 1 auto; align-items:center; min-width:0;
 }
 .monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row[data-sql-key-column] > .contents > .main > .right { flex:1 1 0; }
-.monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row[data-sql-key-column] .left .label-name { white-space:nowrap; }
+.monaco-editor .dbx-suggest-fit .monaco-list .monaco-list-row[data-sql-key-column] .left .label-name { white-space:pre-wrap; }
 .monaco-editor .dbx-suggest-fit [data-sql-key-column] .signature-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .monaco-editor .dbx-suggest-fit [data-sql-key-column] .monaco-icon-label {
   flex-shrink:0; min-width:0; max-width:calc(100% - 3.5em);
@@ -327,6 +330,12 @@ html[data-ui-style] .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview]:no
   width:calc(100% - var(--gap-control)); margin-inline:calc(var(--gap-control) / 2); padding-inline:var(--gap-control); border-radius:var(--r-control);
 }
 .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row.focused { background:var(--color-accent); color:var(--color-accent-foreground); }
+/* 窄窗：列表独占宽度；→ 再打开预览列。 */
+html[data-ui-style] .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview][data-sql-preview-collapsed]:not(.message) { grid-template-columns:minmax(0,1fr); }
+.dbx-suggest-fit[data-sql-preview-collapsed]:not(.message) > .dbx-sql-suggest-preview { display:none; }
+.monaco-editor .dbx-suggest-fit[data-sql-preview-collapsed] > .tree { grid-column:1 / -1; }
+.dbx-suggest-fit > .dbx-sql-suggest-keys > [hidden] { display:none; }
+.dbx-sql-preview-toggle { cursor:pointer; }
 @media (forced-colors: none) {
   html[data-ui-style] .monaco-editor .dbx-suggest-fit[data-sql-suggest-preview] .monaco-list .monaco-list-row.focused {
     background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg));
@@ -890,7 +899,11 @@ html[data-ui-style] .dbx-sql-overflow :is(.monaco-hover, .parameter-hints-widget
 .dbx-sr-caption { font-size: var(--dbx-fs-meta); color: hsl(var(--muted-foreground)); }
 .dbx-sr-preview ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 18px; }
 .dbx-sr-preview code { display: block; overflow: hidden; font-size: var(--dbx-fs-meta); text-overflow: ellipsis; white-space: nowrap; }
-.dbx-sr-opt { display: flex; align-items: flex-start; gap: 7px; font-size: var(--dbx-fs-body); line-height: 1.5; cursor: pointer; }
+/* 回放对话框里的「脚本执行设置」：回执页里它是右对齐的一个小开关，这里要独占一行、撑满宽度
+   （`align-self: stretch`：`.dbsr-set` 本身是 `flex:none`，不拉伸就只包住文字，跟上面通栏的
+   告警对不齐，看着像漏了一块）。 */
+.dbx-sr-policy { display: flex; flex-direction: column; }
+.dbx-sr-policy .dbsr-set { margin-left: 0; align-self: stretch; }
 .dbx-sr-prog { display: flex; flex-direction: column; gap: 6px; }
 .dbx-sr-progtext { display: flex; align-items: center; gap: 8px; font-size: var(--dbx-fs-body); }
 .dbx-sr-current { overflow: hidden; font-size: var(--dbx-fs-meta); color: hsl(var(--muted-foreground)); text-overflow: ellipsis; white-space: nowrap; }

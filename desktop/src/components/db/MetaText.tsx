@@ -3,7 +3,7 @@ import { CodePreview } from "./CodePreview";
 import { SqlCodeViewer } from "./SqlCodeViewer";
 import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
-import { friendlyDbError } from "../../lib/db";
+import { friendlyDbError, qualifyTable } from "../../lib/db";
 import { dbApi, type IndexInfo } from "../../lib/dbApi";
 import { trackOperation } from "../../lib/operations";
 import { dbTaskSpec } from "../../lib/dbOperations";
@@ -13,6 +13,9 @@ import { copyText } from "../../lib/utils";
 
 /** 索引表与 DDL：切到这页时按需读。对象页（`otype`）走 `get_ddl(类型, 名字)`。 */
 export function MetaText({ tab }: { tab: TableTab }) {
+  // 一律带「打开时的 schema」读字典与 DDL：只靠会话的 current_schema，切过 schema
+  // 或换过引擎之后就会读到另一份同名表（DDL 报 ORA-31603、索引列错位）。
+  const tableRef = qualifyTable(tab.schema, tab.table);
   const [selectedIndex,setSelectedIndex]=useState<string|null>(null);
   const [indexDdl,setIndexDdl]=useState<{name:string;text:string}|null>(null);
   const [indexLoading,setIndexLoading]=useState(false);
@@ -21,7 +24,7 @@ export function MetaText({ tab }: { tab: TableTab }) {
   useEffect(()=>{invalidateIndex();setSelectedIndex(null);setIndexDdl(null);setIndexLoading(false);return invalidateIndex;},[tab.id,tab.connId,tab.table,invalidateIndex]);
   const readIndex = async(name:string)=>{
     const request=++indexRequest.current;setIndexLoading(true);setIndexDdl(null);
-    try {const result=await dbApi.objectDdl(tab.connId,name,"INDEX");if(indexRequest.current === request)setIndexDdl({name,text:result.ddl});}
+    try {const result=await dbApi.objectDdl(tab.connId,qualifyTable(tab.schema,name),"INDEX");if(indexRequest.current === request)setIndexDdl({name,text:result.ddl});}
     catch(error){if(indexRequest.current === request)toast(friendlyDbError(error),"error");}
     finally{if(indexRequest.current === request)setIndexLoading(false);}
   };
@@ -32,18 +35,18 @@ export function MetaText({ tab }: { tab: TableTab }) {
     let live=true;setRequest(v=>({...v,err:null,idx:null,ddl:null}));
     const fail = (e: unknown) => {if(live) setRequest(v=>({...v,err:friendlyDbError(e)}));};
     if (tab.sub === "idx") {
-      void trackOperation(dbTaskSpec(`indexes:${tab.connId}:${tab.table}`,"读取数据库索引",tab.connId,tab.table,undefined,tab.id),()=>dbApi.indexes(tab.connId, tab.table)).then((r) => {if(live) setRequest(v=>({...v,idx:r.indexes}));}, fail);
+      void trackOperation(dbTaskSpec(`indexes:${tab.connId}:${tab.table}`,"读取数据库索引",tab.connId,tab.table,undefined,tab.id),()=>dbApi.indexes(tab.connId, tableRef)).then((r) => {if(live) setRequest(v=>({...v,idx:r.indexes}));}, fail);
       return()=>{live=false;};
     }
     // 命中缓存就直接出，不再往返：一次表 DDL 实测 740ms 起，宽表 1.15s。
     const hit = readDdl(key);
     if (hit !== undefined) { setRequest(v=>({...v,ddl:hit})); return()=>{live=false;}; }
     const req = trackOperation(dbTaskSpec(`ddl:${tab.connId}:${tab.table}`,"读取数据库对象定义",tab.connId,tab.table,undefined,tab.id),()=>tab.otype
-      ? dbApi.objectDdl(tab.connId, tab.table, tab.otype)
-      : dbApi.ddl(tab.connId, tab.table));
+      ? dbApi.objectDdl(tab.connId, tableRef, tab.otype)
+      : dbApi.ddl(tab.connId, tableRef));
     void req.then((r) => {if(live){writeDdl(key,r.ddl);setRequest(v=>({...v,ddl:r.ddl}));}}, fail);
     return()=>{live=false;};
-  }, [key, tab.id,tab.connId, tab.table, tab.sub, tab.otype,revision]);
+  }, [key, tab.id,tab.connId, tab.table, tab.sub, tab.otype,revision,tableRef]);
   const refresh = () => { dropDdl(key); setRequest(v=>({...v,ddl:null,err:null,revision:v.revision+1})); };
   if (err) return <div className="dbx-err">{err}<button type="button" className="dbx-btn" onClick={()=>setRequest(v=>({...v,revision:v.revision+1}))}>重新读取</button></div>;
   if (tab.sub === "ddl") {

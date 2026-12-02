@@ -37,6 +37,7 @@ import { cloneCompareSnapshot, type CompareTab } from "./dbCompareState";
 import { rowsBytes } from "./dbResultBudget";
 import type { ResultSnapshot } from "./dbResultTools";
 import { closeResultCursor, closeTabResultCursors, hasResultCursor, invalidateResultCursors, ownsResultCursor, registerResultCursor, resetResultCursors } from "./dbResultCursors";
+import { takeBuffered } from "./dbExecPrefetch";
 export type { CompareTab } from "./dbCompareState";
 
 /**
@@ -193,6 +194,42 @@ export interface SqlBatch {
   completed: number;
   activeIndex: number | null;
   status: "running" | "done" | "stopped" | "failed";
+  /**
+   * 脚本回执（语句数 > `SCRIPT_TAB_LIMIT` 才有）。
+   *
+   * 只在内存里：`persistentTab` 不投影 `batch`，所以 5,000 条耗时不会进 localStorage。
+   */
+  script?: ScriptRunState;
+}
+
+/** 出错策略：停 / 停并回滚到脚本开始 / 跳过继续。 */
+export type ScriptOnError = "stop" | "rollback" | "ignore";
+
+/**
+ * 一条语句的执行结果（只留三元组 + 失败原因，**不留 SQL 原文**——
+ * 原文在 `batch.statements` 里已经有了，再存一份等于把 3MB 复制两遍）。
+ *
+ * 全量保留（用户明确要「每条耗时都留」）：事后能找慢语句。5,000 条约 300KB。
+ */
+export interface ScriptStep {
+  index: number;
+  ms: number;
+  ok: boolean;
+  /** 失败原因（截断到 300 字；完整错误在对应结果页里）。 */
+  error?: string;
+}
+
+export interface ScriptRunState {
+  onError: ScriptOnError;
+  /** 每 N 条提交一次；0 = 整段一个事务。 */
+  commitEvery: number;
+  startedAt: number;
+  endedAt?: number;
+  ok: number;
+  failed: number;
+  steps: ScriptStep[];
+  /** `rollback` 策略真的回滚时，撤掉了多少条已执行的 DML。 */
+  rolledBack?: number;
 }
 
 export type TableSub = "data" | "struct" | "idx" | "ddl" | "source";
@@ -338,6 +375,15 @@ function persistClosed() {
 
 let seq = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+/**
+ * 给一条结果先分配标识。
+ *
+ * 只有「脚本分组执行」需要：预取必须**先**知道结果标识（引擎按它命名游标），
+ * 再由 `execOne` 用同一个标识处理结果——否则「加载更多」拿自己的 id 找不到游标。
+ * 别的执行路径一律在 `execOne` 里现生成。
+ */
+export const newResultId = () => newId("r");
 
 function newSqlTab(connId: string | null, sql: string, title: string): SqlTab {
   return {
@@ -1111,12 +1157,12 @@ function archiveDisconnectedResults(results: ResultEntry[]): ResultEntry[] {
 }
 
 /** 执行一条语句，结果记进标签、事务状态更新到连接（或标签的槽）、写入历史。不抛异常。 */
-export async function execOne(tabId: string, sql: string, index: number, context?: ResultExecutionContext, collectStats = false, bound?: { sql: string; params: import("./dbApi").BoundCell[] }, targetCurrent?: () => boolean): Promise<ResultEntry> {
+export async function execOne(tabId: string, sql: string, index: number, context?: ResultExecutionContext, collectStats = false, bound?: { sql: string; params: import("./dbApi").BoundCell[] }, targetCurrent?: () => boolean, presetId?: string): Promise<ResultEntry> {
   const tab = sqlTabOf(tabId);
   const identity = context ?? (tab?.connId ? captureResultContext(tab.connId, connOf(tab.connId), rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema, sql) : undefined);
   const joinGeneration = identity ? sqlJoinHistoryGeneration(sqlUsageScope(identity.connectionKey, identity.schema)) : undefined;
   const usageToken = tab?.run ? `run:${tab.run.id}` : identity ? String(identity.startedAt) : undefined;
-  const base = { id: newId("r"), index, sql, context: identity, startLine: identity?.target?.startLine, columns: [], rows: [], hasMore: false, updateCount: -1, ms: 0,
+  const base = { id: presetId ?? newId("r"), index, sql, context: identity, startLine: identity?.target?.startLine, columns: [], rows: [], hasMore: false, updateCount: -1, ms: 0,
     ...(bound ? { boundQuery: true, parameterTypes: queryParameterTypes(sql, bound.params) } : {}) };
   if (!tab?.connId) return { ...base, kind: "error", error: "这个标签还没选连接" };
   const connId = tab.connId;
@@ -1140,7 +1186,9 @@ export async function execOne(tabId: string, sql: string, index: number, context
     registerResultCursor(base.id, connId, slot, tabId);
     const invoke = () => bound
       ? dbApi.execBound(connId, bound.sql, bound.params, tab.maxRows, tab.timeoutSec, slot, base.id)
-      : dbApi.execResult(connId, sql, tab.maxRows, tab.timeoutSec, slot, collectStats, base.id);
+      // 分组执行预取到的那一条直接复用：省一次 IPC 与一次 `dbms_output` 往返。
+      // 没预取到（不在这一批 / 批次被丢弃）就原样自己发，行为与没有预取时完全一致。
+      : takeBuffered(base.id).then((hit) => hit ?? dbApi.execResult(connId, sql, tab.maxRows, tab.timeoutSec, slot, collectStats, base.id));
     let r;
     try {
       r = await invoke();

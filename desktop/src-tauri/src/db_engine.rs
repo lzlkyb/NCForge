@@ -244,6 +244,33 @@ fn settle_transaction_flag(
     }
 }
 
+/// 会改变会话状态的**执行类**命令。
+///
+/// 🔴 这是一张注册点清单，不是随手写的分类：`execution` 决定取消 epoch、
+/// 「这条会话被用过」、事务脏标志、闲置自动重连四件事。新增执行通道（如分组执行
+/// `execScript`）漏登记时编译与单测全绿，但批里的 DML 不会被记成可能有未提交事务
+/// ——闲置回收/自动重连有可能把用户没提交的数据悄悄丢掉。
+fn is_execution(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "exec" | "execBound" | "execBoundResult" | "execFull" | "execFullBound" | "execScript"
+    )
+}
+
+/// 只读模式下这一趟命令有没有违规语句。
+///
+/// 分组执行的参数从下标 4 起是 `(SQL, 结果标识)` 对，`args[0]` 是 maxRows——
+/// 照普通执行那样只判第一个参数，等于把整批的 DML 全放行。必须逐条看。
+fn readonly_violation(cmd: &str, args: &[&str]) -> bool {
+    if cmd == "execScript" {
+        return args.iter().skip(4).step_by(2).any(|s| !readonly_query(s));
+    }
+    matches!(
+        cmd,
+        "exec" | "execBound" | "execBoundResult" | "execFull" | "execFullBound" | "query"
+    ) && !readonly_query(args.first().copied().unwrap_or(""))
+}
+
 /// 重连前「有没有未提交事务」的唯一裁决。
 ///
 /// `confirmed` 是 `v$transaction` 给的真源：`Some(false)` = 数据库确认这条会话没有事务，
@@ -478,11 +505,7 @@ impl EngineHandle {
             };
         }
         if readonly {
-            if matches!(
-                cmd,
-                "exec" | "execBound" | "execBoundResult" | "execFull" | "execFullBound" | "query"
-            ) && !readonly_query(args.first().copied().unwrap_or(""))
-            {
+            if readonly_violation(cmd, args) {
                 return Err(BridgeError::new(
                     "readonly",
                     "只读查询模式仅允许 SELECT 查询；关闭后才能写入",
@@ -544,10 +567,7 @@ impl EngineHandle {
         }
         // execFull / execFullBound 是导出与搬运的取数通道，语义上就是执行：
         // 少了它们会绕过只读策略、取消 epoch、以及「会话被用过」的标记。
-        let execution = matches!(
-            cmd,
-            "exec" | "execBound" | "execBoundResult" | "execFull" | "execFullBound"
-        );
+        let execution = is_execution(cmd);
         // 闲置后能「探测 → 重连 → 继续跑」的命令。执行类之外还有只读元数据：
         // 展开表结构、看 DDL、拉对象列表、列中文名这些都不带事务语义也没有游标，
         // 重放是安全的；少了它们，闲置一阵后回来第一件事（点开表）就必失败一次。
@@ -1815,6 +1835,63 @@ mod readonly_tests {
                     "readonly"
                 );
             }
+            // 分组执行也必须在进驱动之前被拦：批里的第一条就是写语句
+            assert_eq!(
+                h.call_blocking(
+                    "execScript",
+                    &["500", "30", "false", "stop", "delete from t", "r1"],
+                    Duration::from_secs(1)
+                )
+                .unwrap_err()
+                .code,
+                "readonly"
+            );
         }
+    }
+
+    /// 新增执行通道时最容易漏的是「登记」，不是逻辑：漏了 `is_execution` 会让批里的
+    /// DML 不进事务记账（闲置回收可能丢未提交数据），漏了逐条只读判会让批里的写语句
+    /// 绕过策略。测不了整条运行链，就守住这两个纯判据。
+    #[test]
+    fn batch_execution_is_registered_in_execution_and_readonly_guards() {
+        assert!(
+            super::is_execution("execScript"),
+            "execScript 是执行类命令：取消 epoch / session_used / 事务脏标志 / 自动重连都靠它"
+        );
+        assert!(
+            super::readonly_violation(
+                "execScript",
+                &[
+                    "500",
+                    "30",
+                    "false",
+                    "stop",
+                    "select 1 from dual",
+                    "r1",
+                    "update t set x = 1",
+                    "r2"
+                ]
+            ),
+            "批里只要有一条写语句就得整批拦下"
+        );
+        assert!(
+            !super::readonly_violation(
+                "execScript",
+                &[
+                    "500",
+                    "30",
+                    "false",
+                    "stop",
+                    "select 1 from dual",
+                    "r1",
+                    "with x as (select 1 from dual) select * from x",
+                    "r2"
+                ]
+            ),
+            "全只读查询的批次不该被拦"
+        );
+        // 普通执行的判据不能被改坏
+        assert!(super::readonly_violation("exec", &["delete from t"]));
+        assert!(!super::readonly_violation("exec", &["select 1 from dual"]));
     }
 }

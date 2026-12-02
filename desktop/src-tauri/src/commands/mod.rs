@@ -440,6 +440,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::db_disconnect,
         $crate::commands::db_exec,
         $crate::commands::db_exec_result,
+        $crate::commands::db_exec_script,
         $crate::commands::db_exec_bound,
         $crate::commands::db_read_only,
         $crate::commands::db_relations,

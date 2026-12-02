@@ -602,3 +602,134 @@ fn same_sql_rerun_with_unfinished_cursor_keeps_stream_clean() {
     assert_eq!(r["hasMore"], false);
     call(&e, "disconnect", &[]);
 }
+
+/// DDL 必须按 `all_objects` 的真实类型取，owner 写错时的报错得点名真实类型。
+///
+/// 2026-12-02 真库实测（`10.200.22.144/aier260824`，`HIS_INCOMEDATE` 在 `AIER633`
+/// 下是 **TABLE**）：旧实现「TABLE 失败再试 VIEW」在 owner 传错时，最终抛的是 VIEW
+/// 分支的错误——用户在界面上看到「对象 X 属于类型 VIEW」，而库里明明是张表，
+/// 真因（owner 错）被完全盖住。
+///
+/// 顺便钉住另一件事：`get_ddl` 的绑定变量本身是好的。同一句 SQL 无论拼字面量还是
+/// 走 `query_row` + bind，都能取到 DDL；`ORA-01008` 在这条链上复现不出来。
+#[test]
+#[ignore = "要连真实数据库"]
+fn ddl_reports_real_object_type_when_owner_is_wrong() {
+    let e = RustEngine::new();
+    call(&e, "connect", &[&url(), &user(), &pass(), "false"]);
+    let t = call(&e, "tables", &[]);
+    let Some(name) = t["tables"][0]["name"].as_str() else {
+        panic!("库里一张表都没有：{t}");
+    };
+    // all_tables 出来的对象，get_ddl 的类型就是 TABLE
+    let ok = call(&e, "ddl", &[name]);
+    assert!(
+        ok["ddl"]
+            .as_str()
+            .unwrap_or("")
+            .contains(name.to_uppercase().as_str()),
+        "正常取 DDL 失败：{ok}"
+    );
+
+    // 对象名对、owner 错 —— 与前端 tab.schema 脏成 DEV 时的形态一致
+    let bad = format!("NOSUCHSCHEMA.{name}");
+    let err = e
+        .call_blocking("ddl", &[bad.as_str()], Duration::from_secs(60))
+        .expect_err("owner 不存在就该报错");
+    assert!(
+        err.message.contains("属于类型 TABLE"),
+        "报错必须点名真实类型 TABLE，不能是 VIEW：{}",
+        err.message
+    );
+    assert!(
+        !err.message.contains("属于类型 VIEW"),
+        "TABLE 被说成 VIEW 会把 owner 传错这个真因盖掉：{}",
+        err.message
+    );
+    call(&e, "disconnect", &[]);
+}
+
+/// 分组执行（`execScript`）：一批语句一次往返，出错即停 / 跳过继续两套语义，
+/// 以及 `dbms_output` 攒到批次边界再取的分组回填。
+///
+/// 为什么必须真库：Rust 引擎里这条命令是「循环 + 延迟取输出」的**状态机**，
+/// 单元测试造不出 `get_line` 的真实缓冲语义（攒着取不会丢行、归属挪到下一条）。
+#[test]
+#[ignore = "要连真实数据库"]
+fn 分组执行按批返回且出错即停可切换继续() {
+    let e = RustEngine::new();
+    call(&e, "connect", &[&url(), &user(), &pass(), "false"]);
+
+    let ok_sql = "insert into plan_table(statement_id) values ('g')";
+    let bad_sql = "insert into no_such_table_g values (1)";
+
+    // ① 出错即停：只回两条，第二条是错误
+    let stopped = call(
+        &e,
+        "execScript",
+        &[
+            "10", "30", "false", "stop", ok_sql, "g1", bad_sql, "g2", ok_sql, "g3",
+        ],
+    );
+    let rs = stopped["results"].as_array().expect("要有 results");
+    assert_eq!(rs.len(), 2, "出错即停就该只回两条：{stopped}");
+    assert_eq!(rs[1]["kind"], "error");
+    assert!(rs[1]["error"].as_str().unwrap_or("").contains("ORA-00942"));
+
+    // ② 跳过继续：三条都跑，中间那条带错
+    let cont = call(
+        &e,
+        "execScript",
+        &[
+            "10", "30", "false", "continue", ok_sql, "h1", bad_sql, "h2", ok_sql, "h3",
+        ],
+    );
+    let rs = cont["results"].as_array().expect("要有 results");
+    assert_eq!(rs.len(), 3, "跳过继续就该三条都回：{cont}");
+    assert_eq!(rs[1]["kind"], "error");
+    assert_eq!(rs[2]["kind"], "update");
+
+    // ③ 输出攒到批次边界：PL/SQL 块打印的行挂在它自己那一条上
+    let out = call(
+        &e,
+        "execScript",
+        &[
+            "10",
+            "30",
+            "false",
+            "stop",
+            ok_sql,
+            "o1",
+            "begin dbms_output.put_line('group-line'); end;",
+            "o2",
+        ],
+    );
+    let groups = out["outputs"].as_array().expect("要有 outputs");
+    assert_eq!(groups[0][0], 2, "输出应挂在第 2 条之后：{out}");
+    assert!(groups[0][1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v.as_str().unwrap_or("").contains("group-line")));
+
+    // ④ 批次结束后普通 exec 还得能取到输出（延迟标志必须复位）
+    let after = call(
+        &e,
+        "exec",
+        &[
+            "begin dbms_output.put_line('after-batch'); end;",
+            "10",
+            "30",
+            "false",
+        ],
+    );
+    assert!(
+        after["output"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("after-batch"))),
+        "批次结束后输出没复位：{after}"
+    );
+
+    call(&e, "rollback", &[]);
+    call(&e, "disconnect", &[]);
+}

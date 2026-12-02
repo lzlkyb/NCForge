@@ -30,3 +30,33 @@ test("JDBC read-only, bound parameters and independent cursors without a real da
   assert.match(out,/JDBC contracts passed/);
  }finally {const absolute=resolve(dir);assert.ok(absolute.startsWith(resolve(base)+sep) && absolute.split(sep).at(-1).startsWith("ncforge-db-contract-"));rmSync(absolute,{recursive:true});}
 });
+/**
+ * 接线守卫：dispatch 认得的每个命令都必须登记进 CMDS。
+ *
+ * CMDS 用来区分输入行的两种格式（第二段是会话名 / 第二段就是命令）。漏登记时
+ * 新格式（Rust 一直在用）照常工作，手工调试与旧格式却会把命令名当会话名，
+ * 报「会话不存在或已断开」——编译、javac 契约测试、真库测试全绿也看不出来。
+ * 分组执行 execScript 就这么漏过一次，顺带查出另外 7 个历史漏项。
+ */
+test("dispatch 的命令都登记在 CMDS 里（新旧协议格式判据）",()=>{
+ const java=readFileSync(join(root,"src-tauri/db-bridge/NcDbBridge.java"),"utf8");
+ const block=java.match(/CMDS\s*=.*?Arrays\.asList\(([\s\S]*?)\)\);/);
+ assert.ok(block,"要能从源码里取出 CMDS 声明");
+ const known=new Set([...block[1].matchAll(/"([A-Za-z]+)"/g)].map(m=>m[1]));
+ const dispatched=new Set([...java.matchAll(/"(\w+)"\.equals\(cmd\)/g)].map(m=>m[1]));
+ // 防空转：路径写错 / 正则失效时两个集合都空，断言会「零样本通过」
+ assert.ok(known.size>=30,`CMDS 只扫到 ${known.size} 条，判据可能失效`);
+ assert.ok(dispatched.size>=30,`dispatch 只扫到 ${dispatched.size} 条，判据可能失效`);
+ const missing=[...dispatched].filter(c=>!known.has(c)).sort();
+ assert.deepEqual(missing,[],`这些命令 dispatch 能处理却没登记进 CMDS：${missing.join(", ")}`);
+});
+/** 分组执行提前收手（停止 / 出错即停）时，攒着的输出必须由 finally 兜一次。 */
+test("execScript 提前收手仍取空输出缓冲，且断线后取输出不炸",()=>{
+ const java=readFileSync(join(root,"src-tauri/db-bridge/NcDbBridge.java"),"utf8");
+ const body=java.match(/private String execScript[\s\S]*?finally \{([\s\S]*?)\n {12}\}/);
+ assert.ok(body,"要能从源码里取出 execScript 的 finally 块");
+ assert.match(body[1],/done > 0 && done < /,"要按「实际跑了几条」判，不能只看计划里的最后一条");
+ assert.match(body[1],/dbmsOutput\(\)/,"判完必须真的取空缓冲");
+ assert.match(java,/private String dbmsOutput\(\)\s*\{[\s\S]{0,300}?if \(conn == null\)\s*\{\s*return "\[\]";/,
+  "closeQuietly 之后 conn 为空，prepareCall 会抛 NPE（本方法只 catch SQLException）");
+});

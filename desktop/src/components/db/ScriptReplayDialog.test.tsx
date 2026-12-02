@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * 回放 `.sql` 的接线：读文件 → 切语句 → 交给 runStatements（按顺序、带忽略错误开关）→
- * 失败清单可见且能导出成可再执行的脚本。
+ * 回放 `.sql` 的接线：读文件 → 切语句 → 交给 runStatements（按顺序、不带自己的
+ * 出错开关，策略由「脚本执行设置」按连接记住）→ 失败清单可见且能导出成可再执行的脚本。
  *
- * 盯的是一眼看不出的接错：语句顺序被打乱、`ignoreErrors` 没传下去（用户勾了却出错即停）、
- * 失败只显示条数不显示哪条（导出的脚本跟界面对不上）。
+ * 盯的是一眼看不出的接错：语句顺序被打乱、回放自己又传了一份策略把记住的那份盖掉、
+ * 失败只显示条数不显示哪条（导出的脚本跟界面对不上）、回滚了却不说撤掉了多少。
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -48,6 +48,7 @@ let root: Root;
 beforeEach(() => {
   Object.values(mocks).forEach((m) => m.mockReset());
   mocks.runStatements.mockResolvedValue(OUTCOME);
+  localStorage.clear();
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -103,21 +104,41 @@ describe("ScriptReplayDialog", () => {
       "insert into a values (1)",
       "update b set x = 1 where id = 2",
     ]);
-    expect(opts.ignoreErrors).toBe(false);
+    expect(opts.ignoreErrors).toBeUndefined();
+    // 回放不自己带策略：`onError` / `commitEvery` / `scriptResult` 都留给 runStatements
+    // 去读「脚本执行设置」里按连接记住的那一份，传了就等于把设置盖掉。
+    expect(opts.onError).toBeUndefined();
+    expect(opts.commitEvery).toBeUndefined();
+    expect(opts.scriptResult).toBeUndefined();
     expect(typeof opts.onProgress).toBe("function");
   });
 
-  it("勾了「出错后继续」就把 ignoreErrors 传下去", async () => {
+  it("对话框里的设置就是连接记住的那一份：改了存起来，执行时不再另传", async () => {
     await mount();
     await pick(SCRIPT);
 
-    const box = document.querySelector<HTMLInputElement>(".dbx-sr-opt input");
-    expect(box?.checked).toBe(false);
-    await act(async () => box?.click());
+    const radios = [...document.querySelectorAll<HTMLInputElement>(".dbx-sr-policy .dbsr-radio input")];
+    expect(radios).toHaveLength(3);
+    await act(async () => radios[2].click());
+    const stored = JSON.parse(localStorage.getItem("ncforge.scriptPolicy.v1") ?? "{}");
+    expect(stored.c1.onError).toBe("ignore");
+
+    await act(async () => byText("button", "开始回放")?.click());
+    await flush();
+    expect(mocks.runStatements.mock.calls[0][2].onError).toBeUndefined();
+  });
+
+  it("回滚到脚本开始时如实说撤掉了多少条 DML", async () => {
+    mocks.runStatements.mockResolvedValue({ ...OUTCOME, rolledBack: 2 });
+    await mount();
+    await pick(SCRIPT);
+
     await act(async () => byText("button", "开始回放")?.click());
     await flush();
 
-    expect(mocks.runStatements.mock.calls[0][2].ignoreErrors).toBe(true);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("已回滚到脚本开始：撤掉 2 条 DML");
+    expect(text).toContain("撤不回来");
   });
 
   it("失败逐条列出来，导出的脚本带着条号与行号", async () => {

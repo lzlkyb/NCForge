@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("./tauri", () => ({ invoke: mocks.invoke }));
+
+import { startChunk, clearChunk } from "./dbExecPrefetch";
 
 import { __resetDbForTest, closeTab, connect, disconnect, ensureSlot, execOne, getDb, loadMeta, openSqlTab, patchTab, renameSqlTab, sqlTabOf, summaryOf, type ResultEntry, type SqlTab } from "./dbStore";
 
@@ -151,6 +153,7 @@ describe("execOne 把 sets 带到结果条目上", () => {
     mocks.invoke.mockReset();
     __resetDbForTest();
   });
+  afterEach(() => clearChunk());
 
   const rowsBody = {
     kind: "rows",
@@ -253,6 +256,28 @@ describe("execOne 把 sets 带到结果条目上", () => {
     expect((await execOne(id, sql, 1)).kind).toBe("rows");
     expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "db_slot_acquire")).toHaveLength(1);
     expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "db_exec_result").map(([, args]) => args.slot)).toEqual(["1", "1"]);
+  });
+
+  it("分组执行里单条失败落回错误结果项，不能被 execOne 写成成功的 update", async () => {
+    // 引擎把单条失败作为 `kind:"error"` 的结果对象带回（不是 IPC reject）。
+    // 若预取层原样交给 execOne，它没有 error 分支：会走 kind:"update" 写成成功，
+    // 甚至因缺 tx 抛 TypeError——用户看不到 ORA 错误，出错策略也永远不会触发。
+    const failed = { kind: "error", errorCode: "sql", error: "ORA-00942: 表或视图不存在", output: [], ms: 0 };
+    mocks.invoke.mockImplementation((cmd: string) => {
+      if (cmd === "db_slot_acquire") return Promise.resolve({ slot: "1" });
+      if (cmd === "db_exec_script") return Promise.resolve({ results: [failed], outputs: [], executed: 1 });
+      return Promise.resolve(rowsBody);
+    });
+    const sql = "insert into no_such_table values (1)", id = openSqlTab("c1", sql);
+    const resultId = "pre-r1";
+    startChunk("c1", "1", [{ sql, resultId }], { maxRows: 500, timeoutSec: 30, onError: "stop" });
+
+    const e = await execOne(id, sql, 1, undefined, false, undefined, undefined, resultId);
+    expect(e.kind).toBe("error");
+    expect(e.errorCode).toBe("sql");
+    expect(e.error).toContain("ORA-00942");
+    // 失败那条已经跑过，不能回落去重发 SQL
+    expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "db_exec_result")).toBe(false);
   });
 
   it("改走 JVM 桥执行的结果要在输出区留一行说明", async () => {

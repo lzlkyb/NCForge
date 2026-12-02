@@ -30,6 +30,7 @@ import {
   openTableTab,
   patchTab,
   releaseSlot,
+  newResultId,
   rtOf,
   setConns,
   setTxNotice,
@@ -37,9 +38,12 @@ import {
   tabOf,
   type ResultEntry,
   type RunToken,
+  type ScriptOnError,
+  type ScriptRunState,
   type SqlTab,
   type TableSub,
 } from "./dbStore";
+import { clearChunk, hasBuffered, startChunk } from "./dbExecPrefetch";
 import { disposeSqlModel } from "./sqlModels";
 import { isWrite, stmtKind } from "./sqlSplit";
 import { oraHint } from "./oraErrorHint";
@@ -48,6 +52,8 @@ import { dbTabLabel } from "./dbPendingSessions";
 import { clearEditsForTab, pendingForTab } from "./dbDirtyEdits";
 import { closeTabResultCursors } from "./dbResultCursors";
 import { pendingResultId } from "./dbResultLayout";
+import { ERROR_KEEP, planChunks, scriptViewId, needsReceipt } from "./scriptRun";
+import { loadScriptPolicy } from "./scriptRunOptions";
 import { rememberDbObject } from "./dbObjectRanking";
 import { reviewTargetMatches, type QueryReview } from "./dbQueryReview";
 import { canReviewQuery, queryParameters } from "./sqlQueryParameters";
@@ -56,6 +62,9 @@ import { canReviewQuery, queryParameters } from "./sqlQueryParameters";
  * 数据库页的用户动作：把 store（状态）与 dbConfirm（要问一句的地方）串起来。
  * 组件只调这里，不自己拼流程——「关标签要先问事务」这类规则只写一遍。
  */
+
+/** 脚本执行时写回 store 的最小间隔：条数与重绘次数解耦，5000 条也只重绘几十次。 */
+const SCRIPT_FLUSH_MS = 125;
 
 /**
  * 离开当前文档前问一句：表页 / 结果网格的改动都在组件本地 state 里，
@@ -373,6 +382,8 @@ export interface RunOutcome {
   done: number;
   /** 生产库确认被拒：后面的语句没跑。 */
   stoppedByUser: boolean;
+  /** `rollback` 策略真的回滚时，撤掉的已执行 DML 条数。 */
+  rolledBack?: number;
 }
 
 export interface RunOptions {
@@ -380,8 +391,18 @@ export interface RunOptions {
   targetCurrent?: () => boolean;
   /** 诊断操作才采集会话统计；普通查询不增加两次统计往返。 */
   collectStats?: boolean;
-  /** 出错后继续执行剩余语句（回放迁移脚本用）；默认出错即停。 */
+  /**
+   * 出错后继续执行剩余语句；默认出错即停。
+   *
+   * 老参数，等价于 `onError: "ignore"`：`.sql` 回放还在用它，保留是为了不动那条链。
+   */
   ignoreErrors?: boolean;
+  /** 出错策略：`stop`（默认）/ `rollback`（回滚到脚本开始）/ `ignore`（跳过继续）。 */
+  onError?: ScriptOnError;
+  /** 每 N 条提交一次；0 = 整段一个事务（默认）。 */
+  commitEvery?: number;
+  /** 结果形态：`auto`（>10 条出脚本回执）/ `each`（仍然每条一个页签）。 */
+  scriptResult?: "auto" | "each";
   /** 每条开始前回调（回放进度用）。 */
   onProgress?: (p: { done: number; total: number; line: number; text: string }) => void;
   /**
@@ -491,7 +512,35 @@ export async function runStatements(
   // finally 里那条 `if (sameRun()) patchTab({running:false})` 就整条被跳过，
   // 标签永久停在「执行中」。现在只有 `run` 一个事实，清它就是结束。
   const token: RunToken = { id: task.id, connId, at: Date.now(), slot: tab.slot ?? null, kind: "execute" };
-  patchTab<SqlTab>(tabId, { run: token, batch: { id: task.id, statements: stmts.map((s, i) => ({ index: i + 1, sql: s.text, startLine: s.startLine })), completed: 0, activeIndex: null, status: "running" }, resultPair: undefined });
+  /**
+   * 策略：调用方显式给的优先，否则用这条连接上次记住的（默认＝改造前的行为）。
+   *
+   * `ignoreErrors` 是老参数（`.sql` 回放在用），等价于 `onError: "ignore"`。
+   */
+  const connEnv = connOf(connId)?.env;
+  const policy = loadScriptPolicy(connId, connEnv);
+  const onError: ScriptOnError = opts.onError ?? (opts.ignoreErrors ? "ignore" : policy.onError);
+  const commitEvery = opts.commitEvery !== undefined ? Math.max(0, Math.floor(opts.commitEvery)) : policy.commitEvery;
+  // 回执只在「语句足够多」时接管结果区：≤10 条维持每条一个页签，不动日常手感。
+  const receipt = needsReceipt(stmts.length, opts.scriptResult ?? policy.result);
+  const scriptState: ScriptRunState | undefined = receipt
+    ? { onError, commitEvery, startedAt: Date.now(), ok: 0, failed: 0, steps: [] }
+    : undefined;
+  let completed = 0;
+  let activeIndex: number | null = null;
+  let lastFlush = 0;
+  patchTab<SqlTab>(tabId, {
+    run: token,
+    batch: {
+      id: task.id,
+      statements: stmts.map((s, i) => ({ index: i + 1, sql: s.text, startLine: s.startLine })),
+      completed: 0, activeIndex: null, status: "running",
+      ...(scriptState ? { script: scriptState } : {}),
+    },
+    resultPair: undefined,
+    // 脚本回执从第一条语句起就该是当前视图
+    ...(scriptState ? { view: scriptViewId(task.id) } : {}),
+  });
   // 本次执行的身份 / epoch：任务 id 唯一，切连接、断开或发起新执行都会让它失效。
   // 之后所有写回（含 previousResults）都先复核，避免旧库的行落到新连接的标签上。
   const sameRun = () => {
@@ -502,7 +551,17 @@ export async function runStatements(
     // 界面上是「已执行 0 / N 条」，而语句其实都执行了（历史与输出区里都有）。
     return true;
   };
-  const endBeforeExecution = () => { const current = sqlTabOf(tabId); if (current?.run?.id === token.id) patchTab<SqlTab>(tabId, { run: undefined, batch: current.batch && { ...current.batch, status: "stopped" } }); };
+  const endBeforeExecution = () => {
+    const current = sqlTabOf(tabId);
+    if (current?.run?.id !== token.id) return;
+    patchTab<SqlTab>(tabId, {
+      run: undefined,
+      batch: current.batch && {
+        ...current.batch, status: "stopped",
+        ...(scriptState ? { script: { ...scriptState, steps: scriptState.steps.slice(), endedAt: Date.now() } } : {}),
+      },
+    });
+  };
   try {if (!(await ensureConnected(connId))) {task.finish("cancelled","连接未建立，语句未执行");endBeforeExecution();return outcome;}}
   catch {task.finish("failed","连接未建立，返回数据库页查看原因");endBeforeExecution();return outcome;}
   if(stopRequested) {task.finish("cancelled","执行请求尚未发出，语句未执行");outcome.stoppedByUser=true;endBeforeExecution();return outcome;}
@@ -517,30 +576,118 @@ export async function runStatements(
   const pinnedResults = previousResults.filter(result => result.pinned).map(result => ({ ...result, archived: true }));
   const runConn = connOf(connId), runSchema = rtOf(connId).currentSchema ?? rtOf(connId).info?.schema;
   const contexts = stmts.map(statement => captureResultContext(connId, runConn, runSchema, statement.text, statement));
+  // 分组执行：结果标识必须**提前**分配——引擎按它命名游标，`execOne` 得用同一个标识
+  // 处理结果，否则「加载更多」拿自己的 id 找不到游标。带绑定参数（网格写回）的不进批量。
+  //
+  // 🔴 「每 N 条提交」不能进批量：一批 16 条在引擎里一口气跑完，前端要等整批回来
+  // 才数到第 N 条，那条 commit 已经晚了 15 条——用户选的提交间隔会被静默改掉。
+  const prefetch = !opts.bindings && stmts.length > 1 && commitEvery === 0;
+  // 不分批也照样分配：一个字符串而已，省得每条调用点都要判空
+  const execIds = stmts.map(() => newResultId());
+  // 只把「不返回结果集」的连续语句凑批，查询单条走（否则一批大查询会吃光游标位）
+  const chunks = prefetch ? planChunks(stmts) : new Map<number, number>();
   setTxNotice(connId, tab.slot, tab.id);
   const kept: ResultEntry[] = [];
   let ddl = false;
+  /** 已成功执行的 DML 条数：`rollback` 策略回滚后要如实说出撤掉了多少。 */
+  let dmlDone = 0;
   let lastProgress = -Infinity;
   let interrupted = false;
+  /**
+   * 脚本回执的账本按 125ms 节流写回。
+   *
+   * 原来每条语句两次 `patchTab`（activeIndex + completed）⇒ 5,000 条 = 10,000 次
+   * store 写入，每次都让结果区重绘。实测单次重绘 37.8ms（n=2000），累计 76 秒，
+   * 比后端 13 秒高一个数量级。节流后写入次数只与耗时有关、与条数无关。
+   */
+  const flushScript = (force = false) => {
+    if (!scriptState) return;
+    const now = performance.now();
+    if (!force && now - lastFlush < SCRIPT_FLUSH_MS) return;
+    lastFlush = now;
+    const live = sqlTabOf(tabId)?.batch;
+    if (!live) return;
+    patchTab<SqlTab>(tabId, { batch: { ...live, completed, activeIndex, script: { ...scriptState, steps: scriptState.steps.slice() } } });
+  };
   try {
     // 重跑释放旧游标，但保留已读取数据，直到首份新结果返回。
     await closeTabResultCursors(tabId);
+    /**
+     * 生产库：整批一次确认。
+     *
+     * 以前在循环里每条写语句问一次（500 条写 = 最多 500 次弹框，除了「10 分钟不再
+     * 提醒」没有任何出路）。现在开跑前问一次，列出前 5 条与总数。
+     */
+    if (connEnv === "prod") {
+      const writeIdx: number[] = [];
+      stmts.forEach((s, i) => { if (isWrite(s.text)) writeIdx.push(i); });
+      if (writeIdx.length > 0) {
+        const dangerous = dangerousStatements(stmts.map(s => s.text)).filter(item => !item.finding.advisory).length;
+        const ok = await confirmProdWrite(tabId, connId, stmts[writeIdx[0]].text, undefined, {
+          total: stmts.length,
+          writes: writeIdx.length,
+          dangerous,
+          samples: writeIdx.slice(0, 5).map(i => stmts[i].text),
+        });
+        if (!ok) {
+          appendOutput(tabId, [{ at: Date.now(), text: `已取消：生产库写语句未确认，${stmts.length} 条都没有执行`, tone: "info" }]);
+          outcome.stoppedByUser = true;
+          endBeforeExecution();
+          return outcome;
+        }
+      }
+    }
+    // 「回滚到脚本开始」靠保存点实现：只建一次，失败就退化成「只停止不回滚」。
+    let savepoint: string | null = null;
+    if (onError === "rollback" && stmts.length > 1) {
+      const name = `NC_SCRIPT_${task.id}`;
+      const mark = await execOne(tabId, `savepoint ${name}`, 0, undefined, false);
+      if (mark.kind === "error") {
+        appendOutput(tabId, [{ at: Date.now(), text: `无法建立保存点，出错时只停止、不回滚：${mark.error ?? "未知原因"}`, tone: "bad" }]);
+      } else {
+        savepoint = name;
+      }
+    }
     for (let i = 0; i < stmts.length; i++) {
-      if(stopRequested) {outcome.stoppedByUser=true;break;}
+      // 点了停止仍要把「引擎已经跑完、结果已预取回来」的那几条记进回执：
+      // 它们在数据库里已经生效，只因为停止就当没执行，回执会少算、事务状态也会骗人。
+      // 没结果的（引擎在下一条前收手了）才真正停下。
+      if (stopRequested) {
+        outcome.stoppedByUser = true;
+        if (!hasBuffered(execIds[i])) break;
+      }
       // 每条开始前重取标签：执行期间切连接 / 换槽 / 起了新执行，旧结果一律不再写回。
       if (!sameRun()) break;
+      // 分组执行：每 16 条一批先交给引擎，循环里再按 resultId 取用。省掉每条一次的
+      // IPC 与每条后面那次 `dbms_output.get_line`（那是一次完整往返，约 4ms）。
+      // 拿不到就回落到单条执行——预取是优化，不是正确性前提。
+      const chunkEnd = chunks.get(i);
+      if (chunkEnd !== undefined && !stopRequested) {
+        const cur = sqlTabOf(tabId);
+        startChunk(connId, cur?.slot, stmts.slice(i, chunkEnd).map((s, k) => ({ sql: s.text, resultId: execIds[i + k] })), {
+          maxRows: cur?.maxRows ?? tab.maxRows,
+          timeoutSec: cur?.timeoutSec ?? tab.timeoutSec,
+          onError: onError === "ignore" ? "continue" : "stop",
+        });
+        // 整批回来之前前端一直等着：把任务中心写成「这一批在跑」，别停在
+        // 「执行第 1 条」让人以为卡死。节流也从这里重新计时，避免立刻被下一行盖掉。
+        task.update({
+          phase: `批量执行第 ${i + 1}–${chunkEnd} / ${stmts.length} 条`,
+          progress: { done: i, total: stmts.length, unit: "条" },
+        });
+        lastProgress = performance.now();
+      }
       const s = stmts[i];
-      const batch = sqlTabOf(tabId)?.batch;
-      if (batch) patchTab<SqlTab>(tabId, { batch: { ...batch, activeIndex: i + 1 } });
+      activeIndex = i + 1;
+      if (scriptState) flushScript();
+      else { const b0 = sqlTabOf(tabId)?.batch; if (b0) patchTab<SqlTab>(tabId, { batch: { ...b0, activeIndex: i + 1 } }); }
       // 回放进度每条都推进；节流只作用于任务中心的 task.update，避免频繁改 store。
       opts.onProgress?.({ done: i, total: stmts.length, line: s.startLine, text: s.text });
-      if (isWrite(s.text) && !(await confirmProdWrite(tabId, connId, s.text))) {
-        if (!sameRun()) break;
-        appendOutput(tabId, [{ at: Date.now(), text: `第 ${i + 1} 条未执行：已取消`, tone: "info" }]);
+      // 生产库确认已在循环外做过一次（整批覆盖），这里不再逐条问。
+      if (stopRequested) {
         outcome.stoppedByUser = true;
-        break;
+        if (!hasBuffered(execIds[i])) break;
       }
-      if(stopRequested) {outcome.stoppedByUser=true;break;}
       const now = performance.now();
       if (now - lastProgress >= 125) {
         lastProgress = now;
@@ -554,8 +701,8 @@ export async function runStatements(
       try { r = opts.bindings?.[i]
         ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, opts.bindings[i], targetCurrent)
         : targetCurrent
-          ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, undefined, targetCurrent)
-          : await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats); }
+          ? await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, undefined, targetCurrent, prefetch ? execIds[i] : undefined)
+          : await execOne(tabId, s.text, i + 1, contexts[i], opts.collectStats, undefined, undefined, prefetch ? execIds[i] : undefined); }
       finally { inFlight = false; }
       // await 期间可能已经切连接：这条结果属于旧库，丢弃且不继续写回。
       if (!sameRun()) break;
@@ -563,8 +710,24 @@ export async function runStatements(
       r.startLine=s.startLine;
       if(r.cancelled) outcome.stoppedByUser = true;
       outcome.done = i + 1;
-      const current = sqlTabOf(tabId)!;
-      if (current.batch) patchTab<SqlTab>(tabId, { batch: { ...current.batch, completed: i + 1 } });
+      completed = i + 1;
+      // 逐条记账（全量保留，用户要求事后能找慢语句）：执行完立刻进账本，
+      // 失败的、慢的才能在跑的过程中就出现在回执里。
+      if (scriptState) {
+        scriptState.steps.push({
+          index: i + 1,
+          ms: r.ms ?? 0,
+          ok: r.kind !== "error",
+          ...(r.kind === "error" ? { error: (r.error ?? "执行失败").slice(0, ERROR_KEEP) } : {}),
+        });
+        if (r.kind === "error") scriptState.failed += 1;
+        else scriptState.ok += 1;
+        flushScript();
+      } else {
+        const b1 = sqlTabOf(tabId)?.batch;
+        if (b1) patchTab<SqlTab>(tabId, { batch: { ...b1, completed: i + 1 } });
+      }
+      if (r.kind !== "error" && stmtKind(s.text) === "dml") dmlDone += 1;
       if (r.kind !== "error" && stmtKind(s.text) === "ddl") ddl = true;
       if (r.kind !== "update" || stmts.length === 1) {
         const restoredPrevious = kept.length === 0 && (connectionInterrupted || r.cancelled);
@@ -580,13 +743,25 @@ export async function runStatements(
         const watchingOutput = selected === "output" && previousResults.length > 0;
         const view = selected === pendingId || firstResult && !watchingPin && !watchingOutput && !selected?.startsWith(`pending:${task.id}:`) ? r.id : selected;
         const pair = sqlTabOf(tabId)?.resultPair?.map(id => id === pendingId ? r.id : id) as [string, string] | undefined;
-        patchTab<SqlTab>(tabId, { results: [...kept], view, resultPair: pair });
+        // 脚本回执模式下**不切视图**：第一份查询结果回来就把人从回执页拽走，
+        // 后面几千条的执行进度就看不见了。要看结果从回执里点。
+        patchTab<SqlTab>(tabId, scriptState ? { results: [...kept] } : { results: [...kept], view, resultPair: pair });
         // 结果集**真的被新结果替换**了，这一刻才清「未写回改动」登记（用户此前已同意丢弃）。
         // 上面那条「首条就被取消/断连 ⇒ 把旧结果搬回来」的分支不清：旧网格还在，改动也还在。
         if (firstResult && !restoredPrevious) clearEditsForTab(tabId);
         // Keep the script's own references bounded too, not just the store snapshot.
         const retained = sqlTabOf(tabId)?.results;
         if (retained) kept.splice(0, kept.length, ...retained);
+      }
+      // 每 N 条提交：按「第几条」而不是「第几条成功」计数，否则一条失败会让后面
+      // 所有提交点整体错位。提交失败必须停——继续跑只会把更多改动堆进一个坏掉的事务。
+      if (r.kind !== "error" && commitEvery > 0 && completed % commitEvery === 0) {
+        const c = await execOne(tabId, "commit", 0, undefined, false);
+        if (c.kind === "error") {
+          appendOutput(tabId, [{ at: Date.now(), text: `第 ${completed} 条后自动提交失败：${c.error ?? "未知原因"}。已停止执行`, tone: "bad" }]);
+          outcome.stoppedByUser = true;
+          break;
+        }
       }
       if (r.kind === "error") {
         // PL/SQL 块的 `line N` 是相对这条语句的，加上起始行偏移才能落到编辑器真正的行
@@ -607,7 +782,26 @@ export async function runStatements(
             outcome.failColumn = exact.column + (exact.line === 1 ? s.startOffset - previousLine - 1 : 0);
           }
         }
-        if (r.cancelled || connectionInterrupted || !opts.ignoreErrors) break;
+        /**
+         * 「停止并回滚到脚本开始」：回滚到开跑前建的保存点。
+         *
+         * 只回滚**第一次**失败（回滚后就不再往下跑）。必须如实说明 DDL 撤不回来——
+         * Oracle 在执行 DDL 前已经隐式提交了，说「全部回滚」就是骗人。
+         */
+        if (savepoint && onError === "rollback" && !r.cancelled && !connectionInterrupted) {
+          const rb = await execOne(tabId, `rollback to savepoint ${savepoint}`, 0, undefined, false);
+          if (rb.kind === "error") {
+            appendOutput(tabId, [{ at: Date.now(), text: `回滚到脚本开始失败：${rb.error ?? "未知原因"}。已执行的改动仍在事务里，请在事务条手动回滚`, tone: "bad" }]);
+          } else {
+            outcome.rolledBack = dmlDone;
+            appendOutput(tabId, [{
+              at: Date.now(),
+              text: `已回滚到脚本开始：撤掉 ${dmlDone} 条 DML${ddl ? "；脚本里的 DDL 已隐式提交，撤不回来" : ""}`,
+              tone: "info",
+            }]);
+          }
+        }
+        if (r.cancelled || connectionInterrupted || onError !== "ignore") break;
       }
     }
   } catch(error) {
@@ -615,6 +809,8 @@ export async function runStatements(
     task.finish("failed",`执行中断；已执行 ${outcome.done} 条，返回数据库页核对`);
     throw error;
   } finally {
+    // 脚本收尾：别让下一趟捡到这一趟没消费完的预取结果
+    clearChunk();
     task.update({progress:{done:outcome.done,total:stmts.length}});
     task.finish(outcome.stoppedByUser ? "cancelled" : outcome.failures.length ? "failed" : "success",`已执行 ${outcome.done} / ${stmts.length} 条${outcome.failures.length ? `，失败 ${outcome.failures.length} 条` : ""}；写入状态以连接详情与提交/回滚按钮为准`);
     // 清的是「自己这一趟」：切了连接也要清（否则标签永久转圈），
@@ -622,7 +818,17 @@ export async function runStatements(
     if (sqlTabOf(tabId)?.run?.id === token.id) {
       const batch = sqlTabOf(tabId)?.batch;
       const activeView = sqlTabOf(tabId)?.view;
-      patchTab<SqlTab>(tabId, { run: undefined, batch: batch && { ...batch, activeIndex: null, status: outcome.stoppedByUser ? "stopped" : outcome.failures.length || interrupted ? "failed" : "done" }, ...(kept.length === 0 && !outcome.stoppedByUser ? { results: pinnedResults, view: pinnedResults.some(result => result.id === activeView) ? activeView : "output" } : {}) });
+      patchTab<SqlTab>(tabId, {
+        run: undefined,
+        batch: batch && {
+          ...batch, activeIndex: null,
+          status: outcome.stoppedByUser ? "stopped" : outcome.failures.length || interrupted ? "failed" : "done",
+          ...(scriptState ? { script: { ...scriptState, steps: scriptState.steps.slice(), endedAt: Date.now(), rolledBack: outcome.rolledBack } } : {}),
+        },
+        ...(kept.length === 0 && !outcome.stoppedByUser
+          ? { results: pinnedResults, ...(scriptState ? {} : { view: pinnedResults.some(result => result.id === activeView) ? activeView : "output" }) }
+          : {}),
+      });
     }
   }
   // 建表 / 改表之后侧栏与补全要跟上；DDL 缓存也要丢，否则再打开这张表看到的还是旧结构

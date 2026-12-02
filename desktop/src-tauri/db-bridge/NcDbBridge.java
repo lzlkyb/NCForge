@@ -147,7 +147,12 @@ public class NcDbBridge {
             "hello", "propList", "propCred", "connect", "connectProp", "exec", "execBound", "execBoundResult", "readOnly", "more", "closeResult", "commit",
             "rollback", "autocommit", "tables", "ncNames", "query", "columns", "indexes", "ddl",
             "explain", "sessions", "objects", "locate", "source", "schema", "schemas", "setSchema", "ping", "probe",
-            "disconnect", "quit", "cancel"));
+            "disconnect", "quit", "cancel",
+            // 🔴 dispatch 里能处理的命令**都要**在这里：这张表用来区分「新格式第二段是会话名」
+            // 还是「旧格式第二段就是命令」。漏一个，手工调试/旧格式发它就是「会话不存在」。
+            // 这 8 个是当时漏登记的（含分组执行），见 scripts/db-bridge-contract.test.mjs 的对账守卫。
+            "arguments", "execFull", "execFullBound", "execScript", "lobValue",
+            "schemaBatch", "txActive", "txStatus"));
 
     /**
      * 能直接拼进 `alter session set current_schema = …` 的名字。
@@ -279,6 +284,9 @@ public class NcDbBridge {
         if (s == null) {
             return false;
         }
+        // 先置位再取消：分组执行时循环在会话线程里，两条语句之间没有人看前端的
+        // `stopRequested`，只能靠这个标志让它在下一条之前收手。
+        s.abortBatch = true;
         Statement st = s.running;
         if (st == null) {
             return false;
@@ -315,6 +323,16 @@ public class NcDbBridge {
         Connection conn;
         /** 正在执行的那条语句，供 cancel 从别的线程调。 */
         volatile Statement running;
+        /**
+         * 分组执行中：这条语句后面先不取 `dbms_output`。
+         *
+         * `get_line` 是一次完整的数据库往返（实测约 4ms），而 DML / DDL / 普通查询
+         * 根本不会往输出缓冲里写东西（`put_line` 只能从 PL/SQL 调）。批次里攒着，
+         * 到「可能是 PL/SQL 的那条」之后、或这一批结束时再取一次。
+         */
+        volatile boolean deferOutput;
+        /** 分组执行中用户点了停止：批量循环在下一条之前自己收手（`cancel` 从别的线程置位）。 */
+        volatile boolean abortBatch;
 
         /** 上一次 exec 留下的游标：结果超过行上限时保留，供「加载更多」接着取。 */
         Statement cursorStmt;
@@ -437,6 +455,10 @@ public class NcDbBridge {
             } else if ("execBound".equals(cmd) || "execFullBound".equals(cmd)) {
                 ok(id, execParams(a.get(0), intArg(a,1,500), intArg(a,2,30), a.subList(3,a.size()),
                         false, "execFullBound".equals(cmd)));
+            } else if ("execScript".equals(cmd)) {
+                // 一批语句一次走完（分组执行）。参数：maxRows, timeout, collectStats,
+                // onError("stop"|"continue")，之后是 (sql, 结果标识) 成对。
+                ok(id, execScript(a));
             } else if ("readOnly".equals(cmd)) {
                 ok(id, setReadOnly(flag(a,0)));
             } else if ("more".equals(cmd)) {
@@ -810,6 +832,118 @@ public class NcDbBridge {
             }
             return "{\"readOnly\":" + readOnly + ",\"tx\":" + txJson() + "}";
         }
+        /**
+         * 一批语句一次走完（分组执行）。
+         *
+         * 省的是两条**每条语句都要付**的钱（同一台库实测）：桥往返约 0.3ms，
+         * 以及 `dbms_output.get_line` **约 4ms**——后者是一次完整往返，也是大头。
+         *
+         * 🔴 单条语句失败不让整个命令失败：前端要知道「跑到第几条」，只有拿到这一条的
+         * 结果对象才能定位。所以错误以 `{"kind":"error",…}` 混在 results 里，
+         * 由前端按自己的策略决定还要不要下一批。
+         *
+         * 输出不在每条里返回（`deferOutput` 全批开着），而是按「在哪条之后取到」分组
+         * 放在 `outputs` 里：`get_line` 取的是缓冲区现存内容，攒着取不会丢行，
+         * 只是归属挪到那一条上——前端按位置贴回去，「第几条打印了什么」照样对得上。
+         */
+        private String execScript(List<String> a) throws Exception {
+            requireConn();
+            int maxRows = intArg(a, 0, 500);
+            int timeout = intArg(a, 1, 30);
+            boolean collectStats = flag(a, 2);
+            boolean keepGoing = a.size() > 3 && "continue".equals(a.get(3));
+            // 上一批没消费掉的停止请求不能带进这一批
+            abortBatch = false;
+            deferOutput = true;
+            StringBuilder res = new StringBuilder("{\"results\":[");
+            StringBuilder outs = new StringBuilder("\"outputs\":[");
+            int done = 0;
+            int outCount = 0;
+            try {
+                for (int i = 4; i + 1 < a.size(); i += 2) {
+                    if (abortBatch) {
+                        break;
+                    }
+                    String sql = a.get(i);
+                    String rid = a.get(i + 1);
+                    boolean mayPrint = mayPrintOutput(sql);
+                    boolean fatal = false;
+                    boolean failed = false;
+                    if (done > 0) {
+                        res.append(',');
+                    }
+                    done++;
+                    try {
+                        res.append(execResult(sql, maxRows, timeout, collectStats, false, rid));
+                    } catch (SQLException e) {
+                        failed = true;
+                        fatal = connectionLost(e);
+                        if (fatal) {
+                            closeQuietly();
+                        }
+                        res.append("{\"kind\":\"error\",\"errorCode\":\"")
+                                .append(fatal ? "session-lost" : "sql")
+                                .append("\",\"error\":\"").append(esc(sqlMessage(e)))
+                                .append("\",\"output\":[],\"ms\":0}");
+                    }
+                    boolean last = i + 2 >= a.size();
+                    // 断线那条已经 closeQuietly 了：输出缓冲随会话一起没了，别再去取
+                    // （txJson 能处理空连接，dbmsOutput 的调用在这里省掉更干净）。
+                    if (!fatal && (mayPrint || last)) {
+                        String lines = dbmsOutput();
+                        if (!"[]".equals(lines)) {
+                            if (outCount++ > 0) {
+                                outs.append(',');
+                            }
+                            outs.append('[').append(done).append(',').append(lines).append(']');
+                        }
+                    }
+                    if (fatal || (failed && !keepGoing)) {
+                        break;
+                    }
+                }
+            } finally {
+                // 提前收手（停止 / 出错即停）时最后跑完的未必是计划里的最后一条，
+                // 循环里那个 `last` 判定就取不到输出，攒下的 `put_line` 行会被下一条
+                // 语句冒领。这里按「实际跑了几条」再兜一次；conn 已断时 dbmsOutput 回 "[]"。
+                if (done > 0 && done < (a.size() - 4) / 2) {
+                    String lines = dbmsOutput();
+                    if (!"[]".equals(lines)) {
+                        if (outCount++ > 0) {
+                            outs.append(',');
+                        }
+                        outs.append('[').append(done).append(',').append(lines).append(']');
+                    }
+                }
+                // 无论怎么退出都要复位：下一条普通 exec 还得照常取输出
+                deferOutput = false;
+            }
+            res.append("],");
+            outs.append("],");
+            return res.append(outs).append("\"executed\":").append(done)
+                    .append(",\"tx\":").append(txJson()).append('}').toString();
+        }
+
+        /**
+         * 这条语句有没有可能往 `dbms_output` 里写东西（决定要不要在它后面取一次）。
+         *
+         * `put_line` 只能从 PL/SQL 里调用，所以 DML / DDL / 普通查询后面那次 `get_line`
+         * 基本是白跑。判不准的一律当「可能」——多一次往返是小事，把用户打印的内容吞掉是事故。
+         * DDL 例外：`create procedure … put_line …` 只是把文本存进字典，执行时不打印。
+         */
+        static boolean mayPrintOutput(String sql) {
+            String head = leadingKeywords(sql);
+            if (PLSQL.matcher(head).find()) {
+                return true;
+            }
+            for (String ddl : new String[]{"create", "alter", "drop", "comment", "grant", "revoke", "truncate"}) {
+                if (head.startsWith(ddl)) {
+                    return false;
+                }
+            }
+            return head.contains("put_line") || sql.toLowerCase().contains("put_line");
+        }
+
         private String exec(String raw, int maxRows, int timeout, boolean collectStats, boolean fullLob) throws Exception {
             return execParams(raw,maxRows,timeout,null,collectStats,fullLob);
         }
@@ -969,7 +1103,7 @@ public class NcDbBridge {
                 // 必须在 dbmsOutput() 之前取快照：那段 get_line 循环也会产生逻辑读
                 long[] statAfter = statBefore == null ? null : statSnapshot();
                 return "{" + body + ",\"ms\":" + ms + ",\"stats\":" + statsJson(statBefore, statAfter)
-                        + ",\"output\":" + dbmsOutput() + ",\"tx\":" + txJson() + "}";
+                        + ",\"output\":" + (deferOutput ? "[]" : dbmsOutput()) + ",\"tx\":" + txJson() + "}";
             } finally {
                 running = null;
                 if (!keep && st != null) {
@@ -1407,6 +1541,12 @@ public class NcDbBridge {
 
         /** 取出 DBMS_OUTPUT 缓冲（没开或没有权限就是空数组）。 */
         private String dbmsOutput() {
+            // 断线时 `conn` 已被 closeQuietly 置空；这里再 prepareCall 会抛 NPE，
+            // 而本方法只 catch SQLException ⇒ 整条批量命令会被当成桥内部错误丢掉。
+            // 没有连接就没有输出可取，直接回空数组。
+            if (conn == null) {
+                return "[]";
+            }
             StringBuilder sb = new StringBuilder("[");
             CallableStatement cs = null;
             try {
@@ -1908,16 +2048,26 @@ public class NcDbBridge {
 
         private String indexes(String table) throws SQLException {
             requireConn();
+            // 表页把「打开时的 schema」固化在标签里：按它读，别信会话的 current_schema
+            // （切过 schema / 换过引擎后两者会不一致，读到的就是另一份同名表的索引）。
+            String[] qn = qualified(table);
+            String owner = qn[0];
+            String t = qn[1];
             // all_ind_columns 没有 owner 列，只有 index_owner / table_owner。
             String q = "select i.index_name, i.uniqueness, i.status, ic.column_name"
                     + " from all_indexes i join all_ind_columns ic"
                     + " on ic.index_owner = i.owner and ic.index_name = i.index_name"
-                    + " where i.owner = sys_context('userenv','current_schema')"
+                    + " where i.table_owner = "
+                    + (owner == null ? "sys_context('userenv','current_schema')" : "?")
                     + " and i.table_name = ? order by i.index_name, ic.column_position";
             PreparedStatement ps = conn.prepareStatement(q);
             Map<String, String[]> idx = new LinkedHashMap<String, String[]>();
             try {
-                ps.setString(1, table.toUpperCase());
+                int n = 1;
+                if (owner != null) {
+                    ps.setString(n++, owner);
+                }
+                ps.setString(n, t);
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {
                     String name = rs.getString(1);
@@ -1951,6 +2101,10 @@ public class NcDbBridge {
          *
          * `otype` 会被拼进 SQL（`dbms_metadata.get_ddl` 的类型是字面量、绑不进去），
          * 所以必须过 `OBJECT_TYPES` 白名单，认不出来的一律当表处理。
+         *
+         * 🔴 `schema.table` 必须拆开交给三参重载：整串当对象名传会 ORA-31603，而只靠
+         * 会话的 current_schema 更糟——切过 schema / 换过引擎之后会话里的默认 schema
+         * 可能已经不是表页记着的那个，读出来的 DDL 会指向另一份同名对象。
          */
         private String ddl(String table, String otype) throws SQLException {
             requireConn();
@@ -1964,22 +2118,87 @@ public class NcDbBridge {
             } finally {
                 st.close();
             }
-            String t = table.toUpperCase();
+            String[] qn = qualified(table);
+            String owner = qn[0];
+            String t = qn[1];
             String ty = otype == null ? null : otype.toUpperCase();
             // INDEX 仅用于索引页的定义查看，不扩展对象树清单。
             if (ty != null && (OBJECT_TYPES.contains(ty) || "INDEX".equals(ty))) {
                 // 对象 DDL 没有「依赖索引」那一段；拿到什么给什么
-                String d = metadata("select dbms_metadata.get_ddl('" + ty + "', ?) from dual", t);
+                String d = getDdl(ty, t, owner);
                 return "{\"ddl\":\"" + esc(d.trim()) + "\",\"type\":\"" + esc(ty) + "\"}";
             }
-            String main;
-            try {
-                main = metadata("select dbms_metadata.get_ddl('TABLE', ?) from dual", t);
-            } catch (SQLException e) {
-                main = metadata("select dbms_metadata.get_ddl('VIEW', ?) from dual", t);
-            }
-            String idx = indexDdl(t);
+            String main = tableOrViewDdl(t, owner);
+            String idx = indexDdl(t, owner);
             return "{\"ddl\":\"" + esc((main.trim() + "\n\n" + idx.trim()).trim()) + "\"}";
+        }
+
+        /**
+         * 表 / 视图 DDL：先按 `all_objects` 的真实类型调一次。
+         *
+         * 不能直接「TABLE 失败再试 VIEW」：类型写错时 Oracle 的报错文案会变成
+         * 「对象 X 属于类型 VIEW, 在方案 Y 中未找到」，把真正的原因（owner 传错）
+         * 整个盖住——真库实测一张 TABLE 会被告知「属于类型 VIEW」，用户只会更迷惑。
+         * 查不出类型（无权限 / 收回站对象）才退回逐个试，且**保留 TABLE 的报错**。
+         */
+        private String tableOrViewDdl(String name, String owner) throws SQLException {
+            String ty = objectTypeOf(name, owner);
+            if (ty != null) {
+                String kind = "VIEW".equals(ty) ? "VIEW"
+                        : ("MATERIALIZED VIEW".equals(ty) ? "MATERIALIZED_VIEW" : "TABLE");
+                return getDdl(kind, name, owner);
+            }
+            String first;
+            String firstState;
+            int firstCode;
+            try {
+                return getDdl("TABLE", name, owner);
+            } catch (SQLException e) {
+                first = e.getMessage();
+                firstState = e.getSQLState();
+                firstCode = e.getErrorCode();
+            }
+            try {
+                return getDdl("VIEW", name, owner);
+            } catch (SQLException ignore) {
+                // 把第一个（TABLE 的）错误原样抛回去：它带的是真实类型
+                throw new SQLException(first, firstState, firstCode);
+            }
+        }
+
+        /** `all_objects.object_type`；查不到（或查询本身失败）返回 null，交给回落。 */
+        private String objectTypeOf(String name, String owner) {
+            String q = owner == null
+                    ? "select object_type from all_objects"
+                    + " where owner = sys_context('userenv','current_schema') and object_name = ?"
+                    + " and object_type in ('TABLE','VIEW','MATERIALIZED VIEW')"
+                    : "select object_type from all_objects where owner = ? and object_name = ?"
+                    + " and object_type in ('TABLE','VIEW','MATERIALIZED VIEW')";
+            try {
+                PreparedStatement ps = conn.prepareStatement(q);
+                try {
+                    int i = 1;
+                    if (owner != null) {
+                        ps.setString(i++, owner);
+                    }
+                    ps.setString(i, name);
+                    ResultSet rs = ps.executeQuery();
+                    String s = rs.next() ? rs.getString(1) : null;
+                    rs.close();
+                    return s;
+                } finally {
+                    ps.close();
+                }
+            } catch (SQLException e) {
+                return null;
+            }
+        }
+
+        /** `dbms_metadata.get_ddl`：带 schema 用三参重载，不带沿用会话 current_schema。 */
+        private String getDdl(String type, String name, String owner) throws SQLException {
+            return owner == null
+                    ? metadata("select dbms_metadata.get_ddl('" + type + "', ?) from dual", name)
+                    : metadata2("select dbms_metadata.get_ddl('" + type + "', ?, ?) from dual", name, owner);
         }
 
         /** 本地拼一条索引需要的字典信息。 */
@@ -2003,25 +2222,31 @@ public class NcDbBridge {
          * （主 DDL 的 PRIMARY KEY 约束已经建了索引），整段复制执行会撞 ORA-00955。
          * 所以这里排除约束索引，只拼「能 100% 还原」的普通索引，其余回落 `get_ddl('INDEX')`。
          */
-        private String indexDdl(String table) throws SQLException {
+        private String indexDdl(String table, String tableOwner) throws SQLException {
+            // 表页固化的 schema 优先；没有才退回会话 current_schema（与 Rust index_ddl 同口径）
+            String ownerExpr = tableOwner == null ? "sys_context('userenv','current_schema')" : "?";
             // 约束索引必须单独查一次再做集合差：写成 `not exists` 会让 all_constraints
             // 这个字典视图按索引行反复展开，实测同一张表从 136ms 涨到 15.2 秒。
             String consSql = "select index_name from all_constraints"
-                    + " where owner = sys_context('userenv','current_schema')"
+                    + " where owner = " + ownerExpr
                     + " and table_name = ? and constraint_type in ('P','U')"
                     + " and index_name is not null";
             String sql = "select i.table_owner, i.index_name, i.uniqueness, i.index_type,"
                     + " i.partitioned, i.compression, ic.column_name, ic.descend"
                     + " from all_indexes i join all_ind_columns ic"
                     + " on ic.index_owner = i.owner and ic.index_name = i.index_name"
-                    + " where i.table_owner = sys_context('userenv','current_schema')"
+                    + " where i.table_owner = " + ownerExpr
                     + " and i.table_name = ? and i.generated = 'N'"
                     + " order by i.index_name, ic.column_position";
             String t = table.toUpperCase();
             Set<String> cons = new HashSet<String>();
             PreparedStatement cps = conn.prepareStatement(consSql);
             try {
-                cps.setString(1, t);
+                int n = 1;
+                if (tableOwner != null) {
+                    cps.setString(n++, tableOwner);
+                }
+                cps.setString(n, t);
                 ResultSet crs = cps.executeQuery();
                 while (crs.next()) {
                     String name = crs.getString(1);
@@ -2034,14 +2259,18 @@ public class NcDbBridge {
                 cps.close();
             }
             Map<String, IdxMeta> map = new LinkedHashMap<String, IdxMeta>();
-            String owner = "";
+            String idxOwner = "";
             PreparedStatement ps = conn.prepareStatement(sql);
             try {
-                ps.setString(1, t);
+                int n = 1;
+                if (tableOwner != null) {
+                    ps.setString(n++, tableOwner);
+                }
+                ps.setString(n, t);
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {
-                    if (owner.length() == 0) {
-                        owner = rs.getString(1);
+                    if (idxOwner.length() == 0) {
+                        idxOwner = rs.getString(1);
                     }
                     String name = rs.getString(2);
                     // 约束索引已在主 DDL 的 PRIMARY KEY ... USING INDEX 里建过，跳过
@@ -2073,19 +2302,20 @@ public class NcDbBridge {
                 ps.close();
             }
             StringBuilder out = new StringBuilder();
+            // 先按字典查到的 table_owner 建限定名；查不到行时退回表页记的 schema
+            String schema = idxOwner.length() > 0 ? idxOwner : (tableOwner == null ? "" : tableOwner);
             for (IdxMeta m : map.values()) {
                 if (!m.buildable || m.cols.isEmpty()) {
                     try {
-                        out.append(metadata("select dbms_metadata.get_ddl('INDEX', ?) from dual", m.name).trim())
-                                .append('\n');
+                        out.append(getDdl("INDEX", m.name, tableOwner).trim()).append('\n');
                     } catch (SQLException ignore) {
                         // 单条索引取不到就不出这一段
                     }
                     continue;
                 }
                 out.append("CREATE ").append(m.unique ? "UNIQUE " : "").append("INDEX \"")
-                        .append(owner).append("\".\"").append(m.name).append("\" ON \"")
-                        .append(owner).append("\".\"").append(t).append("\" (");
+                        .append(schema).append("\".\"").append(m.name).append("\" ON \"")
+                        .append(schema).append("\".\"").append(t).append("\" (");
                 for (int i = 0; i < m.cols.size(); i++) {
                     if (i > 0) {
                         out.append(", ");
@@ -2180,6 +2410,21 @@ public class NcDbBridge {
             PreparedStatement ps = conn.prepareStatement(q);
             try {
                 ps.setString(1, name);
+                ResultSet rs = ps.executeQuery();
+                String s = rs.next() ? clobText(rs.getClob(1), CLOB_MAX) : "";
+                rs.close();
+                return s == null ? "" : s;
+            } finally {
+                ps.close();
+            }
+        }
+
+        /** 同上，显式带 schema（`get_ddl(kind, ?name, ?schema)` 三参重载）。 */
+        private String metadata2(String q, String name, String owner) throws SQLException {
+            PreparedStatement ps = conn.prepareStatement(q);
+            try {
+                ps.setString(1, name);
+                ps.setString(2, owner);
                 ResultSet rs = ps.executeQuery();
                 String s = rs.next() ? clobText(rs.getClob(1), CLOB_MAX) : "";
                 rs.close();
