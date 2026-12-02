@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,4 +114,29 @@ describe("单选态菜单项", () => {
       { label: "打开", onSelect },
     ]} />));
     expect(container.querySelector(".wb-ctx-slot")).toBeNull();  });
+});
+
+describe("菜单动作名不被省略号吞掉", () => {
+  it("共用菜单按内容自适应，固定 208px 不能回来", () => {
+    const file = ["src/workspace.css", "desktop/src/workspace.css"]
+      .map(p => resolve(process.cwd(), p)).find(existsSync);
+    expect(file, "找不到 workspace.css").toBeTruthy();
+    const block = readFileSync(file!, "utf8").match(/\.wb-ctx\s*\{([\s\S]*?)\}/)?.[1];
+    expect(block, "找不到 .wb-ctx 规则块").toBeTruthy();
+    expect(block).toMatch(/\bwidth\s*:\s*max-content\b/);
+    expect(block).toMatch(/max-width\s*:\s*var\(--w-modal-xs\)/);
+    expect(block).toMatch(/min-width\s*:\s*min\(208px,\s*var\(--w-modal-xs\)\)/);
+    expect(block).not.toMatch(/\bwidth\s*:\s*208px\b/);
+  });
+
+  it("带 hint 的项把完整动作名与快捷键暴露给读屏和悬停", async () => {
+    await act(async () => root.render(<ContextMenu x={0} y={0} onClose={onClose} items={[
+      { label: "执行当前语句并采集统计", hint: "第 32 行", onSelect },
+      { label: "执行整个脚本", onSelect },
+    ]} />));
+    const [withHint, plain] = Array.from(document.querySelectorAll('[role="menuitem"]'));
+    expect(withHint.getAttribute("aria-label")).toBe("执行当前语句并采集统计");
+    expect(withHint.getAttribute("title")).toBe("执行当前语句并采集统计 · 第 32 行");
+    expect(plain.getAttribute("title")).toBe("执行整个脚本");
+  });
 });

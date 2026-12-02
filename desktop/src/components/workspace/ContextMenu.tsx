@@ -151,6 +151,7 @@ export function ContextMenu({
       {items.map((item, i) => (
         <div key={item.label}>
           {item.separator && i > 0 && <div className="wb-ctx-sep" />}
+          {/* label 被 ellipsis 截断时，title / aria-label 仍能给出完整动作名。 */}
           <button
             type="button"
             role="menuitem"
@@ -159,6 +160,8 @@ export function ContextMenu({
             // 勾选态：`aria-current` 在任何 role 上都合法，不用为了打勾把 role 改掉
             // （键盘导航靠 `[role="menuitem"]` 定位，改 role 会一并失配）。
             aria-current={item.checked ? "true" : undefined}
+            aria-label={item.label}
+            title={item.hint ? `${item.label} · ${item.hint}` : item.label}
             disabled={item.disabled}
             onClick={() => {
               closeAndRestoreFocus();

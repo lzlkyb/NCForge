@@ -326,8 +326,11 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
 .wb-ctx {
   position: fixed;
   z-index: 60;
-  width: 208px;
-  max-width: calc(100vw - 16px);
+  /* 宽度按最长项自适应：hint 不压缩，固定 208px 会把动作名挤成省略号。
+     上限取既有弹层档位（自带视口兜底），下限也跟着档位收缩，窄窗不溢出。 */
+  width: max-content;
+  min-width: min(208px, var(--w-modal-xs));
+  max-width: var(--w-modal-xs);
   overflow: auto;
   overscroll-behavior: contain;
   padding: 4px;
