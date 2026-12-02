@@ -29,12 +29,13 @@ describe("通用按单号查询模板", () => {
     const columns = { ...fields, sales_head: [{ name: "HEAD_ID" }] };
     const templates = conditionQueryTemplates("sales_head", names, columns, resolve(), true);
     expect(templates).toHaveLength(2);
-    expect(templates[0]).toMatchObject({ label: "销售单 · 关联查询 销售明细", insertText: expected.replace("a.vbillcode = ''", "$0"), pickField: true });
+    expect(templates[0]).toMatchObject({ label: "关联查询 · 销售明细", insertText: expected.replace("a.vbillcode = ''", "$0"), pickField: true });
     expect(templates[1].insertText).toBe("SELECT a.*\nFROM sales_head a\nWHERE $0;");
   });
   it("从 NC 引用生成任意名称和不同关联字段的主子表查询", () => {
     const templates = billQueryTemplates("sales_head", names, fields, resolve(), true);
-    expect(templates.map(t => t.label)).toEqual(["销售单 · 按单号关联 销售明细", "销售单 · 按单号查主表"]);
+    expect(templates.map(t => t.label)).toEqual(["按单号关联 · 销售明细", "按单号查主表"]);
+    expect(templates[0].hint).toContain("销售单 ↔ 销售明细");
     expect(templates[0].sql).toBe(expected);
     expect(templates[0].insertText).toBe(expected.replace("= ''", "= '$0'"));
     expect(templates[0].hint).toContain("NC类引用");

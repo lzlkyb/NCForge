@@ -2,6 +2,7 @@ import type { SqlLanguage } from "sql-formatter";
 import { sqlIdentifier } from "./sqlCompletionContext";
 import { snippetEscape, type SqlTemplate } from "./sqlTemplates";
 import type { SqlBusinessMetadata } from "./sqlBusiness";
+import { listDisplayName } from "./sqlAssistLabels";
 
 type Columns = Readonly<Partial<Record<string, readonly { name: string }[]>>>;
 export interface BillQueryTemplate extends SqlTemplate { sql: string; pickField?: boolean }
@@ -51,7 +52,8 @@ export function completeQueryTemplates(table: string, names: Readonly<Record<str
       || !relation.rootColumns.every((c, i) => usable(c) && usable(relation.otherColumns[i]) && has(root, c) && has(relation.table, relation.otherColumns[i]))) return [];
     const condition = (alias: string) => relation.rootColumns.map((c, i) => `${alias}.${relation.otherColumns[i]} = a.${c}`).join(` ${kw("AND")} `);
     const sql = `${kw("SELECT")} a.*, b.*\n${kw("FROM")} ${root} a\n${kw("LEFT JOIN")} ${relation.table} b\n    ${kw("ON")} ${condition("b")}\n${kw("WHERE EXISTS")} (\n    ${kw("SELECT")} 1\n    ${kw("FROM")} ${relation.table} x\n    ${kw("WHERE")} ${condition("x")}\n      ${kw("AND")} ()\n);`;
-    return [{ label: `${names[root] || root} · 按关联条件查完整结果 ${names[relation.table] || relation.table}`, hint: `${relation.source} · 在 x 中筛选，外层 b 保留全部关联行`,
+    const rootName = names[root] || root, otherName = names[relation.table] || relation.table;
+    return [{ label: `按关联条件查完整结果 · ${listDisplayName(otherName)}`, hint: `${relation.source} · ${rootName} ↔ ${otherName} · 在 x 中筛选，外层 b 保留全部关联行`,
       sql, pickField: true, insertText: snippetEscape(sql).replace(`      ${kw("AND")} ()`, `      ${kw("AND")} (x.$0)`) }];
   });
 }
@@ -72,9 +74,10 @@ function queryTemplates(table: string, names: Readonly<Record<string, string>>, 
     if (!relation.rootColumns.every((c, i) => has(root, c) && has(relation.table, relation.otherColumns[i]))) continue;
     const condition = relation.rootColumns.map((c, i) => `a.${c} = b.${relation.otherColumns[i]}`).join(` ${kw("AND")} `);
     const sql = `${kw("SELECT")} a.*, b.*\n${kw("FROM")} ${root} a\n${kw("LEFT JOIN")} ${relation.table} b\n    ${kw("ON")} ${condition}\n${where}`;
-    templates.push(finish(sql, `${name} · ${bill ? "按单号关联" : "关联查询"} ${names[relation.table] || relation.table}`, `${relation.source} · ${condition}`));
+    const otherName = names[relation.table] || relation.table;
+    templates.push(finish(sql, `${bill ? "按单号关联" : "关联查询"} · ${listDisplayName(otherName)}`, `${relation.source} · ${name} ↔ ${otherName} · ${condition}`));
   }
   const sql = `${kw("SELECT")} a.*\n${kw("FROM")} ${sqlIdentifier(root, dialect)} a\n${where}`;
-  templates.push(finish(sql, `${name} · ${bill ? "按单号查主表" : "主表条件查询"}`, bill ? "已确认单号字段 · 直接在引号中填单号" : "选择条件字段后填写查询值"));
+  templates.push(finish(sql, bill ? "按单号查主表" : "主表条件查询", `${name} · ${bill ? "已确认单号字段 · 直接在引号中填单号" : "选择条件字段后填写查询值"}`));
   return templates;
 }

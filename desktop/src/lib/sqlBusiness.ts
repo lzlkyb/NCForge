@@ -4,6 +4,7 @@ import { sqlReferenceKey, sqlWordKind } from "./sqlLex";
 import type { SqlLanguage } from "sql-formatter";
 import { snippetEscape } from "./sqlTemplates";
 import { sqlPredicates } from "./sqlPredicates";
+import { listDisplayName } from "./sqlAssistLabels";
 
 export interface SqlBusinessSource { table: string; alias?: string; aliasRef?: string; name?: string; nameRef?: string; schema?: string; tableRef?: string; quoted?: boolean; declaration?: number }
 export interface SqlBusinessColumn { name: string; type?: string }
@@ -183,7 +184,8 @@ export function sqlRelatedQueries(metadata: SqlBusinessMetadata, names: Record<s
     const name = (table: string) => names[table] || table;
     const insertText = `${kw("SELECT")} a.*, b.*\n${kw("FROM")} ${ident(root, dialect)} a\n${kw("JOIN")} ${ident(other, dialect)} b ${kw("ON")} ${condition.insertText};`;
     if (suggestions.some(item => item.insertText === insertText)) continue;
-    suggestions.push({ ...condition, label: `关联查询 · ${name(root)} + ${name(other)}`, insertText });
+    suggestions.push({ ...condition, label: `关联查询 · ${listDisplayName(name(other))}`,
+      documentation: `${name(root)} ↔ ${name(other)}\n${condition.documentation}`, insertText });
     if (suggestions.length === 5) break;
   }
   return suggestions;

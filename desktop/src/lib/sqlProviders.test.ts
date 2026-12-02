@@ -77,6 +77,20 @@ it("字段角色按真实表与外键方向识别，同等匹配优先键字段"
   const exact = (await complete(sql.replace("m.", "m.zp"), 11)).suggestions.sort((a, b) => a.sortText!.localeCompare(b.sortText!));
   expect(exact[0].insertText).toBe("zp");
 });
+it("字段提示中文名优先，点号后与单表不重复表名，多表别名不同于表名时才提示", async () => {
+  h.columns.mockImplementation(async () => [{ name: "VBILLCODE", full: "VARCHAR2(30)", zh: "应收发票号", pk: false }]);
+  const single = (await complete("SELECT  FROM bd_material", 7)).suggestions.find(s => s.insertText === "vbillcode")!;
+  expect(single.label).toMatchObject({ label: "vbillcode", description: "应收发票号 · VARCHAR2(30)" });
+  expect((single.label as { detail?: string }).detail).toBeUndefined();
+  expect(single.documentation).toMatchObject({ value: expect.stringContaining("VARCHAR2(30) · 应收发票号") });
+
+  // `m.` 之后列表已经锁定到一张表，逐行再写表名只会把中文名挤掉。
+  const scoped = (await complete("SELECT m. FROM bd_material m JOIN bd_project p ON 1=1", 9)).suggestions.find(s => s.insertText === "vbillcode")!;
+  expect(scoped.label).toMatchObject({ label: "vbillcode", description: "应收发票号 · VARCHAR2(30)" });
+
+  const multi = (await complete("select  from bd_material m join bd_project p on 1=1", 7)).suggestions.find(s => s.insertText === "m.vbillcode")!;
+  expect(multi.label).toMatchObject({ label: "m.vbillcode", description: "应收发票号 · bd_material · VARCHAR2(30)" });
+});
 it("schema限定读取完整身份，跨schema表列表不借用当前schema", async () => {
   const sql = "select a. from other.table1 a";
   await complete(sql, 9); expect(h.columns).toHaveBeenLastCalledWith("c", "other.table1");
@@ -312,10 +326,23 @@ it("表名补全提供有来源的关联查询，保留默认单表查询", asyn
   const items = (await complete("物料")).suggestions;
   expect(items).toContainEqual(expect.objectContaining({ preselect: true, insertText: "SELECT * FROM bd_material;$0" }));
   expect(items).toContainEqual(expect.objectContaining({
-    label: { label: "关联查询 · 物料 + 项目", description: "NC类引用" },
+    label: { label: "关联查询 · 项目", description: "NC类引用" },
     documentation: { value: expect.stringContaining("NC类引用 · ref1") },
     insertText: "SELECT a.*, b.*\nFROM bd_material a\nJOIN bd_project b ON b.material_id = a.id and b.org = a.org;",
   }));
+});
+it("表名提示只显示主名，完整中文名留在文档", async () => {
+  const full = "物料基础档案主数据（含多组织扩展字段、辅助属性与默认值配置）";
+  h.runtime.ncNames = { ...h.runtime.ncNames, bd_material: full };
+  try {
+    const item = (await complete("select * from bd_mat")).suggestions.find(s => s.insertText === "bd_material")!;
+    const label = item.label as { description?: string };
+    expect(label.description).toContain("物料基础档案主数据");
+    expect(label.description).not.toContain("含多组织");
+    expect(item.documentation).toMatchObject({ value: expect.stringContaining(full) });
+  } finally {
+    h.runtime.ncNames = { ...h.runtime.ncNames, bd_material: "物料" };
+  }
 });
 it("已经在 from 后面时不出模板，只给表名", async () => {
   expect((await complete("select * from bd_mat")).suggestions.map(s => s.insertText)).toEqual(["bd_material"]);
@@ -349,9 +376,9 @@ async function billSchema(check: () => Promise<void>, root = "po_order", body = 
 it("依据 NC 类引用提供采购主子表模板，插入空引号落点", async () => {
   await billSchema(async () => {
     const items = (await complete("po_order")).suggestions;
-    const bill = items.find(s => typeof s.label !== "string" && s.label.label === "采购订单 · 按单号关联 采购订单子表")!;
+    const bill = items.find(s => typeof s.label !== "string" && s.label.label === "按单号关联 · 采购订单子表")!;
     expect(bill).toMatchObject({ insertText: "SELECT a.*, b.*\nFROM po_order a\nLEFT JOIN po_order_b b\n    ON a.pk_order = b.pk_order\nWHERE a.vbillcode = '$0';", insertTextRules: 4, filterText: "po_order",
-      label: { description: "NC类引用" }, documentation: { value: expect.stringContaining("NC类引用 · body_head · a.pk_order = b.pk_order") },
+      label: { description: "NC类引用" }, documentation: { value: expect.stringContaining("NC类引用 · body_head · 采购订单 ↔ 采购订单子表 · a.pk_order = b.pk_order") },
       ncforgePreview: { text: expect.stringMatching(/LEFT JOIN po_order_b[\s\S]*WHERE a\.vbillcode = '';$/) } });
     expect(h.columns.mock.calls.map(call => call[1])).toEqual(["po_order", "po_order_b"]);
     expect(items.map(s => s.insertText)).toContain("SELECT * FROM po_order;$0");
@@ -427,7 +454,7 @@ it("多个子表分别列出带表名的候选", async () => {
     const bills = (await complete("po_order")).suggestions.filter(s => s.insertText.includes("LEFT JOIN") && s.insertText.includes("vbillcode"));
     expect(bills).toHaveLength(2);
     expect(bills.every(s => s.insertText.split("LEFT JOIN").length === 2)).toBe(true);
-    expect(bills.map(s => s.label)).toContainEqual(expect.objectContaining({ label: "采购订单 · 按单号关联 tax_rows" }));
+    expect(bills.map(s => s.label)).toContainEqual(expect.objectContaining({ label: "按单号关联 · tax_rows" }));
   });
 });
 

@@ -80,7 +80,8 @@ test("three phase SQL assistance: real Monaco completion, keyboard, learning, bu
     rows = await suggest(four,7); assert.ok((await rows.allInnerTexts()).some(s=>s.includes('c.code'))); passed.push('Fourth source fields are discoverable');
     const where = 'select * from bd_material m where m.';
     rows = await suggest(where); assert.ok((await rows.allInnerTexts()).some(s=>s.includes('code'))); assert.ok(!(await rows.allInnerTexts()).some(s=>s.includes('bd_project'))); passed.push('Alias suggestions stay within source');
-    rows = await suggest('select * from bd_material m where m.编码'); await page.keyboard.press('Tab'); assert.equal(await editorState(),'select * from bd_material m where m.code'); passed.push('Chinese field descriptions insert scoped physical fields');
+    // 8f2ba57 起字段首选是「字段 + 空格」，方便接着写运算符；这里按当前键盘契约断言。
+    rows = await suggest('select * from bd_material m where m.编码'); await page.keyboard.press('Tab'); assert.equal(await editorState(),'select * from bd_material m where m.code '); passed.push('Chinese field descriptions insert scoped physical fields');
     rows = await suggest('select * from bd_order o join bd_material m on ');
     await accept(rows,'外键');
     assert.match(await editorState(),/o\.PK_MATERIAL = m\.PK_MATERIAL/); passed.push('FK candidate inserts verified relationship with current aliases');
@@ -129,6 +130,17 @@ test("three phase SQL assistance: real Monaco completion, keyboard, learning, bu
     await page.setViewportSize({width:860,height:650}); await page.evaluate(async()=>{const{applyTheme}=await import('/src/lib/theme.ts');applyTheme('dark');});
     await suggest('select * from 物料'); await page.screenshot({path:fileURLToPath(new URL('深色窄窗提示.png',artifacts))});
     assert.ok((await page.locator('.suggest-widget.visible').boundingBox()).width<=860); passed.push('Dark and narrow completion remains visible');
+    // 窄窗先收起预览列，列表独占宽度；悬停“→ 预览”或按 ← 再开合。
+    await page.setViewportSize({width:700,height:650});
+    await suggest('bd_order');
+    const narrowWidget = page.locator('.suggest-widget.visible');
+    assert.equal(await narrowWidget.getAttribute('data-sql-preview-collapsed'), '');
+    await narrowWidget.locator('.dbx-sql-preview-toggle').hover();
+    await page.waitForFunction(() => !document.querySelector('.suggest-widget.visible')?.hasAttribute('data-sql-preview-collapsed'));
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.querySelector('.suggest-widget.visible')?.hasAttribute('data-sql-preview-collapsed'));
+    passed.push('Narrow completion folds preview, hover and ← toggle it');
+    await page.keyboard.press('Escape');
     assert.deepEqual(errors,[]);
     await writeFile(new URL('browser-checks.json',artifacts),JSON.stringify({passed,perf,errors},null,2));
   } catch(error) { const state=await page.evaluate(async()=>{const{monaco}=await import('/src/lib/monacoSetup.ts');const{getDb}=await import('/src/lib/dbStore.ts');const{provideSqlAssist}=await import('/src/lib/sqlAssistProvider.ts');const e=monaco.editor.getEditors().find(e=>e.getContainerDomNode().closest('.dbx-editor'));return{editors:monaco.editor.getEditors().map(e=>({id:e.getId(),parent:e.getContainerDomNode().parentElement?.className})),active:getDb().active,rt:getDb().rt.c,direct:e?await provideSqlAssist(e.getModel(),e.getPosition(),{},{isCancellationRequested:false}).catch(error=>({error:String(error)})):null,body:document.body.innerText};}); await page.screenshot({path:fileURLToPath(new URL('failure.png',artifacts))}); await writeFile(new URL('failure.json',artifacts),JSON.stringify({error:String(error),errors,passed,state},null,2)); throw error; }

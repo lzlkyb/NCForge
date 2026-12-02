@@ -4,6 +4,7 @@ import type { SqlBusinessMetadata, SqlBusinessRelation } from "./sqlBusiness";
 import { isSqlName, scanSql, sqlName, sqlWordKind, type SqlToken } from "./sqlLex";
 import { analyzeSql, resolveSqlQualifier, type SqlSource } from "./sqlScope";
 import { isPlsql, splitStatements } from "./sqlSplit";
+import { listDisplayName } from "./sqlAssistLabels";
 
 export interface SqlQueryCheckContext {
   tables: readonly string[];
@@ -132,11 +133,12 @@ export function buildBillRelationChecks(root: string, relations: readonly BillQu
     const pairs = r.rootColumns.map((c, i) => `b.${r.otherColumns[i]} = a.${c}`).join(` ${kw("AND")} `);
     if (seen.has(`${r.other.table}:${pairs}`)) continue;
     seen.add(`${r.other.table}:${pairs}`);
-    const rootName = display(r.root.table, context), otherName = display(r.other.table, context);
-    out.push({ label: `${rootName} · 没有关联行 ${otherName}（全表）`, hint: `${r.source} · 全表检查主表没有任何匹配关联行的记录`, scope: "whole-table", kind: "missing-related", root: r.root.table, related: r.other.table,
+    const rootFull = display(r.root.table, context), otherFull = display(r.other.table, context);
+    const rootName = listDisplayName(rootFull), otherName = listDisplayName(otherFull);
+    out.push({ label: `${rootName} · 没有关联行 ${otherName}（全表）`, hint: `${r.source} · ${rootFull} ↔ ${otherFull} · 全表检查主表没有任何匹配关联行的记录`, scope: "whole-table", kind: "missing-related", root: r.root.table, related: r.other.table,
       sql: `${kw("SELECT")} a.*\n${kw("FROM")} ${r.root.table} a\n${kw("WHERE NOT EXISTS")} (\n    ${kw("SELECT")} 1\n    ${kw("FROM")} ${r.other.table} b\n    ${kw("WHERE")} ${pairs}\n);` });
     const notNull = r.otherColumns.map(c => `b.${c} ${kw("IS NOT NULL")}`).join(` ${kw("AND")} `);
-    out.push({ label: `${otherName} · 找不到 ${rootName}（全表，关联键非 NULL）`, hint: `${r.source} · 全表检查关联记录；排除任一关联键为 NULL 的行`, scope: "whole-table", kind: "orphan-related", root: r.root.table, related: r.other.table,
+    out.push({ label: `${otherName} · 找不到 ${rootName}（全表，关联键非 NULL）`, hint: `${r.source} · ${otherFull} ↔ ${rootFull} · 全表检查关联记录；排除任一关联键为 NULL 的行`, scope: "whole-table", kind: "orphan-related", root: r.root.table, related: r.other.table,
       sql: `${kw("SELECT")} b.*\n${kw("FROM")} ${r.other.table} b\n${kw("WHERE")} ${notNull}\n  ${kw("AND NOT EXISTS")} (\n    ${kw("SELECT")} 1\n    ${kw("FROM")} ${r.root.table} a\n    ${kw("WHERE")} ${pairs}\n);` });
   }
   return out;
@@ -146,7 +148,8 @@ export function buildDuplicateCombinationCheck(sql: string, start: number, end: 
   const { selection, table, fields } = selectedActual(sql, start, end, context), kw = keyword(context);
   if (fields.some(c => !groupableType(physicalType(c)))) throw new Error("重复组合检查只支持已确认可分组的 Oracle 字符、数值、DATE 或 TIMESTAMP 字段；大对象、二进制、对象或未知类型暂不支持");
   const refs = fields.map(c => `a.${c.name}`).join(", "), count = uniqueAlias("DUPLICATE_COUNT", new Set(fields.map(c => c.name)));
-  return { label: `${display(table.table, context)} · 检查字段组合重复（全表）`, hint: `全表按 ${fields.map(c => c.name).join(" + ")} 分组；原 SELECT 的 WHERE 条件不带入`,
+  const full = display(table.table, context);
+  return { label: `${listDisplayName(full)} · 检查字段组合重复（全表）`, hint: `${full} · 全表按 ${fields.map(c => c.name).join(" + ")} 分组；原 SELECT 的 WHERE 条件不带入`,
     scope: "whole-table", kind: "duplicate-combination", root: table.table, hadWhere: selection.hadWhere,
     sql: `${kw("SELECT")} ${refs}, ${kw("COUNT")}(*) ${kw("AS")} ${count}\n${kw("FROM")} ${table.table} a\n${kw("GROUP BY")} ${refs}\n${kw("HAVING COUNT")}(*) > 1;` };
 }
@@ -169,8 +172,9 @@ function summaryTemplate(r: VerifiedRelation, fields: readonly ColumnInfo[], con
   const count = uniqueAlias("DETAIL_COUNT", occupied), sums = fields.map(c => uniqueAlias(`SUM_${c.name}`, occupied));
   const metrics = [count, ...sums], inner = [`${kw("COUNT")}(*) ${kw("AS")} ${count}`, ...fields.map((c, i) => `${kw("SUM")}(c.${c.name}) ${kw("AS")} ${sums[i]}`)];
   const group = r.otherColumns.map(c => `c.${c}`).join(", "), pairs = r.rootColumns.map((c, i) => `d.${r.otherColumns[i]} = p.${c}`).join(` ${kw("AND")} `);
-  const label = `${display(r.root.table, context)} · ${fields.length ? "汇总明细" : "明细行数"} ${display(r.other.table, context)}（全表）`;
-  return { label, hint: `${r.source} · 完整主键 ${r.rootColumns.join(" + ")}；明细先聚合，每张主表一行，无明细为 0；原 WHERE 条件不带入`,
+  const rootFull = display(r.root.table, context), otherFull = display(r.other.table, context);
+  const label = `${listDisplayName(rootFull)} · ${fields.length ? "汇总明细" : "明细行数"} ${listDisplayName(otherFull)}（全表）`;
+  return { label, hint: `${r.source} · ${rootFull} ↔ ${otherFull} · 完整主键 ${r.rootColumns.join(" + ")}；明细先聚合，每张主表一行，无明细为 0；原 WHERE 条件不带入`,
     scope: "whole-table", kind: fields.length ? "detail-summary" : "detail-count", root: r.root.table, related: r.other.table, hadWhere,
     sql: `${kw("SELECT")} p.*,\n       ${metrics.map(c => `${kw("NVL")}(d.${c}, 0) ${kw("AS")} ${c}`).join(",\n       ")}\n${kw("FROM")} ${r.root.table} p\n${kw("LEFT JOIN")} (\n    ${kw("SELECT")} ${group},\n           ${inner.join(",\n           ")}\n    ${kw("FROM")} ${r.other.table} c\n    ${kw("GROUP BY")} ${group}\n) d\n    ${kw("ON")} ${pairs};` };
 }

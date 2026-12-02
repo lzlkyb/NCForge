@@ -2,6 +2,7 @@ import { monaco } from "./monacoSetup";
 import { connOf, rtOf, sqlColumnEpoch, sqlTabOf } from "./dbStore";
 import { tableListOf } from "./sqlTableList";
 import { sqlAssistColumns as readAssistColumns, sqlFieldIdentifiers } from "./sqlAssistColumns";
+import { columnCompletionLabel, columnTableHint, joinLabelParts, listDisplayName } from "./sqlAssistLabels";
 import { connectionKey } from "./dbResultContext";
 import { tabIdOfModel } from "./sqlModels";
 import { dialectOfSqlModel, sqlAnalysisOf } from "./monacoSql";
@@ -153,7 +154,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
       if (shadowed.has(sqlReferenceKey(name, insertText, dialect))) return [];
       const key = sqlUsageKey(insertText), favorite = favorites.size > 0 && favorites.has(favoriteKey(connId, "table", t.name));
       const why = favorite ? "已收藏" : reason(key);
-      return [mark("table", { label: { label: name, description: sqlTableDescription({ zh, view: t.kind === "VIEW", why, connId, scope, prefix, name, available: tableNames }) }, kind: t.kind === "VIEW" ? K.Interface : K.Struct,
+      return [mark("table", { label: { label: name, description: sqlTableDescription({ zh: listDisplayName(zh), view: t.kind === "VIEW", why, connId, scope, prefix, name, available: tableNames }) }, kind: t.kind === "VIEW" ? K.Interface : K.Struct,
         insertText, filterText: filter(name), range, sortText: sqlAssistSort(quality, 4, name, scope, key, false, favorite), command: command(key, false, "table"),
         documentation: { value: `${schema ? schema + "." : ""}${name}${zh ? "\n\n" + zh : ""}${why ? "\n\n推荐依据：" + why : ""}` } })];
     });
@@ -265,7 +266,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
       kind: K.Snippet, filterText: filter(name), range, sortText: `${head}~9${i}`,
       insertText: next ? item.insertText.slice(0, -1) : item.insertText,
       ncforgePreview: { title: "相关查询", icon: "history", text: next ? item.insertText.slice(0, -1) : item.insertText, note: item.source, current: metadataCurrent },
-      documentation: { value: `${item.label}\n\n${item.source}\n\n\`\`\`sql\n${item.insertText}\n\`\`\`` },
+      documentation: { value: `${item.documentation}\n\n来源：${item.source}\n\n\`\`\`sql\n${item.insertText}\n\`\`\`` },
     })))];
   };
   /** 光标前词精确命中的表；半截前缀、或必须加引号才成立的标识符返回空。 */
@@ -486,7 +487,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
     await early(Promise.all(tables.filter(table => !peekSqlBusinessMetadata(connId, scope, table))
       .map(table => readSqlBusinessMetadata(connId, scope, table, metadataCurrent))), null, Math.min(waitBudget, 100));
   };
-  const fromColumns = (source: SqlSource, cols: ColumnInfo[], qualified: boolean): Item[] => {
+  const fromColumns = (source: SqlSource, cols: ColumnInfo[], qualified: boolean, showTable = true): Item[] => {
     const table = relationTable(source);
     const meta = table && connId && scope ? peekSqlBusinessMetadata(connId, scope, table) : null;
     const byColumn = new Map<string, { foreign: boolean; details: string[] }>();
@@ -515,7 +516,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
       const key = source.table ? sqlUsageKey(objectKey(source), name, ctx.clause) : undefined, why = key ? reason(key) : "";
       const relation = byColumn.get(c.name), foreign = !!relation?.foreign;
       const details = [...(c.pk ? [primaryDetail] : []), ...(relation?.details ?? [])];
-      const base: Item = mark("column", { label: { label: qualified ? `${source.alias ?? source.name}.${name}` : name, detail: ` ${c.full}`, description: [c.zh, source.tableRef || source.name, why].filter(Boolean).join(" · ") }, kind: K.Field,
+      const base: Item = mark("column", { label: columnCompletionLabel({ name, zh: c.zh, full: c.full, qualifier: qualified ? source.alias ?? source.name : undefined, alias: source.alias, table: source.table, showTable }), kind: K.Field,
         ncforgeColumnKeys: c.pk || foreign ? { primary: !!c.pk, foreign, detail: details.join("\n") } : undefined,
         insertText, filterText: filter(name), range, sortText: sqlAssistSort(quality, c.pk ? 0 : foreign ? 1 : 2, insertText, scope, key, ctx.assigned.includes(name)), command: key ? command(key, false, "column") : undefined,
         documentation: { value: [`${source.tableRef ?? source.name}.${name}`, `${c.full}${c.zh ? " · " + c.zh : ""}`, ...details, why].filter(Boolean).join("\n\n") } });
@@ -526,7 +527,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
       const exact = !!prefix && (prefix.toLowerCase() === name.toLowerCase() || prefix === c.zh);
       const selected = options.filter(p => (exact || p.operator === "=") && (!predicate.negated || p.operator !== "RANGE" && !p.operator.startsWith("TIME_")));
       const items = selected.map((p, i): Item => mark(p.operator.startsWith("TIME_") ? "time" : "predicate", { ...base, command: undefined, kind: K.Snippet, ncforgeColumnKeys: undefined,
-        label: { label: `${qualified ? q + "." : ""}${name} · ${p.label}`, description: [c.zh, source.tableRef || source.name, p.hint].filter(Boolean).join(" · ") },
+        label: { label: `${qualified ? q + "." : ""}${name} · ${p.label}`, description: joinLabelParts(c.zh, showTable ? columnTableHint(source.alias, source.table) : "", p.hint) },
         insertText: p.insertText.slice(snippetEscape(conditionPrefix).length), insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
         sortText: `${base.sortText}~${String(i).padStart(2, "0")}`, documentation: { value: `${source.tableRef ?? source.name}.${name}\n\n${p.hint}\n\n${p.label} · ${c.full}` },
         ncforgePreview: { title: "条件模板", icon: p.operator.startsWith("TIME_") ? "history" : "filter", note: p.hint,
@@ -592,7 +593,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
     const [columns] = source?.table ? await Promise.all([
       early(readColumns(source), null, waitBudget), !prefix || context?.triggerKind === monaco.languages.CompletionTriggerKind.Invoke ? warmColumnRelations([source]) : undefined,
     ]) : [];
-    const suggestions = !source ? [] : columns === null ? [loadingItem] : columns ? [...fromColumns(source, columns, false), ...await archives(source, columns)] : derived(source, false);
+    const suggestions = !source ? [] : columns === null ? [loadingItem] : columns ? [...fromColumns(source, columns, false, false), ...await archives(source, columns)] : derived(source, false);
     return { suggestions: stale() ? [] : suggestions.length ? suggestions : connectionNotice(), incomplete: true };
   }
   const businessItem = (s: BusinessSuggestion, source: string, targetRange = range): Item => mark(source, { label: { label: s.label, detail: ctx.clause === "on" && ctx.kind !== "value" ? `  ${s.insertText}` : undefined, description: s.reason }, kind: K.Snippet, insertText: s.insertText, range: targetRange,
@@ -622,7 +623,7 @@ async function provideSqlAssistInner(model: monaco.editor.ITextModel, position: 
     !prefix && context?.triggerKind === monaco.languages.CompletionTriggerKind.Invoke ? warmColumnRelations(visible) : undefined,
   ]);
   if (stale()) return { suggestions: [] };
-  const cols = visible.flatMap(s => s.table ? fromColumns(s, loaded.get(s) ?? [], sources.length > 1) : derived(s, sources.length > 1));
+  const cols = visible.flatMap(s => s.table ? fromColumns(s, loaded.get(s) ?? [], sources.length > 1, sources.length > 1) : derived(s, sources.length > 1));
   const archiveItems = (await Promise.all(visible.slice(0, 4).map(s => archives(s, loaded.get(s) ?? [])))).flat();
   const aliases: Item[] = visible.filter(s => match(s.alias ?? s.name) < 9).map(s => mark("alias", { label: { label: s.alias ?? s.name, description: `来源 ${s.tableRef ?? "查询输出"} · 输入 . 查看字段` }, kind: K.Variable, insertText: qualifierText(s), filterText: filter(s.alias ?? s.name), range, sortText: sqlAssistSort(match(s.alias ?? s.name), 3, s.name) }));
   // 无前缀（Ctrl+空格）时函数按子句收窄，否则 58 个函数会把字段和表名挤出可见区；

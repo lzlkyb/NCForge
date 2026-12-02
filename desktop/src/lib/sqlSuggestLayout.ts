@@ -73,8 +73,26 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
   footer.classList.add("dbx-sql-suggest-keys");
   node.prepend(top);
   node.append(panel, footer);
+  const previewHint = doc.createElement("span"), previewCap = doc.createElement("kbd"), previewVerb = doc.createElement("span");
+  previewCap.textContent = "→";
+  previewVerb.textContent = "预览";
+  previewHint.className = "dbx-sql-preview-toggle";
+  previewHint.append(previewCap, previewVerb);
+  previewHint.hidden = true;
+  footer.append(previewHint);
+  const togglePreview = (expand: boolean) => {
+    if (!isSplit()) return;
+    previewExpanded = expand;
+    widget._layout(widget.element.size);
+  };
+  previewHint.addEventListener("click", () => togglePreview(node.hasAttribute("data-sql-preview-collapsed")));
+  previewHint.addEventListener("pointerenter", () => {
+    if (node.hasAttribute("data-sql-preview-collapsed")) togglePreview(true);
+  });
   let active: SqlAssistPreview | undefined;
   let split = false;
+  // Narrow windows collapse the preview column; → reopens it on demand.
+  let previewExpanded = false;
   const isSplit = () => split && !node.classList.contains("message");
   const setPreview = (completion?: SqlCompletionItem) => {
     const preview = completion?.ncforgePreview;
@@ -118,8 +136,12 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     const icon = ncforgePreview?.icon ?? (keys ? keys.primary ? "key" : "ncforge-column-foreign" : undefined);
     if (icon) data.iconContainer.className = `suggest-icon codicon codicon-${icon}`;
     data.root.toggleAttribute("data-sql-key-column", !!keys);
+    // The row may ellipsize its right column; hover keeps the full wording reachable.
+    const fullText = typeof label === "string" ? label : [label.label, label.detail?.trim(), label.description].filter(Boolean).join(" · ");
+    data.root.title = fullText;
     if (!keys) {
       data.keyBadges?.group.remove();
+      data.root.setAttribute("aria-label", fullText);
       return;
     }
     if (keys.primary && keys.foreign) data.root.dataset.sqlKeyColumn = "both";
@@ -202,6 +224,26 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     node.style.setProperty("--sql-suggest-line-height", `${lineHeight}px`);
     const fallback = size ?? widget.getLayoutInfo().defaultSize;
     const available = Math.max(1, node.ownerDocument.body.clientWidth - 32);
+    // Folders of suggestions that print a right column; keyword-only rows stay narrow.
+    // Large table catalogs skip measurement: widths are driven by the visible head anyway.
+    const measuredKind = (kind: monaco.languages.CompletionItemKind, count: number) =>
+      kind === monaco.languages.CompletionItemKind.Field
+      || kind === monaco.languages.CompletionItemKind.Snippet
+      || kind === monaco.languages.CompletionItemKind.Function
+      || kind === monaco.languages.CompletionItemKind.Event
+      || ((kind === monaco.languages.CompletionItemKind.Struct || kind === monaco.languages.CompletionItemKind.Interface) && count <= 500);
+    const fieldRoom = (item: { textLabel: string; completion: SqlCompletionItem }) => {
+      const label = item.completion.label;
+      const text = typeof label === "string"
+        ? item.textLabel
+        : [label.label, label.detail, label.description].filter(Boolean).join("   ");
+      const keys = item.completion.ncforgeColumnKeys;
+      const badgeRoom = keys ? (keys.primary && keys.foreign ? 80 : 52) : 0;
+      return Math.ceil(canvas!.measureText(text).width + Math.max(0, font.letterSpacing) * text.length) + lineHeight + 44 + badgeRoom;
+    };
+    if (canvas) {
+      canvas.font = `bold ${fontSize}px ${font.fontFamily}`;
+    }
     if (isSplit()) {
       // Monaco also calls getLayoutInfo from its render pass. Reading a
       // scrolled editor position there would recursively enter that pass.
@@ -216,19 +258,57 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
       }
       const { statusBarHeight, itemHeight, borderHeight } = widget.getLayoutInfo();
       const content = Math.min(widget._list.contentHeight, Math.max(itemHeight, splitBodyHeight()));
-      layout.call(widget, { width: Math.min(660, available), height: statusBarHeight + Math.max(itemHeight, content) + borderHeight });
+      // The list pane is capped at 286px by CSS. Grow it (and the widget) when field
+      // rows need it, otherwise the Chinese name is truncated next to the preview.
+      let listWidth = 286;
+      if (canvas) for (const item of items) {
+        const kind = item.completion.kind;
+        if (!measuredKind(kind, items.length)) continue;
+        listWidth = Math.max(listWidth, Math.min(560, fieldRoom(item)));
+      }
+      const previewMin = 280;
+      const narrow = listWidth + previewMin > available;
+      if (!narrow) previewExpanded = false;
+      const collapsed = narrow && !previewExpanded;
+      node.toggleAttribute("data-sql-preview-collapsed", collapsed);
+      previewHint.hidden = !narrow;
+      previewCap.textContent = collapsed ? "→" : "←";
+      previewVerb.textContent = collapsed ? "预览" : "收起";
+      const height = statusBarHeight + Math.max(itemHeight, content) + borderHeight;
+      if (collapsed) {
+        // Do not squeeze the list to keep a preview nobody asked for; → brings it back.
+        node.style.removeProperty("--sql-action-list-width");
+        layout.call(widget, { width: Math.min(available, Math.max(320, listWidth)), height });
+      } else {
+        const total = Math.min(available, Math.max(660, listWidth + previewMin));
+        if (total - listWidth < previewMin) listWidth = Math.max(220, total - previewMin);
+        if (listWidth > 286) node.style.setProperty("--sql-action-list-width", `${Math.round(listWidth)}px`);
+        else node.style.removeProperty("--sql-action-list-width");
+        layout.call(widget, { width: total, height });
+      }
       if (listNode.clientWidth > 0) widget._list.layout(listNode.clientHeight, listNode.clientWidth);
       return;
     }
+    node.removeAttribute("data-sql-preview-collapsed");
+    previewExpanded = false;
+    previewHint.hidden = true;
     const cap = Math.min(640, available);
+    // Fields get their own ceiling: enough for 列名 + 中文名, without covering half the editor.
+    const fieldCap = Math.min(560, available);
     let width = Math.min(fallback.width, available);
     if (canvas && width < cap) {
-      canvas.font = `bold ${fontSize}px ${font.fontFamily}`;
       for (const item of items) {
-        if (item.completion.kind !== monaco.languages.CompletionItemKind.Snippet) continue;
-        // Reserve the icon, details chevron, scrollbar and row padding.
-        const room = Math.ceil(canvas.measureText(item.textLabel).width + Math.max(0, font.letterSpacing) * item.textLabel.length) + lineHeight + 44;
-        width = Math.max(width, Math.min(cap, room));
+        const kind = item.completion.kind;
+        const limit = kind === monaco.languages.CompletionItemKind.Snippet ? cap
+          : measuredKind(kind, items.length) ? fieldCap : 0;
+        if (!limit) continue;
+        // Fields and predicate snippets must include the Chinese/type columns;
+        // plain snippets only need their insert text.
+        const objectLabel = typeof item.completion.label !== "string";
+        const room = objectLabel
+          ? fieldRoom(item)
+          : Math.ceil(canvas.measureText(item.textLabel).width + Math.max(0, font.letterSpacing) * item.textLabel.length) + lineHeight + 44;
+        width = Math.max(width, Math.min(limit, room));
         if (width >= cap) break;
       }
     }
@@ -255,8 +335,12 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     editorNode?.removeAttribute("data-sql-suggest-open");
     dismissSqlAssistPicker(editor.getModel());
     split = false;
+    previewExpanded = false;
     splitRoom = Number.POSITIVE_INFINITY;
     node.removeAttribute("data-sql-suggest-preview");
+    node.removeAttribute("data-sql-preview-collapsed");
+    previewHint.hidden = true;
+    node.style.removeProperty("--sql-action-list-width");
     setPreview();
   });
   const focused = widget.onDidFocus(({ item }) => setPreview(item.completion));
@@ -275,7 +359,21 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
       event.preventDefault(); event.stopPropagation();
       return;
     }
-    if (isSplit()) return;
+    if (isSplit()) {
+      if (key.key === "ArrowRight" && node.hasAttribute("data-sql-preview-collapsed")) {
+        previewExpanded = true;
+        event.preventDefault(); event.stopPropagation();
+        widget._layout(widget.element.size);
+        return;
+      }
+      if (key.key === "ArrowLeft" && previewExpanded) {
+        previewExpanded = false;
+        event.preventDefault(); event.stopPropagation();
+        widget._layout(widget.element.size);
+        return;
+      }
+      return;
+    }
     if (!["ArrowRight", "ArrowLeft"].includes(key.key)) return;
     const selected = widget.getFocusedItem()?.item.completion;
     if (!selected?.ncforgeExplicit || !selected.documentation) return;
@@ -307,6 +405,9 @@ export function wireSqlSuggestLayout(editor: Editor): monaco.IDisposable {
     node.removeAttribute("data-sql-explicit");
     node.removeAttribute("data-sql-suggest-preview");
     node.removeAttribute("data-sql-expanded-fields");
+    node.removeAttribute("data-sql-preview-collapsed");
+    node.style.removeProperty("--sql-action-list-width");
+    previewHint.remove();
     top.remove();
     panel.remove();
     footer.remove();
