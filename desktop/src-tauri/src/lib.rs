@@ -105,6 +105,7 @@ pub mod lang_pathmap;
 pub mod launch;
 pub mod launch_args;
 pub mod launch_config;
+pub mod launch_migrate;
 pub mod library_index;
 pub mod library_search;
 pub mod library_source;

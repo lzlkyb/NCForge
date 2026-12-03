@@ -223,48 +223,56 @@ impl AppState {
         Ok(cfg)
     }
 
-    /// 工程根（启动配置的存放处）。没选工作区、或填了空白串，都是错误。
+    /// 一次性迁移：把工程级的旧启动配置并进工作区级（写锁内，失败只记一句说明）。
     ///
-    /// **不做 canonicalize**：这里的路径只用来定位 `<工程根>/.ncforge/launches.json`，
-    /// 不与任何别的路径做字符串比对；而 Windows 上 canonicalize 会带来 `\\?\` 前缀，
-    /// 只会平添一个 `strip_verbatim` 的坑。配置里存的 Java 路径同理——它们是给
-    /// `java_run` 自己校验的（运行目标必须位于当前工程）。
-    pub async fn project_root(&self) -> Result<std::path::PathBuf, String> {
-        let raw = self
-            .config
-            .read()
-            .await
-            .workspace_root
-            .clone()
-            .ok_or("尚未选择工作区目录")?;
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Err("尚未选择工作区目录".into());
-        }
-        Ok(std::path::PathBuf::from(trimmed))
-    }
-
-    /// 读启动配置库。返回（配置, 读取时攒下的说明）。
+    /// **必须在写锁内做**：两个「首次调用」并发时各自算一遍合并结果，后写的会覆盖
+    /// 先写的——而先写的那次可能已经被 [`AppState::update_launch_configs`] 加过新配置。
+    /// 锁内 `launch_migrate::migrate_from_projects` 还会**重新判定**文件是否存在，
+    /// 所以并发的那一个到了这里只会得到 `None`。
     ///
-    /// 说明包括「文件坏了按空配置处理」「某一条校验不过被跳过」——前端要能说出来，
-    /// 否则用户只会看到「我存的配置少了一条」。
-    pub async fn launch_configs(
+    /// 失败不返回 `Err`：老配置读不到，比「整个服务面板打不开」轻。
+    pub async fn migrate_launch_configs(
         &self,
-    ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>), String> {
-        let root = self.project_root().await?;
-        self.launch_configs_at_path(root).await
+        dir: std::path::PathBuf,
+        sources: Vec<(String, std::path::PathBuf)>,
+    ) -> Vec<String> {
+        // 绝大多数调用（文件已经在）走这条：一次 `is_file` 就返回，不拿锁、不 spawn。
+        // 先判后锁的 TOCTOU 无害：真进到锁里时 `migrate_from_projects` 会重新判定，
+        // 并发的那一个只会得到 `None`。
+        if crate::launch_config::config_path(&dir).is_file() {
+            return Vec::new();
+        }
+        let _serialized = self.launch_config_write.lock().await;
+        let io_dir = dir.clone();
+        match tauri::async_runtime::spawn_blocking(move || {
+            crate::launch_migrate::migrate_from_projects(&io_dir, &sources)
+        })
+        .await
+        {
+            Ok(Ok(Some((count, mut notes)))) => {
+                notes.push(format!(
+                    "已把 {count} 条启动配置从工程级迁到工作区级（{}）",
+                    crate::launch_config::config_path(&dir).display()
+                ));
+                notes
+            }
+            Ok(Ok(None)) => Vec::new(),
+            Ok(Err(e)) => vec![format!("迁移工程级启动配置失败：{e}")],
+            Err(e) => vec![format!("迁移工程级启动配置的后台任务异常退出：{e}")],
+        }
     }
 
-    /// 读**指定工程根**的启动配置库（v2 F16：启动配置跟着工程走，命令层显式带 root）。
+    /// 读**指定目录**的启动配置库。
     ///
-    /// `root` 由命令层校验过（必须在导入清单里）；这里只负责 IO。
+    /// 传进来的是**工作区目录**（不是工程根）：启动配置存工作区级，命令层用
+    /// `workspace_dir_of` 推导（见 `launch_config_cmds::store_root`）。这里只负责 IO。
     pub async fn launch_configs_at_path(
         &self,
-        root: std::path::PathBuf,
+        dir: std::path::PathBuf,
     ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>), String> {
-        let root_for_io = root;
+        let dir_for_io = dir;
         let (file, notes) = tauri::async_runtime::spawn_blocking(move || {
-            crate::launch_config::load_with_notes(&root_for_io)
+            crate::launch_config::load_with_notes(&dir_for_io)
         })
         .await
         .map_err(|e| format!("读取启动配置的后台任务异常退出：{e}"))?;
@@ -281,17 +289,17 @@ impl AppState {
     /// 也让「id 会变」的 duplicate 不必特判。
     pub async fn update_launch_configs<F, T>(
         &self,
-        root: std::path::PathBuf,
+        dir: std::path::PathBuf,
         edit: F,
     ) -> Result<(crate::launch_config::LaunchConfigFile, Vec<String>, T), String>
     where
         F: FnOnce(&mut crate::launch_config::LaunchConfigFile) -> Result<T, String>,
     {
         let _serialized = self.launch_config_write.lock().await;
-        let (mut file, notes) = self.launch_configs_at_path(root.clone()).await?;
+        let (mut file, notes) = self.launch_configs_at_path(dir.clone()).await?;
         let out = edit(&mut file)?;
         let to_save = file.clone();
-        tauri::async_runtime::spawn_blocking(move || crate::launch_config::save(&root, &to_save))
+        tauri::async_runtime::spawn_blocking(move || crate::launch_config::save(&dir, &to_save))
             .await
             .map_err(|e| format!("保存启动配置的后台任务异常退出：{e}"))??;
         Ok((file, notes, out))

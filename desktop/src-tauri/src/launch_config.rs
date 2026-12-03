@@ -10,12 +10,19 @@
 //!
 //! ## 存放位置与理由
 //!
-//! `<工程根>/.ncforge/launches.json`：
-//! - 与 `manifest.xml` 同级的「工程自己的文件」，跟着 SVN 走 ⇒ 同事 clone 下来就有
-//!   同一套起法（这是 `.launch` 在工作区里最被珍视的性质）；
-//! - **不放 config_dir**：那是本机配置（换台机器就没有），而起法属于工程；
+//! `<工作区目录>/.ncforge/launches.json`（工作区级，**不是**工程级）：
+//! - Eclipse 的 `.launch` 就存在 `<workspace>/.metadata/.plugins/org.eclipse.debug.core/`，
+//!   一条配置能指任意工程（`PROJECT_ATTR`）。配置里有 `project_root` 之后必须同构：
+//!   按工程存会出现「EyePortal 的配置说启动 pm」的自指矛盾，而读它的两条路
+//!   （服务抽屉读焦点工程、开始开发读会话根）必然分叉，解析不到就**静默回落**成会话根；
+//! - **不放 config_dir**：那是「这台机器怎么用」（机器本地路径、账号密码），而启动
+//!   配置是**这个工作区有哪几种起法**，要在同一工作区的工程之间共享；
 //! - `.ncforge/` 目录在目录树里隐藏（见 `workspace::is_hidden_entry`），与
 //!   `.settings` / `.nc-compile` 同一类——工具自己维护，不占树上一行。
+//!
+//! 🔴 与 v2 F16（按工程存）的口径变化：配置不再跟着 SVN 走，变成工作区本地一份
+//! （与 `.metadata` 里的 `.launch` 同性质）。升级时会把工程级的旧文件一次性并过来，
+//! 见 `launch_migrate::migrate_from_projects`。
 //!
 //! ## 与全局配置的关系
 //!
@@ -41,7 +48,7 @@ use serde::{Deserialize, Serialize};
 use crate::launch_args::validate_project_root;
 pub use crate::launch_args::validate_vm_extra;
 
-/// 工程根下放启动配置的目录名。
+/// 工作区目录下放启动配置的目录名。
 pub const CONFIG_DIR: &str = ".ncforge";
 /// 配置文件名。
 pub const CONFIG_FILE: &str = "launches.json";
@@ -193,7 +200,12 @@ impl LaunchConfigFile {
 // 后端全程不直接见 LaunchConfig 对象。在结构体上再包一层只会多一条没人走的路径
 // （曾经有过，只有测试调用，已删——测试还会造成「组合逻辑有覆盖」的假象）。
 
-/// `<工程根>/.ncforge/launches.json`。
+/// `<工作区目录>/.ncforge/launches.json`。
+///
+/// **工作区级，不是工程级**：一条配置可以指任意工程（`project_root` 字段），
+/// 存在工程里会出现「A 的配置说启动 B」的自指矛盾，而读它的两条路（服务抽屉读
+/// 焦点工程、开始开发读会话根）必然分叉。判据与落点见
+/// `commands::launch_config_cmds::store_root`。
 pub fn config_path(root: &Path) -> std::path::PathBuf {
     root.join(CONFIG_DIR).join(CONFIG_FILE)
 }
