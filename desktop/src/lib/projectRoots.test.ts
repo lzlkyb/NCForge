@@ -96,7 +96,7 @@ describe("isSameRoot", () => {
   });
 });
 
-describe("targetProjectRoot（启动配置跟着焦点文件所属工程走）", () => {
+describe("targetProjectRoot（焦点文件所属工程 → 会话根）", () => {
   afterEach(() => clearProjectRoots());
 
   it("焦点文件在导入工程里 → 那个工程；否则回落会话根", () => {

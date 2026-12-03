@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkListRoot,
+  checkListWorkspace,
   clientOverridesOf,
   emptyLaunchConfig,
   javaOptionsToRunConfig,
@@ -78,22 +78,22 @@ describe("启动配置摘要", () => {
 });
 
 /*
- * 后端返回体带工程根回声（v2 F16）。读 A 却拿到 B 的清单时界面会把别的工程的
- * 配置显示成这个工程的——用户照着它起进程，起的是另一套参数，且看不出异常。
+ * 启动配置存工作区级（一条配置能指任意工程），所以不存在「读 A 拿到 B」的工程错位。
+ * 仍然要防的是「已打开工作区、后端却说没有」：那时界面显示空列表，用户以为配置全丢了。
  */
-describe("列表回声的工程根核对", () => {
-  const list = (root?: string | null): LaunchConfigList => ({ configs: [], notes: [], savedId: null, root });
-  it("回声与请求一致（大小写 / 分隔符 / 尾斜杠不敏感）时原样放行", () => {
-    expect(checkListRoot("C:\\ws\\newar", list("c:/ws/newar/")).root).toBe("c:/ws/newar/");
-    expect(checkListRoot("C:\\ws\\newar", list("C:\\ws\\newar"))).toEqual(list("C:\\ws\\newar"));
+describe("列表回声的工作区核对", () => {
+  const list = (workspace?: string | null): LaunchConfigList => ({ configs: [], notes: [], savedId: null, workspace });
+  it("有会话根、回声也说有工作区 → 原样放行", () => {
+    expect(checkListWorkspace(true, list("C:\\ws")).workspace).toBe("C:\\ws");
+    expect(checkListWorkspace(true, list("C:\\ws"))).toEqual(list("C:\\ws"));
   });
-  it("不一致就报错，别把别人的配置冒充成这个工程的", () => {
-    expect(() => checkListRoot("C:\\ws\\newar", list("C:\\ws\\eyep"))).toThrow("读取错位");
+  it("有会话根、后端说没有工作区 → 报错，别显示成「配置全没了」", () => {
+    expect(() => checkListWorkspace(true, list())).toThrow("读取错位");
+    expect(() => checkListWorkspace(true, list(null))).toThrow("读取错位");
   });
-  it("请求没带根 / 返回没有根（还没有工作区）= 无从核对，放行", () => {
-    expect(() => checkListRoot(undefined, list("C:\\ws\\newar"))).not.toThrow();
-    expect(() => checkListRoot(null, list(null))).not.toThrow();
-    expect(() => checkListRoot("C:\\ws\\newar", list())).not.toThrow();
+  it("没会话根时后端返回空是正常的，不核对", () => {
+    expect(() => checkListWorkspace(false, list())).not.toThrow();
+    expect(() => checkListWorkspace(false, list(null))).not.toThrow();
   });
 });
 

@@ -1,9 +1,13 @@
 import { invoke } from "./tauri";
 import { inputLines, type JavaRunConfig } from "./javaRunConfig";
-import { isSameRoot } from "./projectRoots";
 
 /**
- * 启动配置库（`<工程根>/.ncforge/launches.json`）的前端侧。
+ * 启动配置库（`<工作区目录>/.ncforge/launches.json`）的前端侧。
+ *
+ * 🔴 **工作区级，不是工程级**：一条配置里的 `projectRoot` 可以指任意工程，所以它
+ * 不能存在某个工程的目录里（会出现「A 的配置说启动 B」，而读它的两条路——服务抽屉
+ * 读焦点工程、开始开发读会话根——必然分叉）。Eclipse 的 `.launch` 同样存在工作区级
+ * `<workspace>/.metadata/.plugins/org.eclipse.debug.core/`。
  *
  * 三类目标与后端 `launch_config.rs` 的数据模型一一对应（内部标签 `kind`）：
  * middleware / client / java。**每个可选项都是「写了才覆盖」**——没写的项跟随
@@ -25,7 +29,8 @@ export interface MiddlewareOptions {
    * 这一把加载哪个工程（绝对路径）。null = 跟随会话根（旧行为）。
    *
    * 对应 Eclipse 启动配置里的 **Project** 字段。只做形状校验，存在性与白名单在
-   * 启动时校验（`launches.json` 跟着 SVN 走，同事机器上路径不同是常态）。
+   * 启动时校验——配置存在工作区级、可能被拷到别处或工作区路径变过，保存时硬校验
+   * 只会让「配置拷过来就不能存」。
    */
   projectRoot: string | null;
   /** 追加的 -D 参数（Eclipse「VM arguments」里那部分）。空数组 = 不加。 */
@@ -73,8 +78,8 @@ export interface LaunchConfigList {
    * 差集会把列表里第一条老配置当成「新建的」。
    */
   savedId: string | null;
-  /** 这份列表属于哪个工程根（v2 F16）。`null` = 还没有工作区。 */
-  root?: string | null;
+  /** 这份列表属于哪个工作区。`null` = 还没有工作区。 */
+  workspace?: string | null;
 }
 
 /**
@@ -102,35 +107,30 @@ export interface ClientOverrides {
   compileBeforeStart?: boolean;
 }
 
-// v2 F16：四个命令都带**目标工程根**——`launches.json` 按工程存，不传就等于让后端
-// 猜（会话根），导入工程就会读写到别人的配置。`undefined` 交给后端回落会话根（旧行为）。
-const rootArg = (root?: string | null) => ({ root: root ?? null });
-
-export const listLaunchConfigs = (root?: string | null) =>
-  invoke<LaunchConfigList>("launch_config_list", rootArg(root));
-export const saveLaunchConfig = (config: LaunchConfig, root?: string | null) =>
-  invoke<LaunchConfigList>("launch_config_save", { config, ...rootArg(root) });
-export const deleteLaunchConfig = (id: string, root?: string | null) =>
-  invoke<LaunchConfigList>("launch_config_delete", { id, ...rootArg(root) });
-export const duplicateLaunchConfig = (id: string, root?: string | null) =>
-  invoke<LaunchConfigList>("launch_config_duplicate", { id, ...rootArg(root) });
+// 启动配置存工作区级（见文件头），四个命令都不带 root：带 root 就等于允许
+// 「读/写哪个工程的那份」，而这正是造成两条读路径分叉的东西（2026-12-03 改）。
+export const listLaunchConfigs = () => invoke<LaunchConfigList>("launch_config_list", {});
+export const saveLaunchConfig = (config: LaunchConfig) =>
+  invoke<LaunchConfigList>("launch_config_save", { config });
+export const deleteLaunchConfig = (id: string) =>
+  invoke<LaunchConfigList>("launch_config_delete", { id });
+export const duplicateLaunchConfig = (id: string) =>
+  invoke<LaunchConfigList>("launch_config_duplicate", { id });
 
 /**
- * 核对列表回声的工程根与请求的一致（v2 F16 契约）。
+ * 核对列表回声（工作区级契约）。
  *
- * 后端在返回体里带了 `root`：读 A 却拿到 B 的清单（缓存键错、参数在半路丢了、
- * 后端回落会话根）时，界面会把**别的工程**的配置显示成这个工程的——用户照着它
- * 起进程，启动的是另一套参数，而且看不出任何异常。宁可报一条明确的错。
- *
- * 请求没带根（旧调用点）或返回没有根（还没有工作区）时无从核对，原样放行。
+ * 只有一份配置文件，理论上不会错位；但「已选工作区、后端却说没有」说明两边的
+ * `workspace_dir` 推导出了分歧（配置里 `workspace_dir` 指向已被删的目录等）。
+ * 那时界面会显示一个空列表，用户以为配置全丢了——宁可明确报一条错。
+ * 反过来（没选工作区）后端返回空是正常的，不核对。
  */
-export function checkListRoot(
-  requested: string | null | undefined,
+export function checkListWorkspace(
+  hasSession: boolean,
   list: LaunchConfigList,
 ): LaunchConfigList {
-  if (!requested || !list.root) return list;
-  if (!isSameRoot(requested, list.root)) {
-    throw new Error(`启动配置读取错位：请求 ${requested}，拿到 ${list.root}`);
+  if (hasSession && !list.workspace) {
+    throw new Error("启动配置读取错位：已打开工作区，后端却报告没有工作区");
   }
   return list;
 }

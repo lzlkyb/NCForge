@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { toast } from "../ui/toast";
 import { launchSummary, projectLabelOf, type LaunchConfig, type LaunchKind } from "../../lib/launchConfigs";
-import { useLaunchConfigs, useLaunchTargetRoot } from "../../hooks/useLaunchConfigs";
+import { useLaunchConfigs } from "../../hooks/useLaunchConfigs";
+import { targetProjectRoot } from "../../lib/projectRoots";
+import { useWorkspaceSelector } from "../../lib/workspaceSession";
 
 /** 命名弹窗里展示「将保存成什么」。 */
 const summaryOf = (target: LaunchConfig["target"]) => launchSummary({ id: "", name: "", target });
@@ -32,8 +34,10 @@ export function LaunchConfigPicker({
   /** 选中变化后的副作用（Java 运行面板用它回填表单；服务抽屉的调试开关是渲染时解析的，不靠它）。 */
   onSelected?: (config: LaunchConfig | null) => void;
 }) {
-  const { configs, selected, notes, select, save, duplicate, remove } = useLaunchConfigs(kind);
-  const targetRoot = useLaunchTargetRoot();
+  const { configs, selected, stale, notes, select, save, duplicate, remove } = useLaunchConfigs(kind);
+  // 只服务「保存为配置」的默认名（`<工程>_<Server>`）：配置本身存工作区级，
+  // 与「焦点文件属于哪个工程」无关，所以这里单独取，不再走配置存储那套 hook。
+  const targetRoot = useWorkspaceSelector((s) => targetProjectRoot(s));
   const [naming, setNaming] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -138,6 +142,11 @@ export function LaunchConfigPicker({
           </>
         )}
       </div>
+      {stale && (
+        <p className="py-1 text-xs text-warning-ink">
+          原先选中的启动配置已不存在（可能被删除，或换了工作区），当前按默认参数启动。
+        </p>
+      )}
       {notes.length > 0 && (
         <p className="py-1 text-xs text-warning-ink">{notes.join("；")}</p>
       )}

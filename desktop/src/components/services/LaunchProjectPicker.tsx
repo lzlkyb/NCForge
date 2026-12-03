@@ -86,7 +86,7 @@ export function LaunchProjectPicker({
       </div>
       {value && (
         <p className="pt-1 text-xs text-muted-foreground">
-          启动的是 {projectLabelOf(value)} 的类路径；配置仍存在当前工程的 .ncforge 里。
+          启动的是 {projectLabelOf(value)} 的类路径；配置存在工作区的 .ncforge 里，与选哪个工程无关。
         </p>
       )}
       {closure.length > 0 && (

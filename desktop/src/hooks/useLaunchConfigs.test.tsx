@@ -30,7 +30,8 @@ vi.mock("../lib/errorToast", () => ({ errorToast: mocks.toast }));
 
 const oldConfig: LaunchConfig = { id: "lc-old", name: "日常", target: { kind: "middleware", heapMb: 2048, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } };
 const created: LaunchConfig = { id: "lc-new", name: "大堆", target: { kind: "middleware", heapMb: 8192, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } };
-const listOf = (configs: LaunchConfig[], savedId: string | null = null): LaunchConfigList => ({ configs, notes: [], savedId });
+// workspace 必须给：checkListWorkspace 会把「已打开工作区、后端说没有」判成读取错位
+const listOf = (configs: LaunchConfig[], savedId: string | null = null): LaunchConfigList => ({ configs, notes: [], savedId, workspace: "D:/ws" });
 
 let host: HTMLDivElement, root: Root, client: QueryClient;
 let api: ReturnType<typeof useLaunchConfigs>;
@@ -101,9 +102,9 @@ describe("启动配置的选中与变更", () => {
     await act(async () => { await api.save({ id: "", name: "大堆", target: created.target }); });
     expect(client.getQueryData<LaunchConfigList>(["launch-configs", "D:/ws"])?.configs.map((c) => c.id)).toEqual(["lc-old", "lc-new"]);
     expect(mocks.list).toHaveBeenCalledTimes(1); // 挂载时那一次，之后不再 list
-    // v2 F16：命令带目标工程根——不带的话后端按会话根写，导入工程会写进别人的 launches.json
-    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: "大堆" }), "D:/ws");
-    expect(mocks.list).toHaveBeenCalledWith("D:/ws");
+    // 启动配置存工作区级：命令不带 root，带 root 就等于允许「读/写哪个工程那份」
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: "大堆" }));
+    expect(mocks.list).toHaveBeenCalledWith();
   });
 
   it("复制后返回副本，不靠差集认 id", async () => {
@@ -137,21 +138,21 @@ describe("启动配置的选中与变更", () => {
   });
 
   /*
-   * v2 起「把标签切到另一个导入工程」是常态操作（目标工程根跟着焦点文件走）。
-   * 以前清理选择的条件是**目标根**变化，于是「切过去看一眼再切回来」就丢掉刚选的
-   * 配置——用户没做任何「换工程」的决定。清选择只该跟着会话根（真正的换工作区）。
+   * v2 起「把标签切到另一个导入工程」是常态操作；现在配置存工作区级，「焦点工程
+   * 变了」连查询都不该重发——`mocks.list` 只该有挂载时的那一次。
+   * 清选择只跟着会话根（真正的换工作区）。
    */
-  it("切到另一个导入工程的标签不清选择，换工作区才清", async () => {
+  it("切到另一个导入工程的标签不清选择也不重查，换工作区才清", async () => {
     publishProjectRoots("D:/ws", ["D:/other"]);
     mocks.list.mockResolvedValue(listOf([oldConfig]));
     await mount();
     act(() => api.select("lc-old"));
-    // 焦点文件落在另一个导入工程：目标根变成 D:/other，会话根还是 D:/ws
+    // 焦点文件落在另一个导入工程：会话根没变
     currentActivePath = "D:/other/gl/A.java";
     await act(async () => {
       root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
     });
-    expect(mocks.list).toHaveBeenCalledWith("D:/other");
+    expect(mocks.list).toHaveBeenCalledTimes(1);
     expect(launchSelectionStore.get().middleware).toBe("lc-old");
     // 真正的换工作区：会话根变了 → 清
     currentRoot = "D:/ws2";
@@ -169,6 +170,20 @@ describe("启动配置的选中与变更", () => {
     expect(selected).toBeNull();
     act(() => api.select("lc-old"));
     expect(selected).toMatchObject({ id: "lc-old" });
+    expect(api.stale).toBe(false);
+  });
+
+  /*
+   * 「选了但解析不到」不能当无事发生：下拉里还写着某条配置名、实际启动用的是默认值，
+   * 是最难查的一类缺陷。合流两条读路径消灭了主因（读错文件），这里钉住剩下的成因
+   * （配置被删 / 文件损坏）必须能被界面看见。
+   */
+  it("选中 id 解析不到时 stale 为真", async () => {
+    mocks.list.mockResolvedValue(listOf([oldConfig]));
+    await mount();
+    act(() => api.select("lc-gone"));
+    expect(api.selected).toBeNull();
+    expect(api.stale).toBe(true);
   });
 
   it("保存失败不上抛，只提示并返回 null", async () => {

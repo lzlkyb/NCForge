@@ -101,11 +101,13 @@ export function owningRoot(path: string, sessionRoot: string | null | undefined)
 }
 
 /**
- * 「启动 / 启动配置」的目标工程根：焦点文件所属工程 → 会话根。
+ * 「这一把要用哪个工程」的目标工程根：焦点文件所属工程 → 会话根。
  *
- * 启动配置库按工程存（`<工程根>/.ncforge/launches.json`，v2 F14/F16），所以面板读
- * 哪一份取决于**用户正在看的文件属于哪个工程**，而不是会话根：打开 EyePortal 的
- * `.java` 时面板里就该是 EyePortal 那套堆大小与 web 应用，不是 `newar` 的。
+ * ⚠️ 启动配置**不再**按它分：配置存工作区级（2026-12-03，见 `lib/launchConfigs.ts`），
+ * 一条配置能指任意工程。现在它只服务两件事：
+ * - `LaunchConfigPicker` 的默认命名（`<工程>_<Server>`，抄 Eclipse 的约定）；
+ * - `runDevelopmentFlow` 的「目标工程必须在导入清单里」（v2 F15，挡「删了工程还留着
+ *   旧标签页」——清单外的目录过不了 `resolve_safe_path` 白名单）。
  *
  * 只读会话快照：`activePath` 变了必须重新算，调用方用 `useWorkspaceSelector`
  * 把它接进渲染，别在事件回调里缓存结果。

@@ -10,17 +10,21 @@ const h = vi.hoisted(() => ({
   selected: { id: "lc-1", name: "日常", target: { kind: "middleware" as const, heapMb: 2048, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } },
 }));
 vi.mock("../../hooks/useLaunchConfigs", () => ({
-  // 名字预填要按目标工程拼 `<工程>_<Server|JStarter>`，组件会读目标工程根。
-  useLaunchTargetRoot: () => "D:\\work\\aier\\newar",
   useLaunchConfigs: () => ({
     configs: [h.selected],
     selected: h.selected,
+    stale: false,
     notes: [],
     select: vi.fn(),
     save: vi.fn(),
     duplicate: h.duplicate,
     remove: vi.fn(),
   }),
+}));
+// 默认名要拼 `<工程>_<Server>`，组件会读会话根（配置本身存工作区级，与它无关）
+vi.mock("../../lib/workspaceSession", () => ({
+  useWorkspaceSelector: (selector: (s: { root: string; activePath: null }) => unknown) =>
+    selector({ root: "D:\\work\\aier\\newar", activePath: null }),
 }));
 vi.mock("../ui/toast", () => ({ toast: vi.fn() }));
 

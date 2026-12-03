@@ -11,9 +11,10 @@ import type { LaunchKind } from "./launchConfigs";
  * 「抽屉里选了 8G、开发流程起的还是 4G」。
  *
  * 存的是配置 id，`null` = 「默认」（不覆盖任何启动参数）。id 解析成配置
- * 对象要配列表查询（`useLaunchConfigs`）：换工程后 `launches.json` 换了，
- * 旧 id 在新列表里解析不到，自然回落默认——所以这里不监听工作区，
- * 只在切换时整体清空（见 `clearLaunchSelection`）。
+ * 对象要配列表查询（`useLaunchConfigs`）：换工作区后 `launches.json` 换了，
+ * 旧 id 在新列表里解析不到，回落默认——所以只在换工作区时整体清空
+ * （见 `clearLaunchSelection`）。解析不到这件事本身不再静默：`useLaunchConfigs`
+ * 与 `useDevelopmentFlow` 都会报 `stale`（配置被删、文件损坏）。
  */
 export interface LaunchSelection {
   middleware: string | null;
