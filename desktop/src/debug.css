@@ -167,14 +167,7 @@
   cursor: not-allowed;
 }
 
-.dbg-btn kbd {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--secondary));
-  border-radius: var(--r-control);
-  padding: 1px 4px;
-}
+/* 键帽材质统一在 forge-controls.css（含实底按钮内的反向配色），此处不再覆写。 */
 
 .dbg-btn-primary {
   background: hsl(var(--primary));
@@ -187,10 +180,7 @@
   color: hsl(var(--primary-foreground));
 }
 
-.dbg-btn-primary kbd {
-  color: hsl(var(--primary-foreground) / 0.78);
-  background: hsl(var(--primary-foreground) / 0.16);
-}
+/* .dbg-btn-primary kbd 的反向配色随键帽基类一起收口，见 forge-controls.css。 */
 
 .dbg-btn-danger {
   color: hsl(var(--destructive-ink));

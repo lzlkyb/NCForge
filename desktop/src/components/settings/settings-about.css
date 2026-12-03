@@ -26,7 +26,9 @@
 .settings-about-row-value { flex:1; min-width:0; overflow-wrap:anywhere; font-size:13px; line-height:1.65; }
 .settings-about-row-value.is-description { color:hsl(var(--muted-foreground)); }
 .settings-about-copyright { margin-top:15px; font-size:12px; color:hsl(var(--muted-foreground)); line-height:1.7; }
-.settings-about-skeleton { display:inline-block; height:16px; width:70px; border-radius:4px; background:hsl(var(--secondary)); animation:settings-about-loading 1.3s ease-in-out infinite; }
+/* 2026-12-03：与 .skeleton 同源 —— 2s 周期、0.62 下限。此前这里是 1.3s 降到 .45，
+   比主骨架屏更急更暗，同一屏里出现两个骨架块会看出"两个速度"。 */
+.settings-about-skeleton { display:inline-block; height:16px; width:70px; border-radius:4px; background:hsl(var(--secondary)); animation:settings-about-loading var(--dur-loop, 2s) var(--ease-loop, ease-in-out) infinite; }
 .settings-about :is([data-settings-item]):focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
 .settings-about-dialog { display:flex; flex-direction:column; width:var(--w-modal-lg); max-height:min(720px,calc(100dvh - 48px)); padding:0; overflow:hidden; }
 /* Long release notes need stable ink: keep the reading surface opaque within the glass shell. */
@@ -60,7 +62,7 @@ html[data-ui-style="glass"] .settings-about-dialog .settings-about-license-text 
 .settings-about-license-text { flex:1; min-height:0; padding:24px; overflow:auto; font-family:inherit; font-size:13px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
 @container settings-pane (max-width:520px) { .settings-about-row { flex-wrap:wrap; gap:9px; } .settings-about-row-label { flex-basis:100%; } .settings-about-row > .ui-button { margin-left:auto; } .wb-settings-body .settings-about-name h2 { font-size:20px; } }
 @media(max-width:650px) { .settings-about-dialog-head,.settings-about-dialog-foot,.settings-about-history-tools,.settings-about-history-body,.settings-about-license-text { padding-inline:18px; } .settings-about-history-tools > select { width:100%; } .settings-about-search { flex-basis:100%; min-width:0; } }
-@keyframes settings-about-loading { 50% { opacity:.45; } }
+@keyframes settings-about-loading { 50% { opacity:.62; } }
 @media(prefers-reduced-motion:reduce) { .settings-about-skeleton { animation:none; } }
 
 /* Flat, shared reading rhythm across About, history and available-update notes. */

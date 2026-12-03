@@ -4,8 +4,8 @@ import { useDelayedBusy } from "../../hooks/useDelayedBusy";
 const base = "ui-button inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-[12px] font-medium disabled:pointer-events-none disabled:opacity-[var(--disabled-opacity,.62)]";
 
 const variants = {
-  default: "bg-primary text-primary-foreground hover:bg-primary/90",
-  destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+  default: "bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid/90",
+  destructive: "bg-destructive-solid text-destructive-solid-foreground hover:bg-destructive-solid/90",
   outline: "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
   ghost: "hover:bg-accent hover:text-accent-foreground",

@@ -76,7 +76,8 @@
     "ui:check": "node scripts/check-ui-contract.mjs",
     "ui:update": "node scripts/check-ui-contract.mjs --update",
     "bundle:check": "node scripts/check-bundle-size.mjs",
-    "bundle:update": "node scripts/check-bundle-size.mjs --update"
+    "bundle:update": "node scripts/check-bundle-size.mjs --update",
+    "edge:audit": "node scripts/edge-audit.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.60.0",

@@ -73,7 +73,9 @@
 }
 .wb-start-mark {
   display:inline-grid; place-items:center; width:46px; height:46px; margin-bottom:18px;
-  border-radius:var(--r-card); color:hsl(var(--primary-foreground)); background:hsl(var(--primary));
+  /* 2026-12-03：跟随 --primary-solid 拆分。这个 46px 方块是空态页最大的实心色块，
+     深色下沿用 62% 的薄荷底会与「主按钮已改深墨青」脱节，一眼看出不是一个色系。 */
+  border-radius:var(--r-card); color:hsl(var(--primary-solid-foreground)); background:hsl(var(--primary-solid));
 }
 .wb-start-panel h2 { font-size:var(--fs-h1); line-height:var(--lh-h1); font-weight:600; }
 .wb-start-panel p { margin-top:6px; font-size:13px; line-height:1.65; color:hsl(var(--muted-foreground)); }

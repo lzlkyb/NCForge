@@ -40,6 +40,21 @@ const SCENES = [
   { name: "glass-standard-dark", style: "glass", density: "standard", dark: true },
 ];
 
+/* 外壳六张只能证明「空态长什么样」——纯 vite 没有后端，工作区永远是空壳，
+ * 真实界面里的表格、工具栏、结果区、弹层一张都进不来（2026-12-03 判据）。
+ * 所以补六张 design-preview 的静态 fixture：它们有真实 DOM 与真实 CSS，
+ * 不依赖 Rust 侧。深浅色各页自带，这里不强制切换。
+ * 注意 `controls-preview` 是「升级前 / 升级后」左右对照稿（左边刻意是旧样式，
+ * 不带 forge-controls），别把左半的变化当成回退。 */
+const FIXTURES = [
+  { name: "fixture-controls", path: "controls-preview.html" },
+  { name: "fixture-workbench", path: "workbench-design.html" },
+  { name: "fixture-db-workbench", path: "db-workbench-review.html" },
+  { name: "fixture-db-review", path: "database-review.html" },
+  { name: "fixture-update", path: "update-preview.html" },
+  { name: "fixture-query", path: "query-preview.html" },
+];
+
 const argv = process.argv.slice(2);
 const update = argv.includes("--update");
 const urlArg = argv.find((a) => a.startsWith("--url="));
@@ -115,10 +130,35 @@ async function main() {
     await page.screenshot({ path: join(target, `${scene.name}.png`), fullPage: false });
     console.log(`${update ? "写入" : "截取"} ${scene.name}.png`);
   }
+
+  for (const fixture of FIXTURES) {
+    const url = new URL(fixture.path, TARGET_URL).href;
+    try {
+      await page.goto(url, { waitUntil: "networkidle", timeout: 20000 });
+    } catch (error) {
+      console.log(`⚠️ 跳过 ${fixture.name}：打不开 ${fixture.path}（${String(error).split("\n")[0].slice(0, 50)}）`);
+      continue;
+    }
+    /* 预览页的 mockIPC 有 180–850ms 的模拟延迟，等不够就截成骨架屏
+       （2026-12-03 实测：固定等 500ms 时 db-workbench 整屏都是占位块）。
+       这里等骨架块真正消失，等不到就照实截，别让基线偷偷停在加载态。 */
+    await page
+      .waitForFunction(
+        () => [...document.querySelectorAll(".skeleton")].every((el) => el.getClientRects().length === 0),
+        null,
+        { timeout: 8000 },
+      )
+      .catch(() => console.log(`   · ${fixture.name} 8s 内仍有骨架块，按当前状态截`));
+    /* 骨架消失 ≠ 加载完成：数据库预览的结果区在骨架之后还有一轮 mockIPC（约 850ms）
+       才把行填进来，只等 250ms 会截到「查询 1 执行中」。 */
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: join(target, `${fixture.name}.png`), fullPage: false });
+    console.log(`${update ? "写入" : "截取"} ${fixture.name}.png`);
+  }
   await browser.close();
 
   if (update) {
-    console.log(`\n✅ 基线已写入 ${BASE_DIR}（${SCENES.length} 张，记得一起提交）`);
+    console.log(`\n✅ 基线已写入 ${BASE_DIR}（${SCENES.length} 张外壳 + ${FIXTURES.length} 张 fixture，记得一起提交）`);
     return;
   }
 

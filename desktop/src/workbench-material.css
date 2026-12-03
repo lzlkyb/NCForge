@@ -31,8 +31,10 @@
   --material-sheen: inset 0 1px 0 rgb(255 255 255 / .07); --material-scrim: rgb(0 0 0 / .22);
   --material-depth: var(--material-sheen), 0 5px 16px rgb(0 0 0 / .28), 0 22px 60px rgb(0 0 0 / .4);
   /* 内容面板也加顶部反光：深色下阴影几乎不可见（黑叠黑），面板「浮起」只能靠
-     顶边那 1px 高光 + 与底面的明度差。只给外壳加会留下「外壳立体、内容扁」的割裂感。 */
-  --material-pane-depth: inset 0 1px 0 rgb(255 255 255 / .045), 0 3px 14px rgb(0 0 0 / .16);
+     顶边那 1px 高光 + 与底面的明度差。只给外壳加会留下「外壳立体、内容扁」的割裂感。
+     2026-12-03：顶光改引用 --edge-light（R4.4 的唯一真源），原值 .045 与 .055
+     是同一意图的两条真源，合并后改一处即全站生效。 */
+  --material-pane-depth: var(--edge-light), 0 3px 14px rgb(0 0 0 / .16);
 }
 /* Reading, navigation and transient surfaces use the same palette at rest and in Settings. */
 :is(html[data-ui-style="glass"], .settings-appearance-preview[data-material="glass"]) {
@@ -223,6 +225,9 @@ html[data-ui-style] .app-shell .wb-main {
 }
 html[data-ui-style] .app-shell :is(.wb-code-surface, .wb-document-surface, .wb-bottom) { border-radius: 0; }
 html[data-ui-style] .app-shell .wb-bottom { background: hsl(var(--card)); box-shadow: none; overflow: hidden; }
+/* 2026-12-03 R4.4：上一行 `box-shadow:none` 与本文件在 workbench-layout.css 之后加载，
+   会吃掉底部面板的顶光（同特异性、后者胜）。这里用多一级 `.dark` 把它还回来。 */
+html.dark[data-ui-style] .app-shell .wb-bottom { box-shadow: var(--edge-light); }
 html[data-ui-style] .app-shell .wb-toolbar {
   background: transparent; border-color: transparent; border-radius: 0;
   margin-bottom: 0; box-shadow: none;

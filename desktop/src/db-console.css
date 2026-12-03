@@ -90,8 +90,8 @@ html[data-ui-style="glass"] {
 .dbx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--dbx-h-control); padding: 0 10px; border-radius: var(--r-control); border: 1px solid hsl(var(--border)); background: hsl(var(--card)); font-size: var(--dbx-fs-body); white-space: nowrap; flex-shrink: 0; }
 .dbx-btn:hover:not(:disabled) { background: hsl(var(--secondary)); }
 .dbx-btn:disabled { opacity: .5; cursor: default; }
-.dbx-btn.pri { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: transparent; }
-.dbx-btn.pri:hover:not(:disabled) { background: hsl(var(--primary) / .9); }
+.dbx-btn.pri { background: hsl(var(--primary-solid)); color: hsl(var(--primary-solid-foreground)); border-color: transparent; }
+.dbx-btn.pri:hover:not(:disabled) { background: hsl(var(--primary-solid) / .9); }
 .dbx-btn.ok { background: hsl(var(--success) / .15); color: hsl(var(--success-ink)); border-color: transparent; font-weight: 600; }
 .dbx-btn.bad { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); border-color: transparent; }
 .dbx-btn.ghost { border-color: transparent; background: none; color: hsl(var(--muted-foreground)); }
@@ -114,7 +114,7 @@ html[data-ui-style="glass"] {
 /* 空 SQL 页的一行提示：绝对定位浮在右上角，不占编辑器高度、不挡输入。 */
 .dbx-sql-empty-hint { position: absolute; top: 10px; right: 16px; z-index: 1; pointer-events: none; color: hsl(var(--muted-foreground)); font-size: var(--dbx-fs-meta); opacity: 0.75; }
 .dbx-console-main:has(.wb-editor-host[data-sql-has-text]) > .dbx-sql-empty-hint { display:none; }
-.dbx-sql-empty-hint kbd { padding: 0 4px; border: 1px solid hsl(var(--border)); border-radius: 3px; font-family: var(--font-mono); font-size: 10px; }
+/* 键帽材质统一在 forge-controls.css；此处只留空态提示的排版间距。 */
 .dbx-editor { flex: 1; min-height: 140px; min-width: 0; position: relative; }
 .dbx-editor .wb-editor-host { position: absolute; inset: 0; }
 /* The viewport-sized overflow host delegates focus to its menus and previews. */
@@ -176,7 +176,7 @@ html[data-ui-style="glass"] {
   border-top:1px solid var(--color-border); color:var(--color-muted-foreground); font-size:var(--dbx-fs-meta);
 }
 .dbx-sql-action-keys > span { display:flex; align-items:center; gap:4px; }
-.dbx-sql-action-keys kbd { color:var(--color-foreground); font-family:var(--font-mono); }
+/* 键帽材质统一在 forge-controls.css（含字色 mute + mono），此处不再覆写。 */
 .dbx-sql-action-preview:not([data-state="ready"], [data-sql-preview-unavailable]) ~ .dbx-sql-action-keys [data-sql-apply] { display:none; }
 .dbx-sql-action-preview {
   display:grid; grid-template-rows:auto minmax(0,1fr); gap:var(--gap-control); min-width:0; min-height:0;

@@ -48,7 +48,10 @@
   box-shadow: var(--forge-highlight), var(--forge-button-depth);
 }
 .forge-controls .ui-button[data-variant="default"]:enabled:hover {
-  background-color:color-mix(in srgb,hsl(var(--primary)) 89%,hsl(var(--foreground)));
+  /* 2026-12-03：跟随 --primary-solid 拆分。混入 foreground 而不是纯透明度——
+     深色下 foreground 是亮字，混入即提亮；浅色下是深墨，混入即加深。
+     两边都是「hover 时按钮更实」，而不是变透明露出背景。 */
+  background-color:color-mix(in srgb,hsl(var(--primary-solid)) 89%,hsl(var(--primary-solid-foreground)));
 }
 .forge-controls .ui-button:disabled:not([aria-busy="true"]) {
   box-shadow:none;
@@ -81,6 +84,18 @@
   [aria-pressed="true"], [aria-expanded="true"], [data-on="true"]) {
   box-shadow: inset 0 0 0 1px hsl(var(--primary) / .24);
 }
+/* 操作图标分权（P1-5）：静止 --muted-foreground / hover --foreground / 激活 --primary。
+   `.wb-icon-btn` 一直这么写，其余图标按钮此前只有一圈 ring、字色仍是 muted，
+   展开的菜单和「面板已开」在灰度上读不出来。这里补齐字色，不改 ring。
+   刻意不含 `.dbx-ibtn`：那批激活走 `--selection-bg` / `--selection-fg` 胶囊
+   （深色底 23% / 字 82%），换成 primary(33%) 会掉到约 1.2:1。 */
+.forge-controls :is(.wb-header-icon, .ui-button[data-size="icon"], .sv-icon-btn):is(
+  [aria-pressed="true"], [aria-expanded="true"]) {
+  color: hsl(var(--primary));
+}
+.forge-controls .vc-btn:not([data-on]) .vc-btn-icon {
+  color: hsl(var(--muted-foreground));
+}
 .forge-controls .dbx-execution-primary .dbx-runsplit {
   box-shadow: inset 0 0 0 1px hsl(var(--primary) / .22);
 }
@@ -104,6 +119,49 @@
 .forge-controls .badge[data-variant="secondary"] {
   background: hsl(var(--secondary));
   color: hsl(var(--secondary-foreground));
+}
+/* 键帽（P1-9）：快捷键标签专用材质 —— 细渐变 + 内顶光 + 1px 底座。
+   此前每处 kbd 各写一条 border + muted 底，读起来是一块"灰贴纸"。
+   键帽是唯一允许用渐变的控件：它物理上就是一个凸起的塑料键，明暗方向
+   与 --edge-light 一致（顶面受光）。别把这个做法推广到别的控件。 */
+.forge-controls kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+  background: linear-gradient(180deg, hsl(var(--card)) 0%, hsl(var(--secondary)) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / .72), 0 0 0 1px hsl(var(--border)), 0 1px 0 hsl(var(--border));
+}
+/* 深色键帽：顶面比底面亮 6%（受光方向与 --edge-light 一致）。
+   注意选择器是 `html.dark.forge-controls`（同一元素上两个类）—— 真实应用把
+   forge-controls 挂在 <html> 自己身上，写成 `html.dark .forge-controls` 是找后代，
+   永远不命中，深色下会退回浅色那条渐变、读成「下缘受光」。2026-12-03 实测踩过。 */
+html.dark.forge-controls kbd,
+.dark .forge-controls kbd {
+  background: linear-gradient(180deg, color-mix(in srgb, hsl(var(--secondary)) 88%, hsl(var(--foreground))) 0%, hsl(var(--secondary)) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 0 0 1px hsl(var(--border)), 0 1px 0 rgb(0 0 0 / .38);
+}
+/* 实底主/危险按钮里的键帽反向：不能再用卡片色，否则在白字按钮上糊成一块浅底。 */
+.forge-controls :is(.ui-button[data-variant="default"], .wb-compile-btn, .sv-btn-primary,
+  .pk-btn-primary, .vc-btn-primary, .dq-btn-primary, .dbg-btn-primary, .lnk-btn.pri) kbd {
+  color: hsl(var(--primary-solid-foreground) / .86);
+  background: hsl(var(--primary-solid-foreground) / .13);
+  box-shadow: inset 0 1px 0 hsl(var(--primary-solid-foreground) / .16), 0 0 0 1px hsl(var(--primary-solid-foreground) / .17);
+}
+.forge-controls :is(.ui-button[data-variant="destructive"], .dbg-btn-danger) kbd {
+  color: hsl(var(--destructive-solid-foreground) / .86);
+  background: hsl(var(--destructive-solid-foreground) / .13);
+  box-shadow: inset 0 1px 0 hsl(var(--destructive-solid-foreground) / .16), 0 0 0 1px hsl(var(--destructive-solid-foreground) / .17);
 }
 .forge-controls .dbx-conn-env[data-prod] {
   border-radius: 4px;
@@ -144,6 +202,23 @@ html.forge-controls :is(.ui-surface[role="menu"], .ui-surface[role="listbox"], .
   border-radius: var(--r-menu);
   box-shadow: var(--forge-menu-depth);
 }
+/* 浮层补顶光（2026-12-03，`edge:audit` 扫出来的 9 处）：这批浮起面此前只有外投影，
+   深色下投影等于不存在，一整块浮层和背景糊在一起。按 R4.2 的三档深度归位，
+   顶光统一走 --edge-light（浅色是透明占位层，只占位不改变观感，见 index.css 注释）。
+   `.wb-start-panel` / `.ncf-peek` 刻意不在列：前者是嵌在页面里的框、后者是一行细浮条，
+   抬到卡片档会读成"弹窗"，属于把凹面当浮起面，违反 R4.4 第 2 条。 */
+html.forge-controls :is(.ui-surface[role="dialog"], .vc-dialog, .dbx-textedit, .dw-search-expanded, .vc-commit-mobile),
+.forge-controls :is(.ui-surface[role="dialog"], .vc-dialog, .dbx-textedit, .dw-search-expanded, .vc-commit-mobile) {
+  box-shadow: var(--edge-light), var(--forge-float-depth);
+}
+html.forge-controls :is(.dbx-schema-pop, .nav-choices, .dbx-result-secondary-actions),
+.forge-controls :is(.dbx-schema-pop, .nav-choices, .dbx-result-secondary-actions) {
+  box-shadow: var(--edge-light), var(--forge-menu-depth);
+}
+html.forge-controls .op-panel,
+.forge-controls .op-panel {
+  box-shadow: var(--edge-light), var(--forge-card-depth);
+}
 .forge-controls :is(.ui-button, .dbx-btn, .dbx-ibtn, .dbx-connpick, .wb-header-icon,
   .vc-btn, .meta-link, .lg-btn, .wb-icon-btn, .wb-nav-btn, .wb-outline-btn, .sv-icon-btn, .app-side-item, .header-badge, button.wb-status-chip, .input, .dbx-inp):focus-visible {
   outline: 2px solid hsl(var(--ring));
@@ -155,7 +230,11 @@ html.forge-controls :is(.ui-surface[role="menu"], .ui-surface[role="listbox"], .
 .forge-controls :is(.srow-control input:not([type="checkbox"], [type="radio"], [type="range"]), .srow-control select, .dbx-inp, .input) {
   min-height: var(--h-control);
 }
-.forge-controls :is(.input, .dbx-inp, .sv-cfg-input):not([aria-invalid="true"], [data-invalid]) {
+/* 凹槽统一（P1-10）：文本类控件与下拉框共用同一条 inset。
+   checkbox / radio 不走这里 —— 它们是原生控件，自绘要 appearance:none 重写
+   勾形、indeterminate、禁用与缩放，收益不抵维护成本；原生外观跟随
+   `color-scheme`（index.css:132/400）已经与明暗主题同向，只用 accent-color 上品牌色。 */
+.forge-controls :is(.input, .dbx-inp, .sv-cfg-input, .srow-control select, .settings-select):not([aria-invalid="true"], [data-invalid]) {
   box-shadow: inset 0 1px 2px hsl(var(--foreground) / .045);
 }
 /* 字段自己声明校验失败时，键盘聚焦也保留同一个错误边框。 */
@@ -183,6 +262,16 @@ html.forge-controls .input[aria-invalid="true"]:focus-visible {
   min-width: var(--h-icon);
   min-height: var(--h-icon);
   border-radius: var(--forge-tool-radius);
+}
+/* 2026-12-03：主色实底按钮统一走 --primary-solid（深墨青 + 白字）。
+   此前 sv / vc / pk / dq / dbg / lnk / wb-compile 七个模块各自写 hsl(var(--primary))，
+   深色下全是 62% 明度的浅薄荷底 + 深字，逐文件改必然漏 —— 按「类名族」一次收口。
+   浅色两边值相同（--primary-solid = --primary），所以这条在浅色下零视觉变化。
+   glass 档有自己的 selection 配色，靠更高特异性覆盖，不受影响。 */
+.forge-controls :is(.ui-button[data-variant="default"], .wb-compile-btn, .sv-btn-primary,
+  .pk-btn-primary, .vc-btn-primary, .dq-btn-primary, .dbg-btn-primary, .lnk-btn.pri) {
+  background: hsl(var(--primary-solid));
+  color: hsl(var(--primary-solid-foreground));
 }
 /* 标签关闭按钮不跟着 `--h-icon` 放大：它长在 30px 高的标签行里，28px（舒适档 32px）
    会顶破行高。尺寸由 workspace.css 的 18px 与 interaction-density.css 的舒适档
