@@ -48,7 +48,14 @@ export function BuildOutputView({ root, log, result, activePath, onOpenProblem, 
     </section>
     <section className="dw-build-section" hidden={section !== "problems"} aria-label="编译问题定位">
       {!result?.problems.length && <div className="wb-panel-note">{result ? "本次编译没有源码问题；未通过的模块请查看模块摘要。" : "还没有编译结果"}</div>}
-      {result?.problems.map((p, i) => <button type="button" key={`${p.file}:${p.line}:${i}`} className="wb-log-link dw-build-problem" title={`${p.file}:${p.line}`} onClick={() => onOpenProblem(p)}><span className={p.severity === "error" ? "wb-log-er" : "wb-log-mu"}>{p.severity === "error" ? "错误" : "警告"}</span> {relativeTo(root, p.file)}:{p.line} {p.message}</button>)}
+      {result?.problems.map((p, i) => {
+        const label = <><span className={p.severity === "error" ? "wb-log-er" : "wb-log-mu"}>{p.severity === "error" ? "错误" : "警告"}</span> {p.line > 0 ? `${relativeTo(root, p.file)}:${p.line}` : p.file} {p.message}</>;
+        // 没有行号的是**工程级**失败（跨工程编译里某个工程整体没过，`file` 存的是工程名）。
+        // 渲染成可点按钮会把用户送到一个打不开的路径，所以这一类只展示、不挂跳转。
+        return p.line > 0
+          ? <button type="button" key={`${p.file}:${p.line}:${i}`} className="wb-log-link dw-build-problem" title={`${p.file}:${p.line}`} onClick={() => onOpenProblem(p)}>{label}</button>
+          : <div key={`${p.file}:${i}`} className="wb-panel-note dw-build-problem" title={p.file}>{label}</div>;
+      })}
     </section>
     <section className="dw-build-section" hidden={section !== "raw"} aria-label="原始编译日志">
       <BuildRawLog log={log} root={root} onOpenAt={onOpenAt} />
