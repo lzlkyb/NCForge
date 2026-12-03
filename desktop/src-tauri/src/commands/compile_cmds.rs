@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::app_error::{AppError, ErrorClass};
 use crate::compile::{self, CompileResult};
 use crate::security::path::display_path;
 use crate::state::AppState;
@@ -471,6 +472,112 @@ pub async fn compile_all_modules(
     })
     .await
     .map_err(|e| format!("后台任务失败: {e}"))?
+}
+
+/// 按依赖顺序编译**关联工程**（P1）：`EyePortal → pm → newar` 这种闭包一次编完。
+///
+/// 与 [`compile_all_modules`] 的差别只有「编哪些」：那个只编**一个工程内部**的 NC 模块
+/// （`newar/aim`、`newar/bc`…），不会去编 `pm`、`EyePortal`。这正是「启动 EyePortal
+/// 就把 pm、newar 一起按顺序编译」的落点。
+///
+/// 顺序由 [`super::launch_project::build_order`] 给（依赖在前），**不按目录名字母序**。
+/// 投送由调用方决定：`deploy=false` 时各工程都不投（启动那一步统一投一次，避免
+/// 3 个工程各投一遍还互相顶掉同名 upm）。
+pub(super) async fn compile_projects_impl(
+    app: tauri::AppHandle,
+    state: &Arc<AppState>,
+    primary: &Path,
+    force_full: bool,
+    deploy: bool,
+) -> Result<CompileResult, String> {
+    let cfg = state.config.read().await.clone();
+    let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
+    let (order, notes) = super::launch_project::build_order(primary, &overrides);
+    if order.is_empty() {
+        return Err(format!(
+            "{} 的依赖闭包里没有可编译的工程",
+            primary.display()
+        ));
+    }
+    let mut ctxs = Vec::with_capacity(order.len());
+    for dir in order {
+        let mut ctx =
+            super::build_engine::context_for_root(app.clone(), state, dir.to_path_buf()).await?;
+        // 投送**只做一轮**，而且只在主工程那一轮：它排在闭包末尾，投的就是整条闭包的
+        // 产物。三个工程各投一遍不是「多投两次」而已——`nchome_deploy` 按「本次工程集」
+        // 算接口占用并回撤自己写过的文件，先投 newar 会把 pm/EyePortal 上次投的组件
+        // 当成「不归本次管」撤掉，再投回来。中途那一版 NCHOME 是残缺的。
+        // 判据是「这个 ctx 是不是主工程」，不是位置：有环时主工程不落在末尾。
+        if !deploy || !super::launch_project::same_root(&ctx.root, primary) {
+            ctx.deploy_on_start = false;
+        }
+        ctxs.push(ctx);
+    }
+    if let Some(first) = ctxs.first() {
+        // 说明先落到日志：被覆盖表停用的、`.classpath` 指向不存在目录的，都要看得见
+        for n in &notes {
+            first.log(n);
+        }
+        let names: Vec<String> = ctxs
+            .iter()
+            .map(|c| super::build_engine::project_label(&c.root))
+            .collect();
+        first.log(&format!(
+            "编译闭包（依赖在前）：{}（{} 个工程）",
+            names.join(" → "),
+            names.len()
+        ));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        super::build_engine::build_projects(&ctxs, force_full)
+    })
+    .await
+    .map_err(|e| format!("后台任务失败: {e}"))?
+}
+
+/// 把闭包编译的字符串错误分成「用户取消」「我们的 bug」「用户代码不过」三类。
+///
+/// 取消仍保留 `CANCELLED:` 前缀：前端 `isCompileCancelled` 既认 code 也认这个前缀，
+/// 老路径（`compile_all_modules` 等返 String 的命令）不受影响。
+fn compile_projects_error(e: String) -> AppError {
+    // 判前缀而不是 `== compile::CANCELLED`：取消文案有几种（「已取消：X 未编译」），
+    // 常量只是其中最长的那条。前端也是按 `CANCELLED:` 前缀认的。
+    if e.starts_with("CANCELLED:") {
+        return AppError::new("compile.cancelled", ErrorClass::Cancelled, e);
+    }
+    if e.starts_with("后台任务失败") {
+        return AppError::internal("compile.joinFailed", e);
+    }
+    AppError::data("compile.failed", e)
+}
+
+/// 按依赖顺序编译主工程及其关联工程（`root` 必填：这条命令的存在意义就是指定工程）。
+///
+/// 失败不中断其它工程（用户要看到全貌）；取消则后续工程不再开始。
+#[tauri::command]
+pub async fn compile_projects(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<AppState>>,
+    root: String,
+    force_full: Option<bool>,
+    skip_deploy: Option<bool>,
+) -> Result<CompileResult, AppError> {
+    let roots = ProjectRoots::load(&state)
+        .await
+        .map_err(|e| AppError::env("compile.roots", e))?;
+    let idx = roots
+        .index_of(&root)
+        .map_err(|e| AppError::input("compile.badRoot", e))?;
+    let primary = roots.canon(idx).to_path_buf();
+    compile_projects_impl(
+        app,
+        state.inner(),
+        &primary,
+        force_full.unwrap_or(false),
+        !skip_deploy.unwrap_or(false),
+    )
+    .await
+    .map_err(compile_projects_error)
 }
 
 #[cfg(test)]

@@ -48,6 +48,7 @@ mod lang_cache_paths;
 mod lang_cmds;
 mod lang_fast_cmds;
 mod launch_config_cmds;
+mod launch_project;
 mod library_cmds;
 mod linked_cmds;
 mod local_history_cmds;
@@ -224,6 +225,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::compile_module,
         $crate::commands::compile_file,
         $crate::commands::compile_all_modules,
+        $crate::commands::compile_projects,
         $crate::commands::compile_incremental,
         $crate::commands::compile_cancel,
         // 构建维护：清理 / 清理并重编 / 重建索引 / 缓存统计

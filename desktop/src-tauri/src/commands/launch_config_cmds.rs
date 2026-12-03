@@ -175,10 +175,17 @@ pub async fn launch_config_duplicate(
 pub(crate) fn check_middleware_overrides(
     heap_mb: Option<u32>,
     hotwebs: Option<&[String]>,
+    vm_extra: Option<&[String]>,
 ) -> Result<(), AppError> {
     crate::launch::validate_heap_mb(heap_mb).map_err(|e| AppError::input("launch.badHeap", e))?;
     launch_config::validate_hotwebs(hotwebs)
         .map_err(|e| AppError::input("launch.badHotwebs", e))?;
+    if let Some(list) = vm_extra {
+        // 启动前的第二道门：手改过的 launches.json 会绕过 upsert 的校验，
+        // 而这条参数会原样进命令行，不能只靠保存时那一次
+        launch_config::validate_vm_extra(list)
+            .map_err(|e| AppError::input("launch.badVmArgs", e))?;
+    }
     Ok(())
 }
 
@@ -205,9 +212,18 @@ mod tests {
 
     #[test]
     fn 覆盖参数复用同一套校验() {
-        assert!(check_middleware_overrides(Some(4096), None).is_ok());
-        assert!(check_middleware_overrides(Some(70000), None).is_err());
-        assert!(check_middleware_overrides(None, Some(&["a,b".to_string()])).is_err());
+        assert!(check_middleware_overrides(Some(4096), None, None).is_ok());
+        assert!(check_middleware_overrides(Some(70000), None, None).is_err());
+        assert!(check_middleware_overrides(None, Some(&["a,b".to_string()]), None).is_err());
+        // -D 走同一条门：手改过的 launches.json 会绕过保存时校验，启动前必须再判一次
+        assert!(check_middleware_overrides(
+            None,
+            None,
+            Some(&["-Dnc.exclude.modules=testbill".into()])
+        )
+        .is_ok());
+        let bad = check_middleware_overrides(None, None, Some(&["-Xmx8g".into()])).unwrap_err();
+        assert_eq!(bad.code, "launch.badVmArgs");
         assert!(check_client_overrides(Some(768)).is_ok());
         assert!(check_client_overrides(Some(1)).is_err());
     }

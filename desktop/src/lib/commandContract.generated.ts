@@ -62,6 +62,7 @@ export const TAURI_COMMANDS = [
   "compile_file",
   "compile_incremental",
   "compile_module",
+  "compile_projects",
   "crash_summary",
   "db_cached_tables",
   "db_cancel",

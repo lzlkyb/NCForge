@@ -36,6 +36,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+// 两个字段的校验搬到了 `launch_args`（生产段贴着 600 行红线）。路径不变：
+// 外部仍写 `launch_config::validate_vm_extra`，不因为搬文件改调用点。
+use crate::launch_args::validate_project_root;
+pub use crate::launch_args::validate_vm_extra;
+
 /// 工程根下放启动配置的目录名。
 pub const CONFIG_DIR: &str = ".ncforge";
 /// 配置文件名。
@@ -66,6 +71,21 @@ pub struct MiddlewareOptions {
     pub hotwebs: Option<Vec<String>>,
     /// 起 JVM 时挂 JDWP（只绑 127.0.0.1，端口由系统分配）。
     pub debug: bool,
+    /// 这一把加载哪个工程（绝对路径）。`None` = 跟随 `cfg.workspace_root`（旧行为）。
+    ///
+    /// 对应 Eclipse 启动配置里的 **Project** 字段。这里只做**形状**校验，存在性与
+    /// 白名单校验在启动时（`commands::launch_project::resolve`）：`launches.json`
+    /// 跟着 SVN 走，同事机器上路径不同是常态，保存时就拒绝会让配置文件不可共享。
+    pub project_root: Option<String>,
+    /// 追加的 `-D` 参数——Eclipse「VM arguments」文本框里那些 `-D…`。空 = 不加。
+    ///
+    /// 只收 `-D`：`-Xmx` / `-XX:MetaspaceSize` 与上面的堆配置是同一件事，两个入口
+    /// 必然打架（「配置写 8G、真起 4G」）；`-javaagent` / `-agentlib` 等于任意代码
+    /// 执行与远程调试入口，而热替换 agent 由我们自己管、只绑回环。校验在保存时
+    /// （[`validate_vm_extra`]），**不是**启动时静默丢弃——静默丢参数最难查。
+    pub vm_extra: Vec<String>,
+    /// 启动前先按依赖顺序编译闭包。默认 false（零回归：今天启动从不编译）。
+    pub compile_before_start: bool,
 }
 
 /// 客户端目标的可调项。
@@ -74,6 +94,11 @@ pub struct MiddlewareOptions {
 pub struct ClientOptions {
     pub heap_mb: Option<u32>,
     pub debug: bool,
+    /// 同 [`MiddlewareOptions::project_root`]。与中间件**各自独立**：Eclipse 里
+    /// `pm_Server` 与 `EyePortal_JStarter` 本来就并存。
+    pub project_root: Option<String>,
+    /// 同 [`MiddlewareOptions::compile_before_start`]。
+    pub compile_before_start: bool,
 }
 
 /// Java 运行目标：与 `java_run::JavaRunRequest` 同构，只是少了 `id` 与 `coverage`
@@ -364,8 +389,13 @@ pub fn validate(config: &LaunchConfig) -> Result<(), String> {
             // 复用服务启动的同一条规则：文案只有一处，边界不会两处漂移
             crate::launch::validate_heap_mb(m.heap_mb)?;
             validate_hotwebs(m.hotwebs.as_deref())?;
+            validate_project_root(m.project_root.as_deref())?;
+            validate_vm_extra(&m.vm_extra)?;
         }
-        LaunchTarget::Client(c) => crate::launch::validate_heap_mb(c.heap_mb)?,
+        LaunchTarget::Client(c) => {
+            crate::launch::validate_heap_mb(c.heap_mb)?;
+            validate_project_root(c.project_root.as_deref())?;
+        }
         LaunchTarget::Java(j) => validate_java(j)?,
     }
     Ok(())
@@ -487,8 +517,10 @@ fn normalize(config: &mut LaunchConfig) {
             if let Some(list) = m.hotwebs.as_mut() {
                 dedup_trim(list);
             }
+            trim_optional(&mut m.project_root);
+            dedup_trim(&mut m.vm_extra);
         }
-        LaunchTarget::Client(_) => {}
+        LaunchTarget::Client(c) => trim_optional(&mut c.project_root),
         LaunchTarget::Java(j) => {
             j.path = j.path.trim().to_string();
             j.mode = j.mode.trim().to_string();
@@ -497,6 +529,17 @@ fn normalize(config: &mut LaunchConfig) {
             dedup_trim(&mut j.extra_classpath);
         }
     }
+}
+
+/// `Some("")` / 全空白 → `None`：空串与「跟随全局」是同一件事，存两种形态只会让
+/// 读取侧到处判空（前端下拉已经用 `null` 表达「默认」）。
+fn trim_optional(value: &mut Option<String>) {
+    let trimmed = value.as_deref().map(str::trim).unwrap_or("").to_string();
+    *value = if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    };
 }
 
 fn dedup_trim(list: &mut Vec<String>) {
@@ -549,6 +592,7 @@ mod tests {
                 heap_mb: Some(8192),
                 hotwebs: Some(vec!["nccloud".into(), "portal".into()]),
                 debug: true,
+                ..Default::default()
             }),
         }
     }
@@ -593,6 +637,7 @@ mod tests {
                 heap_mb: Some(8192),
                 hotwebs: Some(vec!["nccloud".into(), "portal".into()]),
                 debug: true,
+                ..Default::default()
             })
         );
         assert_eq!(back.configs[1].target.label(), "Java 运行");
@@ -705,6 +750,7 @@ mod tests {
                     heap_mb: None,
                     hotwebs: Some(vec![" nccloud ".into(), "nccloud".into(), "  ".into()]),
                     debug: false,
+                    ..Default::default()
                 }),
             },
         )
@@ -753,5 +799,132 @@ mod tests {
         let err = save(&root, &file).unwrap_err();
         assert!(err.contains("目录失败"), "{}", err);
         assert!(!config_path(&root).exists(), "失败时不留下半份文件");
+    }
+
+    #[test]
+    fn 追加参数只放行d() {
+        let mut file = LaunchConfigFile::new();
+        let ok = upsert(
+            &mut file,
+            LaunchConfig {
+                id: String::new(),
+                name: "排除 testbill".into(),
+                target: LaunchTarget::Middleware(MiddlewareOptions {
+                    vm_extra: vec!["-Dnc.exclude.modules=testbill".into()],
+                    ..Default::default()
+                }),
+            },
+        );
+        assert!(ok.is_ok(), "合法的 -D 要能存：{:?}", ok.err());
+
+        // 三类必须**保存时就拒**：堆/元空间与堆配置冲突；agent 是任意代码执行入口
+        for bad in [
+            "-Xmx1g",
+            "-XX:MetaspaceSize=512m",
+            "-javaagent:C:/x/agent.jar",
+            "-agentlib:jdwp=transport=dt_socket,server=y",
+        ] {
+            let e = upsert(
+                &mut file,
+                LaunchConfig {
+                    id: String::new(),
+                    name: format!("坏参数 {bad}"),
+                    target: LaunchTarget::Middleware(MiddlewareOptions {
+                        vm_extra: vec![bad.into()],
+                        ..Default::default()
+                    }),
+                },
+            )
+            .unwrap_err();
+            assert!(e.contains("只收 -D"), "{bad} 应在保存时被拒，实际：{e}");
+        }
+        // 任何非 -D 的都拒，不是只拦那几个前缀
+        assert!(upsert(
+            &mut file,
+            LaunchConfig {
+                id: String::new(),
+                name: "裸参数".into(),
+                target: LaunchTarget::Middleware(MiddlewareOptions {
+                    vm_extra: vec!["-server".into()],
+                    ..Default::default()
+                }),
+            },
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn 启动工程存得下但保存时不校验是否存在() {
+        let mut file = LaunchConfigFile::new();
+        // 同事机器上的路径本机不存在也要能存：launches.json 跟着 SVN 走，
+        // 保存时就拒绝会让配置文件不可共享（存在性在启动时校验）。
+        let saved = upsert(
+            &mut file,
+            LaunchConfig {
+                id: String::new(),
+                name: "EyePortal 服务端".into(),
+                target: LaunchTarget::Middleware(MiddlewareOptions {
+                    project_root: Some(r"D:\同事的目录\EyePortal".into()),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+        match &saved.target {
+            LaunchTarget::Middleware(m) => {
+                assert_eq!(m.project_root.as_deref(), Some(r"D:\同事的目录\EyePortal"))
+            }
+            _ => unreachable!(),
+        }
+        // 空串归一化成 None：「跟随全局」只保留一种形态，读取侧不用到处判空
+        let saved = upsert(
+            &mut file,
+            LaunchConfig {
+                id: String::new(),
+                name: "跟随全局".into(),
+                target: LaunchTarget::Client(ClientOptions {
+                    project_root: Some("   ".into()),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+        match &saved.target {
+            LaunchTarget::Client(c) => assert!(c.project_root.is_none()),
+            _ => unreachable!(),
+        }
+    }
+
+    /// 守卫：`launches.json` 跟着 SVN 走，同事盘上那份是**这次改动之前**的格式——
+    /// 没有 `projectRoot` / `vmExtra` / `compileBeforeStart` 三个键。少了
+    /// `#[serde(default)]` 就会让「读不出来」被当成「坏的那条跳过」，症状是
+    /// 「同事那边所有启动配置凭空消失」，而不是报错。
+    #[test]
+    fn 老配置缺新字段照常解析() {
+        let raw = r#"{
+            "version": 1,
+            "configs": [
+                {"id": "lc-1", "name": "日常", "target": {"kind": "middleware", "heapMb": 4096, "hotwebs": null, "debug": false}},
+                {"id": "lc-2", "name": "前端", "target": {"kind": "client", "heapMb": null, "debug": true}}
+            ]
+        }"#;
+        let file: LaunchConfigFile = serde_json::from_str(raw).unwrap();
+        assert_eq!(file.configs.len(), 2, "老格式必须两条都能读出来");
+        match &file.configs[0].target {
+            LaunchTarget::Middleware(m) => {
+                assert!(m.project_root.is_none());
+                assert!(m.vm_extra.is_empty());
+                assert!(!m.compile_before_start);
+                assert_eq!(m.heap_mb, Some(4096), "老字段不能被新字段带坏");
+            }
+            _ => unreachable!(),
+        }
+        match &file.configs[1].target {
+            LaunchTarget::Client(c) => {
+                assert!(c.project_root.is_none());
+                assert!(!c.compile_before_start);
+            }
+            _ => unreachable!(),
+        }
     }
 }

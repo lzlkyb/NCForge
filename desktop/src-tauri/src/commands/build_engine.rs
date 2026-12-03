@@ -1269,18 +1269,147 @@ pub(super) fn build_all(ctx: &Ctx, force_full: bool) -> Result<CompileResult, St
     build_all_impl(ctx, force_full, false)
 }
 
+/// 工程显示名：目录名（与 Eclipse 启动配置里的 Project 字段一致），拿不到就用整条路径。
+pub(super) fn project_label(root: &Path) -> String {
+    root.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| root.to_string_lossy().to_string())
+}
+
+fn remaining_names(ctxs: &[Ctx]) -> String {
+    ctxs.iter()
+        .map(|c| project_label(&c.root))
+        .collect::<Vec<_>>()
+        .join("、")
+}
+
+/// 一个工程连「列模块」都没跑完就失败（找不到 ecj / 没有可编模块）：汇总里也要留一条
+/// error，否则 `error_count == 0` 会让整体看起来成功。
+fn failed_project_result(name: &str, message: &str) -> CompileResult {
+    CompileResult {
+        ok: false,
+        duration_ms: 0,
+        source_count: 0,
+        error_count: 1,
+        warning_count: 0,
+        problems: vec![compile::Problem {
+            severity: "error".to_string(),
+            file: name.to_string(),
+            line: 0,
+            message: message.to_string(),
+        }],
+        jar_count: 0,
+        rounds: 0,
+        out_dir: name.to_string(),
+        diagnostics: Vec::new(),
+        resolved_jars: Vec::new(),
+        modules: Vec::new(),
+    }
+}
+
+/// 按依赖顺序编译**多个工程**：一次拿槽，逐工程 [`build_all_inner`]。
+///
+/// 取舍与模块级一致：失败**不中断**下一个工程（用户要看到全貌，而不是第一个错就收工）；
+/// 取消则当前工程收工、后续工程不再开始，并**明说**哪些没编——静默跳过会让人以为都编过了。
+///
+/// `ctxs` 的顺序由 `launch_project::build_order` 给（依赖在前），这里不重排。
+pub(super) fn build_projects(ctxs: &[Ctx], force_full: bool) -> Result<CompileResult, String> {
+    let _slot = CompileSlot::acquire()
+        .ok_or_else(|| "已有一次编译在进行，等它完成再试（或点「取消」）".to_string())?;
+    let Some(first) = ctxs.first() else {
+        return Err("没有要编译的工程".to_string());
+    };
+    first
+        .st
+        .compile_cancel
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+
+    let total = ctxs.len();
+    let mut results: Vec<CompileResult> = Vec::new();
+    let mut files = 0usize;
+    let mut projects = 0usize;
+    for (i, ctx) in ctxs.iter().enumerate() {
+        let name = project_label(&ctx.root);
+        if ctx
+            .st
+            .compile_cancel
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            ctx.log(&format!("已取消：{} 未编译", remaining_names(&ctxs[i..])));
+            return Err(compile::CANCELLED.to_string());
+        }
+        ctx.log(&format!(
+            "=== 编译工程 {}/{}：{name}（{}）",
+            i + 1,
+            total,
+            ctx.root.display()
+        ));
+        match build_all_inner(ctx, force_full, false) {
+            Ok(mut r) => {
+                files += r.source_count;
+                projects += 1;
+                // 账本带上工程前缀：两个工程都有 `hotspot` 这类同名模块，
+                // 不加前缀在汇总里分不清是哪个工程的
+                for m in r.modules.iter_mut() {
+                    m.module = format!("{name}/{}", m.module);
+                }
+                results.push(r);
+            }
+            Err(e) if e.starts_with("CANCELLED:") => {
+                ctx.log(&format!(
+                    "已取消：{} 未编译",
+                    remaining_names(&ctxs[i + 1..])
+                ));
+                return Err(e);
+            }
+            Err(e) => {
+                ctx.log(&format!("[{name}] 编译未完成：{e}（继续下一个工程）"));
+                projects += 1;
+                results.push(failed_project_result(&name, &e));
+            }
+        }
+    }
+    let mut merged = merge_compile_results(results, files);
+    merged.out_dir = format!(
+        "{projects} 个工程 · {} 个模块 · {files} 个文件",
+        merged.modules.len()
+    );
+    merged.ok = merged.error_count == 0
+        && !merged
+            .modules
+            .iter()
+            .any(|l| l.status == "failed" || l.status == "blocked");
+    Ok(merged)
+}
+
 /// `clean_first=true` = 清理并重编全部（清理与编译共用同一把编译闸，中间插不进别的编译）。
 pub(super) fn build_all_impl(
     ctx: &Ctx,
     force_full: bool,
     clean_first: bool,
 ) -> Result<CompileResult, String> {
-    let started = std::time::Instant::now();
     let _slot = CompileSlot::acquire()
         .ok_or_else(|| "已有一次编译在进行，等它完成再试（或点「取消」）".to_string())?;
+    // 清取消标志必须在**拿到槽之后**：先清会让第二个请求把用户刚点给正在跑的那一轮的
+    // 「取消」悄悄吞掉（`compile_cmds::compile_module` 里有同一段说明）。
     ctx.st
         .compile_cancel
         .store(false, std::sync::atomic::Ordering::SeqCst);
+    build_all_inner(ctx, force_full, clean_first)
+}
+
+/// 实体（**不碰编译槽**）。
+///
+/// 拆出来的唯一理由是跨工程编译：`CompileSlot::acquire` 第二次必然失败，在循环里调
+/// `build_all_impl` 会在第二个工程报「已有一次编译在进行」——而那时第一个工程已经
+/// 编完，用户看到的是「编到一半说有人在编译」。所以 `build_projects` 拿一次槽、
+/// 循环调这里。
+pub(super) fn build_all_inner(
+    ctx: &Ctx,
+    force_full: bool,
+    clean_first: bool,
+) -> Result<CompileResult, String> {
+    let started = std::time::Instant::now();
 
     let dirs = crate::eclipse_cp::class_roots_with(&ctx.root, &ctx.nc_home, &ctx.overrides);
     let mut modules = crate::eclipse_cp::compile_order(&dirs, &ctx.root);
@@ -4317,5 +4446,58 @@ mod tests {
         std::fs::write(&src, "package p; public class A { int x; }").unwrap();
         assert!(!adopt_classes_fresh(&layout, std::slice::from_ref(&src)));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 守卫（跨工程编译的槽语义）：外部占着编译槽时，`build_projects` 立刻报
+    /// 「已有一次编译」而不是卡住、也不是静默返回一个空汇总；松开后同一个函数能进去，
+    /// 并走到「没有要编译的工程」这个业务检查——说明槽确实被释放了，没有泄漏。
+    ///
+    /// 这条独占全局槽，同一进程里别的测试别并发 acquire。
+    #[test]
+    fn 跨工程编译只拿一次槽且会释放() {
+        let held = CompileSlot::acquire().expect("测试开始时编译槽应是空的");
+        let err = build_projects(&[], false).unwrap_err();
+        assert!(
+            err.contains("已有一次编译"),
+            "占着槽时应报「已有一次编译」，实际：{err}"
+        );
+        drop(held);
+        let err = build_projects(&[], false).unwrap_err();
+        assert!(
+            err.contains("没有要编译的工程"),
+            "松开后应走到业务检查（说明槽被释放了），实际：{err}"
+        );
+    }
+
+    /// 守卫（防回归）：`build_projects` 的循环里只能调**不拿槽**的 `build_all_inner`。
+    /// 换回 `build_all_impl` 会在第二个工程报「已有一次编译」——那时第一个工程已经编完，
+    /// 用户看到的是「编到一半说有人在编译」。运行时测不出来（要两个真工程 + 真 ecj），
+    /// 所以直接对着源码断言。
+    #[test]
+    fn 跨工程编译不许调拿槽的版本() {
+        let src = include_str!("build_engine.rs");
+        let body = src
+            .split("pub(super) fn build_projects(")
+            .nth(1)
+            .expect("找不到 build_projects");
+        let body = body
+            .split("pub(super) fn build_all_impl(")
+            .next()
+            .expect("找不到 build_projects 的结尾");
+        // 先断「不许调」：真被换回 impl 时，失败消息要直接指向那处调用，
+        // 而不是只在「没调 inner」上打转。
+        assert!(
+            !body.contains("build_all_impl("),
+            "build_projects 里调了 build_all_impl：它会第二次拿槽"
+        );
+        assert!(
+            body.contains("build_all_inner("),
+            "build_projects 里没有调 build_all_inner"
+        );
+        assert_eq!(
+            body.matches("CompileSlot::acquire").count(),
+            1,
+            "build_projects 里应恰好拿一次编译槽"
+        );
     }
 }

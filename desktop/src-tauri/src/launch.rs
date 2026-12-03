@@ -194,6 +194,7 @@ pub fn middleware_vm_args(
     debug_port: Option<u16>,
     hotwebs: &[String],
     java_agent: Option<&str>,
+    vm_extra: &[String],
 ) -> Vec<String> {
     let h = home.to_string_lossy();
     // 服务名必须与 prop.xml 一致：我们跳过 `Main` 直接起 `StartDirectServer`，
@@ -233,6 +234,10 @@ pub fn middleware_vm_args(
         // 只带会话文件路径，令牌不在命令行里，所以预览里照样显示。
         args.push(agent.to_string());
     }
+    // 启动配置里追加的 `-D`（Eclipse「VM arguments」文本框那部分）。保存时
+    // `validate_vm_extra` 已经拦住非 `-D` 与 -X/-javaagent/-agentlib，这里原样追加。
+    // **不再过滤**：过滤会让「配置里写了、命令行里没有」重现，那是最难查的一类缺陷。
+    args.extend(vm_extra.iter().cloned());
     args
 }
 
@@ -322,6 +327,8 @@ pub struct MiddlewareTuning<'a> {
     pub hotwebs: &'a [String],
     /// `hotswap::launch_agent_arg` 的返回值；`None` = 不挂热替换 agent。
     pub java_agent: Option<&'a str>,
+    /// 启动配置追加的 `-D`（Eclipse 的 VM arguments）。空 = 不加。
+    pub vm_extra: &'a [String],
 }
 
 /// 拼出中间件的完整启动要素（写好 pathing jar，返回可直接起进程的 `ServerSpec`）。
@@ -347,6 +354,7 @@ pub fn middleware_spec(
             tuning.debug_port,
             tuning.hotwebs,
             tuning.java_agent,
+            tuning.vm_extra,
         ),
         overrides,
         true,
@@ -379,6 +387,7 @@ pub fn middleware_spec_preview(
             tuning.debug_port,
             tuning.hotwebs,
             tuning.java_agent,
+            tuning.vm_extra,
         ),
         overrides,
         false,
@@ -959,6 +968,7 @@ mod tests {
             None,
             &default_hotwebs(),
             None,
+            &[],
         );
         assert!(args
             .iter()
@@ -979,6 +989,7 @@ mod tests {
             None,
             &default_hotwebs(),
             None,
+            &[],
         );
         let xmx: Vec<&String> = args.iter().filter(|a| a.starts_with("-Xmx")).collect();
         assert_eq!(
@@ -996,7 +1007,7 @@ mod tests {
     #[test]
     fn 热替换agent只在给出时追加且只出现一次() {
         let home = Path::new(r"D:\ncc\1909home");
-        let off = middleware_vm_args(home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None);
+        let off = middleware_vm_args(home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None, &[]);
         assert!(!off.iter().any(|a| a.starts_with("-javaagent")));
         let agent =
             r"-javaagent:D:\app\hotswap\ncforge-hotswap.jar=C:\cfg\hotswap\launch.properties";
@@ -1006,11 +1017,39 @@ mod tests {
             Some(5005),
             &default_hotwebs(),
             Some(agent),
+            &[],
         );
         assert_eq!(on.iter().filter(|a| a.starts_with("-javaagent")).count(), 1);
         assert_eq!(on.last().map(String::as_str), Some(agent));
         // 与 JDWP 互不影响：两者可以同时存在
         assert!(on.iter().any(|a| a.starts_with("-agentlib:jdwp")));
+    }
+
+    /// 启动配置追加的 `-D` 必须**原样**出现在命令行末尾。
+    ///
+    /// 存在这个字段的理由就是 Eclipse 的 VM arguments 里有一项我们没有
+    /// （`-Dnc.exclude.modules`）。如果在拼装时被过滤或改写，「配置里写了、
+    /// 真起时没有」会重现——那正是最难查的一类缺陷。
+    #[test]
+    fn 追加的d参数原样出现在末尾() {
+        let home = Path::new(r"D:\ncc\1909home");
+        let extra = vec![
+            "-Dnc.exclude.modules=testbill".to_string(),
+            "-Dfoo=bar".to_string(),
+        ];
+        let args = middleware_vm_args(
+            home,
+            DEFAULT_HEAP_MB,
+            None,
+            &default_hotwebs(),
+            Some(r"-javaagent:C:\x\a.jar"),
+            &extra,
+        );
+        assert_eq!(
+            &args[args.len() - 2..],
+            &extra[..],
+            "追加参数要按配置顺序留在最后：{args:?}"
+        );
     }
 
     #[test]
@@ -1021,6 +1060,7 @@ mod tests {
             None,
             &default_hotwebs(),
             None,
+            &[],
         );
         assert!(
             !off.iter().any(|a| a.contains("jdwp")),
@@ -1033,6 +1073,7 @@ mod tests {
             Some(61539),
             &default_hotwebs(),
             None,
+            &[],
         );
         let jdwp: Vec<&String> = on
             .iter()
@@ -1190,7 +1231,7 @@ mod tests {
         )
         .unwrap();
 
-        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None);
+        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None, &[]);
         assert!(
             args.iter().any(|a| a == "-Dnc.server.name=xuyserver"),
             "要从 prop.xml 的 <server><name> 取服务名：{args:?}"
@@ -1201,7 +1242,7 @@ mod tests {
     #[test]
     fn prop_xml_缺失时服务名回落_server() {
         let home = temp_dir("prop-none");
-        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None);
+        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &default_hotwebs(), None, &[]);
         let want = format!("-Dnc.server.name={}", crate::nc_home::DEFAULT_SERVER_NAME);
         assert!(
             args.contains(&want),
@@ -1216,7 +1257,7 @@ mod tests {
         fs::create_dir_all(home.join("hotwebs").join("uapws")).unwrap();
         fs::create_dir_all(home.join("hotwebs").join("iwebap")).unwrap();
         let hotwebs = hotwebs_names(&home, Some(&["iwebap".to_string(), "uapws".to_string()]));
-        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &hotwebs, None);
+        let args = middleware_vm_args(&home, DEFAULT_HEAP_MB, None, &hotwebs, None, &[]);
         assert!(
             args.iter().any(|a| a == "-Duap.hotwebs=iwebap,uapws"),
             "{args:?}"
@@ -1284,6 +1325,7 @@ mod tests {
                 debug_port: None,
                 hotwebs: &default_hotwebs(),
                 java_agent: None,
+                vm_extra: &[],
             },
             &[],
         )
@@ -1313,6 +1355,7 @@ mod tests {
                 debug_port: None,
                 hotwebs: &default_hotwebs(),
                 java_agent: None,
+                vm_extra: &[],
             },
             &[],
         )
@@ -1334,6 +1377,7 @@ mod tests {
                 debug_port: None,
                 hotwebs: &default_hotwebs(),
                 java_agent: None,
+                vm_extra: &[],
             },
             &[],
         )

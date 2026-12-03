@@ -103,6 +103,7 @@ pub mod jvm_runtime;
 pub mod lang;
 pub mod lang_pathmap;
 pub mod launch;
+pub mod launch_args;
 pub mod launch_config;
 pub mod library_index;
 pub mod library_search;

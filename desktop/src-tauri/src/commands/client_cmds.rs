@@ -256,22 +256,86 @@ pub async fn client_start(
     debug: Option<bool>,
     request_id: Option<String>,
     heap_mb: Option<u32>,
+    project_root: Option<String>,
+    compile_before_start: Option<bool>,
 ) -> Result<String, String> {
     // 启动配置带来的堆上限覆盖：先校验再启动，只生效这一次，不写回全局配置
     super::launch_config_cmds::check_client_overrides(heap_mb).map_err(|e| e.to_string())?;
+    let cfg = state.config.read().await.clone();
+    // 客户端与服务端**各自独立**选工程（Eclipse 就是 `pm_Server` + `EyePortal_JStarter` 并存）
+    let launch_root = match (project_root.as_deref(), cfg.workspace_root.as_deref()) {
+        (None, None) => None,
+        (given, _) => Some(super::launch_project::resolve(&cfg, given)?),
+    };
     let st = state.inner().clone();
     let hotswap_jar = super::server_cmds::find_hotswap_jar(&app);
     let run_id = {
         let mut run = st.client.lock().map_err(|_| "客户端状态异常".to_string())?;
         run.begin_start(request_id.as_deref())?
     };
-    let cfg = state.config.read().await.clone();
     let config_dir = state.config_dir.clone();
 
     st.client
         .lock()
         .map_err(|_| "客户端状态异常".to_string())?
-        .project_root = cfg.workspace_root.as_ref().map(PathBuf::from);
+        .project_root = launch_root.clone();
+
+    if compile_before_start.unwrap_or(false) {
+        let Some(root) = launch_root.clone() else {
+            return Err("启动前编译需要先选择工作区（否则没有可编的工程）".to_string());
+        };
+        if let Ok(mut run) = st.client.lock() {
+            run.launch_phase = Some("启动前编译关联工程".into());
+        }
+        let log = log_path(&config_dir);
+        let _ = server::append_log(&log, "[nc-forge] 启动前编译：按依赖顺序编译关联工程\n");
+        let compiled = super::compile_cmds::compile_projects_impl(
+            app.clone(),
+            state.inner(),
+            &root,
+            false,
+            false,
+        )
+        .await;
+        let failure = match &compiled {
+            Ok(r) if r.ok => {
+                let _ = server::append_log(
+                    &log,
+                    &format!(
+                        "[nc-forge] 启动前编译通过（{} 个模块，{} ms）\n",
+                        r.modules.len(),
+                        r.duration_ms
+                    ),
+                );
+                None
+            }
+            Ok(r) => Some(format!(
+                "编译未通过（{} 个错误），客户端未启动。修完再试，或关掉配置里的「启动前编译」。",
+                r.error_count
+            )),
+            Err(e) if e.starts_with("CANCELLED:") => {
+                if let Ok(mut run) = st.client.lock() {
+                    if run.run_id.as_deref() == Some(&run_id) {
+                        run.starting = false;
+                        run.launch_phase = None;
+                    }
+                }
+                return Err(e.clone());
+            }
+            Err(e) => Some(format!("启动前编译未完成：{e}（客户端未启动）")),
+        };
+        if let Some(msg) = failure {
+            let _ = server::append_log(&log, &format!("[nc-forge] {msg}\n"));
+            if let Ok(mut run) = st.client.lock() {
+                if run.run_id.as_deref() == Some(&run_id) {
+                    run.starting = false;
+                    run.launch_phase = None;
+                    run.reason = Some(msg.clone());
+                }
+            }
+            return Err(msg);
+        }
+    }
 
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let log = log_path(&config_dir);
@@ -291,11 +355,7 @@ pub async fn client_start(
                 None
             };
 
-            let project_root = cfg
-                .workspace_root
-                .clone()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| nc_home.clone());
+            let project_root = launch_root.clone().unwrap_or_else(|| nc_home.clone());
             let heap_mb = launch::effective_client_heap_mb(heap_mb.or(cfg.client_heap_mb));
             let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
 
@@ -334,6 +394,43 @@ pub async fn client_start(
             // Keep the summary within the reserved preparation so it cannot enter a later run.
             let (host, port) = launch::client_endpoint(&nc_home);
             let debug_note = debug_port.map(|p| format!("，JDWP 监听 127.0.0.1:{p}")).unwrap_or_default();
+            // 与服务端同款身份日志：客户端的类路径也是按工程闭包算的，出了
+            // 「改了不生效」要先能看出这一把加载的是谁
+            let launch_name = project_root
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| project_root.to_string_lossy().to_string());
+            let closure = crate::eclipse_cp::projects(&project_root, &overrides);
+            let mut closure_names: Vec<String> = Vec::new();
+            let mut closure_dirs = 0usize;
+            for p in &closure {
+                if p.root.is_none() {
+                    continue;
+                }
+                closure_names.push(p.name.clone());
+                closure_dirs += p.class_dirs.len();
+            }
+            let default_note = if launch_root.is_none() {
+                "（默认：未选工作区，只用 NC home）"
+            } else {
+                ""
+            };
+            let _ = server::append_log(
+                &log,
+                &format!(
+                    "[nc-forge] 启动工程 {launch_name}（{}）{default_note}\n",
+                    project_root.display()
+                ),
+            );
+            let _ = server::append_log(
+                &log,
+                &format!(
+                    "[nc-forge] 依赖闭包 {}（{} 个工程，{} 个输出目录）\n",
+                    closure_names.join(" → "),
+                    closure_names.len(),
+                    closure_dirs
+                ),
+            );
             let _ = server::append_log(&log, &format!(
                 "[nc-forge] classpath 条目 {entry_count} 个（清单见 {}），连接 {host}:{port}，堆上限 -Xmx{heap_mb}m{debug_note}\n",
                 spec.classpath_jar.display()
@@ -495,10 +592,16 @@ pub async fn client_command_line(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<AppState>>,
     heap_mb: Option<u32>,
+    project_root: Option<String>,
 ) -> Result<ClientPreview, String> {
     // 与 client_start 同一份校验：预览就是下次真起的样子
     super::launch_config_cmds::check_client_overrides(heap_mb).map_err(|e| e.to_string())?;
     let cfg = state.config.read().await.clone();
+    // 预览的工程根与真起同一个（选了 EyePortal 就按 EyePortal 预览）
+    let launch_root = match (project_root.as_deref(), cfg.workspace_root.as_deref()) {
+        (None, None) => None,
+        (given, _) => Some(super::launch_project::resolve(&cfg, given)?),
+    };
     let config_dir = state.config_dir.clone();
     let st = state.inner().clone();
     let hotswap_jar = super::server_cmds::find_hotswap_jar(&app);
@@ -518,11 +621,7 @@ pub async fn client_command_line(
         let home: NcHome = nc_home::resolve(cfg.nc_home.as_deref())?;
         let nc_home = PathBuf::from(&home.root);
         let java = PathBuf::from(&home.java);
-        let project_root = cfg
-            .workspace_root
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| nc_home.clone());
+        let project_root = launch_root.unwrap_or_else(|| nc_home.clone());
         let heap_mb = launch::effective_client_heap_mb(heap_mb.or(cfg.client_heap_mb));
         let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
         // 与启动同一份判断，但 write=false：预览要是顺手换了令牌，正在跑的客户端就连不上了

@@ -352,6 +352,13 @@ pub(super) fn hotswap_agent_arg(
     }
 }
 
+/// 启动中间件。
+///
+/// 参数多是有原因的：每一个都是**只这一次生效**的覆盖值（不写回 `config.json`），
+/// 而 Tauri 命令不能接收「可选的整体结构」——那样前端就得为「什么都不覆盖」也构造
+/// 一个全 `None` 的对象。参数顺序不是契约（Tauri 按名字映射），所以不存在传错位
+/// 的风险，但可读性确实到了该收成一个 `LaunchOverrides` 结构的时候。
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn server_start(
     app: tauri::AppHandle,
@@ -361,25 +368,102 @@ pub async fn server_start(
     request_id: Option<String>,
     heap_mb: Option<u32>,
     hotwebs: Option<Vec<String>>,
+    project_root: Option<String>,
+    vm_extra: Option<Vec<String>>,
+    compile_before_start: Option<bool>,
 ) -> Result<String, String> {
     // 启动配置带来的覆盖值先校验（在任何副作用之前）：越界就这一次不启动，
     // 也不写回全局配置。规则与配置库里那份同一处（launch_config_cmds::check_*）。
-    super::launch_config_cmds::check_middleware_overrides(heap_mb, hotwebs.as_deref())
-        .map_err(|e| e.to_string())?;
+    super::launch_config_cmds::check_middleware_overrides(
+        heap_mb,
+        hotwebs.as_deref(),
+        vm_extra.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let cfg = state.config.read().await.clone();
+    // 这一把加载哪个工程：`None` = 跟随会话根（旧行为）；`Some` 必须过白名单，
+    // **不静默回落**——静默回落会让「选了 EyePortal 却起了 newar」表现成一切正常。
+    // 两边都没有（没选工作区）时保持旧能力：「只用 NC home 的 jar 起服务」。
+    let launch_root = match (project_root.as_deref(), cfg.workspace_root.as_deref()) {
+        (None, None) => None,
+        (given, _) => Some(super::launch_project::resolve(&cfg, given)?),
+    };
     let st = state.inner().clone();
     // Reserve before any await/worker queue: an immediate cancellation can identify this preparation.
     let run_id = {
         let mut run = st.server.lock().map_err(|_| "服务状态异常".to_string())?;
         run.begin_start(request_id.as_deref())?
     };
-    let cfg = state.config.read().await.clone();
     let config_dir = state.config_dir.clone();
     let hotswap_jar = find_hotswap_jar(&app);
+    let vm_extra = vm_extra.unwrap_or_default();
 
     st.server
         .lock()
         .map_err(|_| "服务状态异常".to_string())?
-        .project_root = cfg.workspace_root.as_ref().map(PathBuf::from);
+        .project_root = launch_root.clone();
+
+    // 「启动前编译」（默认关）：解析工程 → 编译闭包 → 失败即中止 → 投送 → 起 JVM。
+    // 放在 spawn_blocking 之前是因为编译本身是 async（要 `context_for_root`）；
+    // 代价是准备阶段要多等一轮编译，所以这个开关默认关，只有配置显式打开才走。
+    if compile_before_start.unwrap_or(false) {
+        let Some(root) = launch_root.clone() else {
+            return Err("启动前编译需要先选择工作区（否则没有可编的工程）".to_string());
+        };
+        if let Ok(mut run) = st.server.lock() {
+            run.launch_phase = Some("启动前编译关联工程".into());
+        }
+        let log = log_path(&config_dir);
+        let _ = server::append_log(&log, "[nc-forge] 启动前编译：按依赖顺序编译关联工程\n");
+        let compiled = super::compile_cmds::compile_projects_impl(
+            app.clone(),
+            state.inner(),
+            &root,
+            false,
+            // 投送交给启动那一步：3 个工程各投一遍只会互相顶掉同名 upm
+            false,
+        )
+        .await;
+        let failure = match &compiled {
+            Ok(r) if r.ok => {
+                let _ = server::append_log(
+                    &log,
+                    &format!(
+                        "[nc-forge] 启动前编译通过（{} 个模块，{} ms）\n",
+                        r.modules.len(),
+                        r.duration_ms
+                    ),
+                );
+                None
+            }
+            Ok(r) => Some(format!(
+                "编译未通过（{} 个错误），服务未启动。修完再试，或关掉配置里的「启动前编译」。",
+                r.error_count
+            )),
+            Err(e) if e.starts_with("CANCELLED:") => {
+                // 用户在编译期间点了停止：保持 CANCELLED 语义，别再包一层文案
+                if let Ok(mut run) = st.server.lock() {
+                    if run.run_id.as_deref() == Some(&run_id) {
+                        run.starting = false;
+                        run.launch_phase = None;
+                    }
+                }
+                return Err(e.clone());
+            }
+            Err(e) => Some(format!("启动前编译未完成：{e}（服务未启动）")),
+        };
+        if let Some(msg) = failure {
+            let _ = server::append_log(&log, &format!("[nc-forge] {msg}\n"));
+            if let Ok(mut run) = st.server.lock() {
+                if run.run_id.as_deref() == Some(&run_id) {
+                    run.starting = false;
+                    run.launch_phase = None;
+                    run.reason = Some(msg.clone());
+                }
+            }
+            return Err(msg);
+        }
+    }
 
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let log = log_path(&config_dir);
@@ -412,11 +496,7 @@ pub async fn server_start(
 
         // 没选工程也要能起服务：此时只用 NC home 自带的 jar（改代码不生效，界面会提示），
         // 比直接拒绝启动更有用——用户常常先要验证环境通不通。
-        let project_root = cfg
-            .workspace_root
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| nc_home.clone());
+        let project_root = launch_root.clone().unwrap_or_else(|| nc_home.clone());
         // 堆上限取生效值（配置可能没设或被手改坏）；启动与命令行预览必须用同一份。
         // 选了启动配置时，覆盖值优先，但只生效这一次——全局配置不动。
         let heap_mb = launch::effective_heap_mb(heap_mb.or(cfg.server_heap_mb));
@@ -430,14 +510,7 @@ pub async fn server_start(
         // 启动前把工程元数据（META-INF/*.upm）投送到 NCHOME：NC 按文件路径读组件注册表，
         // 不落地就是「改了 upm 不生效」。失败只记日志、不阻断启动（先让人能干活）。
         if cfg.deploy_on_start && !skip_deploy.unwrap_or(false) {
-            if let Some(root) = cfg
-                .workspace_root
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(Path::new)
-                .filter(|p| p.is_dir())
-            {
+            if let Some(root) = launch_root.as_deref() {
                 launch_phase(&st, &log, "投送元数据")?;
                 match crate::nchome_deploy::deploy_for_workspace(
                     &config_dir,
@@ -476,6 +549,7 @@ pub async fn server_start(
                 debug_port,
                 hotwebs: &hotwebs,
                 java_agent: java_agent.as_deref(),
+                vm_extra: &vm_extra,
             },
             &overrides,
         );
@@ -494,6 +568,44 @@ pub async fn server_start(
         let debug_note = debug_port
             .map(|p| format!("，JDWP 监听 127.0.0.1:{p}"))
             .unwrap_or_default();
+        // 三行身份日志。以前日志里完全看不出这一把加载了谁——12-03 审计查「为什么丢了
+        // 18 个类」只能靠推测，结论是根选死了（闭包恒为 newar 自己）。
+        let launch_name = project_root
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| project_root.to_string_lossy().to_string());
+        let closure = crate::eclipse_cp::projects(&project_root, &overrides);
+        let mut closure_names: Vec<String> = Vec::new();
+        let mut closure_dirs = 0usize;
+        for p in &closure {
+            // 声明了但磁盘上找不到的工程不列进闭包行（它们另有说明），否则会让人以为加载了
+            if p.root.is_none() {
+                continue;
+            }
+            closure_names.push(p.name.clone());
+            closure_dirs += p.class_dirs.len();
+        }
+        let default_note = if launch_root.is_none() {
+            "（默认：未选工作区，只用 NC home）"
+        } else {
+            ""
+        };
+        let _ = server::append_log(
+            &log,
+            &format!(
+                "[nc-forge] 启动工程 {launch_name}（{}）{default_note}\n",
+                project_root.display()
+            ),
+        );
+        let _ = server::append_log(
+            &log,
+            &format!(
+                "[nc-forge] 依赖闭包 {}（{} 个工程，{} 个输出目录）\n",
+                closure_names.join(" → "),
+                closure_names.len(),
+                closure_dirs
+            ),
+        );
         let _ = server::append_log(&log, &format!(
             "[nc-forge] classpath 条目 {entry_count} 个（清单见 {}），堆上限 -Xmx{heap_mb}m{debug_note}\n",
             spec.classpath_jar.display()
@@ -677,14 +789,26 @@ pub async fn server_command_line(
     state: tauri::State<'_, Arc<AppState>>,
     heap_mb: Option<u32>,
     hotwebs: Option<Vec<String>>,
+    project_root: Option<String>,
+    vm_extra: Option<Vec<String>>,
 ) -> Result<LaunchPreview, String> {
     // 与 server_start 同一份校验：预览就是「下次真起的样子」，边界也必须一样
-    super::launch_config_cmds::check_middleware_overrides(heap_mb, hotwebs.as_deref())
-        .map_err(|e| e.to_string())?;
+    super::launch_config_cmds::check_middleware_overrides(
+        heap_mb,
+        hotwebs.as_deref(),
+        vm_extra.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
     let cfg = state.config.read().await.clone();
+    // 预览的工程根同理：选了 EyePortal 却按 newar 预览，等于让用户照着错的命令行核对
+    let launch_root = match (project_root.as_deref(), cfg.workspace_root.as_deref()) {
+        (None, None) => None,
+        (given, _) => Some(super::launch_project::resolve(&cfg, given)?),
+    };
     let config_dir = state.config_dir.clone();
     let hotswap_jar = find_hotswap_jar(&app);
     let st = state.inner().clone();
+    let vm_extra = vm_extra.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let work_dir = config_dir.join("tmp");
         // 预览的是「这次/最近一次真实启动」的命令行，所以调试端口跟着运行态走：
@@ -702,11 +826,7 @@ pub async fn server_command_line(
         let home: NcHome = nc_home::resolve(cfg.nc_home.as_deref())?;
         let nc_home = PathBuf::from(&home.root);
         let java = PathBuf::from(&home.java);
-        let project_root = cfg
-            .workspace_root
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| nc_home.clone());
+        let project_root = launch_root.unwrap_or_else(|| nc_home.clone());
         let heap_mb = launch::effective_heap_mb(heap_mb.or(cfg.server_heap_mb));
         // 与启动同一份 webapp 名单：预览里的 -Duap.hotwebs 必须就是下次真起时的那串
         let hotwebs =
@@ -724,6 +844,7 @@ pub async fn server_command_line(
             debug_port,
             hotwebs: &hotwebs,
             java_agent: java_agent.as_deref(),
+            vm_extra: &vm_extra,
         };
         // 预览必须用与启动完全相同的覆盖表，否则「命令行里看到的顺序」和真起的不一样
         let overrides = crate::eclipse_cp::active_overrides(&cfg.linked_overrides);
