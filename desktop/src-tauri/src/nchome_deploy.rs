@@ -14,7 +14,12 @@
 //! 3. 覆盖 NCHOME 原有文件前先备份，清理时还原；
 //! 4. 目标模块在 NCHOME 里不存在时，只有源侧带 `module.xml`（说明这是一个模块）
 //!    才新建目录——没有 module.xml 的目录 NC 本来也不会当模块扫，建了只会留垃圾；
-//! 5. 失败只记日志，不阻断启动/编译（先让人能干活）。
+//! 5. 失败只记日志，不阻断启动/编译（先让人能干活）；
+//! 6. **接口不许重复注册**：`upm` 里的 `<interface>` 是组件注册表主键，两个模块
+//!    声明同一个接口时，NC 部署后一个模块会抛 `DuplicateException`，**该模块整份
+//!    upm 部署中止**，同模块其它组件一起从 JNDI 消失（表现为「组件找不到，请部署」）。
+//!    所以投送前要拿 NCHOME 现有 upm 做占用检查，同一接口只留一份。
+//!    落点也以 upm 自己声明的 `<module name>` 为准——按目录名塞进别的模块同样会撞车。
 //!
 //! 纯逻辑模块，不含 tauri 类型（命令层见 `commands/deploy_cmds.rs`）。
 
@@ -152,6 +157,8 @@ struct Planned {
     project: PathBuf,
     size: u64,
     mtime_ms: u64,
+    /// `upm` 里声明的组件接口（注册表主键）。非 upm 恒为空。
+    interfaces: Vec<String>,
 }
 
 struct Store {
@@ -221,6 +228,33 @@ pub(crate) fn declared_module(meta: &Path) -> Option<String> {
     let tag = &text[start..end];
     let name = attr_value(tag, "name")?;
     is_plain_name(name).then(|| name.to_string())
+}
+
+/// 解析一份 `upm` 里的全部 `<interface>`。
+///
+/// 接口名是 NC 组件注册表的主键，**跨模块重复即致命**：后部署的模块会抛
+/// `DuplicateException`，`NewModuleDeployer.parseModule` 直接中止，这个模块
+/// 所有 upm 里的组件都不会进 JNDI（表现就是「组件找不到，please deploy it」）。
+/// 所以投送前必须能读出接口清单。
+///
+/// 手写扫描而不是引 XML 库：这些文件是 gb2312 的、`org.granite.xv` 的方言解析器
+/// 认的语法比标准 XML 更宽，正则/严格解析都可能判死；只需要一个标签对就够了。
+fn parse_upm(text: &str) -> Vec<String> {
+    const OPEN: &str = "<interface>";
+    const CLOSE: &str = "</interface>";
+    let mut interfaces = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find(OPEN) {
+        let after = &rest[i + OPEN.len()..];
+        let Some(j) = after.find(CLOSE) else { break };
+        let name = after[..j].trim();
+        // 接口名是 Java 全限定名；超长的多半是注释里的例子，不当注册键
+        if !name.is_empty() && name.len() <= 200 {
+            interfaces.push(name.to_string());
+        }
+        rest = &after[j + CLOSE.len()..];
+    }
+    interfaces
 }
 
 fn attr_value<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -395,6 +429,14 @@ fn collect_meta(
             continue;
         }
         let mtime = mtime_ms(&f);
+        let mut interfaces: Vec<String> = Vec::new();
+        if name.to_ascii_lowercase().ends_with(".upm") {
+            let Ok(bytes) = std::fs::read(&f) else {
+                notes.push(format!("读不到 {}，已跳过", f.display()));
+                continue;
+            };
+            interfaces = parse_upm(&crate::workspace::decode_lossy(&bytes));
+        }
         out.push(Planned {
             module: module.to_string(),
             file: name.to_string(),
@@ -403,7 +445,169 @@ fn collect_meta(
             project: project.to_path_buf(),
             size,
             mtime_ms: mtime,
+            interfaces,
         });
+    }
+}
+
+/// NCHOME 里每个组件接口当前由谁（相对 NCHOME 的目标路径）声明。
+///
+/// 扫全部 `modules/*/META-INF/*.upm`：冲突可能来自任意模块——本机就是
+/// `so` 模块早有一份 `eyeexsystem.upm`，我们再往 `ufesbexpress` 投一份就撞上了。
+fn interface_owners(home: &Path) -> HashMap<String, String> {
+    let mut owners: HashMap<String, String> = HashMap::new();
+    let modules = home.join("modules");
+    let Ok(rd) = std::fs::read_dir(&modules) else {
+        return owners;
+    };
+    let mut dirs: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let Some(module) = dir.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let meta = dir.join("META-INF");
+        let Ok(files) = std::fs::read_dir(&meta) else {
+            continue;
+        };
+        let mut upms: Vec<PathBuf> = files
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("upm"))
+            })
+            .collect();
+        upms.sort();
+        for upm in upms {
+            let Some(file) = upm.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&upm) else {
+                continue;
+            };
+            let ifaces = parse_upm(&crate::workspace::decode_lossy(&bytes));
+            let target = format!("modules/{module}/META-INF/{file}");
+            for i in ifaces {
+                // 保持第一次出现的归属：NCHOME 里本来就重复的（本机 pu / so 各有一份
+                // aierhhreport.upm）不要因为扫描顺序来回跳。
+                owners.entry(i).or_insert_with(|| target.clone());
+            }
+        }
+    }
+    owners
+}
+
+/// 去掉会撞接口的投送项，返回保留的计划与被丢掉的目标路径。
+///
+/// 判定顺序：先看 NCHOME 现有占用，再让本次计划按顺序「占坑」，这样同一批里
+/// 两个工程模块声明同一接口时也只会落地前者（与类路径顺序靠前者胜一致）。
+///
+/// 内容与占用方完全相同的（本机 35/36 都是这种：工程里留了一份、`so` 里也有一份）
+/// 只做一条汇总说明，不逐条刷日志。
+fn drop_claimed_interfaces(
+    home: &Path,
+    plan: Vec<Planned>,
+    notes: &mut Vec<String>,
+) -> (Vec<Planned>, Vec<String>) {
+    if plan.iter().all(|p| p.interfaces.is_empty()) {
+        // 整批没有 upm（只投 rest/xml）：不用扫 2400 多个 upm 建索引
+        return (plan, Vec::new());
+    }
+    let mut owners = interface_owners(home);
+    let mut kept: Vec<Planned> = Vec::with_capacity(plan.len());
+    let mut dropped: Vec<String> = Vec::new();
+    let mut identical = 0usize;
+    for p in plan {
+        let clash = p.interfaces.iter().find_map(|i| {
+            owners
+                .get(i)
+                .filter(|t| **t != p.target_rel)
+                .map(|t| (i.clone(), t.clone()))
+        });
+        if let Some((iface, by)) = clash {
+            dropped.push(p.target_rel.clone());
+            let owner_path = target_path(home, &by);
+            let same = match (std::fs::read(&owner_path), std::fs::read(&p.source)) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => false,
+            };
+            if same {
+                identical += 1;
+            } else {
+                notes.push(format!(
+                    "{} 的接口 {iface} 已由 {by} 声明且内容不同；重复注册会让 NC 抛 DuplicateException、整模块组件都不生效，未投送（要改请改 {by} 那份）",
+                    p.target_rel
+                ));
+            }
+            continue;
+        }
+        for i in &p.interfaces {
+            owners.insert(i.clone(), p.target_rel.clone());
+        }
+        kept.push(p);
+    }
+    if identical > 0 {
+        notes.push(format!(
+            "{identical} 个 upm 的组件接口在 NCHOME 里已有同内容声明，未重复投送（重复注册会让整个模块失效）"
+        ));
+    }
+    (kept, dropped)
+}
+
+/// 把上次投送过、这次因冲突/落点修正而不再投送的文件撤回来。
+///
+/// 只撤「登记为写过 + 内容仍是当初写的那份（sha256 一致）」的，外部改过的不动；
+/// 有备份的按备份还原。不这么做的话，错投的文件会一直留在 NCHOME 里继续制造
+/// 重复注册——用户重启多少次都没用。
+fn reclaim_written(
+    home: &Path,
+    entries: &mut BTreeMap<String, ManifestFile>,
+    targets: &[String],
+    backup_root: &Path,
+    notes: &mut Vec<String>,
+) {
+    for rel in targets {
+        let Some(entry) = entries.get(rel).cloned() else {
+            continue;
+        };
+        if !entry.written {
+            continue;
+        }
+        let Some(path) = target_from_rel(home, rel) else {
+            continue;
+        };
+        entries.remove(rel);
+        let Ok(bytes) = std::fs::read(&path) else {
+            notes.push(format!("撤回时读不到 {rel}，已忽略"));
+            continue;
+        };
+        if sha256(&bytes) != entry.sha256 {
+            notes.push(format!("{rel} 内容已被外部修改，未撤回"));
+            continue;
+        }
+        if std::fs::remove_file(&path).is_err() {
+            notes.push(format!("撤回 {rel} 失败（文件被占用？）"));
+            continue;
+        }
+        match &entry.backup {
+            Some(b) => {
+                let bp = backup_path(backup_root, b);
+                if bp.is_file() && std::fs::copy(&bp, &path).is_ok() {
+                    let _ = std::fs::remove_file(&bp);
+                    notes.push(format!("已撤回上次投送的 {rel}，并还原 NCHOME 原有文件"));
+                } else {
+                    notes.push(format!("已撤回上次投送的 {rel}（原备份缺失，未还原）"));
+                }
+            }
+            None => notes.push(format!("已撤回上次投送的 {rel}")),
+        }
     }
 }
 
@@ -557,10 +761,21 @@ pub fn deploy(
 
     let (plan, mut skipped) = build_plan(home, project_roots);
     let (plan, conflicts) = resolve_conflicts(plan, &mut skipped);
+    // 接口去重必须在冲突归并之后：否则「先到者胜」丢掉的那份还会占着接口位。
+    let (plan, dropped) = drop_claimed_interfaces(home, plan, &mut skipped);
 
     let mut entries: BTreeMap<String, ManifestFile> = old
         .map(|m| m.files.into_iter().map(|f| (f.target.clone(), f)).collect())
         .unwrap_or_default();
+    if apply {
+        reclaim_written(
+            home,
+            &mut entries,
+            &dropped,
+            &store.backup_root,
+            &mut skipped,
+        );
+    }
 
     let mut report = DeployReport {
         home: home.to_string_lossy().to_string(),
@@ -1247,5 +1462,176 @@ mod tests {
         assert!(target_from_rel(home, "modules/../a/META-INF/x").is_none());
         assert!(target_from_rel(home, "modules/uapbd/META-INF/x").is_some());
         assert!(target_from_rel(home, "modules/uapbd/META-INF/sub/x").is_none());
+    }
+
+    /// 造一份带 `<module name>` + 一个接口的 upm。
+    fn upm_text(module: &str, iface: &str) -> String {
+        format!(
+            "<?xml version='1.0' encoding='gbk'?>\n<module name=\"{module}\">\n\t<public>\n\t\t<component tx=\"CMT\">\n\t\t\t<interface>{iface}</interface>\n\t\t\t<implementation>x.impl.Y</implementation>\n\t\t</component>\n\t</public>\n</module>\n"
+        )
+    }
+
+    #[test]
+    fn upm_落在宿主模块目录_声明名不同也照常投送() {
+        // 本机真实形态：`newar/ct/META-INF/aierct.upm` 声明的是模块 aierct，
+        // 而 NCHOME 没有 modules/aierct。NC 是按目录扫 META-INF 的，塞进 ct 才生效；
+        // 按声明名「改道」会把这批组件直接弄没（本机 37 个 upm 属于这种）。
+        let home = home_with("hostdir", &["ct"]);
+        let ws = home.parent().unwrap().join("ws/newar");
+        write(
+            &ws.join("ct/META-INF/aierct.upm"),
+            &upm_text("aierct", "nc.itf.aierct.IAierctQuery"),
+        );
+        let cfg = cfg_of(&home);
+
+        let r = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert_eq!(r.created.len(), 1, "{:?}", r.skipped);
+        assert!(home.join("modules/ct/META-INF/aierct.upm").is_file());
+        assert!(!home.join("modules/aierct").exists(), "不能凭空造模块目录");
+    }
+
+    #[test]
+    fn 接口已被别的模块声明且内容不同时跳过并指名占用方() {
+        let home = home_with("claimed", &["ufesbexpress", "so"]);
+        // so 里已经有一份（本机真实状态：so/META-INF/eyeexsystem.upm）
+        write(
+            &home.join("modules/so/META-INF/eyeexsystem.upm"),
+            &upm_text(
+                "eyeexsystem",
+                "nc.itf.pfxx.exsystem.IEyeExSystemSecretService",
+            ),
+        );
+        let ws = home.parent().unwrap().join("ws/newar");
+        // 内容不同（实现类不同）：不能覆盖、也不能并存
+        write(
+            &ws.join("ufesbexpress/META-INF/eyeexsystem.upm"),
+            &upm_text(
+                "eyeexsystem",
+                "nc.itf.pfxx.exsystem.IEyeExSystemSecretService",
+            )
+            .replace("x.impl.Y", "x.impl.Z"),
+        );
+        let cfg = cfg_of(&home);
+
+        let r = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert!(r.created.is_empty(), "{:?}", r.skipped);
+        assert!(
+            !home
+                .join("modules/ufesbexpress/META-INF/eyeexsystem.upm")
+                .exists(),
+            "同一个接口不能注册两次，否则 NC 整模块部署失败"
+        );
+        assert!(
+            r.skipped
+                .iter()
+                .any(|s| s.contains("modules/so/META-INF/eyeexsystem.upm")),
+            "要指名是谁占用的，人才知道去改哪份：{:?}",
+            r.skipped
+        );
+    }
+
+    #[test]
+    fn 接口重复但内容相同时只出一条汇总说明() {
+        let home = home_with("claimed-same", &["ufesbexpress", "so"]);
+        let body = upm_text(
+            "eyeexsystem",
+            "nc.itf.pfxx.exsystem.IEyeExSystemSecretService",
+        );
+        write(&home.join("modules/so/META-INF/eyeexsystem.upm"), &body);
+        let ws = home.parent().unwrap().join("ws/newar");
+        write(&ws.join("ufesbexpress/META-INF/eyeexsystem.upm"), &body);
+        let cfg = cfg_of(&home);
+
+        let r = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert!(r.created.is_empty());
+        assert!(!home
+            .join("modules/ufesbexpress/META-INF/eyeexsystem.upm")
+            .exists());
+        let hits = r
+            .skipped
+            .iter()
+            .filter(|s| s.contains("同内容声明"))
+            .count();
+        assert_eq!(hits, 1, "内容相同只汇总一条，不逐条刷日志：{:?}", r.skipped);
+    }
+
+    #[test]
+    fn 同一批里跨模块重复接口只落地第一份() {
+        let home = home_with("batchdup", &["ufesbexpress", "so"]);
+        let base = home.parent().unwrap();
+        let a = base.join("ws/a");
+        let b = base.join("ws/b");
+        write(
+            &a.join("ufesbexpress/META-INF/x.upm"),
+            &upm_text("ufesbexpress", "nc.itf.pfxx.IDup"),
+        );
+        write(
+            &b.join("so/META-INF/y.upm"),
+            &upm_text("so", "nc.itf.pfxx.IDup"),
+        );
+        let cfg = cfg_of(&home);
+
+        let r = deploy(&cfg, &home, &[a, b], true).unwrap();
+        assert_eq!(r.created.len(), 1, "{:?}", r.skipped);
+        assert!(home.join("modules/ufesbexpress/META-INF/x.upm").is_file());
+        assert!(!home.join("modules/so/META-INF/y.upm").exists());
+    }
+
+    #[test]
+    fn 上次错投的重复文件会被撤回() {
+        let home = home_with("reclaim", &["ufesbexpress", "so"]);
+        let ws = home.parent().unwrap().join("ws/newar");
+        let src = ws.join("ufesbexpress/META-INF/x.upm");
+        write(&src, &upm_text("ufesbexpress", "nc.itf.pfxx.IDup"));
+        let cfg = cfg_of(&home);
+
+        // 第一趟：没有冲突，正常落地
+        let r1 = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert_eq!(r1.created.len(), 1, "{:?}", r1.skipped);
+        let target = home.join("modules/ufesbexpress/META-INF/x.upm");
+        assert!(target.is_file());
+
+        // 第二趟：别人在 so 里加了同一接口 → 我们这份必须被撤回，不能留在 NCHOME 里继续撞车
+        write(
+            &home.join("modules/so/META-INF/other.upm"),
+            &upm_text("so", "nc.itf.pfxx.IDup"),
+        );
+        let r2 = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert!(
+            !target.exists(),
+            "错投的文件要撤回来，否则重启多少次都还撞车"
+        );
+        assert!(
+            r2.skipped.iter().any(|s| s.contains("已撤回")),
+            "{:?}",
+            r2.skipped
+        );
+    }
+
+    #[test]
+    fn 撤回不碰内容被外部改过的文件() {
+        let home = home_with("reclaim-ext", &["ufesbexpress", "so"]);
+        let ws = home.parent().unwrap().join("ws/newar");
+        write(
+            &ws.join("ufesbexpress/META-INF/x.upm"),
+            &upm_text("ufesbexpress", "nc.itf.pfxx.IDup"),
+        );
+        let cfg = cfg_of(&home);
+        deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        let target = home.join("modules/ufesbexpress/META-INF/x.upm");
+
+        // 同事手工改过这份文件 → 冲突时要跳过投送，但撤不回（不能丢别人的改动）
+        write(&target, "COLLEAGUE-EDIT");
+        write(
+            &home.join("modules/so/META-INF/other.upm"),
+            &upm_text("so", "nc.itf.pfxx.IDup"),
+        );
+        let r = deploy(&cfg, &home, std::slice::from_ref(&ws), true).unwrap();
+        assert!(target.is_file(), "外部改过的文件不能删");
+        assert!(
+            r.skipped.iter().any(|s| s.contains("外部修改")),
+            "{:?}",
+            r.skipped
+        );
     }
 }
