@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { toast } from "../ui/toast";
-import { launchSummary, type LaunchConfig, type LaunchKind } from "../../lib/launchConfigs";
-import { useLaunchConfigs } from "../../hooks/useLaunchConfigs";
+import { launchSummary, projectLabelOf, type LaunchConfig, type LaunchKind } from "../../lib/launchConfigs";
+import { useLaunchConfigs, useLaunchTargetRoot } from "../../hooks/useLaunchConfigs";
 
 /** 命名弹窗里展示「将保存成什么」。 */
 const summaryOf = (target: LaunchConfig["target"]) => launchSummary({ id: "", name: "", target });
@@ -33,6 +33,7 @@ export function LaunchConfigPicker({
   onSelected?: (config: LaunchConfig | null) => void;
 }) {
   const { configs, selected, notes, select, save, duplicate, remove } = useLaunchConfigs(kind);
+  const targetRoot = useLaunchTargetRoot();
   const [naming, setNaming] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,9 +46,24 @@ export function LaunchConfigPicker({
     select(config?.id ?? null);
     onSelected?.(config);
   };
-  /** 默认名「配置 N」，跳过已占用的序号（后端重名会直接报错）。 */
+  /**
+   * 默认名抄 Eclipse 的约定：`<工程>_<Server|JStarter>`。
+   *
+   * 这样下拉里 `newar_Server · 8G`、`EyePortal_JStarter · 1G` 能和 Eclipse 的
+   * Run Configurations 一行对一行地看；工程取「本次启动的工程」，没选就是目标工程根
+   * （**绝不按配置名反推工程**——`newar_JStarterpx` 的 PROJECT 其实是 EyePortal）。
+   */
   const suggestName = () => {
     const taken = new Set(configs.map((c) => c.name));
+    if (kind !== "java") {
+      const own = snapshot.target.kind === "middleware" || snapshot.target.kind === "client" ? snapshot.target.projectRoot : null;
+      const base = `${projectLabelOf(own ?? targetRoot) ?? "工程"}_${kind === "middleware" ? "Server" : "JStarter"}`;
+      if (!taken.has(base)) return base;
+      for (let i = 2; i <= 999; i++) {
+        if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
+      }
+      return `${base} ${Date.now() % 100000}`;
+    }
     for (let i = configs.length + 1; i <= 999; i++) {
       const name = `配置 ${i}`;
       if (!taken.has(name)) return name;

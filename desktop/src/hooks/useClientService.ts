@@ -83,7 +83,8 @@ export function useClientService({ visible, appHidden, selectedConfig }: Options
 
   const showCommandLine = useCallback(async (overrides?: StartOverrides) => {
     await loadPreview(
-      () => clientCommandLine(overrides?.heapMb != null ? { heapMb: overrides.heapMb } : undefined),
+      // 工程根也要传给预览：选了 EyePortal 却按 newar 预览，等于让用户照着错的命令行核对
+      () => clientCommandLine({ heapMb: overrides?.heapMb, projectRoot: overrides?.projectRoot }),
       "生成客户端命令行",
     );
   }, [loadPreview]);

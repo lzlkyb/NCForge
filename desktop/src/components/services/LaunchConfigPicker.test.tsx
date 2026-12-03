@@ -7,9 +7,11 @@ import { LaunchConfigPicker } from "./LaunchConfigPicker";
 
 const h = vi.hoisted(() => ({
   duplicate: vi.fn(),
-  selected: { id: "lc-1", name: "日常", target: { kind: "middleware" as const, heapMb: 2048, hotwebs: null, debug: false } },
+  selected: { id: "lc-1", name: "日常", target: { kind: "middleware" as const, heapMb: 2048, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } },
 }));
 vi.mock("../../hooks/useLaunchConfigs", () => ({
+  // 名字预填要按目标工程拼 `<工程>_<Server|JStarter>`，组件会读目标工程根。
+  useLaunchTargetRoot: () => "D:\\work\\aier\\newar",
   useLaunchConfigs: () => ({
     configs: [h.selected],
     selected: h.selected,
@@ -27,7 +29,7 @@ let root: Root, host: HTMLDivElement;
 beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); h.duplicate.mockReset(); });
 
-const snapshot: LaunchConfig = { id: "", name: "", target: { kind: "middleware", heapMb: 4096, hotwebs: null, debug: false } };
+const snapshot: LaunchConfig = { id: "", name: "", target: { kind: "middleware", heapMb: 4096, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } };
 const copyButton = () => Array.from(host.querySelectorAll("button")).find(b => b.textContent === "复制") as HTMLButtonElement;
 
 /*

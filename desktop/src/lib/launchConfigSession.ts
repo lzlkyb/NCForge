@@ -1,4 +1,5 @@
 import { createSessionStore } from "./sessionStore";
+import { resetLaunchEdit } from "./launchEditSession";
 import type { LaunchKind } from "./launchConfigs";
 
 /**
@@ -30,9 +31,16 @@ export function selectLaunchConfig(kind: LaunchKind, id: string | null): void {
   launchSelectionStore.set(
     kind === "middleware" ? { middleware: id } : kind === "client" ? { client: id } : { java: id },
   );
+  // 换一套起法时把「本次临时编辑」清掉：留着会出现「切到配置 B，启动工程还显示着
+  // 在 A 下临时选的 EyePortal」——下拉说 B、实际起的是 A 的临时值。
+  // 想让改动留下来就走「保存为配置」：那一步的 snapshot 存的就是生效值，
+  // 存完再选中新配置，工程名显示不变（base 已经是它）。
+  if (kind !== "java") resetLaunchEdit(kind);
 }
 
 /** 换工作区时调用：旧工程的配置 id 在新工程不存在，选择作废。 */
 export function clearLaunchSelection(): void {
   launchSelectionStore.set({ middleware: null, client: null, java: null });
+  resetLaunchEdit("middleware");
+  resetLaunchEdit("client");
 }

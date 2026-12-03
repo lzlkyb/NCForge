@@ -55,9 +55,9 @@ export const clientStatus = () => invoke<ClientStatus>("client_status");
  * 判成功的标准与中间件不同：客户端没有监听端口，进程活着就算启动成功；
  * 窗口出现还要几秒，所以文案说「进程已启动」而不是「界面已就绪」。
  */
-export function clientStart(debug = false, options?: { requestId?: string; heapMb?: number | null }): Promise<string> {
+export function clientStart(debug = false, options?: { requestId?: string; heapMb?: number | null; projectRoot?: string | null; compileBeforeStart?: boolean }): Promise<string> {
   return startServiceOperation({ target: "client", debug, requestId: options?.requestId,
-    request: requestId => invoke<string>("client_start", { debug, requestId, heapMb: options?.heapMb ?? null }),
+    request: requestId => invoke<string>("client_start", { debug, requestId, heapMb: options?.heapMb ?? null, projectRoot: options?.projectRoot ?? null, compileBeforeStart: options?.compileBeforeStart ?? false }),
     status: clientStatus, stop: expectedRunId => invoke<StopOutcome>("client_stop", { expectedRunId }) });
 }
 
@@ -89,10 +89,10 @@ export const clientClearLog = () =>
   );
 
 /** 与 `clientStart` 同一组覆盖参数：预览必须就是下次真起的样子。 */
-export const clientCommandLine = (options?: { heapMb?: number | null }) =>
+export const clientCommandLine = (options?: { heapMb?: number | null; projectRoot?: string | null }) =>
   trackOperation(
     { key: "client.command", label: "生成客户端命令行", scope: "NC 客户端", page: "files", panel: "svc" },
-    () => invoke<ClientPreview>("client_command_line", { heapMb: options?.heapMb ?? null }),
+    () => invoke<ClientPreview>("client_command_line", { heapMb: options?.heapMb ?? null, projectRoot: options?.projectRoot ?? null }),
   );
 
 export const clientRevealLog = (previous = false) => invoke<void>("client_reveal_log", { previous });

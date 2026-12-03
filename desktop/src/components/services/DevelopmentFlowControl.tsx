@@ -7,7 +7,7 @@ import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Icon } from "../ui/icon";
 import "../../development-flow.css";
 
-interface Props { onChanged?: () => void; compileAll?: () => Promise<boolean>; disabled?: boolean; }
+interface Props { onChanged?: () => void; compileAll?: (root?: string | null) => Promise<boolean>; disabled?: boolean; }
 /** 底部标签行的紧凑入口；进度由 DevelopmentFlowProgress 放进控制台。 */
 export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false }: Props) {
   const flow = useDevelopmentFlow(onChanged, compileAll);

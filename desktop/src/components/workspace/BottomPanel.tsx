@@ -62,7 +62,7 @@ interface Props {
   /** 清理 / 重编 / 重建索引入口；不传则编译输出页不显示工具条。 */
   build?: BuildMaintenance;
   /** 组合开发流程的编译入口，关闭该次隐式投送以保持步骤选择准确。 */
-  compileAll?: () => Promise<boolean>;
+  compileAll?: (root?: string | null) => Promise<boolean>;
 }
 
 /**

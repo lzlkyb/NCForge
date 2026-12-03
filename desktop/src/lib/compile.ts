@@ -196,6 +196,19 @@ export const compileAllModules = (forceFull?: boolean, skipDeploy?: boolean) =>
   invoke<CompileResult>("compile_all_modules", { forceFull, skipDeploy });
 
 /**
+ * 按依赖顺序编译**关联工程**：`EyePortal → pm → newar` 这种闭包一次编完。
+ *
+ * 与 `compileAllModules` 的差别只有「编哪些」——那个只编**一个工程内部**的 NC 模块
+ * （`newar/aim`、`newar/bc`…），不会去编 `pm`、`EyePortal`。`root` 必填：这条命令
+ * 的意义就是「以这个工程为起点，依赖在前」。
+ *
+ * 失败不中断其它工程（结果里 `modules` 带工程前缀，能看出谁没过）；取消则后续
+ * 工程不再开始，日志里会点名哪些没编。
+ */
+export const compileProjects = (root: string, forceFull?: boolean, skipDeploy?: boolean) =>
+  invoke<CompileResult>("compile_projects", { root, forceFull, skipDeploy });
+
+/**
  * 模块级增量编译：只重编受影响的模块，交给后端判断哪些文件真的变了。
  *
  * 与 `compileFile` 的两阶段配合：保存时先单文件快速反馈，空闲 2.5 秒后再调这里
@@ -241,8 +254,18 @@ export const onBuildProgress = (handler: (p: BuildProgress) => void) =>
  */
 export const compileCancel = () => invoke<void>("compile_cancel");
 
-/** 这次失败是不是「用户自己点的取消」。 */
-export const isCompileCancelled = (e: unknown) => String(e instanceof Error ? e.message : e).startsWith("CANCELLED:");
+/**
+ * 这次失败是不是「用户自己点的取消」。
+ *
+ * 两个判据都要留：`compile_projects` 返结构化错误（`code = compile.cancelled`），
+ * 其余编译命令仍返字符串（靠 `CANCELLED:` 前缀）。只看一种就会让其中一半命令的
+ * 取消被当成红色失败——用户自己的操作被报成我们出错。
+ */
+export const isCompileCancelled = (e: unknown) => {
+  const code = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
+  if (code === "compile.cancelled") return true;
+  return String(e instanceof Error ? e.message : e).startsWith("CANCELLED:");
+};
 
 /** 订阅编译过程中的逐行进度，返回取消订阅函数。 */
 export const onCompileLog = (handler: (line: string) => void) => listen<string>("compile-log", handler);

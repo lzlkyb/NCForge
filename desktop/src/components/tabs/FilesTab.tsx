@@ -176,7 +176,7 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
       onNextProblem={() => jumpToProblem(1)}
       onPrevProblem={() => jumpToProblem(-1)}
       onCancel={() => void compileCancel()} onClose={() => setPanelOpen(false)}
-      activePath={activePath} onRestored={session.reloadFile} build={build} compileAll={() => compileAll(true)} />
+      activePath={activePath} onRestored={session.reloadFile} build={build} compileAll={(root) => compileAll(true, root)} />
   );
 
   // NC 服务既是底部面板的一个标签，又要能在没打开工程时使用，所以跟着文件页常驻，

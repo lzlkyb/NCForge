@@ -9,7 +9,7 @@ function runtime() {
   };
   let root = ROOT, clock = 0, id = 0;
   const rt: DevelopmentRuntime = {
-    root: ROOT, currentRoot: () => root,
+    root: ROOT, launchProject: () => ROOT, currentRoot: () => root,
     status: async (target) => ({ ...services[target] }),
     compile: async () => { calls.push("compile"); return true; }, cancelCompile: async () => { calls.push("cancelCompile"); },
     deploy: async () => { calls.push("deploy"); },
@@ -46,9 +46,21 @@ describe("开始开发的真实目标与顺序", () => {
     const f = runtime(); f.services.middleware.portConflict = true;
     await expect(f.run({ ...DEFAULT_DEVELOPMENT_OPTIONS, compile: true }).done).rejects.toThrow("被其他进程占用"); expect(f.calls).toEqual([]);
   });
-  it("另一工作区的运行服务不能被当前工程悄悄复用", async () => {
+  it("另一工程在跑的运行服务不能被当前工程悄悄复用", async () => {
     const f = runtime(); Object.assign(f.services.middleware, { state: "running", projectRoot: "C:\\other" });
-    await expect(f.run().done).rejects.toThrow("另一工作区"); expect(f.calls).toEqual([]);
+    await expect(f.run().done).rejects.toThrow("另一工程运行"); expect(f.calls).toEqual([]);
+  });
+  /*
+   * §3.4 的回归钉：启动工程（EyePortal）≠ 会话根（newar）是常态，判「是不是我的」
+   * 必须拿本次要启动的工程去比。拿会话根比会把自己刚起的 EyePortal 判成「另一工程」，
+   * 下次点开始开发直接被拒——死锁式，只能先停服务。
+   */
+  it("启动工程不是会话根时，自己起的那个工程的服务能被复用", async () => {
+    const f = runtime();
+    f.rt.launchProject = () => "C:\\work\\aier\\EyePortal";
+    Object.assign(f.services.middleware, { state: "running", runId: "eye", projectRoot: "C:\\work\\aier\\EyePortal" });
+    const result = await f.run({ ...DEFAULT_DEVELOPMENT_OPTIONS, client: false, deploy: false }).done;
+    expect(result.reused).toEqual(["middleware"]); expect(f.calls).toEqual([]);
   });
   it("已有独立启动操作时不覆盖它", async () => {
     const f = runtime(); Object.assign(f.services.middleware, { state: "starting", runId: "independent" });

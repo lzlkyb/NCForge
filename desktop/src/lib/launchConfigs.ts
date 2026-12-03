@@ -21,10 +21,24 @@ export interface MiddlewareOptions {
   /** null = 默认名单（与 Eclipse 一致的 5 个）。 */
   hotwebs: string[] | null;
   debug: boolean;
+  /**
+   * 这一把加载哪个工程（绝对路径）。null = 跟随会话根（旧行为）。
+   *
+   * 对应 Eclipse 启动配置里的 **Project** 字段。只做形状校验，存在性与白名单在
+   * 启动时校验（`launches.json` 跟着 SVN 走，同事机器上路径不同是常态）。
+   */
+  projectRoot: string | null;
+  /** 追加的 -D 参数（Eclipse「VM arguments」里那部分）。空数组 = 不加。 */
+  vmExtra: string[];
+  /** 启动前按依赖顺序编译闭包。默认 false。 */
+  compileBeforeStart: boolean;
 }
 export interface ClientOptions {
   heapMb: number | null;
   debug: boolean;
+  /** 同 `MiddlewareOptions.projectRoot`；与中间件各自独立。 */
+  projectRoot: string | null;
+  compileBeforeStart: boolean;
 }
 export interface JavaOptions {
   path: string;
@@ -74,10 +88,18 @@ export interface MiddlewareOverrides {
   heapMb?: number | null;
   hotwebs?: string[] | null;
   debug?: boolean;
+  /** 本次启动加载的工程（绝对路径）。null/undefined = 跟随会话根。 */
+  projectRoot?: string | null;
+  /** 追加的 -D 参数。undefined = 不加。 */
+  vmExtra?: string[];
+  /** 启动前编译闭包。 */
+  compileBeforeStart?: boolean;
 }
 export interface ClientOverrides {
   heapMb?: number | null;
   debug?: boolean;
+  projectRoot?: string | null;
+  compileBeforeStart?: boolean;
 }
 
 // v2 F16：四个命令都带**目标工程根**——`launches.json` 按工程存，不传就等于让后端
@@ -118,16 +140,37 @@ export const LAUNCH_KIND_LABELS: Record<LaunchKind, string> = { middleware: "中
 export const launchConfigsOf = (list: LaunchConfigList | undefined, kind: LaunchKind): LaunchConfig[] =>
   (list?.configs ?? []).filter(config => config.target.kind === kind);
 
-/** 下拉框里的一行摘要：让人不点开就知道这条配置会怎么起。 */
+/** 工程根的末级目录名（Eclipse 里 Project 字段显示的就是它）。 */
+export function projectLabelOf(root: string | null | undefined): string | null {
+  if (!root) return null;
+  const parts = root.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? root;
+}
+
+/**
+ * 下拉框里的一行摘要：让人不点开就知道这条配置会怎么起。
+ *
+ * 工程名放第一位：两条只差工程的配置（`newar_Server` / `EyePortal_Server`）如果
+ * 摘要里看不出工程，下拉里就是两行一模一样的东西——而它们加载的类路径完全不同。
+ */
 export function launchSummary(config: LaunchConfig): string {
   const t = config.target;
   if (t.kind === "middleware") {
-    const parts = [t.heapMb ? `${Math.round(t.heapMb / 1024)}G` : "堆随全局"];
+    const parts = [projectLabelOf(t.projectRoot) ?? "当前工程"];
+    parts.push(t.heapMb ? `${Math.round(t.heapMb / 1024)}G` : "堆随全局");
     parts.push(t.hotwebs ? `${t.hotwebs.length} 个 web 应用` : "web 应用随全局");
     if (t.debug) parts.push("调试");
+    if (t.vmExtra.length > 0) parts.push(`${t.vmExtra.length} 个 -D`);
+    if (t.compileBeforeStart) parts.push("启动前编译");
     return parts.join(" · ");
   }
-  if (t.kind === "client") return [t.heapMb ? `${Math.round(t.heapMb / 1024)}G` : "堆随全局", t.debug ? "调试" : "无调试"].join(" · ");
+  if (t.kind === "client") {
+    const parts = [projectLabelOf(t.projectRoot) ?? "当前工程"];
+    parts.push(t.heapMb ? `${Math.round(t.heapMb / 1024)}G` : "堆随全局");
+    parts.push(t.debug ? "调试" : "无调试");
+    if (t.compileBeforeStart) parts.push("启动前编译");
+    return parts.join(" · ");
+  }
   const count = t.classes.length;
   return `${t.mode === "test" ? "JUnit" : "main"} · ${count} 个目标${t.debug ? " · 调试" : ""}${t.coverage ? " · 覆盖率" : ""}`;
 }
@@ -135,8 +178,13 @@ export function launchSummary(config: LaunchConfig): string {
 /** 「保存为配置」用的空模板（id 留空，后端分配）。 */
 export function emptyLaunchConfig(kind: LaunchKind, name: string): LaunchConfig {
   const target: LaunchTarget =
-    kind === "middleware" ? { kind: "middleware", heapMb: null, hotwebs: null, debug: false }
-      : kind === "client" ? { kind: "client", heapMb: null, debug: false }
+    kind === "middleware"
+      ? {
+          kind: "middleware", heapMb: null, hotwebs: null, debug: false,
+          projectRoot: null, vmExtra: [], compileBeforeStart: false,
+        }
+      : kind === "client"
+        ? { kind: "client", heapMb: null, debug: false, projectRoot: null, compileBeforeStart: false }
         : { kind: "java", path: "", mode: "main", classes: [], args: [], extraClasspath: [], debug: false, coverage: false };
   return { id: "", name, target };
 }
@@ -145,12 +193,25 @@ export function emptyLaunchConfig(kind: LaunchKind, name: string): LaunchConfig 
 export function middlewareOverridesOf(config: LaunchConfig | null): MiddlewareOverrides | undefined {
   if (!config || config.target.kind !== "middleware") return undefined;
   const t = config.target;
-  return { heapMb: t.heapMb, hotwebs: t.hotwebs, debug: t.debug };
+  return {
+    heapMb: t.heapMb,
+    hotwebs: t.hotwebs,
+    debug: t.debug,
+    projectRoot: t.projectRoot,
+    vmExtra: t.vmExtra,
+    compileBeforeStart: t.compileBeforeStart,
+  };
 }
 
 export function clientOverridesOf(config: LaunchConfig | null): ClientOverrides | undefined {
   if (!config || config.target.kind !== "client") return undefined;
-  return { heapMb: config.target.heapMb, debug: config.target.debug };
+  const t = config.target;
+  return {
+    heapMb: t.heapMb,
+    debug: t.debug,
+    projectRoot: t.projectRoot,
+    compileBeforeStart: t.compileBeforeStart,
+  };
 }
 
 /**

@@ -5,9 +5,10 @@ import { cancelDevelopmentFlow, developmentFlowStore, dismissDevelopmentResult, 
 import { readDevelopmentOptions, saveDevelopmentOptions } from "../lib/developmentFlowPrefs";
 import { clientOverridesOf, middlewareOverridesOf } from "../lib/launchConfigs";
 import { useSelectedLaunchConfig } from "./useLaunchConfigs";
+import { useLaunchEdit } from "./useLaunchEdit";
 import type { DevelopmentOptions } from "../lib/developmentFlow";
 
-export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Promise<boolean>) {
+export function useDevelopmentFlow(onChanged?: () => void, compileAll?: (root?: string | null) => Promise<boolean>) {
   // 🔴 这里必须用**会话根**，不能用目标工程根（焦点文件所属工程）。
   // 流程是会话级的：`developmentRuntime` 的身份、编译取消判据、中间件/客户端的
   // `projectRoot` 全都是会话根（见 `developmentFlow.ts::validateReuse`）。
@@ -25,6 +26,11 @@ export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Pr
   // （与「改全局配置要重启才生效」同一条边界）。
   const middlewareConfig = useSelectedLaunchConfig("middleware", root);
   const clientConfig = useSelectedLaunchConfig("client", root);
+  // 抽屉里的临时编辑（换启动工程 / 加 -D / 勾启动前编译）也要进流程：两个入口在
+  // 同一个页面上，用户不会认为「抽屉里选了 EyePortal」和「开始开发起的是哪个工程」
+  // 是两回事。少这一层就是「选了 EyePortal，点开始开发起的是配置里那个」。
+  const middlewareEdit = useLaunchEdit("middleware", middlewareConfig);
+  const clientEdit = useLaunchEdit("client", clientConfig);
   const save = (options: DevelopmentOptions) => {
     if (!root) throw new Error("先打开工程再保存开发流程");
     saveDevelopmentOptions(root, options);
@@ -40,8 +46,17 @@ export function useDevelopmentFlow(onChanged?: () => void, compileAll?: () => Pr
     root, config, snapshot,
     running: snapshot.state === "running" || snapshot.state === "cancelling",
     start: (options = config) => runDevelopmentFlow(options, callbacks.current.compileAll, {
-      middleware: middlewareOverridesOf(middlewareConfig),
-      client: clientOverridesOf(clientConfig),
+      middleware: {
+        ...middlewareOverridesOf(middlewareConfig),
+        projectRoot: middlewareEdit.projectRoot,
+        vmExtra: middlewareEdit.vmExtra,
+        compileBeforeStart: middlewareEdit.compileBeforeStart,
+      },
+      client: {
+        ...clientOverridesOf(clientConfig),
+        projectRoot: clientEdit.projectRoot,
+        compileBeforeStart: clientEdit.compileBeforeStart,
+      },
     }),
     cancel: () => cancelDevelopmentFlow(), save, dismiss: dismissDevelopmentResult,
     debugFromConfigs,

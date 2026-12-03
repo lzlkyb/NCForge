@@ -1,4 +1,4 @@
-import type { ClientOverrides, MiddlewareOverrides } from "./launchConfigs";
+import { projectLabelOf, type ClientOverrides, type MiddlewareOverrides } from "./launchConfigs";
 
 export type DevelopmentTarget = "middleware" | "client";
 /**
@@ -36,6 +36,14 @@ export interface DevelopmentService {
 }
 export interface DevelopmentRuntime {
   root: string;
+  /**
+   * 这一把「应该」加载哪个工程（绝对路径）。
+   *
+   * 与 `root`（会话根）不是一回事：启动配置里可能选了 EyePortal 而会话根是 newar。
+   * 判「运行中的服务是不是我们的」必须用它，否则自己刚起的 EyePortal 会被判成
+   * 「属于另一工作区」，下次点开始开发直接被拒（死锁式，只能先停服务）。
+   */
+  launchProject: (target: DevelopmentTarget) => string;
   currentRoot: () => string | null | undefined;
   status: (target: DevelopmentTarget) => Promise<DevelopmentService>;
   compile: () => Promise<boolean>;
@@ -114,7 +122,15 @@ export function executeDevelopmentFlow(
     if (s.portConflict) throw new Error("中间件监听端口被其他进程占用，请先检查端口");
     if (s.state === "starting") throw new Error(`${label(target)}已有启动操作，等待完成后再开始开发`);
     if (s.state !== "running") return;
-    if (s.projectRoot && !sameDevelopmentRoot(s.projectRoot, rt.root)) throw new Error(`${label(target)}属于另一工作区，请先停止后再启动当前工程`);
+    // 用**本次要启动的工程**去比，不是会话根（§3.4）。启动工程 ≠ 会话根是常态
+    // （EyePortal vs newar），拿会话根比会把自己刚起的服务判成「属于另一工作区」。
+    // 真的跑在别的工程上时仍要拦——否则会复用一套加载着别的类路径的 JVM。
+    const expected = rt.launchProject(target);
+    if (s.projectRoot && !sameDevelopmentRoot(s.projectRoot, expected)) {
+      throw new Error(
+        `${label(target)}正在以另一工程运行（${projectLabelOf(s.projectRoot) ?? s.projectRoot}），本次要启动 ${projectLabelOf(expected) ?? expected}：请先停止再开始开发`,
+      );
+    }
     if (options.autoAttach && !s.debugPort) throw new Error(`运行中的${label(target)}未开启调试，请先停止并选择调试启动`);
   };
   const waitReady = async (target: DevelopmentTarget, runId: string) => {

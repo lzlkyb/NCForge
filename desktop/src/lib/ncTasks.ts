@@ -168,6 +168,12 @@ export interface TaskRestartLaunch {
   debug: boolean;
   heapMb?: number | null;
   hotwebs?: string[] | null;
+  /** 本次加载哪个工程（`null` = 跟随会话根）。与抽屉、开始开发同一份生效值。 */
+  projectRoot?: string | null;
+  /** 追加的 `-D`（同上）。 */
+  vmExtra?: string[];
+  /** 启动前按依赖顺序编译闭包（同上）。 */
+  compileBeforeStart?: boolean;
 }
 
 let runtime: TaskRuntime | null = null;
@@ -204,9 +210,16 @@ export function buildNcTaskRuntime(
           return false;
         }
         // 与抽屉的启动按钮同一份生效值（选中启动配置时按它起）：任务链的重启
-        // 曾经只读长期偏好，选中 8G/调试配置时这里起的还是 4G 无调试。
+        // 曾经只读长期偏好，选中 8G/调试配置时这里起的还是 4G 无调试。启动工程
+        // 同理——抽屉里选了 EyePortal、任务链重启却回到 newar，诊断起来最难。
         const own = launch?.();
-        await serverStart(own?.debug ?? readDebugModePref(), { heapMb: own?.heapMb, hotwebs: own?.hotwebs });
+        await serverStart(own?.debug ?? readDebugModePref(), {
+          heapMb: own?.heapMb,
+          hotwebs: own?.hotwebs,
+          projectRoot: own?.projectRoot,
+          vmExtra: own?.vmExtra,
+          compileBeforeStart: own?.compileBeforeStart,
+        });
         toast(outcome === "idle" ? "服务先前已退出，本次启动请求已接受" : "重启请求已接受，正在加载模块", "success");
         return true;
       } catch (e) {

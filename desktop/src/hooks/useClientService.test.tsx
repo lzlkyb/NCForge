@@ -20,7 +20,7 @@ vi.mock("../lib/client", () => ({
 }));
 
 const debugConfig = (debug: boolean): LaunchConfig =>
-  ({ id: "lc-c", name: "客户端调试", target: { kind: "client", heapMb: null, debug } });
+  ({ id: "lc-c", name: "客户端调试", target: { kind: "client", heapMb: null, debug, projectRoot: null, compileBeforeStart: false } });
 
 let host: HTMLDivElement, root: Root, queryClient: QueryClient;
 let api: ReturnType<typeof useClientService>;

@@ -9,10 +9,10 @@ import {
 import type { LaunchConfig } from "./launchConfigs";
 
 const middlewareConfig = (id: string, debug: boolean): LaunchConfig =>
-  ({ id, name: `中间件 ${id}`, target: { kind: "middleware", heapMb: null, hotwebs: null, debug } });
+  ({ id, name: `中间件 ${id}`, target: { kind: "middleware", heapMb: null, hotwebs: null, debug, projectRoot: null, vmExtra: [], compileBeforeStart: false } });
 
 const clientConfig = (id: string, debug: boolean): LaunchConfig =>
-  ({ id, name: `客户端 ${id}`, target: { kind: "client", heapMb: null, debug } });
+  ({ id, name: `客户端 ${id}`, target: { kind: "client", heapMb: null, debug, projectRoot: null, compileBeforeStart: false } });
 
 const resolve = (config: LaunchConfig | null, manual: DebugManual | null, pref: boolean) =>
   resolveDebug("middleware", config, manual, pref);

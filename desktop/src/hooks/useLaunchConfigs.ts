@@ -13,6 +13,7 @@ import {
 } from "../lib/launchConfigs";
 import { clearLaunchSelection, launchSelectionStore, selectLaunchConfig } from "../lib/launchConfigSession";
 import { readDebugModePref } from "../lib/debugKeys";
+import { useLaunchEdit } from "./useLaunchEdit";
 import { debugModeSessionStore, debugSelectionKey, resolveDebug } from "../lib/debugModeSession";
 import { useSessionStore } from "../lib/sessionStore";
 import { useWorkspaceSelector } from "../lib/workspaceSession";
@@ -73,12 +74,25 @@ export function useSelectedLaunchConfig(kind: LaunchKind, rootOverride?: string 
  * 解析规则见 `lib/debugModeSession`（手动勾选 > 选中配置 > 长期偏好）；
  * `selectionKey` 供手动勾选记录「本次会话临时覆盖」时标注生效的选中态。
  */
-export function useMiddlewareLaunch(): { debug: boolean; overrides: MiddlewareOverrides | undefined; selectionKey: string } {
+export function useMiddlewareLaunch(): {
+  debug: boolean;
+  overrides: MiddlewareOverrides;
+  selectionKey: string;
+} {
   const config = useSelectedLaunchConfig("middleware");
   const manual = useSessionStore(debugModeSessionStore).middleware;
+  const edit = useLaunchEdit("middleware", config);
   return {
     debug: resolveDebug("middleware", config, manual, readDebugModePref()),
-    overrides: middlewareOverridesOf(config),
+    // 临时编辑（抽屉里换启动工程 / 加 -D / 勾「启动前编译」）必须在这里合并：
+    // 抽屉的启动按钮、底部「开始开发」、任务链里的「重启 NC 服务」三条路共用这一份，
+    // 少一条就会出现「抽屉里选了 EyePortal，任务链起的还是 newar」。
+    overrides: {
+      ...(middlewareOverridesOf(config) ?? {}),
+      projectRoot: edit.projectRoot,
+      vmExtra: edit.vmExtra,
+      compileBeforeStart: edit.compileBeforeStart,
+    },
     selectionKey: debugSelectionKey(config),
   };
 }

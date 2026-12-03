@@ -16,25 +16,61 @@ import {
 
 type JavaTarget = Extract<LaunchTarget, { kind: "java" }>;
 
-const middleware = (over: Partial<Extract<LaunchConfig["target"], { kind: "middleware" }>> = {}): LaunchConfig =>
-  ({ id: "lc-1", name: "中间件 8G", target: { kind: "middleware", heapMb: null, hotwebs: null, debug: false, ...over } });
+type MwTarget = Extract<LaunchConfig["target"], { kind: "middleware" }>;
+type ClientTarget = Extract<LaunchConfig["target"], { kind: "client" }>;
 
-const client = (over: Partial<Extract<LaunchConfig["target"], { kind: "client" }>> = {}): LaunchConfig =>
-  ({ id: "lc-2", name: "客户端", target: { kind: "client", heapMb: null, debug: false, ...over } });
+// 逐字段给默认值而不是 `...over` 展开：`Partial<T>` 展开后每个字段都变成
+// `| undefined`，而 `MiddlewareOptions.projectRoot` 是必填的 `string | null`，
+// 组装出来的 target 就不再是合法 `LaunchTarget`。
+const middleware = (over: Partial<MwTarget> = {}): LaunchConfig => ({
+  id: "lc-1", name: "中间件 8G",
+  target: {
+    kind: "middleware",
+    heapMb: over.heapMb ?? null,
+    hotwebs: over.hotwebs ?? null,
+    debug: over.debug ?? false,
+    projectRoot: over.projectRoot ?? null,
+    vmExtra: over.vmExtra ?? [],
+    compileBeforeStart: over.compileBeforeStart ?? false,
+  },
+});
+
+const client = (over: Partial<ClientTarget> = {}): LaunchConfig => ({
+  id: "lc-2", name: "客户端",
+  target: {
+    kind: "client",
+    heapMb: over.heapMb ?? null,
+    debug: over.debug ?? false,
+    projectRoot: over.projectRoot ?? null,
+    compileBeforeStart: over.compileBeforeStart ?? false,
+  },
+});
 
 const java = (over: Partial<Extract<LaunchConfig["target"], { kind: "java" }>> = {}): LaunchConfig =>
   ({ id: "lc-3", name: "跑测试", target: { kind: "java", path: "src/A.java", mode: "main", classes: [], args: [], extraClasspath: [], debug: false, coverage: false, ...over } });
 
 describe("启动配置摘要", () => {
   it("中间件：堆与 web 应用都跟随全局时如实说明", () => {
-    expect(launchSummary(middleware())).toBe("堆随全局 · web 应用随全局");
+    expect(launchSummary(middleware())).toBe("当前工程 · 堆随全局 · web 应用随全局");
   });
   it("中间件：显式堆按 GB 取整，带调试时标注", () => {
-    expect(launchSummary(middleware({ heapMb: 8192, hotwebs: ["ncchr", "iwebap"], debug: true }))).toBe("8G · 2 个 web 应用 · 调试");
+    expect(launchSummary(middleware({ heapMb: 8192, hotwebs: ["ncchr", "iwebap"], debug: true }))).toBe(
+      "当前工程 · 8G · 2 个 web 应用 · 调试",
+    );
+  });
+  it("摘要带启动工程名：两条只差工程的配置不能长得一样", () => {
+    expect(launchSummary(middleware({ projectRoot: "C:\\work\\aier\\EyePortal" }))).toBe(
+      "EyePortal · 堆随全局 · web 应用随全局",
+    );
+  });
+  it("追加 -D 与启动前编译在摘要里说清", () => {
+    expect(
+      launchSummary(middleware({ vmExtra: ["-Dnc.exclude.modules=testbill"], compileBeforeStart: true })),
+    ).toBe("当前工程 · 堆随全局 · web 应用随全局 · 1 个 -D · 启动前编译");
   });
   it("客户端：堆取整，调试开关写明", () => {
-    expect(launchSummary(client({ heapMb: 768, debug: true }))).toBe("1G · 调试");
-    expect(launchSummary(client({ heapMb: 512 }))).toBe("1G · 无调试");
+    expect(launchSummary(client({ heapMb: 768, debug: true }))).toBe("当前工程 · 1G · 调试");
+    expect(launchSummary(client({ heapMb: 512 }))).toBe("当前工程 · 1G · 无调试");
   });
   it("Java：方式、目标数与调试/覆盖率", () => {
     expect(launchSummary(java({ mode: "test", classes: ["a.B#t", "a.C"], debug: true, coverage: true }))).toBe("JUnit · 2 个目标 · 调试 · 覆盖率");
@@ -69,7 +105,19 @@ describe("启动配置派生", () => {
     expect(launchConfigsOf(undefined, "client")).toEqual([]);
   });
   it("空模板按类型给对应形状，id 留空由后端分配", () => {
-    expect(emptyLaunchConfig("middleware", "新配置")).toEqual({ id: "", name: "新配置", target: { kind: "middleware", heapMb: null, hotwebs: null, debug: false } });
+    expect(emptyLaunchConfig("middleware", "新配置")).toEqual({
+      id: "",
+      name: "新配置",
+      target: {
+        kind: "middleware",
+        heapMb: null,
+        hotwebs: null,
+        debug: false,
+        projectRoot: null,
+        vmExtra: [],
+        compileBeforeStart: false,
+      },
+    });
     expect(emptyLaunchConfig("java", "新配置").target).toMatchObject({ kind: "java", path: "", mode: "main", classes: [] });
   });
 });
@@ -81,18 +129,42 @@ describe("选中配置转启动覆盖值", () => {
     expect(clientOverridesOf(middleware())).toBeUndefined();
   });
   it("中间件覆盖同时带堆、web 应用名单与调试开关", () => {
-    expect(middlewareOverridesOf(middleware({ heapMb: 4096, hotwebs: ["ncchr"] }))).toEqual({ heapMb: 4096, hotwebs: ["ncchr"], debug: false });
+    expect(middlewareOverridesOf(middleware({ heapMb: 4096, hotwebs: ["ncchr"] }))).toEqual({
+      heapMb: 4096,
+      hotwebs: ["ncchr"],
+      debug: false,
+      projectRoot: null,
+      vmExtra: [],
+      compileBeforeStart: false,
+    });
   });
   /*
    * 回归钉：覆盖值曾经只带堆与名单，debug 在覆盖链上被整条丢掉——下拉显示
    * 「调试」配置而 server_start 实际不带 JDWP（界面承诺 ≠ 真实启动）。
    */
   it("中间件覆盖带 debug：true 时启动必须收 JDWP 参数", () => {
-    expect(middlewareOverridesOf(middleware({ debug: true }))).toEqual({ heapMb: null, hotwebs: null, debug: true });
+    expect(middlewareOverridesOf(middleware({ debug: true }))).toEqual({
+      heapMb: null,
+      hotwebs: null,
+      debug: true,
+      projectRoot: null,
+      vmExtra: [],
+      compileBeforeStart: false,
+    });
   });
   it("客户端覆盖同时带堆与调试开关", () => {
-    expect(clientOverridesOf(client({ heapMb: 1024 }))).toEqual({ heapMb: 1024, debug: false });
-    expect(clientOverridesOf(client({ heapMb: 1024, debug: true }))).toEqual({ heapMb: 1024, debug: true });
+    expect(clientOverridesOf(client({ heapMb: 1024 }))).toEqual({
+      heapMb: 1024,
+      debug: false,
+      projectRoot: null,
+      compileBeforeStart: false,
+    });
+    expect(clientOverridesOf(client({ heapMb: 1024, debug: true }))).toEqual({
+      heapMb: 1024,
+      debug: true,
+      projectRoot: null,
+      compileBeforeStart: false,
+    });
   });
 });
 

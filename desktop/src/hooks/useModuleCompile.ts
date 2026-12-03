@@ -11,6 +11,7 @@ import {
   buildRebuildModule,
   compileModule,
   compileAllModules,
+  compileProjects,
   compileFileOrThrow,
   isCompileCancelled,
   onCompileLog,
@@ -178,9 +179,18 @@ export function useModuleCompile() {
     return start(() => compileModule(activePath), true);
   };
 
-  /** 编译全部模块：不需要活动文件，所以没打开任何标签时也能用。 */
-  const compileAll = async (skipDeploy = false): Promise<boolean> => {
-    return start(() => compileAllModules(undefined, skipDeploy), true);
+  /**
+   * 编译全部模块：不需要活动文件，所以没打开任何标签时也能用。
+   *
+   * `root` 给了就走「关联工程闭包」（依赖在前、跨工程）；不给是旧的单工程语义。
+   * 「开始开发」把中间件启动工程传进来——这才是「启动 EyePortal，pm→newar 一起
+   * 按顺序编译」的落点（`compile_all_modules` 只编一个工程内部的 NC 模块）。
+   */
+  const compileAll = async (skipDeploy = false, root?: string | null): Promise<boolean> => {
+    return start(
+      () => (root ? compileProjects(root, undefined, skipDeploy) : compileAllModules(undefined, skipDeploy)),
+      true,
+    );
   };
 
   /**
@@ -256,7 +266,10 @@ export function useModuleCompile() {
         compileAll: () => live.current.compileAll(),
       }, () => {
         const own = live.current.middlewareLaunch;
-        return own.overrides ? { debug: own.debug, heapMb: own.overrides.heapMb, hotwebs: own.overrides.hotwebs } : { debug: own.debug };
+        // 覆盖值全给（含启动工程 / -D / 启动前编译）：任务链的「重启 NC 服务」与抽屉的
+        // 启动按钮必须同一套生效值。`debug` 放最后——它是 resolveDebug 的结论（手动勾选 >
+        // 选中配置 > 长期偏好），不是「配置里写了什么」。
+        return { ...own.overrides, debug: own.debug };
       }),
     );
     const off = registerCommands([

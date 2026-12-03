@@ -28,8 +28,8 @@ vi.mock("../lib/workspaceSession", () => ({
 }));
 vi.mock("../lib/errorToast", () => ({ errorToast: mocks.toast }));
 
-const oldConfig: LaunchConfig = { id: "lc-old", name: "日常", target: { kind: "middleware", heapMb: 2048, hotwebs: null, debug: false } };
-const created: LaunchConfig = { id: "lc-new", name: "大堆", target: { kind: "middleware", heapMb: 8192, hotwebs: null, debug: false } };
+const oldConfig: LaunchConfig = { id: "lc-old", name: "日常", target: { kind: "middleware", heapMb: 2048, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } };
+const created: LaunchConfig = { id: "lc-new", name: "大堆", target: { kind: "middleware", heapMb: 8192, hotwebs: null, debug: false, projectRoot: null, vmExtra: [], compileBeforeStart: false } };
 const listOf = (configs: LaunchConfig[], savedId: string | null = null): LaunchConfigList => ({ configs, notes: [], savedId });
 
 let host: HTMLDivElement, root: Root, client: QueryClient;

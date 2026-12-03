@@ -15,6 +15,12 @@ type Busy = "start" | "stop" | "restart" | null;
 export interface StartOverrides {
   heapMb?: number | null;
   hotwebs?: string[] | null;
+  /** 本次启动加载哪个工程（Eclipse 启动配置的 Project 字段）。null/undefined = 跟随会话根。 */
+  projectRoot?: string | null;
+  /** 追加的 `-D` 参数（只有中间件认）。 */
+  vmExtra?: string[];
+  /** 启动前按依赖顺序编译关联工程。 */
+  compileBeforeStart?: boolean;
 }
 interface Options {
   name: string; debugMode: boolean;

@@ -17,9 +17,9 @@
  * 是哪条命令——否则前端要维护一份「哪些命令已迁移」的清单，和维护命令契约一样脆。
  */
 
-export type IpcErrorClass = "input" | "environment" | "unavailable" | "data" | "internal";
+export type IpcErrorClass = "input" | "environment" | "unavailable" | "data" | "cancelled" | "internal";
 
-const CLASSES: readonly IpcErrorClass[] = ["input", "environment", "unavailable", "data", "internal"];
+const CLASSES: readonly IpcErrorClass[] = ["input", "environment", "unavailable", "data", "cancelled", "internal"];
 
 export interface RawAppError {
   code: string;

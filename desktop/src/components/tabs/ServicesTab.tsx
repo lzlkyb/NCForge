@@ -19,10 +19,13 @@ import { ServiceNavigator, type ServiceDrawer } from "../services/ServiceNavigat
 import { ServiceDetails } from "../services/ServiceDetails";
 import { ServiceDrawerPanel } from "../services/ServiceDrawerPanel";
 import { LaunchConfigPicker } from "../services/LaunchConfigPicker";
+import { LaunchProjectPicker } from "../services/LaunchProjectPicker";
+import { LaunchExtraFields } from "../services/LaunchExtraFields";
 import { sameSet } from "../services/HotwebsField";
 import { DevelopmentFlowProgress } from "../services/DevelopmentFlowProgress";
 import { useDevelopmentFlow } from "../../hooks/useDevelopmentFlow";
 import { useSelectedLaunchConfig, useMiddlewareLaunch } from "../../hooks/useLaunchConfigs";
+import { useLaunchEdit } from "../../hooks/useLaunchEdit";
 import { cancelDevelopmentFlow } from "../../lib/developmentFlowSession";
 import { useServiceCommands } from "../../hooks/useServiceCommands";
 import { useClientService } from "../../hooks/useClientService";
@@ -61,10 +64,18 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   // 选中的启动配置 → 本次启动的覆盖值（undefined = 默认，不覆盖任何参数）。
   // 必须在 useClientService 之前读：客户端的调试开关也要按它解析。
   const clientConfig = useSelectedLaunchConfig("client");
-  const clientOverrides = clientOverridesOf(clientConfig);
+  // 客户端本次的启动工程 / 启动前编译：临时编辑 > 选中配置 > 默认。
+  const clientEdit = useLaunchEdit("client", clientConfig);
+  const clientOverrides = {
+    ...(clientOverridesOf(clientConfig) ?? {}),
+    projectRoot: clientEdit.projectRoot,
+    compileBeforeStart: clientEdit.compileBeforeStart,
+  };
   // 中间件的选中配置：「保存为配置」的堆快照要取它的覆盖值（见 snapshotHeapOverride），
   // 不取服务状态里的生效堆——那会把全局默认固化成显式覆盖。
   const middlewareConfig = useSelectedLaunchConfig("middleware");
+  // 中间件本次的启动工程 / 追加 -D / 启动前编译（选择器要拿它做受控值）
+  const middlewareEdit = useLaunchEdit("middleware", middlewareConfig);
   // 中间件的生效调试开关与覆盖值：与任务链重启共用同一份解析（useMiddlewareLaunch）。
   // 当场解析、不同步进 state——旧实现在「选中配置」那一刻同步，切 tab 回来 state
   // 重置为偏好值而下拉还显示着「调试」配置，启动就不带 JDWP；删除选中项时也漏同步。
@@ -107,11 +118,21 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
       heapMb: snapshotHeapOverride(middlewareConfig),
       hotwebs: hotwebs.data ? (sameSet(hotwebs.data.active, hotwebs.data.default) ? null : hotwebs.data.active) : null,
       debug: debugMode,
+      // 「保存为配置」存的是**这一把真会怎么起**：工程与 -D 取选择器的生效值
+      projectRoot: middlewareEdit.projectRoot,
+      vmExtra: middlewareEdit.vmExtra,
+      compileBeforeStart: middlewareEdit.compileBeforeStart,
     },
   };
   const clientSnapshot: LaunchConfig = {
     id: "", name: "",
-    target: { kind: "client", heapMb: snapshotHeapOverride(clientConfig), debug: client.debugMode },
+    target: {
+      kind: "client",
+      heapMb: snapshotHeapOverride(clientConfig),
+      debug: client.debugMode,
+      projectRoot: clientEdit.projectRoot,
+      compileBeforeStart: clientEdit.compileBeforeStart,
+    },
   };
   const selected = ui.source === "client" ? client.status : status ?? null;
   const selectedFailed = ui.source === "client" ? client.isError : isError;
@@ -180,7 +201,15 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
       </section>
       {ui.drawer && <ServiceDrawerPanel title={drawerTitle} onClose={() => changeUi({ drawer: null })}>
         {ui.drawer === "details" && <ServiceDetails source={ui.source} status={selected} failed={selectedFailed} onCommandLine={() => void showCommandLine()} onEditPort={() => changeUi({ portOpen: true })} />}
-        {ui.drawer === "config" && <><div className="sc-start-options"><label><input type="checkbox" checked={debugMode} onChange={e => { setDebugManual("middleware", middlewareLaunch.selectionKey, e.target.checked); writeDebugModePref(e.target.checked); }} />中间件下次启动带调试</label><label><input type="checkbox" checked={client.debugMode} onChange={client.toggleDebugMode} />客户端下次启动带调试</label></div><h3>启动配置</h3><LaunchConfigPicker kind="middleware" label="中间件" snapshot={middlewareSnapshot} /><LaunchConfigPicker kind="client" label="客户端" snapshot={clientSnapshot} /><ServiceConfig status={status ?? null} running={!status || status.state !== "stopped"} clientStatus={client.status} clientRunning={!client.status || client.status.state !== "stopped"} onRefetch={() => void refetch()} onRefetchClient={() => void client.refetch()} /></>}
+        {ui.drawer === "config" && <><div className="sc-start-options"><label><input type="checkbox" checked={debugMode} onChange={e => { setDebugManual("middleware", middlewareLaunch.selectionKey, e.target.checked); writeDebugModePref(e.target.checked); }} />中间件下次启动带调试</label><label><input type="checkbox" checked={client.debugMode} onChange={client.toggleDebugMode} />客户端下次启动带调试</label></div><h3>启动配置</h3>
+          {/* 每个目标一组：配置下拉 → 启动工程（Eclipse 的 Project 字段）→ 额外参数。
+              两个目标各自独立选工程，与 Eclipse 里 `pm_Server` + `EyePortal_JStarter` 并存一致。 */}
+          <LaunchConfigPicker kind="middleware" label="中间件" snapshot={middlewareSnapshot} />
+          <LaunchProjectPicker label="启动工程" value={middlewareEdit.projectRoot} sessionRoot={middlewareEdit.sessionRoot} onChange={(root) => middlewareEdit.edit({ projectRoot: root })} />
+          <LaunchExtraFields kind="middleware" vmExtra={middlewareEdit.vmExtra} compileBeforeStart={middlewareEdit.compileBeforeStart} onChange={(patch) => middlewareEdit.edit(patch)} />
+          <LaunchConfigPicker kind="client" label="客户端" snapshot={clientSnapshot} />
+          <LaunchProjectPicker label="启动工程" value={clientEdit.projectRoot} sessionRoot={clientEdit.sessionRoot} onChange={(root) => clientEdit.edit({ projectRoot: root })} />
+          <LaunchExtraFields kind="client" vmExtra={[]} compileBeforeStart={clientEdit.compileBeforeStart} onChange={(patch) => clientEdit.edit(patch)} /><ServiceConfig status={status ?? null} running={!status || status.state !== "stopped"} clientStatus={client.status} clientRunning={!client.status || client.status.state !== "stopped"} onRefetch={() => void refetch()} onRefetchClient={() => void client.refetch()} /></>}
         {ui.drawer === "deploy" && <MetaDeployCard defaultOpen />}
       </ServiceDrawerPanel>}
     </div></DockRegion>
