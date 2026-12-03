@@ -30,14 +30,13 @@ vi.mock("./ServiceLogToolbar", () => ({
     {form.findOpen && <input ref={findRef} aria-label="查找日志" />}
   </>,
 }));
-vi.mock("./ServiceLogFooter", () => ({ ServiceLogFooter: () => null }));
 vi.mock("./ServiceLogDetails", () => ({ ServiceLogDetails: () => null }));
 vi.mock("../ui/TaskFeedback", () => ({ TaskFeedback: () => null }));
 import { LogPanel } from "./LogPanel";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLDivElement;
-const draw = () => root.render(<LogPanel active generation={0} appHidden={false} logPath="test.log" logSize={0} onReveal={() => {}} onCleared={() => {}} />);
+const draw = () => root.render(<LogPanel active generation={0} appHidden={false} logPath="test.log" logSize={0} onCleared={() => {}} />);
 const frame = () => act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
 beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);

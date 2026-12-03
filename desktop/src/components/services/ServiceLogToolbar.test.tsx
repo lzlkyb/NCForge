@@ -14,7 +14,8 @@ const onClear = vi.fn(), onPurge = vi.fn();
 const form: LogPanelForm = { level: "all", keyword: "", follow: true, wrap: true, query: "", findOpen: false, filterOpen: false, scrollTop: 0, expanded: new Set<number>(), fontSize: 12, seen: null };
 const draw = (value: LogPanelForm, findButtonRef: RefObject<HTMLButtonElement>, set: (patch: Partial<LogPanelForm>) => void, logSize = 2048, previous = false) => root.render(<ServiceLogToolbar form={value} set={set} counts={{ all: 12, warn: 1, error: 1 }} matchedCount={0} matchIndex={0} matchCount={0}
   onMatch={() => {}} findRef={{ current: null }} findButtonRef={findButtonRef} previous={previous} busy={null} selected="" onCopy={() => {}} onCopySelection={() => {}} onClear={onClear}
-  onExport={() => {}} onReload={() => {}} onFollow={() => {}} target="middleware" logSize={logSize} onPurge={onPurge} />);
+  onExport={() => {}} onReload={() => {}} onFollow={() => {}} target="middleware" logSize={logSize} onPurge={onPurge}
+  count={12} loadedSize={logSize} start={0} end={logSize} historical={false} updatedAt={null} active={!previous} hasOlder={false} readingOlder={false} onOlder={() => {}} onLatest={() => {}} />);
 const render = async (logSize = 2048, previous = false, value = form, findButtonRef: RefObject<HTMLButtonElement> = { current: null }, set: (patch: Partial<LogPanelForm>) => void = () => {}) => act(async () => draw(value, findButtonRef, set, logSize, previous));
 const click = async (element: Element) => act(async () => (element as HTMLButtonElement).click());
 const menuItem = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent?.includes(label));

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Icon } from "../ui/icon";
+import { BusyIndicator } from "../ui/BusyIndicator";
 import { Menu, MenuItem } from "../ui/Menu";
 import { ServiceLogPurgeDialog } from "./ServiceLogPurgeDialog";
 import type { LogPanelForm } from "../../lib/logPanelStore";
-import type { LogCounts } from "../../lib/serverLog";
+import { formatBytes, type LogCounts } from "../../lib/serverLog";
 import type { RefObject } from "react";
 
 interface Props {
@@ -13,12 +14,19 @@ interface Props {
   onClear: () => void; onExport: (complete: boolean) => void; onReload: () => void; onFollow: () => void;
   /** 清空磁盘日志内容；`archive` 为真时连上次运行的归档一起删。 */
   target: "middleware" | "client"; logSize: number; onPurge: (archive: boolean) => void;
+  /** 底栏并进工具行后由这里承载：行数、字节范围、更早、回到最新。 */
+  count: number; loadedSize: number; start: number; end: number; historical: boolean;
+  updatedAt: number | null; active: boolean; hasOlder: boolean; readingOlder: boolean;
+  onOlder: () => void; onLatest: () => void;
 }
-export function ServiceLogToolbar({ form, set, counts, matchedCount, matchIndex, matchCount, onMatch, findRef, findButtonRef, previous, busy, selected, onCopy, onCopySelection, onClear, onExport, onReload, onFollow, target, logSize, onPurge }: Props) {
+export function ServiceLogToolbar({ form, set, counts, matchedCount, matchIndex, matchCount, onMatch, findRef, findButtonRef, previous, busy, selected, onCopy, onCopySelection, onClear, onExport, onReload, onFollow, target, logSize, onPurge, count, loadedSize, start, end, historical, updatedAt, active, hasOlder, readingOlder, onOlder, onLatest }: Props) {
   // 确认框的开合状态放在工具栏：日志面板本身已有 7 个 useState/useEffect，
   // 而门禁上限是 8。工具栏此前零状态，放这里不挤占面板余量。
   const [purgeOpen, setPurgeOpen] = useState(false);
   const filterActive = form.level !== "all" || !!form.keyword.trim();
+  // 原先这条信息在日志底栏（独立 27px）：只在鼠标停上来时才需要读到「几行、多大、新不新」，
+  // 却一直占着一整行。并进工具行右侧的小字，完整语义进 title。
+  const freshness = historical ? "回看历史片段" : previous ? "上次运行 · 不跟随" : !active ? "本次运行已结束" : updatedAt ? `最新输出 ${Math.max(0, Math.floor((Date.now() - updatedAt) / 1000))} 秒前` : "等待输出";
   const closeFind = () => {
     set({ query: "", findOpen: false });
     requestAnimationFrame(() => findButtonRef.current?.focus());
@@ -28,6 +36,9 @@ export function ServiceLogToolbar({ form, set, counts, matchedCount, matchIndex,
       <div className="sc-log-levels" aria-label="日志级别">{([['all', '全部'], ['warn', '警告'], ['error', '错误']] as const).map(([level, label]) => <button type="button" key={level} aria-pressed={form.level === level} onClick={() => set({ level, scrollTop: 0 })}>{label}<span>{counts[level]}</span></button>)}</div>
       <button type="button" className="sc-log-button sc-log-filter-toggle" aria-pressed={filterActive} aria-expanded={form.filterOpen} onClick={() => set({ filterOpen: !form.filterOpen })}><Icon name="sliders" size={16} />{filterActive ? "过滤中" : "过滤"}{form.keyword && <i className="sc-log-filter-dot" aria-hidden="true" />}</button>
       <span className="sc-log-spacer" />
+      <span className="sc-log-meta" title={`已加载 ${count} 行；缓存最多 4000 行/约 8MiB 文本。当前读取字节范围 ${start}–${end}。${freshness}`}>{count} 行 · {formatBytes(loadedSize)}</span>
+      {hasOlder && <button type="button" className="sc-log-icon" aria-label="更早的日志" title="更早" aria-busy={readingOlder || undefined} disabled={readingOlder} onClick={onOlder}>{readingOlder ? <BusyIndicator size={16} /> : <Icon name="arrowUp" size={16} />}</button>}
+      {historical && <button type="button" className="sc-log-icon" aria-label="回到最新" title="回到最新" onClick={onLatest}><Icon name="stepInto" size={16} /></button>}
       <button ref={findButtonRef} type="button" className="sc-log-button" aria-expanded={form.findOpen} title="查找日志（Ctrl+F）" onClick={() => { set({ findOpen: !form.findOpen }); if (!form.findOpen) requestAnimationFrame(() => findRef.current?.focus()); }}><Icon name="search" size={16} />查找</button>
       <button type="button" className="sc-log-button" aria-pressed={form.follow} disabled={previous} onClick={onFollow}><Icon name="stepInto" size={16} />{form.follow ? '跟随最新' : '已暂停'}</button>
       <button type="button" className="sc-log-button sc-log-wrap-toggle" aria-pressed={form.wrap} onClick={() => set({ wrap: !form.wrap })}><Icon name="log" size={16} />换行</button>

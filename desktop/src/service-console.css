@@ -5,14 +5,20 @@
 .wb-main[data-service-expanded] .wb-bottom { flex:1; height:100% !important; min-height:0; max-height:100%; }
 .sc-expand-button { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; flex-shrink:0; }
 .wb-panel-tabs:has(.sc-expand-button) .wb-ptabs { flex:1; }
-.sc-services { display:flex; flex-shrink:0; min-width:0; }
-.sc-service-tabs { display:flex; align-items:center; gap:4px; }
-.sc-service-tabs > button { display:flex; align-items:center; text-align:left; min-height:28px; padding:3px 8px; gap:6px; border:1px solid transparent; border-radius:var(--r-control); background:transparent; }
-.sc-service-tabs > button:hover { background:hsl(var(--foreground) / .04); }
-.sc-service-tabs > button[aria-selected="true"] { background:hsl(var(--accent)); border-color:hsl(var(--primary) / .18); }
-.sc-service-name { display:flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap; }
+.sc-services { display:flex; flex-shrink:0; min-width:0; flex:1; overflow:hidden; }
+/* Console 页签：本次 / 上次 × 中间件 / 客户端，取代了工具条里的来源按钮和日志底栏的下拉。 */
+.sc-console-tabs { display:flex; align-items:center; gap:2px; min-width:0; overflow-x:auto; scrollbar-width:none; }
+.sc-console-tabs::-webkit-scrollbar { display:none; }
+.sc-console-tabs > button { display:flex; align-items:center; gap:5px; height:26px; padding:0 8px; min-width:0; border:1px solid transparent; border-radius:var(--r-control); background:transparent; color:hsl(var(--muted-foreground)); font-size:12px; white-space:nowrap; }
+.sc-console-tabs > button:hover { background:hsl(var(--foreground) / .04); }
+.sc-console-tabs > button[aria-selected="true"] { background:hsl(var(--accent)); border-color:hsl(var(--primary) / .18); color:hsl(var(--accent-foreground)); font-weight:600; }
+.sc-console-tab-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; background:hsl(var(--muted-foreground)); }
+.sc-console-tab-dot[data-tone="ok"] { background:hsl(var(--success-ink)); }
+.sc-console-tab-dot[data-tone="warn"] { background:hsl(var(--warning-ink)); }
+.sc-console-tab-dot[data-tone="bad"] { background:hsl(var(--destructive-ink)); }
+.sc-console-tab-tag { font-size:10px; line-height:14px; padding:0 4px; border-radius:3px; background:hsl(var(--foreground) / .07); color:hsl(var(--muted-foreground)); font-weight:500; }
 .sc-console { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
-.sc-run-toolbar { display:flex; align-items:center; flex-shrink:0; gap:6px; min-height:40px; padding:4px 10px 4px 14px; border-bottom:1px solid hsl(var(--border)); }
+.sc-run-toolbar { display:flex; align-items:center; flex-shrink:0; gap:6px; min-height:36px; padding:3px 8px 3px 8px; border-bottom:1px solid hsl(var(--border)); }
 .sc-run-heading { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
 .sc-run-heading > strong { font-size:13px; white-space:nowrap; }
 .sc-status-badge { display:inline-flex; align-items:center; gap:4px; padding:0 6px; border-radius:4px; line-height:20px; font-size:11px; background:hsl(var(--foreground) / .06); white-space:nowrap; }
@@ -20,6 +26,8 @@
 .sc-status-badge[data-tone="warn"] { color:hsl(var(--warning-ink)); background:hsl(var(--warning-ink) / .08); }
 .sc-status-badge[data-tone="bad"] { color:hsl(var(--destructive-ink)); background:hsl(var(--destructive-ink) / .08); }
 .sc-run-subtitle { min-width:0; font-size:11px; color:hsl(var(--muted-foreground)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* 启动耗时：原先占一条 43px 横幅（文案还与副标题重复），现在并进工具行，窄窗让位给正文。 */
+.sc-run-elapsed { flex-shrink:0; font-size:11px; color:hsl(var(--muted-foreground)); white-space:nowrap; }
 .sc-run-actions { display:flex; align-items:center; gap:5px; flex-shrink:0; }
 .sc-service-tools { flex-shrink:0; }
 .sc-run-actions .sv-btn { height:28px; }
@@ -61,7 +69,9 @@
 .sc-drawer .sv-deploy-hint { min-width:0; flex-basis:100%; }
 .sc-services button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:1px; }
 @container (max-width:1050px) { .sc-run-subtitle { display:none; } }
-@container (max-width:720px) { .sc-run-toolbar { padding:4px 8px; } .sc-service-tabs > button { padding-inline:6px; } .sc-run-actions .sv-btn { padding:0 6px; } }
-@container (max-width:650px) { .sc-run-toolbar { flex-wrap:wrap; } .sc-run-heading { flex-basis:100%; } .sc-run-actions { flex:1; } .sc-action-hint { white-space:normal; } }
-@container (max-width:560px) { .wb-main[data-service-mode] .wb-bottom { min-height:min(400px,calc(100% - 36px)); } .sc-service-name > svg { display:none; } }
+@container (max-width:720px) { .sc-run-elapsed { display:none; } .sc-run-toolbar { padding:3px 4px; gap:3px; } .sc-console-tabs > button { padding-inline:6px; } .sc-run-actions .sv-btn { padding:0 6px; } }
+/* 窄到放不下时不再换行——换行等于把刚省下的那一行还回去；先丢副标题，再丢页签文字。
+   460px 是「四个页签 + 停止 + 更多 + 展开」实在排不下时才砍文字的位置，不是 650。 */
+@container (max-width:460px) { .sc-console-tabs > button strong { display:none; } .sc-action-hint { display:none; } }
+@container (max-width:560px) { .wb-main[data-service-mode] .wb-bottom { min-height:min(400px,calc(100% - 36px)); } .sc-console-tab-dot { display:none; } }
 @media (prefers-reduced-motion:reduce) { .sc-drawer { animation:none; } }

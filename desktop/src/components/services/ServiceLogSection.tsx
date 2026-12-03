@@ -7,7 +7,6 @@ export interface ServiceLogPane {
   generation: number;
   logPath: string;
   logSize: number;
-  onReveal: (previous?: boolean) => void;
   onCleared: () => void;
   runId?: string | null;
   projectRoot?: string | null;
@@ -27,12 +26,15 @@ export function ServiceLogSection({
   client,
   source: selected,
   onSourceChange,
+  previous = false,
 }: {
   appHidden: boolean;
   middleware: ServiceLogPane;
   client: ServiceLogPane;
   source?: ServiceLogSource;
   onSourceChange?: (source: ServiceLogSource) => void;
+  /** 看上次运行的归档（`*.log.1`）；来源已由 console 页签决定，所以两个 pane 共用这一个开关。 */
+  previous?: boolean;
 }) {
   const [localSource, setSource] = useState<ServiceLogSource>("middleware");
   const source = selected ?? localSource;
@@ -60,8 +62,8 @@ export function ServiceLogSection({
         ))}
       </div>}
       {([['middleware', middleware], ['client', client]] as const).map(([target, pane]) => <div className="sc-log-pane" key={target} hidden={source !== target}>
-        <LogPanel active={pane.active} generation={pane.generation} logPath={pane.logPath} logSize={pane.logSize} appHidden={appHidden} visible={source === target && pane.visible !== false}
-          onReveal={pane.onReveal} onCleared={pane.onCleared} target={target} runId={pane.runId} projectRoot={pane.projectRoot} />
+        <LogPanel active={pane.active && !previous} generation={pane.generation} logPath={pane.logPath} logSize={pane.logSize} appHidden={appHidden} visible={source === target && pane.visible !== false}
+          onCleared={pane.onCleared} target={target} runId={pane.runId} projectRoot={pane.projectRoot} previous={previous} />
       </div>)}
     </div>
   );

@@ -704,6 +704,15 @@ button.wb-status-chip:hover { background: hsl(var(--secondary)); color: hsl(var(
 .wb-tabpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .wb-ptab { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 550; color: hsl(var(--muted-foreground)); flex: 0 0 auto; white-space: nowrap; }
 .wb-ptab[data-active] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); font-weight: 600; }
+/* 「运行」页签右侧的 caret：四个子视图（编译输出 / NC 服务 / 调试 / Java 运行）的唯一入口。
+   面板内那排同名按钮已删除，这里必须始终可点，否则切不回其他子视图。 */
+.wb-ptab-split { display: inline-flex; align-items: center; min-width: 0; }
+.wb-ptab-split > div, .wb-ptab-split > span { display: flex; }
+.wb-ptab-split > .wb-ptab { padding-right: 4px; border-radius: 6px 0 0 6px; }
+.wb-ptab-split > .wb-ptab[data-active] { border-radius: 6px 0 0 6px; }
+.wb-ptab-caret { display: grid; place-items: center; width: 18px; height: 26px; border-radius: 0 6px 6px 0; color: hsl(var(--muted-foreground)); }
+.wb-ptab-caret:hover { background: hsl(var(--foreground) / 0.06); color: hsl(var(--foreground)); }
+.wb-ptab-split:has(> .wb-ptab[data-active]) .wb-ptab-caret { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); border-radius: 0 6px 6px 0; }
 .wb-ptab-n { min-width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: hsl(var(--destructive) / 0.14); color: hsl(var(--destructive-ink)); }
 .wb-panel-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; font-size: 12.5px; }
 .wb-panel-note { padding: 4px 14px; color: hsl(var(--muted-foreground)); }

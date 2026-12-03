@@ -34,6 +34,14 @@ vi.mock("./TodoPanel", () => ({ TodoPanel: () => <div /> }));
 vi.mock("./BookmarkPanel", () => ({ BookmarkPanel: () => <div /> }));
 vi.mock("./DebugPanel", () => ({ DebugPanel: () => <div /> }));
 vi.mock("../../lib/callHierarchy", () => ({ openCallHierarchy: vi.fn() }));
+// 「运行」页签会挂上开发流程入口，它自带启动配置查询；这里只验证页签语义，给它一个空闲快照。
+vi.mock("../../hooks/useDevelopmentFlow", () => ({
+  useDevelopmentFlow: () => ({
+    root: null, running: false, config: { compile: false, deploy: false, client: false, debug: false, autoAttach: false },
+    snapshot: { state: "idle" }, debugFromConfigs: [], staleConfig: false,
+    start: vi.fn(), save: vi.fn(), dismiss: vi.fn(), cancel: vi.fn(),
+  }),
+}));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -118,6 +126,24 @@ describe("BottomPanel 页签条", () => {
       tab("build")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
     });
     expect(onTab).toHaveBeenLastCalledWith("problems");
+  });
+
+  it("运行组的四个子视图只在页签 caret 里，面板内不再重复一排按钮", () => {
+    const onTab = render("svc");
+    // 这一排与上面 PanelTabs 的「运行」分组完全重复，白占 34px。
+    expect(container.querySelector(".wb-panel-note")).toBeNull();
+    const caret = container.querySelector<HTMLButtonElement>('[aria-label="选择运行视图"]')!;
+    expect(caret).not.toBeNull();
+    act(() => caret.click());
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(items).toHaveLength(4);
+    for (const name of ["编译输出", "NC 服务", "调试", "Java 运行 / 测试"]) {
+      expect(items.filter(item => item.textContent?.includes(name))).toHaveLength(1);
+    }
+    act(() => items.find(item => item.textContent?.includes("调试"))!.click());
+    expect(onTab).toHaveBeenCalledWith("debug");
+    // 删掉面板内那一排之后，这是切回其他子视图的唯一入口，不能只剩装饰。
+    expect(onTab).not.toHaveBeenCalledWith("run");
   });
 
   it("点击页签仍按原路径切换", () => {

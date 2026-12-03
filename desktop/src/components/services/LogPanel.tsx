@@ -10,21 +10,23 @@ import { useScrollIdle } from "../../hooks/useScrollFrame";
 import { useServiceLogVirtual } from "../../hooks/useServiceLogVirtual";
 import { useServiceLogActions } from "../../hooks/useServiceLogActions";
 import { ServiceLogToolbar } from "./ServiceLogToolbar";
-import { ServiceLogFooter } from "./ServiceLogFooter";
 import { ServiceLogRowView } from "./ServiceLogRows";
 import { ServiceLogDetails } from "./ServiceLogDetails";
 import "../../service-console-log.css";
 
 interface Props {
   active: boolean; generation: number; appHidden: boolean; logPath: string; logSize: number;
-  onReveal: (previous?: boolean) => void; onCleared: () => void; target?: ServiceLogSource;
+  onCleared: () => void; target?: ServiceLogSource;
   visible?: boolean; runId?: string | null; projectRoot?: string | null;
+  /** 看的是「上次运行」的归档日志；来源由外部 console 页签决定，面板内不再自己切换。 */
+  previous?: boolean;
 }
-export function LogPanel({ active, generation, appHidden, logPath, logSize, onReveal, onCleared, target = "middleware", visible = true, runId, projectRoot }: Props) {
-  const [previous, setPrevious] = useState(false);
+export function LogPanel({ active, generation, appHidden, logPath, logSize, onCleared, target = "middleware", visible = true, runId, projectRoot, previous = false }: Props) {
   const [matchIndex, setMatchIndex] = useState(0);
   const [selected, setSelected] = useState("");
   const [details, setDetails] = useState<LogRecord | null>(null);
+  // 换视图或换来源等于换一份日志：搜索游标、选中行、详情都必须作废，否则会指到另一份日志的行上。
+  useEffect(() => { setMatchIndex(0); setSelected(""); setDetails(null); }, [previous, target]);
   const viewActive = useViewActive();
   const available = visible && !appHidden && viewActive;
   const reader = useServerLog(active, generation, !available, undefined, { target, previous, runId, projectRoot });
@@ -91,7 +93,10 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
     <ServiceLogToolbar form={form} set={patch => { store.set(patch); if (patch.query !== undefined) setMatchIndex(0); }} counts={counts} matchedCount={filtered.length} matchIndex={index} matchCount={matches.length} onMatch={moveMatch} findRef={find} findButtonRef={findButton} previous={previous} busy={actions.busy} selected={selected} target={target} logSize={reader.size || logSize}
       onCopy={() => actions.copy(logsRaw(filtered), `${filtered.length} 行已加载匹配日志`)} onCopySelection={() => actions.copy(selected, "日志选区")} onClear={actions.clear} onPurge={actions.purge}
       onExport={complete => actions.exportLog(complete ? undefined : logsRaw(filtered))} onReload={() => { reader.reset(); reader.retry(); }}
-      onFollow={() => form.follow ? store.set({ follow: false }) : followLatest()} />
+      onFollow={() => form.follow ? store.set({ follow: false }) : followLatest()}
+      count={reader.lines.length} loadedSize={previous ? reader.size : reader.size || logSize} start={reader.startOffset} end={reader.endOffset}
+      historical={reader.historical} updatedAt={reader.updatedAt} active={active} hasOlder={reader.startOffset > 0} readingOlder={reader.readingOlder}
+      onOlder={() => { store.set({ follow: false, scrollTop: 0 }); void reader.readOlder(); }} onLatest={followLatest} />
     <ViewActivityContext.Provider value={available}><TaskFeedback active={!!actions.busy} compact className="sc-log-task"
       operationKey={actions.operationId} startedAt={actions.startedAt} label={`${actions.busy ?? "处理日志"}中…`}
       onCancel={actions.busy === "导出日志" ? actions.cancel : undefined} cancelling={actions.cancelling} /></ViewActivityContext.Provider>
@@ -105,8 +110,6 @@ export function LogPanel({ active, generation, appHidden, logPath, logSize, onRe
       </div>
       {!previous && !form.follow && <button className="sc-log-new" type="button" onClick={followLatest}><Icon name="stepInto" size={16} />{unseen ? `新增 ${unseen} 行 · ` : ''}回到最新</button>}
     </div>
-    <ServiceLogFooter count={reader.lines.length} size={previous ? reader.size : reader.size || logSize} previous={previous} onPrevious={value => { setPrevious(value); setMatchIndex(0); setSelected(''); setDetails(null); }} start={reader.startOffset} end={reader.endOffset} historical={reader.historical} updatedAt={reader.updatedAt} active={active} hasOlder={reader.startOffset > 0} readingOlder={reader.readingOlder}
-      onOlder={() => { store.set({ follow: false, scrollTop: 0 }); void reader.readOlder(); }} onLatest={followLatest} onReveal={() => onReveal(previous)} />
     <ServiceLogDetails record={details} onClose={() => setDetails(null)} onCopy={actions.copy} />
     <span className="sr-only">日志位置：{logPath}</span>
   </section>;

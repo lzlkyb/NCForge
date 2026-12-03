@@ -110,7 +110,7 @@ html .app-shell .settings-choice button[aria-checked="true"]:hover {
   font-weight: 500;
   box-shadow: none;
 }
-html .sc-service-tabs > button[aria-selected="true"],
+html .sc-console-tabs > button[aria-selected="true"],
 html .settings-about-filters button[aria-pressed="true"] {
   background: hsl(var(--selection-bg));
   color: hsl(var(--selection-fg));

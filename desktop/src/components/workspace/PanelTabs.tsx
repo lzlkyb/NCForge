@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { Fragment, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type { PanelTab } from "./BottomPanel";
 import { PRIMARY_PANELS, SECONDARY_PANELS, revealWorkbenchPanel, togglePinnedPanel, useWorkbenchLayout } from "../../lib/workbenchLayout";
 import { Menu, MenuItem } from "../ui/Menu";
@@ -10,7 +10,8 @@ export const PANEL_ICONS: Record<PanelTab, IconName> = {
   calls: "relation", types: "layers", relations: "relation", todo: "clipboard", bookmarks: "star", debug: "bug", tests: "play",
 };
 const ORDER: PanelTab[] = ["problems", "changes", "run", "relations", "todo", "bookmarks"];
-const groupOf = (panel: PanelTab): PanelTab => ["build", "svc", "debug", "tests"].includes(panel) ? "run" : panel === "calls" || panel === "types" ? "relations" : panel;
+const RUN_VIEWS = ["build", "svc", "debug", "tests"] as const;
+const groupOf = (panel: PanelTab): PanelTab => (RUN_VIEWS as readonly PanelTab[]).includes(panel) ? "run" : panel === "calls" || panel === "types" ? "relations" : panel;
 export function PanelTabs({ tab, onTab, errors, paused, disabled = false }: { tab: PanelTab; onTab: (tab: PanelTab) => void; errors: number; paused: boolean; disabled?: boolean }) {
   const layout = useWorkbenchLayout();
   const grouped = groupOf(tab), lastRun = useRef<PanelTab>("build");
@@ -37,13 +38,22 @@ export function PanelTabs({ tab, onTab, errors, paused, disabled = false }: { ta
   };
   return <>
     <div className="wb-ptabs" role="tablist" aria-label="底部面板" onKeyDown={onKey}>
-      {visible.map(panel => <button key={panel} ref={node => { if (node) tabRefs.current.set(panel, node); else tabRefs.current.delete(panel); }} type="button"
-        role="tab" id={`wb-ptab-${panel === grouped ? tab : panel}`} aria-selected={grouped === panel} aria-controls="wb-panel-body" tabIndex={grouped === panel ? 0 : -1}
-        className="wb-ptab" disabled={disabled} data-active={grouped === panel || undefined} onClick={() => select(panel)}>
-        <Icon name={PANEL_ICONS[panel]} size={16} aria-hidden="true" />
-        {PANEL_NAMES[panel]}{panel === "problems" && errors > 0 && <span className="wb-ptab-n">{errors}</span>}
-        {panel === "run" && paused && <span className="wb-ptab-live" title="调试已暂停（中间件或客户端）" />}
-      </button>)}
+      {visible.map(panel => {
+        const tabButton = <button ref={node => { if (node) tabRefs.current.set(panel, node); else tabRefs.current.delete(panel); }} type="button"
+          role="tab" id={`wb-ptab-${panel === grouped ? tab : panel}`} aria-selected={grouped === panel} aria-controls="wb-panel-body" tabIndex={grouped === panel ? 0 : -1}
+          className="wb-ptab" disabled={disabled} data-active={grouped === panel || undefined} onClick={() => select(panel)}>
+          <Icon name={PANEL_ICONS[panel]} size={16} aria-hidden="true" />
+          {PANEL_NAMES[panel]}{panel === "problems" && errors > 0 && <span className="wb-ptab-n">{errors}</span>}
+          {panel === "run" && paused && <span className="wb-ptab-live" title="调试已暂停（中间件或客户端）" />}
+        </button>;
+        // 「运行」是四个视图的组：删掉面板内的二级页签后，切换入口收在这里的 caret 下拉。
+        if (panel !== "run") return <Fragment key={panel}>{tabButton}</Fragment>;
+        return <span className="wb-ptab-split" role="presentation" key={panel}>{tabButton}
+          <Menu portal width="w-56" trigger={(open, toggle) => <button type="button" className="wb-ptab-caret" aria-label="选择运行视图" title="选择运行视图" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={toggle}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>}>
+            {close => <>{RUN_VIEWS.map(view => <MenuItem key={view} label={PANEL_NAMES[view]} icon={PANEL_ICONS[view]} active={tab === view} onClick={() => { close(); select(view); }} />)}</>}
+          </Menu>
+        </span>;
+      })}
     </div>
     <Menu portal width="w-64" trigger={(open, toggle) => <button type="button" className="wb-icon-btn" aria-label="更多底部工具" title="更多底部工具" aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="more" size={16} /></button>}>
       {close => <>{SECONDARY_PANELS.map(panel => <div className="wb-panel-tool-option" key={panel}>

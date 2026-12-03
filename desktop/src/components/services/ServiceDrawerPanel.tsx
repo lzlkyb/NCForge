@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "../ui/icon";
 
+/** 服务页右侧抽屉的三种内容。 */
+export type ServiceDrawer = "details" | "config" | "deploy";
+
 /** 非模态详情按需占宽；关闭后恢复触发按钮焦点，不截断代码/日志的日常操作。 */
 export function ServiceDrawerPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);

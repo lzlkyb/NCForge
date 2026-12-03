@@ -19,7 +19,7 @@ import type { BuildMaintenance } from "../../hooks/useBuildMaintenance";
 import { countErrors, mergeProblems } from "../../lib/problemList";
 import { DevelopmentFlowControl } from "../services/DevelopmentFlowControl";
 import { useQueryClient } from "@tanstack/react-query";
-import { PANEL_ICONS, PANEL_NAMES, PanelTabs } from "./PanelTabs";
+import { PanelTabs } from "./PanelTabs";
 import { useHistoryRestorePath } from "../../lib/historyRestoreGuard";
 // 懒加载：改动面板会拉起 Monaco 比较器，静态 import 会让整个底部面板的
 // jsdom 测试在 import 阶段就加载 monaco-editor（document.queryCommandSupported 缺失）。
@@ -134,12 +134,6 @@ export function BottomPanel({ root, tab, onTab, running, result, log: logProp, o
       </div>
 
       <div className="wb-tabpanel" role="tabpanel" id="wb-panel-body" aria-labelledby={`wb-ptab-${tab}`} hidden={compact}>
-      {["run", "build", "svc", "debug", "tests"].includes(tab) && <div className="wb-panel-note" role="tablist" aria-label="运行视图">
-        {(["build", "svc", "debug", "tests"] as const).map(view => <button key={view} type="button" role="tab"
-          aria-selected={view === tab || tab === "run" && view === "build"} className="wb-status-btn inline-flex items-center gap-1" onClick={() => onTab(view)}>
-          <Icon name={PANEL_ICONS[view]} size={16} aria-hidden="true" />{PANEL_NAMES[view]}
-        </button>)}
-      </div>}
       {(tab === "build" || tab === "problems") && !running && (compileResourceMissing || log.some(line => missingResourceId(line) === "ecj")) && <div className="wb-banner"><span>缺少 Java 编译器，下载完成后请重新编译。</span><ResourceDownloadButton id="ecj" /></div>}
       {tab === "problems" && (
         <ProblemsView

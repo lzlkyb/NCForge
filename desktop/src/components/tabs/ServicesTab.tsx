@@ -15,9 +15,9 @@ import { PortDialog } from "../services/PortDialog";
 import { ServiceConfirms } from "../services/ServiceConfirms";
 import { ServiceAlerts } from "../services/ServiceAlerts";
 import { MetaDeployCard } from "../services/MetaDeployCard";
-import { ServiceNavigator, type ServiceDrawer } from "../services/ServiceNavigator";
 import { ServiceDetails } from "../services/ServiceDetails";
-import { ServiceDrawerPanel } from "../services/ServiceDrawerPanel";
+import { ServiceDrawerPanel, type ServiceDrawer } from "../services/ServiceDrawerPanel";
+import { ServiceConsoleTabs, consoleRunKey, consoleTabId, parseConsoleRunKey, type ConsoleRun } from "../services/ServiceConsoleTabs";
 import { LaunchConfigPicker } from "../services/LaunchConfigPicker";
 import { LaunchProjectPicker } from "../services/LaunchProjectPicker";
 import { LaunchExtraFields } from "../services/LaunchExtraFields";
@@ -41,14 +41,21 @@ import { clientOverridesOf, snapshotHeapOverride, type LaunchConfig } from "../.
 import { setDebugManual } from "../../lib/debugModeSession";
 import { HOTSWAP_STATUS_KEY, hotswapStatus } from "../../lib/hotswap";
 import { SERVICE_RESTART_EVENT, takeServiceRestartRequest } from "../../lib/servicePanel";
-import { ServiceContextBar } from "../services/ServiceContextBar";
+
+import { serviceLogTail } from "../../lib/serviceConsoleApi";
 
 interface PanelUi {
   source: ServiceSource;
+  /** 看的是上一次运行的归档日志（`*.log.1`），不是仍在运行的对象。 */
+  previous: boolean;
   drawer: ServiceDrawer | null;
   confirm: { kind: "stop" | "kill" | "restart"; source: ServiceSource } | null;
   portOpen: boolean;
 }
+/** 归档存在性：后端只在启动时把已存在的 `*.log` 轮转成 `*.log.1`，所以第一次启动前一定没有。
+ *  跑一次尾部读取来定，比「有 runId 就显示上次页签」准确——首次启动也有 runId 但没有归档。 */
+const hasArchive = (target: ServiceSource) => serviceLogTail(target, true).then(() => true, () => false);
+
 /** 服务选择、生命周期操作与日志共享当前对象；其余信息在按需详情中展示。 */
 export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void }) {
   const appHidden = useAppHidden();
@@ -56,7 +63,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   const panelOpen = useWorkspaceSelector(s => s.panelOpen);
   const panelTab = useWorkspaceSelector(s => s.panelTab);
   const svcVisible = panelOpen && panelTab === "svc";
-  const [ui, setUi] = useState<PanelUi>({ source: "middleware", drawer: null, confirm: null, portOpen: false });
+  const [ui, setUi] = useState<PanelUi>({ source: "middleware", previous: false, drawer: null, confirm: null, portOpen: false });
   const middlewarePreview = useCommandPreview<LaunchPreview>();
   const changeUi = useCallback((patch: Partial<PanelUi>) => setUi(old => ({ ...old, ...patch })), []);
   const [generation, setGeneration] = useState(0);
@@ -95,7 +102,7 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   // 两个 JVM 任一在跑就要查：客户端页的过时告警也读这份状态；换了任一边的 runId 都当新一次运行
   const anyRunning = status?.state === "running" || client.status?.state === "running";
   const hotswap = useQuery({ queryKey: [...HOTSWAP_STATUS_KEY, status?.runId ?? "", client.status?.runId ?? ""], queryFn: hotswapStatus, enabled: anyRunning, retry: false }).data ?? null;
-  const askRestart = useCallback((source: ServiceSource = "middleware") => changeUi({ source, confirm: { kind: "restart", source } }), [changeUi]);
+  const askRestart = useCallback((source: ServiceSource = "middleware") => changeUi({ source, previous: false, confirm: { kind: "restart", source } }), [changeUi]);
   // 状态栏 / 热替换失败 toast 上的「重启服务 / 重启客户端」：面板可能刚被打开才挂载，挂载时也取一次
   useEffect(() => {
     const take = () => { const target = takeServiceRestartRequest(); if (target) askRestart(target); };
@@ -141,6 +148,23 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   const selectedDebug = debug.targets[ui.source === "client" ? "client" : "server"];
   const launchElapsed = selected?.launchStartedAtMs ? Math.max(0, Date.now() - selected.launchStartedAtMs) : selected?.uptimeMs;
 
+  // console 页签：「本次运行」恒在；「上次运行」只在归档真的存在时出现——先摆一个永远是
+  // 空态的页签只是噪音，而且会让人以为归档丢了。按 runId 做 key：换了新一次运行才重探。
+  const archiveMiddleware = useQuery({ queryKey: ["log-archive", "middleware", status?.runId ?? "-"], queryFn: () => hasArchive("middleware"), enabled: !!status?.runId, staleTime: Infinity, retry: false });
+  const archiveClient = useQuery({ queryKey: ["log-archive", "client", client.status?.runId ?? "-"], queryFn: () => hasArchive("client"), enabled: !!client.status?.runId, staleTime: Infinity, retry: false });
+  const runs = useMemo<ConsoleRun[]>(() => {
+    const list: ConsoleRun[] = [{ source: "middleware", previous: false }];
+    if (archiveMiddleware.data) list.push({ source: "middleware", previous: true });
+    list.push({ source: "client", previous: false });
+    if (archiveClient.data) list.push({ source: "client", previous: true });
+    return list;
+  }, [archiveMiddleware.data, archiveClient.data]);
+  const activeConsole = consoleRunKey(ui.source, ui.previous);
+  // 归档被清掉后仍停在「上次」页签会看到空面板：回到本次运行，别让用户以为服务没了。
+  useEffect(() => {
+    if (ui.previous && !runs.some(run => run.source === ui.source && run.previous)) changeUi({ previous: false });
+  }, [runs, ui.previous, ui.source, changeUi]);
+
   const attachDebug = (detach: boolean) => {
     const target = ui.source === "client" ? "client" : "server";
     void (detach ? detachDebugger(target) : attachDebugger(target)).then(() => toast(`${serviceNames[ui.source]}调试已${detach ? "断开" : "附加"}`, "success")).catch(e => errorToast(`${detach ? "断开" : "附加"}调试器`, e));
@@ -148,10 +172,6 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
   const showCommandLine = async () => {
     if (ui.source === "client") { await client.showCommandLine(clientOverrides); return; }
     await middlewarePreview.load(() => serverCommandLine(middlewareOverrides), "生成启动命令行");
-  };
-  const selectSource = (source: ServiceSource) => {
-    middlewarePreview.close();
-    changeUi({ source, drawer: null });
   };
   const revealLog = (previous = false) => { void serverRevealLog(previous).catch(e => errorToast("打开日志位置", e)); };
   const requestStop = () => {
@@ -171,8 +191,9 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     onRevealLog={ui.source === "client" ? client.revealLog : revealLog} known={!!selected && !selectedFailed} failed={selectedFailed}
     onRetryStatus={() => void (ui.source === "client" ? client.refetch() : refetch())}
     onDetails={() => changeUi({ drawer: "details" })} onDeploy={() => changeUi({ drawer: "deploy" })} />;
-  const toolbarProps = { status: selected, busy: selectedBusy, failed: selectedFailed,
+  const toolbarProps = { status: ui.previous ? null : selected, busy: ui.previous ? null : selectedBusy, failed: ui.previous ? false : selectedFailed,
     debugMode: ui.source === "client" ? client.debugMode : debugMode,
+    readonly: ui.previous,
     onStart: (forceDebug?: boolean) => {
       if (ui.source === "client") void client.start(forceDebug, clientOverrides);
       else {
@@ -184,20 +205,23 @@ export function ServicesTab({ onNavigate }: { onNavigate: (tab: string) => void 
     onRetry: () => void (ui.source === "client" ? client.refetch() : refetch()), debugAttached: selectedDebug.state === "attached", debugBusy: selectedDebug.busy !== null,
     onAttachDebug: () => attachDebug(false), onDetachDebug: () => attachDebug(true), workflowBusy: flow.running, tools };
   const drawerTitle = ui.drawer === "details" ? `${serviceNames[ui.source]} · 运行详情` : ui.drawer === "config" ? "中间件与客户端 · 启动设置" : "元数据投送";
+  // 停止原因只在异常退出时占一条横幅；正常停止（exitCode 0）的摘要进 console 页签的 title。
+  const failedExit = !selectedFailed && !ui.previous && selected?.state === "stopped" && !!selected.reason && !!selected.exitCode;
   return <>
     <DockRegion region="bottom"><div className="sc-panel">
-      <ServiceContextBar projectRoot={selected?.projectRoot} ncHome={selected?.ncHome} />
-      {/* 保持工具栏与来源按钮挂载，方向键切换后焦点仍留在当前来源。 */}
-      <ServiceRunToolbar {...toolbarProps} source={ui.source} marker={ui.source === "middleware" && status?.state === "running" && hotswap?.stale ? <span className="sc-status-badge" data-tone="warn" title="有改动没能热替换进去；重启服务后清除">代码不是最新</span> : null} navigator={<ServiceNavigator source={ui.source} onSource={selectSource}
-        middleware={{ status: status ?? null, busy: commands.busy, failed: isError }} client={{ status: client.status, busy: client.busy, failed: client.isError }} />} />
-      <section className="sc-console" id="sc-service-console" role="tabpanel" aria-labelledby={`sc-service-${ui.source}`}>
+      {/* Console 页签 + 服务动作合成一行：页签取代了原来工具条里的「中间件/客户端」两个按钮，
+          也取代了日志底栏里的「本次/上次」下拉。 */}
+      <ServiceRunToolbar {...toolbarProps} elapsedMs={ui.previous ? null : launchElapsed} source={ui.source} marker={ui.source === "middleware" && status?.state === "running" && hotswap?.stale ? <span className="sc-status-badge" data-tone="warn" title="有改动没能热替换进去；重启服务后清除">代码不是最新</span> : null}
+        navigator={<ServiceConsoleTabs runs={runs} active={activeConsole} onActive={key => { const next = parseConsoleRunKey(key); middlewarePreview.close(); changeUi({ source: next.source, previous: next.previous, drawer: null }); }}
+          middleware={{ status: status ?? null, busy: commands.busy, failed: isError }} client={{ status: client.status, busy: client.busy, failed: client.isError }} />} />
+      <section className="sc-console" id="sc-service-console" role="tabpanel" aria-labelledby={consoleTabId(ui.source, ui.previous)}>
         <DevelopmentFlowProgress />
-        {selectedFailed && <div className="sc-feedback" data-tone="warn"><Icon name="alertTriangle" size={16} /><span title={String(selectedError)}>读取服务状态失败，当前运行状态未知。请重试或查看日志。</span><button type="button" className="sv-btn" onClick={toolbarProps.onRetry}>重试</button></div>}
-        {!selectedFailed && selected?.state === "starting" && <div className="sc-feedback" data-tone="waiting"><Icon name="spinner" className="animate-spin" size={16} /><span>{selected.launchPhase || (selected.pid ? "JVM 已创建，正在等待运行状态" : "正在准备启动")}</span>{launchElapsed !== null && launchElapsed !== undefined && <small>已用 {Math.floor(launchElapsed / 1000)} 秒</small>}<button type="button" className="sv-btn" onClick={() => changeUi({ drawer: "details" })}>运行详情</button></div>}
-        {!selectedFailed && selected?.state === "stopped" && selected.reason && <div className="sc-feedback" data-tone={selected.exitCode ? "bad" : "warn"}><Icon name="info" size={16} /><span>{selected.reason}{selected.exitCode !== null ? ` · 退出码 ${selected.exitCode}` : ""}</span></div>}
-        <ServiceAlerts source={ui.source} clientRunning={client.status?.state === "running"} status={isError ? null : status ?? null} busy={(ui.source === "client" ? client.busy !== null : commands.busy !== null) || isError} onKill={() => changeUi({ confirm: { kind: "kill", source: "middleware" } })} onNavigate={onNavigate} hotswap={hotswap} onRestart={() => askRestart(ui.source)} />
-        <ServiceLogSection source={ui.source} appHidden={appHidden} middleware={{ active: !status || status.state === "running" || status.state === "starting", generation, runId: status?.runId, visible: svcVisible, projectRoot: status?.projectRoot, logPath: status?.logPath ?? "", logSize: status?.logSize ?? 0, onReveal: revealLog, onCleared: () => void refetch() }}
-          client={{ active: !client.status || client.status.state === "running" || client.status.state === "starting", generation: client.generation, runId: client.status?.runId, visible: svcVisible, projectRoot: client.status?.projectRoot, logPath: client.status?.logPath ?? "", logSize: client.status?.logSize ?? 0, onReveal: client.revealLog, onCleared: () => void client.refetch() }} />
+        {!ui.previous && selectedFailed && <div className="sc-feedback" data-tone="warn"><Icon name="alertTriangle" size={16} /><span title={String(selectedError)}>读取服务状态失败，当前运行状态未知。请重试或查看日志。</span><button type="button" className="sv-btn" onClick={toolbarProps.onRetry}>重试</button></div>}
+        {/* 启动中不再单独占一条横幅：文案就是工具行里的 launchPhase，耗时并进工具行。 */}
+        {failedExit && <div className="sc-feedback" data-tone="bad"><Icon name="info" size={16} /><span>{selected!.reason}{` · 退出码 ${selected!.exitCode}`}</span></div>}
+        {!ui.previous && <ServiceAlerts source={ui.source} clientRunning={client.status?.state === "running"} status={isError ? null : status ?? null} busy={(ui.source === "client" ? client.busy !== null : commands.busy !== null) || isError} onKill={() => changeUi({ confirm: { kind: "kill", source: "middleware" } })} onNavigate={onNavigate} hotswap={hotswap} onRestart={() => askRestart(ui.source)} />}
+        <ServiceLogSection source={ui.source} previous={ui.previous} appHidden={appHidden} middleware={{ active: !status || status.state === "running" || status.state === "starting", generation, runId: status?.runId, visible: svcVisible, projectRoot: status?.projectRoot, logPath: status?.logPath ?? "", logSize: status?.logSize ?? 0, onCleared: () => void refetch() }}
+          client={{ active: !client.status || client.status.state === "running" || client.status.state === "starting", generation: client.generation, runId: client.status?.runId, visible: svcVisible, projectRoot: client.status?.projectRoot, logPath: client.status?.logPath ?? "", logSize: client.status?.logSize ?? 0, onCleared: () => void client.refetch() }} />
       </section>
       {ui.drawer && <ServiceDrawerPanel title={drawerTitle} onClose={() => changeUi({ drawer: null })}>
         {ui.drawer === "details" && <ServiceDetails source={ui.source} status={selected} failed={selectedFailed} onCommandLine={() => void showCommandLine()} onEditPort={() => changeUi({ portOpen: true })} />}
