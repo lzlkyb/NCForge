@@ -291,6 +291,30 @@ mod tests {
         assert!(resolve(&cfg, None).is_err());
     }
 
+    /// 守卫：`server_start` / `client_start` 里「启动前编译需要先选择工作区」必须排在
+    /// `begin_start` 之前。`begin_start` 会把 `starting` 置真，预留之后直接 return 会让
+    /// 状态永久停在「正在启动」——之后每一次启动都报「上一次启动还没完成，请稍候」，
+    /// 只有重启应用才恢复。运行时测不出来（要真没工作区 + 真勾了启动前编译），
+    /// 所以对着源码断言：校验和预留无关，就没理由占着那个槽。
+    #[test]
+    fn 启动前编译的前置校验排在预留之前() {
+        for (name, src) in [
+            ("server_cmds.rs", include_str!("server_cmds.rs")),
+            ("client_cmds.rs", include_str!("client_cmds.rs")),
+        ] {
+            let check = src
+                .find("启动前编译需要先选择工作区")
+                .unwrap_or_else(|| panic!("{name} 里找不到这条前置校验"));
+            let reserve = src
+                .find("begin_start(request_id.as_deref())")
+                .unwrap_or_else(|| panic!("{name} 里找不到 begin_start"));
+            assert!(
+                check < reserve,
+                "{name}：前置校验排在 begin_start 之后，预留会被漏成永久的 starting"
+            );
+        }
+    }
+
     #[test]
     fn 同一目录的写法差异不算换工程() {
         // 投送判据就靠它：闭包里给出的路径来自 `.classpath` 字符串，主工程来自命令参数，

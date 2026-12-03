@@ -268,6 +268,17 @@ pub async fn client_start(
         (given, _) => Some(super::launch_project::resolve(&cfg, given)?),
     };
     let st = state.inner().clone();
+    // 前置校验放 `begin_start` 之前：它会把 `starting` 置真，预留后直接 return 会把状态
+    // 永久停在「正在启动」（之后每次启动都报「上一次启动还没完成」，只有重启应用才恢复）。
+    let compile_root = if compile_before_start.unwrap_or(false) {
+        Some(
+            launch_root
+                .clone()
+                .ok_or_else(|| "启动前编译需要先选择工作区（否则没有可编的工程）".to_string())?,
+        )
+    } else {
+        None
+    };
     let hotswap_jar = super::server_cmds::find_hotswap_jar(&app);
     let run_id = {
         let mut run = st.client.lock().map_err(|_| "客户端状态异常".to_string())?;
@@ -280,10 +291,7 @@ pub async fn client_start(
         .map_err(|_| "客户端状态异常".to_string())?
         .project_root = launch_root.clone();
 
-    if compile_before_start.unwrap_or(false) {
-        let Some(root) = launch_root.clone() else {
-            return Err("启动前编译需要先选择工作区（否则没有可编的工程）".to_string());
-        };
+    if let Some(root) = compile_root {
         if let Ok(mut run) = st.client.lock() {
             run.launch_phase = Some("启动前编译关联工程".into());
         }
@@ -334,6 +342,18 @@ pub async fn client_start(
                 }
             }
             return Err(msg);
+        }
+        // 编译可能跑了几分钟，用户早已点了停止：别为一次已取消的启动继续写 pathing jar
+        if st.client.lock().map(|r| r.stop_requested).unwrap_or(false) {
+            let _ = server::append_log(&log, "[nc-forge] 启动已取消（编译期间点了停止）\n");
+            if let Ok(mut run) = st.client.lock() {
+                if run.run_id.as_deref() == Some(&run_id) {
+                    run.starting = false;
+                    run.launch_phase = None;
+                    run.reason = Some("已手动停止".to_string());
+                }
+            }
+            return Err("CANCELLED:启动已取消：准备期间点了停止".to_string());
         }
     }
 
@@ -400,16 +420,6 @@ pub async fn client_start(
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| project_root.to_string_lossy().to_string());
-            let closure = crate::eclipse_cp::projects(&project_root, &overrides);
-            let mut closure_names: Vec<String> = Vec::new();
-            let mut closure_dirs = 0usize;
-            for p in &closure {
-                if p.root.is_none() {
-                    continue;
-                }
-                closure_names.push(p.name.clone());
-                closure_dirs += p.class_dirs.len();
-            }
             let default_note = if launch_root.is_none() {
                 "（默认：未选工作区，只用 NC home）"
             } else {
@@ -422,15 +432,29 @@ pub async fn client_start(
                     project_root.display()
                 ),
             );
-            let _ = server::append_log(
-                &log,
-                &format!(
-                    "[nc-forge] 依赖闭包 {}（{} 个工程，{} 个输出目录）\n",
-                    closure_names.join(" → "),
-                    closure_names.len(),
-                    closure_dirs
-                ),
-            );
+            // 没选工作区时 `project_root` 是 NC home，闭包会走「猜目录」的 legacy 分支
+            // （两级 read_dir + 上千次 is_dir），而那不是「工程」。与服务端同款：整段跳过，
+            // 别为一句日志去扫 NC 安装目录。
+            if launch_root.is_some() {
+                let mut closure_names: Vec<String> = Vec::new();
+                let mut closure_dirs = 0usize;
+                for p in &crate::eclipse_cp::projects(&project_root, &overrides) {
+                    if p.root.is_none() {
+                        continue;
+                    }
+                    closure_names.push(p.name.clone());
+                    closure_dirs += p.class_dirs.len();
+                }
+                let _ = server::append_log(
+                    &log,
+                    &format!(
+                        "[nc-forge] 依赖闭包 {}（{} 个工程，{} 个输出目录）\n",
+                        closure_names.join(" → "),
+                        closure_names.len(),
+                        closure_dirs
+                    ),
+                );
+            }
             let _ = server::append_log(&log, &format!(
                 "[nc-forge] classpath 条目 {entry_count} 个（清单见 {}），连接 {host}:{port}，堆上限 -Xmx{heap_mb}m{debug_note}\n",
                 spec.classpath_jar.display()
