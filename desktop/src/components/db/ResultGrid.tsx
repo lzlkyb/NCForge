@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { columnViewport, retainColumnViewport, selectionBounds } from "../../lib/gridViewport";
+import { flushSync } from "react-dom";
+import { selectionBounds } from "../../lib/gridViewport";
+import { cellStyleOf, useColumnWindow } from "../../hooks/useColumnWindow";
 import { gridCodec } from "../../lib/cellCodec";
 import type { Cell, ColumnMeta } from "../../lib/dbApi";
 import { isNumericType } from "../../lib/resultExport";
@@ -111,30 +113,28 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
   const rnW = rowNumberWidth(rows.length);
   const total = rnW + visible.reduce((n,c)=>n+ws[c],0);
   const bounds = useMemo(() => selectionBounds(order,visible,selection), [order,visible,selection]);
-  const frozenColumns = useMemo(() => new Set(visible.filter(c => frozen.includes(columns[c].name))), [visible, columns, frozen]);
-  const fullColumns = useMemo(() => columnViewport(visible, ws, frozenColumns, 0, Infinity, rnW), [visible, ws, frozenColumns, rnW]);
-  const columnCache = useRef<ReturnType<typeof columnViewport>>([]);
-  const viewport = useMemo(() => columnCache.current = retainColumnViewport(columnCache.current,
-    columnViewport(visible,ws,frozenColumns,scroll.left,scroll.width,rnW)), [visible, ws, frozenColumns, scroll.left, scroll.width, rnW]);
-  const viewportByColumn = new Map(viewport.map(col => [col.column, col]));
-  const cellStyle = (c:number) => { const col=viewportByColumn.get(c)!; return {width:col.width,position:col.frozen ? "sticky" as const : "absolute" as const,left:col.frozen ? col.sticky : col.left,...(col.frozen ? {zIndex:2} : {})}; };
   const { first, last } = layout.range(scroll.top, scroll.height, OVERSCAN);
+  // 列预算内全部常驻（横向滚动纯 CSS 平移），超预算才按一屏宽缓冲虚拟化 —— 两档的判据见 hook。
+  const { fullColumns, viewport, padX, committedLeft } = useColumnWindow({ visible, ws, frozen, columns, rowWidth: rnW, rowWindow: last - first, scroll });
+  const cellStyle = cellStyleOf(viewport);
   const selIndex = useMemo(() => sel ? order.indexOf(sel.r) : -1, [order, sel]);
   // 活动格滚出可视区时 aria-activedescendant 会指向不存在的 id
   const activeCell = sel && viewport.some(c=>c.column===sel.c) && selIndex >= first && selIndex < last ? `${idPrefix}-${sel.r}-${sel.c}` : undefined;
-  const scrollFrame = useScrollFrame(() => {
-    const el = boxRef.current;
-    if (!el || el.closest("[hidden]")) return;
-    preciseTop.current=el.scrollTop;
+  /** 滚动状态的唯一落点：rAF 与同步提交两条路都走这里，几何只有一套。 */
+  const syncScroll = (el: HTMLDivElement) => {
+    if (el.closest("[hidden]")) return;
+    preciseTop.current = el.scrollTop;
+    committedLeft.current = el.scrollLeft;
     const next = { top: el.scrollTop, left: el.scrollLeft, height: el.clientHeight, width: el.clientWidth };
-    setScroll(s => retainViewport(s, next, layout.average * OVERSCAN, 200));
+    setScroll(s => retainViewport(s, next, layout.average * OVERSCAN, padX));
     // 续取：离底部不到 `LOAD_MORE_MARGIN` 就算「滚到底」。`loadedAt` 记住上次触发时的
     // 行数，新行没到之前不重复发——否则一次滚动能连发十几次请求（判据见 gridLoadMore）。
     if (onLoadMore && shouldLoadMore(el, { hasMore: !!hasMore, loading: !!loadingMore, rowsChanged: rows.length !== loadedAt.current, margin: LOAD_MORE_MARGIN })) {
       loadedAt.current = rows.length;
       onLoadMore();
     }
-  });
+  };
+  const scrollFrame = useScrollFrame(() => { const el = boxRef.current; if (el) syncScroll(el); });
   // 鼠标框选 + 边缘自动滚动：拖拽监听与「当前 order/layout」的 ref 刷新收在 hook 里。
   const startSelectionDrag = useGridSelectionDrag({ rnW, headH: HEAD_H, fullColumns, order, layout, onSel, visible, sort });
   const reveal = (c: number, rowIndex?: number) => {
@@ -158,6 +158,7 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
       else if (y+h > el.scrollTop+height-HEAD_H) el.scrollTop=y+h-height+HEAD_H;
     }
     // Programmatic focus can cross a virtual row/column boundary before the scroll event arrives.
+    committedLeft.current = el.scrollLeft;
     scrollFrame.flush();
   };
 
@@ -238,7 +239,19 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
       onCopy={e=>{if (!editing && sel && e.target===e.currentTarget && !window.getSelection()?.toString()) {e.preventDefault();copySelection();}}}
       onPaste={onPaste}
       onPointerDown={startSelectionDrag}
-      onScroll={event => { preciseTop.current = event.currentTarget.scrollTop; scrollFrame.schedule(); }}
+      onScroll={event => {
+        const el = event.currentTarget;
+        preciseTop.current = el.scrollTop;
+        // 横向列窗口一旦要换，就在这个 scroll 事件里**同步**提交：浏览器还没绘制，
+        // 新列已经进了 DOM。走 rAF 的话，滚动后的那一帧先被画出来，露出的就是底色。
+        // 像素级微移不动窗口，仍走 rAF 节流，拖拽不会被同步渲染拖住。
+        if (Math.abs(el.scrollLeft - committedLeft.current) > padX / 2) {
+          scrollFrame.cancel();
+          flushSync(() => syncScroll(el));
+        } else {
+          scrollFrame.schedule();
+        }
+      }}
     >
       <span id={helpId} className="dbx-grid-instructions">方向键移动，Shift 扩选，Ctrl+A 全选已加载数据，Ctrl+C 复制，F4 查看完整值；Enter 或 Tab 进入编辑，Shift+Enter 打开大文本编辑框。Alt+上箭头进入表头；表头左右键换列，Enter 排序，{onHeaderMenu && "Shift+F10 或菜单键打开菜单，"}下箭头返回数据，Esc 返回原活动格。</span>
       <div className="dbx-grid-inner" style={{ width: total, height: HEAD_H + layout.total }}>

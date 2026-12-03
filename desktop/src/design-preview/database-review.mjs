@@ -6,6 +6,8 @@ const params = new URLSearchParams(location.search);
 const original = params.has("original");
 const clean = params.has("clean");
 const production = params.has("prod");
+/** `?wide=N`：把 fixture 换成 N 列宽表，用来验横向滚动时列窗口不卸载（不露白）。 */
+const wide = Number(params.get("wide") ?? 0);
 const conn = { id: "db-review", name: production ? "NC 生产示例" : "NC 测试库", env: production ? "prod" : "test", source: "manual", url: "jdbc:oracle:thin:@preview.invalid:1521/nc", user: "NC_TEST", autoCommit: false, engine: "rust", hasPassword: true };
 const tables = [
   { name: "ORG_ORGS", kind: "TABLE", zh: "组织" },
@@ -14,7 +16,9 @@ const tables = [
   { name: "BD_MATERIAL", kind: "TABLE", zh: "物料" },
 ];
 const names = Object.fromEntries(tables.map(t => [t.name.toLowerCase(), t.zh]));
-const columns = [
+const columns = wide > 0
+  ? Array.from({ length: wide }, (_, i) => ({ name: i === 0 ? "ID" : `F${i}`, type: i === 0 ? "NUMBER" : "VARCHAR2", full: i === 0 ? "NUMBER" : "VARCHAR2(40)", pk: i === 0, nullable: i !== 0, zh: i === 0 ? "主键" : `字段${i}` }))
+  : [
   { name: "ID", type: "NUMBER", full: "NUMBER", pk: true, nullable: false, zh: "主键" },
   { name: "CODE", type: "VARCHAR2", full: "VARCHAR2(20)", nullable: false, zh: "编码" },
   { name: "NAME", type: "VARCHAR2", full: "VARCHAR2(100)", nullable: false, zh: "名称" },
@@ -28,7 +32,9 @@ const fixture = {
   BD_SUPPLIER: ["华东供应商","华南供应商","华北供应商","西南供应商"],
   BD_MATERIAL: ["医用耗材","样品","检验试剂","标签纸","外包装","备用配件"],
 };
-const records = Object.fromEntries(tables.map(({name}) => [name, fixture[name].map((label, i) => [i+1, String(1001+i), label, ["华东","华南","西南"][Math.floor(i/3)%3], i === 9 ? 1 : 0, "2026-11-"+String(i+1).padStart(2,"0")+" 09:30:00"])]));
+const records = Object.fromEntries(tables.map(({name}) => [name, fixture[name].map((label, i) => wide > 0
+  ? [i+1, ...Array.from({length: wide-1}, (_, k) => `${name}-${String(i+1).padStart(2,"0")}-${k}`)]
+  : [i+1, String(1001+i), label, ["华东","华南","西南"][Math.floor(i/3)%3], i === 9 ? 1 : 0, "2026-11-"+String(i+1).padStart(2,"0")+" 09:30:00"])]));
 const idle = () => ({ autoCommit: false, statements: 0, rows: 0, since: 0 });
 let tx = idle();
 const pending = [];

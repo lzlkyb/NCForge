@@ -1,6 +1,7 @@
 import { useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { comparisonCell, compareKindLabel, type ComparisonColumn, type ComparisonModel, type CompareTab } from "../../lib/dbCompareState";
-import { columnViewport } from "../../lib/gridViewport";
+import { columnViewport, retainColumnViewport, shouldRenderAllColumns } from "../../lib/gridViewport";
 import { DENSITY_ROW_H, getUiDensity, subscribeUiDensity } from "../../lib/uiDensity";
 import { copyText } from "../../lib/utils";
 import { toast } from "../ui/toast";
@@ -22,16 +23,29 @@ export function ComparisonGrid({ model, order, columns, activeCell, scrollTop=0,
   const rowHeight=DENSITY_ROW_H[density], headHeight=density==="compact" ? 40 : density==="comfortable" ? 48 : 44;
   const boxRef=useRef<HTMLDivElement>(null), previousRowHeight=useRef(rowHeight);
   const liveOffset=useRef({top:scrollTop,left:scrollLeft});
+  /** 已提交给渲染的横向偏移：判断这次滚动会不会换列窗口，不看可能落后的 state。 */
+  const committedLeft=useRef(scrollLeft);
   const id=useId(), helpId=`${id}-help`;
   const [scroll,setScroll]=useState({top:scrollTop,left:scrollLeft,height:320,width:800});
   const [pendingFocus,setPendingFocus]=useState<CellPos|null>(null);
   const active=activeCell && order.includes(activeCell.r) && columns[activeCell.c] ? activeCell : null;
-  const visible=columns.map((_,i)=>i), widths=columns.map(c=>c.width);
-  const frozen=new Set(visible.filter(c=>columns[c].kind!=="value"));
-  const viewport=columnViewport(visible,widths,frozen,scroll.left,scroll.width,0);
-  const total=widths.reduce((sum,width)=>sum+width,0);
+  // 这三个数组每次渲染都新建的话，下面的列窗口 useMemo 永远失效 —— 滚动一帧就要
+  // 重算全部列几何并让每行拿到新 viewport。
+  const visible=useMemo(()=>columns.map((_,i)=>i),[columns]);
+  const widths=useMemo(()=>columns.map(c=>c.width),[columns]);
+  const frozen=useMemo(()=>new Set(visible.filter(c=>columns[c].kind!=="value")),[visible,columns]);
+  const total=useMemo(()=>widths.reduce((sum,width)=>sum+width,0),[widths]);
   const first=Math.max(0,Math.floor(scroll.top/rowHeight)-OVERSCAN);
   const last=Math.min(order.length,Math.ceil((scroll.top+scroll.height)/rowHeight)+OVERSCAN);
+  // 与结果网格同一口径：预算内全部列常驻，横向滚动不重渲染任何组件。
+  const renderAllColumns=shouldRenderAllColumns(visible.length,last-first);
+  const padX=Math.max(600,Math.round(scroll.width*0.75));
+  const columnCache=useRef<ReturnType<typeof columnViewport>>([]);
+  const viewport=useMemo(()=>renderAllColumns
+    ? columnViewport(visible,widths,frozen,0,Infinity,0,{renderAll:true})
+    : (columnCache.current=retainColumnViewport(columnCache.current,
+        columnViewport(visible,widths,frozen,scroll.left,scroll.width,0,{padLeft:padX,padRight:padX}))),
+    [renderAllColumns,visible,widths,frozen,scroll.left,scroll.width,padX]);
   const activeIndex=active ? order.indexOf(active.r) : -1;
   const cellId=(pos:CellPos)=>`${id}-cell-${pos.r}-${pos.c}`;
   const activeId=active && activeIndex>=first && activeIndex<last && viewport.some(c=>c.column===active.c) ? cellId(active) : undefined;
@@ -45,6 +59,7 @@ export function ComparisonGrid({ model, order, columns, activeCell, scrollTop=0,
     saveScroll.cancel();
     previousRowHeight.current=rowHeight;
     el.scrollTop=nextTop;el.scrollLeft=nextLeft;liveOffset.current={top:el.scrollTop,left:el.scrollLeft};
+    committedLeft.current=el.scrollLeft;
     setScroll(s=>s.top===el.scrollTop && s.left===el.scrollLeft ? s : {...s,top:el.scrollTop,left:el.scrollLeft});
     // Store the new pixel offset too, so returning to this document preserves the same first row.
     if(densityChanged) onStateChange({scrollTop:el.scrollTop});
@@ -62,11 +77,12 @@ export function ComparisonGrid({ model, order, columns, activeCell, scrollTop=0,
   },[]);
 
   const saveScroll=useScrollIdle((offset:{scrollTop:number;scrollLeft:number})=>onStateChange(offset));
-  const scrollFrame=useScrollFrame(()=>{
-    const el=boxRef.current;if(!el) return;
+  const applyScroll=(el:HTMLDivElement)=>{
     const top=el.scrollTop,left=el.scrollLeft;
-    setScroll(s=>retainViewport(s,{top,left,height:el.clientHeight || s.height,width:el.clientWidth || s.width},rowHeight*OVERSCAN,200));
-  });
+    committedLeft.current=left;
+    setScroll(s=>retainViewport(s,{top,left,height:el.clientHeight || s.height,width:el.clientWidth || s.width},rowHeight*OVERSCAN,padX));
+  };
+  const scrollFrame=useScrollFrame(()=>{const el=boxRef.current;if(el) applyScroll(el);});
   const reveal=(pos:CellPos)=>{
     const el=boxRef.current,index=order.indexOf(pos.r);
     if(!el || index<0 || !columns[pos.c]) return;
@@ -81,6 +97,7 @@ export function ComparisonGrid({ model, order, columns, activeCell, scrollTop=0,
     if(y<el.scrollTop) el.scrollTop=y;
     else if(y+rowHeight>el.scrollTop+h-headHeight) el.scrollTop=y+rowHeight-h+headHeight;
     liveOffset.current={top:el.scrollTop,left:el.scrollLeft};
+    committedLeft.current=el.scrollLeft;
     scrollFrame.flush();saveScroll.cancel();
     // Keyboard/focus moves already change selection; save their exact offset in the same update.
     onStateChange({scrollTop:el.scrollTop,scrollLeft:el.scrollLeft});
@@ -124,7 +141,17 @@ export function ComparisonGrid({ model, order, columns, activeCell, scrollTop=0,
   return <div ref={boxRef} className="dbx-compare-grid" role="grid" aria-label="结果差异" tabIndex={0}
     aria-describedby={helpId} aria-rowcount={order.length+1} aria-colcount={columns.length} aria-activedescendant={activeId}
     style={{"--cmp-row-h":`${rowHeight}px`,"--cmp-head-h":`${headHeight}px`} as CSSProperties}
-    onScroll={event=>{liveOffset.current={top:event.currentTarget.scrollTop,left:event.currentTarget.scrollLeft};scrollFrame.schedule();saveScroll.schedule({scrollTop:liveOffset.current.top,scrollLeft:liveOffset.current.left});}} onKeyDown={onKeyDown} onFocus={event=>{
+    onScroll={event=>{
+      const el=event.currentTarget;
+      liveOffset.current={top:el.scrollTop,left:el.scrollLeft};
+      saveScroll.schedule({scrollTop:liveOffset.current.top,scrollLeft:liveOffset.current.left});
+      // 列窗口要换就在本次 scroll 里同步提交：浏览器还没绘制，新列已在 DOM。
+      // 走 rAF 会先把滚动后的空白画出来一帧。
+      if(Math.abs(el.scrollLeft-committedLeft.current)>padX/2){
+        scrollFrame.cancel();
+        flushSync(()=>applyScroll(el));
+      } else scrollFrame.schedule();
+    }} onKeyDown={onKeyDown} onFocus={event=>{
       if(event.target===event.currentTarget && !active && order.length) onStateChange({activeCell:{r:order[Math.min(order.length-1,Math.floor(scroll.top/rowHeight))],c:0}});
     }}>
     <span id={helpId} className="dbx-compare-instructions">方向键移动；Home、End 移到本行首尾；Ctrl+Home、Ctrl+End 移到首末行；Enter 查看完整原值，Ctrl+C 复制原值。唯一键列固定，A 为对照值，B 为当前值。</span>

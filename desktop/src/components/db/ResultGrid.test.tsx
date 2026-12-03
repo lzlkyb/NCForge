@@ -99,6 +99,9 @@ it("虚拟范围仅绘制逻辑外周，活动格、冻结列、修改值和 NUL
   const grid=host.querySelector<HTMLDivElement>('[role="grid"]')!;
   Object.defineProperty(grid,"clientHeight",{value:200});Object.defineProperty(grid,"clientWidth",{value:400});
   scrollGrid(grid, 500 * 26, 3000);
+  // 100 列 × 32 行落在预算内 ⇒ 列不虚拟化。横向滚到 3000px 时全部列头都还在，
+  // 说明拖滚动条不需要重新挂载列 —— 露白就是「先卸载再挂回来」那一帧。
+  expect(host.querySelectorAll('[role="columnheader"]').length).toBe(cols.length + 1);
   const changed=host.querySelector<HTMLDivElement>('#dbx-cell-500-0')!;
   expect(changed.classList.contains("chg")).toBe(true);
   expect(changed.style.position).toBe("sticky");
@@ -518,4 +521,19 @@ it("列头约束标记用两字母文字，不再用 12px 图形 —— 钥匙�
   expect(host.querySelectorAll(".dbx-column-keys svg")).toHaveLength(0);
   expect(host.querySelector(".dbx-column-keys")?.getAttribute("aria-hidden")).toBe("true");
   expect(host.querySelector(".dbx-header-action")?.getAttribute("aria-label")).toContain("主键");
+});
+
+it("列数超出 cell 预算时仍虚拟化，只有可视窗内的列进 DOM", () => {
+  const cols=Array.from({length:300},(_,i)=>({name:`C${i}`,type:"VARCHAR2",precision:20,scale:0}));
+  const data=Array.from({length:40},()=>cols.map(()=>"v"));
+  act(()=>root.render(<ResultGrid columns={cols} rows={data} order={data.map((_,i)=>i)} sort={null} onSort={()=>{}}
+    sel={null} onSel={()=>{}} selection={null} visible={cols.map((_,i)=>i)} frozen={["C0"]}
+    widthOverrides={{}} onWidths={()=>{}} />));
+  const grid=host.querySelector<HTMLDivElement>('[role="grid"]')!;
+  Object.defineProperty(grid,"clientHeight",{value:200});Object.defineProperty(grid,"clientWidth",{value:400});
+  scrollGrid(grid, 0, 6000);
+  // 300 列 × 32 行 = 9600 > 预算：必须退回虚拟化，否则 DOM 会翻倍。
+  const heads=host.querySelectorAll('[role="columnheader"]').length;
+  expect(heads).toBeGreaterThan(3);
+  expect(heads).toBeLessThan(120);
 });

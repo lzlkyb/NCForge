@@ -79,14 +79,15 @@ it("重复键原位报错，可手动追加复合键；未使用行号替代唯�
   expect(cell(0,3).textContent).toBe("old");expect(cell(0,4).textContent).toBe("new");
 });
 
-it("双轴虚拟化保持绝对索引，键盘能到末行末列，切密度和返回文档恢复视图",()=>{
+it("行虚拟化保持绝对索引，列在预算内全部常驻，键盘能到末行末列，切密度和返回文档恢复视图",()=>{
   const cols=[col("ID"),...Array.from({length:30},(_,i)=>col(`F${i}`))];
   const rows:Cell[][]=Array.from({length:1500},(_,i)=>[i,...cols.slice(1).map(()=>"old")]);
   const id=mount(snapshot({columns:cols,rows}),snapshot({columns:cols,rows:rows.map(row=>row.map((value,c)=>c===0 ? value : "new"))}));
   const element=grid();Object.defineProperty(element,"clientHeight",{value:220});Object.defineProperty(element,"clientWidth",{value:620});
   act(()=>{element.scrollTop=500*26;element.scrollLeft=2000;element.dispatchEvent(new Event("scroll",{bubbles:true}));});
   expect(host.querySelectorAll(".dbx-compare-row").length).toBeLessThan(40);
-  expect(host.querySelectorAll('[role="columnheader"]').length).toBeLessThan(12);
+  // 列预算内不虚拟化：横向滚动不重挂载任何列。露白就是这里把列卸了又挂回去造成的。
+  expect(host.querySelectorAll('[role="columnheader"]').length).toBe(cols.length*2);
   expect(host.querySelector('.dbx-compare-heading[data-frozen="true"]')).not.toBeNull();
   act(()=>cell(500,12).click());expect(tab(id).activeCell).toEqual({r:500,c:12});
   const beforeTop=element.scrollTop;

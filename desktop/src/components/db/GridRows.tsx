@@ -167,8 +167,10 @@ const GridCell = memo(function GridCell({ r, i, height, col, model }: GridCellPr
       aria-colindex={vi + 2}
       data-frozen={col.frozen || undefined}
       data-value-kind={valueKind}
-      title={codec.title(v, k, width)}
       aria-label={valueKind === "null" ? "NULL，数据库空值" : valueKind === "empty" ? "空字符串，0 字符" : valueKind === "whitespace" ? `仅空白字符，${String(v).length} 字符` : undefined}
+      // tooltip 惰性算：一帧上千次 `fitsCell`/解码会把横向滚动拖出空白，而只有指针停在这
+      // 一格上才需要这段文案。enter 时每次重算并覆盖，列宽变了也不会留下旧值。
+      onMouseEnter={e => { e.currentTarget.title = codec.title(v, k, width) ?? ""; }}
       {...selected}
       onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); boxRef.current?.focus({ preventScroll: true }); onSel({ r, c: k }, e.shiftKey); }}
       onDoubleClick={() => startEdit({ r, c: k }, true)}

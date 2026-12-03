@@ -28,6 +28,7 @@
     "test:page-switch": "node scripts/page-switch-acceptance.mjs",
     "test:scroll-workbench": "node scripts/scroll-workbench-acceptance.mjs",
     "test:smoothness": "node scripts/smoothness-acceptance.mjs",
+    "accept:grid-horizontal": "node scripts/grid-horizontal-acceptance.mjs",
     "pretest": "npm run test:scripts",
     "motion:check": "node --test scripts/check-motion.mjs",
     "serve:preview": "node scripts/serve-preview.mjs",
