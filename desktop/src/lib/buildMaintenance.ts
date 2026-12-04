@@ -15,6 +15,7 @@ import {
   type CompileResult,
 } from "./compile";
 import { getSession, setSession } from "./workspaceSession";
+import { buildScopeRoot } from "./buildScope";
 import { trackOperation } from "./operations";
 import { ask } from "./dbConfirm";
 import { errorToast } from "./errorToast";
@@ -24,7 +25,7 @@ const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
 /** 只统计不删除：确认框显示「将删多少、删哪里、哪些删不掉」。 */
 export function dryRunClean(path?: string): Promise<CleanReport[]> {
-  return path ? buildCleanModule(path, true).then((r) => [r]) : buildCleanAll(true);
+  return path ? buildCleanModule(path, true).then((r) => [r]) : buildCleanAll(true, buildScopeRoot());
 }
 
 /**
@@ -44,7 +45,7 @@ export async function applyClean(path?: string): Promise<CleanReport[]> {
       phase: "删除清单里记录的 class",
     },
     async () => {
-      const out = path ? [await buildCleanModule(path, false)] : await buildCleanAll(false);
+      const out = path ? [await buildCleanModule(path, false)] : await buildCleanAll(false, buildScopeRoot());
       writeSummary(out);
       return out;
     },
@@ -54,7 +55,9 @@ export async function applyClean(path?: string): Promise<CleanReport[]> {
   });
   if (!reports) return [];
   setSession({ panelOpen: true, panelTab: "build" });
-  setSession({ compileResult: (prev) => removeModules(prev, reports, getSession().root ?? "") });
+  // 前缀要按这次真正清的那个工程算：清理兄弟工程时用会话根前缀匹配不到它的路径，
+  // 上一轮的报错会继续挂在问题面板里。
+  setSession({ compileResult: (prev) => removeModules(prev, reports, buildScopeRoot() ?? getSession().root ?? "") });
   return reports;
 }
 
@@ -74,7 +77,7 @@ export async function reindexBuild(): Promise<boolean> {
         phase: "删除索引文件与构建清单",
       },
       async () => {
-        const text = await buildReindex();
+        const text = await buildReindex(buildScopeRoot());
         setSession({ compileLog: (l) => [...l, text] });
         return text;
       },

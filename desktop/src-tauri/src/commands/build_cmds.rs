@@ -22,6 +22,29 @@ fn busy() -> String {
     "已有一次编译在进行，等它完成再试（或点「取消」）".to_string()
 }
 
+/// 「全部」类动作的作用工程上下文。
+///
+/// 多工程 v2 之前这三个命令一律按会话根算，于是用户在 `EyePortal` 的文件上点
+/// 「清理并重编全部模块」，编的是会话根那一个 —— 看起来成功，产物却在另一处。
+/// 现在显式给了 `project_root` 就按它建上下文（过白名单），没给才沿用会话根。
+///
+/// **给了却不在白名单里必须报错**，不能静默回落：回落会让「选了 EyePortal 却编了
+/// newar」表现成一切正常。
+async fn context_for(
+    app: tauri::AppHandle,
+    state: &Arc<AppState>,
+    project_root: Option<&str>,
+) -> Result<build_engine::Ctx, String> {
+    match project_root.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(given) => {
+            let cfg = state.config.read().await.clone();
+            let root = super::launch_project::resolve(&cfg, Some(given))?;
+            build_engine::context_for_root(app, state, root).await
+        }
+        None => build_engine::context(app, state).await,
+    }
+}
+
 /// 清理一个模块的编译产物（`dryRun=true` 只算不删，给确认框用）。
 ///
 /// v2：`path` 可属任一导入工程（按最长匹配定归属根，上下文按那个根建）。
@@ -50,14 +73,18 @@ pub async fn build_clean_module(
     .map_err(|e| format!("后台任务失败: {e}"))?
 }
 
-/// 清理工作区里全部模块的产物。
+/// 清理工程里全部模块的产物。
+///
+/// `project_root` 给了就清那个工程（过白名单），没给按会话根；多工程下前端会传
+/// 焦点文件所属工程，避免「看着 A 工程却清了 B 工程」。
 #[tauri::command]
 pub async fn build_clean_all(
     app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
     dry_run: Option<bool>,
+    project_root: Option<String>,
 ) -> Result<Vec<CleanReport>, String> {
-    let ctx = build_engine::context(app, state.inner()).await?;
+    let ctx = context_for(app, state.inner(), project_root.as_deref()).await?;
     let dry = dry_run.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = CompileSlot::acquire().ok_or_else(busy)?;
@@ -121,12 +148,15 @@ pub async fn build_rebuild_module(
 }
 
 /// 清理并重编全部模块。
+///
+/// `project_root` 语义同 [`build_clean_all`]：多工程下按焦点工程，而不是会话根。
 #[tauri::command]
 pub async fn build_rebuild_all(
     app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
+    project_root: Option<String>,
 ) -> Result<CompileResult, String> {
-    let ctx = build_engine::context(app, state.inner()).await?;
+    let ctx = context_for(app, state.inner(), project_root.as_deref()).await?;
     tauri::async_runtime::spawn_blocking(move || build_engine::build_all_impl(&ctx, true, true))
         .await
         .map_err(|e| format!("后台任务失败: {e}"))?
@@ -136,9 +166,27 @@ pub async fn build_rebuild_all(
 ///
 /// **不删产物**：索引只影响「挑哪些 jar」，产物是另一件事。下次编译会重新扫描 jar，
 /// 清单没了就自动全量，清完不会留下半套账本。
+///
+/// `project_root`：构建清单按工程分目录存（`build_state::build_dir`），所以清哪个工程
+/// 的清单必须跟着作用工程走，否则清完会话根的清单、目标工程下次仍是增量。
 #[tauri::command]
-pub async fn build_reindex(state: State<'_, Arc<AppState>>) -> Result<String, String> {
-    let (_, root) = super::compile_cmds::workspace_roots(&state).await?;
+pub async fn build_reindex(
+    state: State<'_, Arc<AppState>>,
+    project_root: Option<String>,
+) -> Result<String, String> {
+    let root = match project_root
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(given) => {
+            let cfg = state.config.read().await.clone();
+            super::launch_project::resolve(&cfg, Some(given))?
+                .to_string_lossy()
+                .into_owned()
+        }
+        None => super::compile_cmds::workspace_roots(&state).await?.0,
+    };
     let config_dir = state.config_dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _slot = CompileSlot::acquire().ok_or_else(busy)?;
@@ -155,7 +203,10 @@ pub async fn build_reindex(state: State<'_, Arc<AppState>>) -> Result<String, St
                 }
             }
         }
-        let manifests = build_state::clear_manifests(&build_state::build_dir(&config_dir, &root));
+        let manifests = build_state::clear_manifests(&build_state::build_dir(
+            &config_dir,
+            std::path::Path::new(&root),
+        ));
         Ok(format!(
             "已重建类索引：删除 {index_files} 个索引文件、{manifests} 份构建清单；下次编译会重新扫描 jar"
         ))

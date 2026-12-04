@@ -221,19 +221,21 @@ export const compileIncremental = (paths: string[]) =>
 export const buildCleanModule = (path: string, dryRun?: boolean) =>
   invoke<CleanReport>("build_clean_module", { path, dryRun });
 
-/** 清理工作区全部模块的产物。`dryRun=true` 只统计不删除。 */
-export const buildCleanAll = (dryRun?: boolean) =>
-  invoke<CleanReport[]>("build_clean_all", { dryRun });
+/** 清理工程里全部模块的产物。`dryRun=true` 只统计不删除。`projectRoot` 为空按会话根。 */
+export const buildCleanAll = (dryRun?: boolean, projectRoot?: string) =>
+  invoke<CleanReport[]>("build_clean_all", { dryRun, projectRoot });
 
 /** 清理并重编一个模块（先删产物，再全量编）。 */
 export const buildRebuildModule = (path: string) =>
   invoke<CompileResult>("build_rebuild_module", { path });
 
-/** 清理并重编全部模块。 */
-export const buildRebuildAll = () => invoke<CompileResult>("build_rebuild_all");
+/** 清理并重编工程里全部模块。`projectRoot` 为空按会话根（多工程下前端会传焦点工程）。 */
+export const buildRebuildAll = (projectRoot?: string) =>
+  invoke<CompileResult>("build_rebuild_all", { projectRoot });
 
-/** 重建类索引（删索引文件与构建清单，不删产物）。 */
-export const buildReindex = () => invoke<string>("build_reindex");
+/** 重建类索引（删索引文件与构建清单，不删产物）。`projectRoot` 决定清哪个工程的清单。 */
+export const buildReindex = (projectRoot?: string) =>
+  invoke<string>("build_reindex", { projectRoot });
 
 /** 清理编译临时文件（参数文件 / 原子写残留），不碰工作区。 */
 export const buildCleanTmp = () => invoke<CleanTmpReport>("build_clean_tmp");

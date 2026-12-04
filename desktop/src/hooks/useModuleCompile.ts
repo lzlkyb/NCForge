@@ -35,6 +35,7 @@ import { captureCompileSources, stampCompileResult } from "../lib/compileFreshne
 import { compileCancel } from "../lib/compile";
 import { toast } from "../components/ui/toast";
 import { missingResourceId } from "../lib/resourceMissing";
+import { buildScopeRoot } from "../lib/buildScope";
 
 /** 日志攒多久刷一次：逐行 setSession 会让整个会话订阅者（含 Monaco 外的面板）每行重渲染。 */
 const LOG_FLUSH_MS = 80;
@@ -241,7 +242,8 @@ export function useModuleCompile() {
   };
 
   const rebuildAll = () => {
-    void start(() => buildRebuildAll(), true);
+    // 按焦点文件所属工程，而不是会话根：多工程下「看着 A 却编了 B」是静默错误。
+    void start(() => buildRebuildAll(buildScopeRoot()), true);
   };
 
   // 保存后自动编译的消费者：队列在 `lib/autoCompileQueue`（防抖 + 串行 + 被占则重排），
