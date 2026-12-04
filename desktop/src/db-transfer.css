@@ -77,6 +77,9 @@ body:has(:is(.dbx-transfer-dialog,.dbx-nc-transfer):not([data-exiting])) .toast-
 .dbx-transfer-split { display: flex; border: 1px solid hsl(var(--border)); border-radius: var(--r-control); flex-shrink: 0; }
 .dbx-transfer-split > .dbx-btn { height: 28px; color: hsl(var(--foreground)); }
 .dbx-transfer-split > .dbx-ibtn { width: 22px; border-left: 1px solid hsl(var(--border)); border-radius: 0 var(--r-control) var(--r-control) 0; }
+/* 独立类名：窄窗会隐藏 .dbx-transfer-action-label，但格式标记必须留着，用户才知道主按钮会按什么格式复制。 */
+.dbx-transfer-format { display:inline-flex; align-items:center; flex:none; height:17px; padding:0 5px; border:1px solid hsl(var(--border)); border-radius:var(--r-control); color:hsl(var(--muted-foreground)); font:var(--dbx-fs-meta)/1 var(--font-mono); white-space:nowrap; }
+.dbx-transfer-format[data-fallback] { color:hsl(var(--foreground)); border-style:dashed; }
 .dbx-transfer-job-link { display: inline-flex; align-items: center; gap: 5px; color: hsl(var(--primary)); font-size: 12px; flex-shrink: 0; }
 .dbx-transfer-job { padding: 32px 40px; max-width: 720px; margin: auto; }
 .dbx-dlg .dbx-transfer-job, .dbx-dlg .dbx-transfer-error { grid-column: 1 / -1; }

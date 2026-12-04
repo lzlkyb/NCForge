@@ -73,6 +73,7 @@ function item(label: string): HTMLButtonElement {
   expect(node, `Missing menu item: ${label}`).toBeDefined(); return node!;
 }
 const primary = () => host.querySelector<HTMLButtonElement>(".dbx-transfer-split > button")!;
+const chip = () => primary().querySelector<HTMLElement>(".dbx-transfer-format")!;
 const checkedLabel = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-current="true"]')][0]?.textContent ?? null;
 
 beforeEach(() => {
@@ -99,12 +100,12 @@ describe("复制与导出独立快照", () => {
     if (!selected) { frame.selection = null; frame.order = [1]; frame.visible = [2, 0]; act(render); }
     const rows = selected ? 2 : 1, label = selected ? "复制选区" : "复制当前结果";
     const primary = host.querySelector<HTMLButtonElement>(".dbx-transfer-split > button")!;
-    expect(primary.textContent).toBe(label);
+    expect(primary.querySelector(".dbx-transfer-action-label")?.textContent).toBe("复制");
     expect(primary.title).toContain(`${rows} 行 × 2 列`);
     expect(primary.getAttribute("aria-label")).toBe(`${label} ${rows} 行 × 2 列`);
     for (const format of ["CSV", "JSON"]) {
       await click("复制为");
-      expect(host.querySelector('[role="menuitem"]')?.textContent).toBe(`${selected ? "选区" : "当前筛选结果"} ${rows} 行 × 2 列`);
+      expect(host.querySelector('[role="menuitem"]')?.textContent).toContain(`${selected ? "选区" : "当前筛选结果"} ${rows} 行 × 2 列`);
       await click(format);
       const [data, options] = mocks.copy.mock.calls[mocks.copy.mock.calls.length - 1];
       expect(data.rows).toEqual(selected ? [["0002", "edited-1", "B"], ["0001", "edited-0", "A"]] : [["0002", "edited-1", "B"]]);
@@ -199,7 +200,29 @@ describe("快捷复制记住上次格式", () => {
     expect(mocks.copy.mock.calls[0][1].format).toBe("json");
     await click("复制为");
     expect(checkedLabel()).toBe("JSON"); expect(item("JSON").disabled).toBe(false);
-    expect(primary().title).toBe("复制选区 2 行 × 2 列 · JSON");
+    expect(primary().title).toContain("复制选区 2 行 × 2 列 · JSON");
+  });
+  it("主按钮上的格式标记显示实际动作，按钮文字压到「复制」", async () => {
+    mocks.copy.mockResolvedValue(true);
+    expect(chip().textContent).toBe("TSV");
+    expect(primary().querySelector(".dbx-transfer-action-label")?.textContent).toBe("复制");
+    await click("复制为"); await click("SQL · INSERT");
+    expect(chip().textContent).toBe("INSERT");
+    expect(chip().title).toBe("主按钮按 SQL · INSERT 复制");
+    await click("复制为");
+    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("主按钮 INSERT");
+  });
+  it("临时回退用虚线标记和 ↩ 说明，不让人误以为偏好被改了", async () => {
+    localStorage.setItem(QUICK_KEY, "insert"); frame.source.table = "表名"; remount();
+    expect(chip().textContent).toBe("TSV ↩");
+    expect(chip().getAttribute("data-fallback")).toBe("true");
+    expect(chip().title).toContain("偏好仍是 SQL · INSERT");
+    await click("复制为");
+    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("主按钮 TSV ↩");
+  });
+  it("格式标记不嵌在窄窗会隐藏的文字标签里", () => {
+    expect(chip()).not.toBeNull();
+    expect(primary().querySelector(".dbx-transfer-action-label .dbx-transfer-format")).toBeNull();
   });
   it("重开面板仍按记住的格式，不回到 TSV", async () => {
     localStorage.setItem(QUICK_KEY, "markdown"); mocks.copy.mockResolvedValue(true);
@@ -247,7 +270,7 @@ describe("快捷复制记住上次格式", () => {
     expect(bars()).toHaveLength(2);
     await click("复制为"); await click("JSON");
     expect(bars().map(bar => bar.title)).toEqual([
-      "复制选区 2 行 × 2 列 · JSON", "复制选区 2 行 × 2 列 · JSON",
+      "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）", "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）",
     ]);
   });
   it("快捷菜单、高级复制、导出各存各的格式，选择不会互相覆盖", async () => {

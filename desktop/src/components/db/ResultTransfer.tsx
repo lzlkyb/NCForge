@@ -20,6 +20,8 @@ const quickItems: readonly (readonly [QuickCopyFormat, string])[] = [
   ["html", "HTML 表格"], ["insert", "SQL · INSERT"], ["where", "SQL · IN 条件（单列）"],
 ];
 const quickTitle: Record<QuickCopyFormat, string> = { tsv: "TSV", csv: "CSV", json: "JSON", markdown: "Markdown", html: "HTML", insert: "SQL · INSERT", where: "SQL · IN 条件" };
+/** 按钮上放得下的短码；完整名仍留在 title 和菜单里。 */
+const quickShort: Record<QuickCopyFormat, string> = { tsv: "TSV", csv: "CSV", json: "JSON", markdown: "MD", html: "HTML", insert: "INSERT", where: "IN" };
 /** 置灰时必须说清为什么，否则用户会以为功能坏了。 */
 const quickReason: Partial<Record<QuickCopyFormat, string>> = { where: "需选 1 列", insert: "需目标表" };
 
@@ -34,6 +36,10 @@ export function ResultTransfer({ frame, edits }: { frame: TransferFrame; edits?:
   const rows = selected ? bounds ? bounds.rowEnd - bounds.rowStart + 1 : 0 : frame.order.length;
   const columns = selectionIndices(frame).length;
   const primaryFormat: QuickCopyFormat = quickCopyUsable(frame, preferred) ? preferred : "tsv";
+  const fallback = primaryFormat !== preferred;
+  const formatTip = fallback
+    ? `${quickTitle[preferred]} 在当前选区不可用，临时改用 ${quickTitle[primaryFormat]}；偏好仍是 ${quickTitle[preferred]}`
+    : `主按钮按 ${quickTitle[primaryFormat]} 复制`;
   const copyLabel = selected ? "复制选区" : "复制当前结果", copySize = `${rows} 行 × ${columns} 列`;
   const activate = (mode:Mode, chosen:DialogState) => {
     const other=mode==="copy" ? "file" : "copy";
@@ -59,13 +65,13 @@ export function ResultTransfer({ frame, edits }: { frame: TransferFrame; edits?:
     } finally { lock.current = false; setUi(s => ({ ...s, busy: false })); }
   };
   const menu = (x: number, y: number) => setUi(s => ({ ...s, menu: { x, y, items: [
-    { label: `${selected ? "选区" : "当前筛选结果"} ${copySize}`, disabled: true, onSelect: () => undefined },
+    { label: `${selected ? "选区" : "当前筛选结果"} ${copySize} · 主按钮 ${quickShort[primaryFormat]}${fallback ? " ↩" : ""}`, disabled: true, onSelect: () => undefined },
     ...quickItems.map(([format, label]) => ({ label, icon: "copy" as const, checked: format === preferred, hint: quickCopyUsable(frame, format) ? undefined : quickReason[format], disabled: !quickCopyUsable(frame, format), onSelect: () => void quick(format, true) })),
     { label: "高级复制…", icon: "sliders", separator: true, onSelect: () => open("copy") },
   ] } }));
   // 单格且格式为 TSV 时才走「取原始完整文本」的特例，其余情况提示里必须写清真实格式。
   const hint = selected && rows === 1 && columns === 1 && primaryFormat === "tsv" ? "单格复制原始值" : quickTitle[primaryFormat];
-  return <><div className="dbx-transfer-split"><button type="button" className="dbx-btn ghost" disabled={!enabled || ui.busy} title={`${copyLabel} ${copySize} · ${hint}`} aria-label={`${copyLabel} ${copySize}`} onClick={() => void quick(primaryFormat)}><Icon name={ui.busy ? "spinner" : "copy"} size={16} /><span className="dbx-transfer-action-label">{ui.busy ? "正在生成" : copyLabel}</span></button><button type="button" className="dbx-ibtn" aria-label="复制为" aria-expanded={!!ui.menu} disabled={ui.busy} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4); }}><Icon name="chevronDown" size={16} /></button></div><button type="button" className="dbx-btn ghost" title="选择格式、范围与原生保存位置" aria-label="导出" onClick={() => open("file")}><Icon name="download" size={16} /><span className="dbx-transfer-action-label">导出…</span></button>
+  return <><div className="dbx-transfer-split"><button type="button" className="dbx-btn ghost" disabled={!enabled || ui.busy} title={`${copyLabel} ${copySize} · ${hint}（${formatTip}）`} aria-label={`${copyLabel} ${copySize}`} onClick={() => void quick(primaryFormat)}><Icon name={ui.busy ? "spinner" : "copy"} size={16} /><span className="dbx-transfer-action-label">{ui.busy ? "正在生成" : "复制"}</span><span className="dbx-transfer-format" data-fallback={fallback || undefined} title={formatTip}>{quickShort[primaryFormat]}{fallback ? " ↩" : ""}</span></button><button type="button" className="dbx-ibtn" aria-label="复制为" aria-expanded={!!ui.menu} disabled={ui.busy} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4); }}><Icon name="chevronDown" size={16} /></button></div><button type="button" className="dbx-btn ghost" title="选择格式、范围与原生保存位置" aria-label="导出" onClick={() => open("file")}><Icon name="download" size={16} /><span className="dbx-transfer-action-label">导出…</span></button>
     {job && <button type="button" className="dbx-transfer-job-link" aria-label="查看导出任务" onClick={() => open("file")} title={job.summary}>
       <Icon name={job.state === "running" ? "download" : job.state === "cancelling" ? "stop" : job.state === "success" ? "check" : "alertTriangle"} size={16} />
       <span>{transferLabel(job)}</span>
