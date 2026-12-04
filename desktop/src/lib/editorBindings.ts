@@ -1,5 +1,6 @@
 import { monaco } from "./monacoSetup";
 import { bindEditorCommand } from "./editorCommandBinding";
+import { bindCustomizableEditorKey } from "./customEditorKeyBinding";
 import { organizeImportsCommand } from "./javaActions";
 import { runCallHierarchy } from "./callHierarchy";
 import { runTypeHierarchy } from "./typeHierarchy";
@@ -28,30 +29,23 @@ type Editor = ReturnType<typeof monaco.editor.create>;
  * 两套键位必须分开：Eclipse 方案下 Ctrl+Alt+T 已经给了「重新打开关闭的标签」，
  * 而 Eclipse 原生把 Surround With 放在 Alt+Shift+Z。各沿用各的肌肉记忆，比硬塞
  * 一个统一键更省事。换方案时重建 action，右键菜单右侧的提示才会跟着变。
+ *
+ * 键位走 `bindCustomizableEditorKey`：设置页改完立即重挂（不用重开编辑器），
+ * 这也是它没跟其它键一起用 `bindEditorCommand` 的原因——后者把键码拼进 action id，
+ * 换键会留下旧键继续响应。
  */
 function registerSurroundAction(editor: Editor): void {
-  let action: { dispose: () => void } | null = null;
-  const mount = () => {
-    action?.dispose();
-    action = editor.addAction({
-      id: "ncforge.surround",
-      label: "包围为…",
-      keybindings: [
-        getKeymap() === "idea"
-          ? monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyT
-          : monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ,
-      ],
-      contextMenuGroupId: "1_modification",
-      contextMenuOrder: 100,
-      run: () => openSurroundMenu(),
-    });
-  };
-  mount();
-  window.addEventListener("ncforge-keymap-change", mount);
-  editor.onDidDispose(() => {
-    window.removeEventListener("ncforge-keymap-change", mount);
-    action?.dispose();
+  const remount = bindCustomizableEditorKey(editor, {
+    id: "editor.surround",
+    actionId: "ncforge.surround",
+    label: "包围为…",
+    defaults: () => [getKeymap() === "idea" ? "ctrl+alt+t" : "alt+shift+z"],
+    contextMenuGroupId: "1_modification",
+    contextMenuOrder: 100,
+    run: () => openSurroundMenu(),
   });
+  window.addEventListener("ncforge-keymap-change", remount);
+  editor.onDidDispose(() => window.removeEventListener("ncforge-keymap-change", remount));
 }
 
 /**
@@ -94,8 +88,20 @@ export function registerEditorBindings(editor: Editor, saveNow: () => void) {
   // 语句级上下移动：IDEA 原生就是 Ctrl+Shift+Up/Down，两套方案统一用它。
   // Eclipse 里这组键原本是「滚动一行」，放弃它换语句移动是划算的；
   // 行级移动仍是 Monaco 的 Alt+Up/Down（没动），识别不出语句时自动退回去。
-  bind(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.UpArrow, () => runMoveStatement(editor, "up"), "上移语句");
-  bind(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.DownArrow, () => runMoveStatement(editor, "down"), "下移语句");
+  // 键位可在设置页改，改完自动重挂。
+  for (const [id, label, dir] of [
+    ["editor.moveStatementUp", "上移语句", "up"],
+    ["editor.moveStatementDown", "下移语句", "down"],
+  ] as const) {
+    bindCustomizableEditorKey(editor, {
+      id,
+      actionId: `ncforge.${id}`,
+      label,
+      defaults: () => [`ctrl+shift+arrow${dir}`],
+      precondition: "editorTextFocus",
+      run: () => runMoveStatement(editor, dir),
+    });
+  }
   // F11 = 加/去书签（IDEA 同键）；Shift+F11 = 打开书签面板
   bind(monaco.KeyCode.F11, () => {
     const model = editor.getModel();

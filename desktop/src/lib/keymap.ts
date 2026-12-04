@@ -270,6 +270,11 @@ export function bindingRows(keymap: Keymap): BindingRow[] {
   });
   add("db.objects", "查找数据库对象", "搜索与层级", ["ctrl+alt+o"]);
   add("hierarchy.type", "类型层级", "搜索与层级", [keymap === "idea" ? "ctrl+h" : "ctrl+t"]);
+  // 这三项走 editor.addAction 而不是 EDITOR_KEYS（后者是 Monaco 内置命令 id），
+  // 但键位同样可改；不进总表的话用户按不动也不知道去哪儿改。
+  add("editor.surround", "包围为…", "编辑器", [keymap === "idea" ? "ctrl+alt+t" : "alt+shift+z"]);
+  add("editor.moveStatementUp", "上移语句", "编辑器", ["ctrl+shift+arrowup"]);
+  add("editor.moveStatementDown", "下移语句", "编辑器", ["ctrl+shift+arrowdown"]);
   for (const row of EDITOR_KEYS) {
     const def = row[keymap] === "—" ? [] : [row[keymap].toLowerCase()];
     add(`editor.${row.action}`, row.label, "编辑器", def);
