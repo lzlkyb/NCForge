@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
-import { getSession, setSession, subscribe, useWorkspaceSelector, type TabMeta } from "../lib/workspaceSession";
+import { getSession, setSession, useWorkspaceSelector, type TabMeta } from "../lib/workspaceSession";
+import { filePathKey } from "../lib/workspace";
+import { restoreDrifted } from "../lib/tabRestoreDrift";
 import { readTabSnapshot, saveTabSnapshot } from "../lib/tabPersistence";
 import { mruNeighbor, pruneMru, touchMru } from "../lib/tabMru";
 import { getKeymap, isReopenTabKey, tabKeyAction } from "../lib/keymap";
@@ -34,34 +36,30 @@ export function useTabRestore(
     // 会凭空多出打不开的标签，而且把新工程自己的恢复堵死（tabs 非空 + key 已置位）。
     const epoch = workspaceEpoch();
     let cancelled = false, done = false;
-    let opening: { before: ReturnType<typeof getSession>; changes: number } | null = null;
-    const unsubscribe = subscribe(() => {
-      const current = opening;
-      if (!current) return;
-      const next = getSession();
-      if (next.tabs !== current.before.tabs || next.activePath !== current.before.activePath ||
-        next.splitPath !== current.before.splitPath || next.editorGroups !== current.before.editorGroups) current.changes += 1;
-    });
+    // 真实的用户操作（点树、点标签、按快捷键）与程序性 setSession 的差别就在事件本身。
+    // 恢复期间只要有这类输入，就说明用户在接管现场，旧快照不再往上盖。
+    let intervened = false;
+    const markUser = () => { intervened = true; };
+    window.addEventListener("pointerdown", markUser, true);
+    window.addEventListener("keydown", markUser, true);
     void (async () => {
       const opened: string[] = [];
       const priority = [...new Set([snap.activePath, snap.splitPath].filter((path): path is string => !!path))];
       for (const path of priority) {
         if (cancelled) return;
-        opening = { before: getSession(), changes: 0 };
+        const before = getSession().tabs;
         let ok = false;
         try { ok = await openRef.current(path, { silent: true }); } catch { /* 恢复失败按未打开处理 */ }
-        const changes = opening?.changes ?? 0;
-        opening = null;
         if (cancelled) return;
-        // 恢复读盘期间用户新开/切换标签会产生第二次会话变更；旧快照不再覆盖用户现场。
-        // 🔴 已知缺陷：`openFile` 自己也会产生两次变更（tabs + editorGroups），于是这里
-        // 把「恢复自己的副作用」当成用户干预，只恢复 activePath 那一个、19 个延迟壳不追加。
-        // 修它要重设计「用户干预」的识别（按内容而不是次数），单独一条线做。
-        if (changes > 1 || (!ok && changes > 0)) { done = true; return; }
+        // 两道判据：用户有真实输入；或内容里冒出恢复目标之外的标签。
+        // 都不数 session 变更次数 —— openFile 自己就会发两次通知，数次数会把恢复自己的
+        // 副作用当成用户干预，只恢复一个标签然后把快照回写成 1 个。
+        if (intervened || restoreDrifted(before, getSession().tabs, snap.tabs)) { done = true; return; }
         if (ok) opened.push(path);
       }
       if (cancelled || workspaceEpoch() !== epoch || opened.length === 0) return;
-      const shells: TabMeta[] = snap.tabs.filter(path => !opened.includes(path)).map(path => ({
+      const openedKeys = new Set(opened.map(filePathKey));
+      const shells: TabMeta[] = snap.tabs.filter(path => !openedKeys.has(filePathKey(path))).map(path => ({
         path, name: path.split(/[\\/]/).pop() ?? path, deferred: true,
         encoding: "UTF-8", hasBom: false, eol: "LF", mtimeMs: 0, dirty: false,
         eolChanged: false, readOnly: false, readOnlyReason: null, lines: 0, bytes: 0,
@@ -69,15 +67,22 @@ export function useTabRestore(
       setSession({ tabs: tabs => [...tabs, ...shells] });
       done = true;
       const match = (want: string | null) =>
-        want ? opened.find((p) => p.toLowerCase() === want.toLowerCase()) : undefined;
+        want ? opened.find((p) => filePathKey(p) === filePathKey(want)) : undefined;
       const active = match(snap.activePath);
-      if (active) setSession({ activePath: active });
+      const focusIsOurs = () => {
+        const current = getSession().activePath;
+        return !current || openedKeys.has(filePathKey(current));
+      };
+      // 只在焦点还落在「这次恢复出来的标签」上时才把激活项摆回去；
+      // 用户已经把焦点挪到别处（别的文件 / 别的组）就不抢。
+      if (active && focusIsOurs()) setSession({ activePath: active });
       const split = match(snap.splitPath);
-      if (split) setSession({ splitPath: split });
+      if (split && focusIsOurs()) setSession({ splitPath: split });
     })();
     return () => {
       cancelled = true;
-      unsubscribe();
+      window.removeEventListener("pointerdown", markUser, true);
+      window.removeEventListener("keydown", markUser, true);
       // 没走完就被卸载（切页 / 换工程）：放开标记，下次回来还能接着恢复。
       // 一直按「已恢复」记着的话，这一趟运行里剩下的标签永远不会出现。
       if (!done) restoredRoots.delete(key);

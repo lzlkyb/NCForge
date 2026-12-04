@@ -68,6 +68,27 @@ describe("重启恢复标签", () => {
     expect(getSession().splitPath).toBe("C:\\w\\A.java");
   });
 
+  it("快照里其余标签以延迟壳补回，不回写成 1 个", async () => {
+    const rootPath = "C:\\w\\restore-many";
+    const paths = Array.from({ length: 20 }, (_, i) => `C:\\w\\F${i}.java`);
+    saveTabSnapshot(rootPath, { tabs: paths, activePath: paths[0], splitPath: null });
+    // openFile 在真实环境里会发两次会话变更（tabs + editorGroups），这里照样模拟两次，
+    // 防止「数变更次数」的写法回来。
+    const open = vi.fn(async (path: string) => {
+      setSession({ tabs: tabs => [...tabs, tab(path)] });
+      setSession({ activePath: path });
+      return true;
+    });
+    await act(async () => root.render(<RestoreProbe rootPath={rootPath} open={open} />));
+    await flush();
+    expect(open.mock.calls.map(call => call[0])).toEqual([paths[0]]);
+    const tabs = getSession().tabs;
+    expect(tabs).toHaveLength(20);
+    // 只有 activePath 那一个是真读进来的，其余必须是 deferred 壳（不读文件体）
+    expect(tabs.filter(item => !item.deferred)).toHaveLength(1);
+    expect(getSession().activePath).toBe(paths[0]);
+  });
+
   it("每个工作区只在一次运行里恢复一次", async () => {
     const rootPath = "C:\\w\\restore-2";
     saveTabSnapshot(rootPath, { tabs: ["C:\\w\\A.java"], activePath: "C:\\w\\A.java", splitPath: null });
@@ -128,6 +149,8 @@ describe("重启恢复标签", () => {
     await act(async () => root.render(<RestoreProbe rootPath={rootPath} open={open} />));
     await flush();
     expect(open.mock.calls.map(call => call[0])).toEqual([active, split]);
+    // 用户接管现场是「真实输入」驱动的，不是程序性 setSession
+    await act(async () => { document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
     await act(async () => setSession({ tabs: tabs => [...tabs, tab(split)], activePath: split }));
     await act(async () => { finishSplit(true); await flush(); });
     expect(getSession().activePath).toBe(split);
