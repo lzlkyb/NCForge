@@ -46,6 +46,9 @@ export function cellMenuItems(d: CellMenuDeps): ContextMenuItem[] {
   const menuFrame = inside ? frame : cell;
   const menuBounds = selectionBounds(order, visible, menuFrame.selection);
   if (!inside) d.onFocusCell();
+  // 「复制列名」按页面看到的名字走：frame.labels 是中文备注优先、否则列名原文，
+  // 与 SQL 输出的列标签同一口径。别再复制 columns[c].name —— 有中文备注时那不是用户看到的名字。
+  const columnLabel = frame.labels[c] || columns[c].name;
   const cellCount = menuBounds ? (menuBounds.rowEnd - menuBounds.rowStart + 1) * (menuBounds.colEnd - menuBounds.colStart + 1) : 1;
   const selectedCells = () => edit && menuBounds ? selectedEditableCells(menuBounds, order, visible, edit.canEdit) : [];
   return [
@@ -58,7 +61,7 @@ export function cellMenuItems(d: CellMenuDeps): ContextMenuItem[] {
     ...(requery && rows[r]?.[c] !== undefined && !edit?.isDraftRow?.(r) ? [{ label: "按此值重新查询", icon: "database" as const, onSelect: () => requery({ column: c, value: rows[r][c] }) }] : []),
     { label: "复制原始值", icon: "copy", separator: true, onSelect: () => void quickCopyTransfer(cell, "tsv", true, edit?.changed) },
     ...(cellCount > 1 ? [{ label: `复制 ${cellCount} 个单元格`, icon: "copy" as const, onSelect: () => void quickCopyTransfer(menuFrame, "tsv", false, edit?.changed) }] : []),
-    { label: "复制列名", onSelect: () => void navigator.clipboard.writeText(columns[c].name).then(() => toast("列名已复制", "success"), e => toast(`复制失败：${String(e)}`, "error")) },
+    { label: "复制列名", hint: columnLabel, onSelect: () => void navigator.clipboard.writeText(columnLabel).then(() => toast("列名已复制", "success"), e => toast(`复制失败：${String(e)}`, "error")) },
     { label: "复制唯一值（当前筛选列）", onSelect: () => { const seen = new Set<Cell>(); const order = column.order.filter(i => { const key = valueAt(i, c); if (seen.has(key)) return false; seen.add(key); return true; }); void quickCopyTransfer({ ...column, order }, "tsv", false, edit?.changed); } },
     { label: "复制为 IN 条件（当前筛选列）", icon: "code", onSelect: () => void quickCopyTransfer(column, "where", false, edit?.changed) },
     // 编辑相关动作只在「这一格真能改」时出现：主键列、只读类型、视图都没有这些项。

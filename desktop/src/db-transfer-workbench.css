@@ -9,6 +9,7 @@
 .dbx-transfer-head > .dbx-ibtn { flex:none; }
 .dbx-transfer-head .dbx-transfer-source { display:flex; flex-wrap:wrap; gap:3px 14px; line-height:1.5; }
 .dbx-transfer-source code { font-size:inherit; color:hsl(var(--foreground)); }
+.dbx-transfer-source .dbx-transfer-last { color:hsl(var(--muted-foreground)); font-family:var(--font-mono); }
 .dbx-transfer-range {
   display:flex;
   align-items:center;

@@ -9,6 +9,8 @@ export function lastTransferFormat(mode:"copy"|"file"): Pick<TransferOptions,"fo
 }
 export function rememberTransferFormat(mode:"copy"|"file",options:TransferOptions):void {
   try {localStorage.setItem(`${KEY}:last:${mode}`,JSON.stringify({format:options.format,header:options.header}));} catch { /* Storage may be unavailable; output itself remains usable. */ }
+  // 多结果页签同时挂载：对话框里换了格式，其它工具条的入口标记也要跟着变。
+  quickListeners.forEach(listener => listener());
 }
 /**
  * 「复制」下拉里能一键进剪贴板的格式。不含 xlsx / jsonl / update：
@@ -39,6 +41,13 @@ export function rememberQuickCopyFormat(format: QuickCopyFormat): void {
   try { localStorage.setItem(QUICK_KEY, format); } catch { /* Storage may be unavailable; output itself remains usable. */ }
   quickListeners.forEach(listener => listener());
 }
+/** 导出 / 高级复制记忆的短码，给入口按钮和对话框标题标出「这次实际按什么格式」。 */
+export const transferFormatShort: Record<string, string> = {
+  tsv: "TSV", csv: "CSV", xlsx: "XLSX", json: "JSON", jsonl: "JSONL", html: "HTML",
+  markdown: "MD", insert: "INSERT", where: "IN", update: "UPDATE",
+};
+/** 快照必须是稳定引用：字符串直接返回即可，供 useSyncExternalStore 在多个结果页签间同步。 */
+export function readLastFileFormat(): string { return lastTransferFormat("file").format; }
 const fields = ["format", "header", "nullText", "delimiter", "lineEnding", "bom", "spreadsheetSafe", "transpose", "jsonStructure", "includeQuery", "condition", "includeNull"] as const;
 export const builtinTransferPresets: TransferPreset[] = [
   { name: "贴到 Excel", options: { format: "tsv", header: "name", spreadsheetSafe: true } },

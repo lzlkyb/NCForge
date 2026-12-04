@@ -10,6 +10,8 @@ export interface TransferSource {
   connId: string | null; resultId: string; tabId?: string; sql: string; source: string;
   schema?: string; connectionKey?: string;
   complete: boolean; canRequery?: boolean; params?: BoundCell[]; timeoutSec?: number; table?: string;
+  /** 正则猜出的目标表不可靠时的原因（多表 / 子查询等）；只用于快捷 INSERT 的置灰说明。 */
+  tableIssue?: string;
   keys?: string[]; sheets?: TransferSheet[];
 }
 export interface TransferFrame {

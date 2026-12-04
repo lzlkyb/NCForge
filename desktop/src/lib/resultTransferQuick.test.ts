@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ copy: vi.fn(async () => true) }));
 vi.mock("./resultTransferClipboard", () => ({ copyTransfer: mocks.copy }));
-import { quickCopyTransfer, quickCopyUsable } from "./resultTransferQuick";
+import { insertTargetIssue, quickCopyTransfer, quickCopyUsable } from "./resultTransferQuick";
+import { analyzeSql } from "./sqlSource";
 import { serializeTransfer, type TransferData, type TransferOptions } from "./resultTransfer";
 import type { TransferFrame, TransferSource } from "./resultTransferContext";
 
@@ -61,6 +62,34 @@ describe("快捷复制可用性判据", () => {
     expect(quickCopyUsable(value, "insert")).toBe(true);
     value.source.table = "表名"; expect(quickCopyUsable(value, "insert")).toBe(false);
     value.source.table = undefined; expect(quickCopyUsable(value, "insert")).toBe(false);
+  });
+  it("多表 / 子查询 / dblink 的目标表猜不准，INSERT 不可用且原因可读", () => {
+    for (const sql of [
+      "select d.cwarehouseid 仓库 from aierhz.ic_onhanddim d left join aierhz.bd_supplier s on s.pk_supplier = d.cvmivenderid",
+      "select x.仓库 from (select cwarehouseid 仓库 from ic_onhanddim) x",
+      "select a.code from aierhz.bd_material@remote a",
+    ]) {
+      const analysis = analyzeSql(sql);
+      const issue = insertTargetIssue(analysis);
+      expect(issue, sql).toBeDefined();
+      expect(issue).toContain("高级复制里指定目标表");
+    }
+    // 聚合 / 窗口不改变目标表口径，只是不能按行写回。
+    expect(insertTargetIssue(analyzeSql("select count(*) from ic_onhanddim"))).toBeUndefined();
+    expect(insertTargetIssue(analyzeSql("select pk, sum(n) over() from ic_onhanddim"))).toBeUndefined();
+    expect(insertTargetIssue(analyzeSql("select pk from ic_onhanddim"))).toBeUndefined();
+  });
+  it("来源不可靠时即使正则抓到了表名也清空 INSERT 映射", async () => {
+    const value = frame();
+    value.source.tableIssue = "多表关联无法确定目标表";
+    await quickCopyTransfer(value, "insert");
+    expect(args()[1].table).toBe("");
+  });
+  it("来源不可靠时 INSERT 判据为否，判据与执行兜底一致", () => {
+    const value = frame();
+    value.source.tableIssue = "多表关联无法确定目标表";
+    expect(quickCopyUsable(value, "insert")).toBe(false);
+    expect(quickCopyUsable(value, "tsv")).toBe(true);
   });
   it("其它格式对任何选区都成立，但没有可见列时一律不可用", () => {
     const value = frame();

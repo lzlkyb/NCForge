@@ -19,7 +19,7 @@ export function useResultTransferDialog(frame: TransferFrame, mode: "copy" | "fi
     options.keys = (frame.source.keys ?? []).map(k => frame.data.columns.findIndex(c => c.name.toUpperCase() === k.toUpperCase())).filter(i => i >= 0);
     options.keysConfirmed = !!options.keys.length;
     if(seed) Object.assign(options,seed.options);
-    return { options, scope: seed?.scope ?? (frame.selection ? "selection" as TransferScope : "filtered" as TransferScope),
+    return { lastFormat: last.format, options, scope: seed?.scope ?? (frame.selection ? "selection" as TransferScope : "filtered" as TransferScope),
       edited: seed?.edited ?? false, columnOrder: seed?.columnOrder ?? [...frame.visible, ...frame.data.columns.map((_, i) => i).filter(i => !frame.visible.includes(i))],
       fileName: seed?.fileName ?? `${options.table || "查询结果"}-${stamp()}.${transferExtension(options.format)}`, destination: (seed?.destination ?? null) as TransferDestination | null,
       busy: "" as "" | "pick" | "copy", error: "", notice:"", ncOpen: false, allSets: seed?.allSets ?? false, presets: readTransferPresets(), preset: "", presetName: "", savingPreset: false };
@@ -87,5 +87,5 @@ export function useResultTransferDialog(frame: TransferFrame, mode: "copy" | "fi
     } finally { lock.current = false; patch({ busy: "" }); }
   };
   const savePreset = () => { try { patch({ presets: saveTransferPreset(state.presetName, state.options), savingPreset: false, presetName: "" }); toast("输出预设已保存", "success"); } catch (e) { patch({ error: String(e) }); } };
-  return { state, patch, opt, format, scope, allSets, columns, move, applyPreset, savePreset, pick, run, data, error, canRequery, sourceError, sql, summary, rows };
+  return { state, patch, opt, format, scope, allSets, columns, move, applyPreset, savePreset, pick, run, data, error, canRequery, sourceError, sql, summary, rows, lastFormat: state.lastFormat };
 }

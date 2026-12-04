@@ -23,6 +23,7 @@ import { useTxEpoch } from "../../lib/dbTxEpoch";
 import { reportEditCount, resultEditKey } from "../../lib/dbDirtyEdits";
 import { useResultDeepDive } from "../../hooks/useResultDeepDive";
 import { analyzeSql } from "../../lib/sqlSource";
+import { insertTargetIssue } from "../../lib/resultTransferQuick";
 import { resultFilterQuery, type ResultFollowup } from "../../lib/dbResultFollowup";
 import { ResultFollowupDialog, ResultRelationPicker } from "./ResultFollowupDialog";
 import { toast } from "../ui/toast";
@@ -198,7 +199,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
           </>
         }
         onServerSort={sets.length || entry.boundQuery || entry.archived ? undefined : (col, dir) => void reSortOnServer(tab.id, entry.sql, columns[col]?.name ?? "", dir, entry.context)}
-        transferSource={{connId:entry.context?.connId ?? tab.connId,resultId:`${entry.id}:${at}`,tabId:tab.id,sql:entry.sql,source:entry.context?.source ?? "执行来源未记录",schema:entry.context?.schema,connectionKey:entry.context?.connectionKey,complete,canRequery:!sets.length && !entry.boundQuery && !entry.archived,timeoutSec:tab.timeoutSec,table,sheets:sets.length>1 ? sets.map((s,i)=>({name:`结果集 ${i+1}${s.hasMore ? "-部分" : ""}`,data:{columns:s.columns,rows:s.rows,query:entry.sql}})) : undefined}}
+        transferSource={{connId:entry.context?.connId ?? tab.connId,resultId:`${entry.id}:${at}`,tabId:tab.id,sql:entry.sql,source:entry.context?.source ?? "执行来源未记录",schema:entry.context?.schema,connectionKey:entry.context?.connectionKey,complete,canRequery:!sets.length && !entry.boundQuery && !entry.archived,timeoutSec:tab.timeoutSec,table,tableIssue:insertTargetIssue(source),sheets:sets.length>1 ? sets.map((s,i)=>({name:`结果集 ${i+1}${s.hasMore ? "-部分" : ""}`,data:{columns:s.columns,rows:s.rows,query:entry.sql}})) : undefined}}
         zh={zh}
         edit={snapshotOnly ? undefined : editData.edit}
         // 滚到底自动续取：与底栏「加载下 N 行」同一个入口，条件也一致（隐式结果集 / 失效游标不能续）。

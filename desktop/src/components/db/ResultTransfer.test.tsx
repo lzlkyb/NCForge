@@ -74,6 +74,8 @@ function item(label: string): HTMLButtonElement {
 }
 const primary = () => host.querySelector<HTMLButtonElement>(".dbx-transfer-split > button")!;
 const chip = () => primary().querySelector<HTMLElement>(".dbx-transfer-format")!;
+const exportButton = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.getAttribute("aria-label") === "导出")!;
+const exportChip = () => exportButton().querySelector<HTMLElement>(".dbx-transfer-format")!;
 const checkedLabel = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-current="true"]')][0]?.textContent ?? null;
 
 beforeEach(() => {
@@ -257,6 +259,22 @@ describe("快捷复制记住上次格式", () => {
     expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
     expect(localStorage.getItem(QUICK_KEY)).toBe("insert");
   });
+  it("多表来源置灰 INSERT 并说明真原因，单表聚合不误伤", async () => {
+    frame.source.table = "aierhz.ic_onhanddim";
+    frame.source.tableIssue = "结果来自多表关联；若要 INSERT，请在高级复制里指定目标表";
+    localStorage.setItem(QUICK_KEY, "insert"); mocks.copy.mockResolvedValue(true); remount();
+    await click("复制为");
+    const insertItem = item("SQL · INSERT");
+    expect(insertItem.disabled).toBe(true);
+    expect(insertItem.title).toContain("多表关联");
+    expect(insertItem.title).toContain("高级复制里指定目标表");
+    await click("复制选区 2 行 × 2 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
+    expect(localStorage.getItem(QUICK_KEY)).toBe("insert");
+    frame.source.tableIssue = undefined; act(render);
+    await click("复制为");
+    expect(item("SQL · INSERT").disabled).toBe(false);
+  });
   it("复制被拒绝时不改偏好，避免主按钮反复撞同一个错", async () => {
     mocks.copy.mockResolvedValue(false);
     await click("复制为"); await click("JSON");
@@ -272,6 +290,25 @@ describe("快捷复制记住上次格式", () => {
     expect(bars().map(bar => bar.title)).toEqual([
       "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）", "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）",
     ]);
+  });
+  it("导出按钮标出上次记住的格式，多个页签同步更新", async () => {
+    expect(exportChip().textContent).toBe("XLSX");
+    localStorage.setItem(FILE_KEY, '{"format":"jsonl","header":"name"}');
+    act(() => root.render(<><ResultTransfer frame={frame} /><ResultTransfer frame={frame} /></>));
+    const chips = [...host.querySelectorAll<HTMLElement>(".dbx-transfer-format")].filter(el => el.closest("button[aria-label='导出']"));
+    expect(chips.map(el => el.textContent)).toEqual(["JSONL", "JSONL"]);
+    expect(exportButton().title).toContain("上次按 JSONL 导出");
+    expect(exportChip()).not.toBeNull();
+    expect(exportButton().querySelector(".dbx-transfer-action-label .dbx-transfer-format")).toBeNull();
+  });
+  it("对话框标题区显示上次记住的格式，不改本次选择", async () => {
+    localStorage.setItem(COPY_KEY, '{"format":"csv","header":"name"}');
+    localStorage.setItem(FILE_KEY, '{"format":"jsonl","header":"name"}');
+    await advancedCopy();
+    expect(dialog("高级复制").querySelector(".dbx-transfer-head")?.textContent).toContain("上次：CSV");
+    await click("关闭", dialog("高级复制"));
+    await click("导出");
+    expect(dialog().querySelector(".dbx-transfer-head")?.textContent).toContain("上次：JSONL");
   });
   it("快捷菜单、高级复制、导出各存各的格式，选择不会互相覆盖", async () => {
     localStorage.setItem(COPY_KEY, '{"format":"csv","header":"name"}');
