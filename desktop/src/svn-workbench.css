@@ -90,9 +90,15 @@ html[data-ui-density="comfortable"] :is(.vc-chip,.vc-group-head .vc-grp,.vc-proj
 .wb-root[data-tool="svn"] .wb-toolbar-host .vc-head { flex:1;min-width:0; }
 .vc-chg .vc-chg-top { padding:8px 10px;gap:7px; }
 .vc-chg .vc-chg-foot { padding:4px 8px;gap:0; }
-.vc-focus-bar,.vc-focus-files { display:flex;align-items:center;gap:6px; }
-.vc-focus-bar { min-height:29px;justify-content:space-between;padding:0 10px;border-bottom:1px solid hsl(var(--border)); }
-.vc-focus-bar .vc-btn {min-height:0;height:26px;}
+/* 文档面只留一条状态行：专注导航、定位、提交回执与扫描异常都在这里。 */
+.vc-unified-bar,.vc-focus-files { display:flex;align-items:center;gap:6px; }
+.vc-unified-bar { min-height:36px;padding:4px 10px;flex:none;border-bottom:1px solid hsl(var(--border));background:hsl(var(--card));overflow:hidden; }
+.vc-unified-bar .vc-btn {min-height:0;height:26px;}
+.vc-status-chip { display:inline-flex;align-items:center;gap:5px;flex:none;height:26px;padding:0 8px;border:1px solid hsl(var(--border));border-radius:13px;font-size:11px;white-space:nowrap;color:hsl(var(--muted-foreground)); }
+.vc-status-chip.vc-chip { height:26px;border-radius:13px; }
+.vc-status-chip[data-tone="warn"] { border-color:hsl(var(--warning) / .5);color:hsl(var(--warning-ink));background:hsl(var(--warning) / .1); }
+.vc-status-chip[data-tone="bad"] { border-color:hsl(var(--destructive) / .5);color:hsl(var(--destructive-ink));background:hsl(var(--destructive) / .1); }
+.vc-status-chip[data-tone="ok"] { border-color:hsl(var(--success) / .5);color:hsl(var(--success-ink));background:hsl(var(--success) / .1); }
 .vc-focus-search { padding:6px; }
 .vc-focus-search input { width:100%;padding:6px 8px;border:1px solid hsl(var(--input));border-radius:var(--r-control);background:hsl(var(--card));color:hsl(var(--foreground)); }
 .wb-root[data-tool="svn"]:has(.wb-document-surface:not([hidden]) .vc-review-document[data-focus]) .wb-toolbar { display:none; }
@@ -106,7 +112,7 @@ html[data-ui-density="comfortable"] :is(.vc-chip,.vc-group-head .vc-grp,.vc-proj
   .wb-root[data-tool="svn"] .vc-context-trigger { display:none; }
   .wb-root[data-tool="svn"] .wb-toolbar-host .vc-mode .vc-mode-btn { padding:0 5px;font-size:11px;gap:4px; }
   .wb-root[data-tool="svn"] .vc-head .vc-btn { padding:0 6px; }
-  .vc-focus-bar { padding-inline:6px; }
+  .vc-unified-bar { padding-inline:6px; }
 }
 
 .vc-commit-review { flex-shrink: 0; color: hsl(var(--muted-foreground)); font-size: 11px; }

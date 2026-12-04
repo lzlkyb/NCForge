@@ -269,6 +269,15 @@ describe("NC 日志页", () => {
     expect(advanced.hidden).toBe(false);
     expect(container.querySelector<HTMLElement>('.lg-search-row .lg-check')?.hidden).toBe(false);
   });
+  it("模式切换并进工具行，检索条按需展开而不是常驻", async () => {
+    await render();
+    expect(container.querySelector(".lg-head .ux-segment")).not.toBeNull();
+    const pop = container.querySelector<HTMLElement>(".lg-search-pop")!;
+    expect(pop.hidden).toBe(true);
+    expect(container.querySelector(".lg-filter-summary")).toBeNull();
+    await act(async () => buttonByText("全文检索")!.click());
+    expect(pop.hidden).toBe(false);
+  });
   it("列表显示结论而不是异常原文", async () => {
     await render();
     const titles = rows().map((r) => r.querySelector(".lg-row-title")?.textContent);

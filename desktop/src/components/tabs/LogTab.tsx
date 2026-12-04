@@ -7,7 +7,6 @@ import { LogToolbar } from "../log/LogToolbar";
 import { LogSearchBar } from "../log/LogSearchBar";
 import { LogList } from "../log/LogList";
 import { LogDetail } from "../log/LogDetail";
-import { LogContextBar } from "../log/LogContextBar";
 import { DockRegion, useWorkbenchDock } from "../workspace/WorkbenchDock";
 import { useViewActive } from "../../lib/viewActivity";
 import { failureText } from "../../lib/friendlyError";
@@ -130,7 +129,6 @@ export function LogTab() {
   return (
     <DockRegion region="document">
     <div className="lg-page">
-      <LogContextBar searchMode={searchMode} onMode={value => { setSearchChosen(value); if (value) searchInput.current?.focus(); else search.clear(); }} />
       <LogToolbar
         onClose={dock?.toolTab?.onClose}
         advanced={advanced}
@@ -141,6 +139,13 @@ export function LogTab() {
         onlyProblems={filter.onlyProblems}
         slowMs={filter.slowMs}
         searchMode={searchMode}
+        searchActive={searchMode || search.state.phase !== "idle"}
+        searchHint={search.form.query ? `检索：${search.form.query}` : ""}
+        sourceNotice={sourcesQ.data && !sourcesQ.data.fromConfig
+          ? `没读到 ${sourcesQ.data.configPath}，下面的文件名是按目录猜的。换版本后建议核对一下。`
+          : null}
+        inputRef={searchInput}
+        onMode={value => { setSearchChosen(value); if (!value) search.clear(); }}
         busy={searchMode ? search.state.phase === "running" : listQ.isFetching}
         summary={summary}
         updatedAt={searchMode ? found?.updatedAt ?? null : listQ.data ? listQ.dataUpdatedAt : null}
@@ -171,13 +176,6 @@ export function LogTab() {
           onExport={() => found && exportSearchResult(found.result, found.form)}
         />
       </LogToolbar>
-
-      {sourcesQ.data && !sourcesQ.data.fromConfig && (
-        <div className="lg-note">
-          <Icon name="alert" size={16} />
-          没读到 {sourcesQ.data.configPath}，下面的文件名是按目录猜的。换版本后建议核对一下。
-        </div>
-      )}
 
       <div className="lg-body">
         <div className="lg-left">

@@ -18,12 +18,9 @@
 .wb-current-object, .wb-context-actions { display:flex; align-items:center; gap:10px; min-width:0; }
 .wb-current-object strong { font-weight:600; overflow:hidden; text-overflow:ellipsis; max-width:30ch; white-space:nowrap; }
 .wb-current-object > span, .wb-draft-state { color:hsl(var(--muted-foreground)); font-size:11px; }
-.lg-context { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; padding:9px 12px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--secondary)); }
 .ux-segment { display:inline-flex; align-items:center; background:hsl(var(--background)); border:1px solid hsl(var(--border)); border-radius:var(--r-control); padding:2px; gap:2px; }
 .ux-segment button { border:0; background:transparent; color:hsl(var(--muted-foreground)); padding:4px 10px; border-radius:3px; font:inherit; font-size:12px; cursor:pointer; }
 .ux-segment button[aria-pressed="true"] { color:hsl(var(--primary-foreground)); background:hsl(var(--primary)); }
-.lg-mode-hint, .lg-filter-summary { color:hsl(var(--muted-foreground)); font-size:12px; }
-.lg-filter-summary { padding:4px 12px 8px; overflow-wrap:anywhere; }
 .pk-actions { flex-wrap:wrap; align-items:flex-end; padding:12px; gap:12px; }
 .pk-actions .pk-action-meta { flex-wrap:wrap; }
 .pk-actions > .pk-action-meta { flex:1 1 440px; gap:9px; }
@@ -44,7 +41,5 @@
 @media (max-width:760px) {
   .wb-code-context { padding:7px 8px; gap:7px; }
   .wb-current-object, .wb-context-actions { gap:6px; }
-  .lg-context { padding:7px 8px; gap:7px; }
-  .lg-mode-hint { flex-basis:100%; }
   .meta-editor-toolbar { flex-wrap:wrap; }
 }

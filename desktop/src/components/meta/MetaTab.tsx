@@ -104,6 +104,18 @@ export function MetaTab() {
     else toast("引用文件不在当前索引中，请重新索引后再试", "info");
   };
   const entity = detail && doc ? selectedMetaEntity(detail, doc.ui.selection) : null;
+  // 状态脚并入合并工具行的胶囊：只读的模块 / 编码 / 行尾 / 当前对象放 tooltip，
+  // 主标签只留一个词。这样省掉 26px 常驻高度，信息没有丢。
+  const sync = !doc ? null : panels.editing ? { label: "编辑中", tone: "warn" as const }
+    : doc.error ? { label: "解析失败", tone: "bad" as const }
+      : doc.busy || doc.draft.busy ? { label: "处理中", tone: "busy" as const }
+        : { label: "已同步", tone: "ok" as const };
+  const syncDetail = doc ? [
+    `${doc.entry.origin} · ${doc.entry.module || "未知模块"}`,
+    doc.detail ? `${doc.detail.encoding} · ${doc.detail.eol}${doc.detail.bom ? " · BOM" : ""}` : "",
+    panels.editing ? "当前操作编辑中" : doc.draft.busy ? "正在处理草稿" : draftChanged(doc.draft) ? `${doc.draft.steps.length} 步待保存` : doc.busy ? "正在读取文件" : doc.error ? "解析失败" : "与文件同步",
+    entity?.displayName || entity?.name || doc.entry.name,
+  ].filter(Boolean).join("\n") : undefined;
   const emptyIndex = idx.data?.entries.length === 0;
   const emptyDescription = resourceDrawer ? "打开资源栏，查找或新建 BMF 组件。"
     : idx.loading ? "正在索引工作区各工程的 BMF 组件…"
@@ -132,8 +144,9 @@ export function MetaTab() {
           {emptyIndex && <Button size="sm" onClick={() => setPanels((s) => ({ ...s, new: true }))}><Icon name="filePlus" size={16} aria-hidden="true" />新建组件</Button>}
           <Button size="sm" variant={emptyIndex ? "ghost" : "default"} onClick={() => void scan(true)}><Icon name="refresh" size={16} aria-hidden="true" />重新索引</Button>
         </> : undefined} /> : <>
-        <MetaDocumentTabs documents={docs.documents} active={doc.key} locked={locked} onSelect={(item) => docs.open(item.entry)} onClose={closeDocument} />
+        <MetaDocumentTabs documents={docs.documents} active={doc.key} locked={locked} counts={severityCounts(issues)} onSelect={(item) => docs.open(item.entry)} onClose={closeDocument} />
         <div className="meta-document-tools"><MetaHead entry={doc.entry} counts={severityCounts(issues)} busy={doc.busy} editing={locked}
+          status={sync ? { label: sync.label, tone: sync.tone, detail: syncDetail } : undefined}
           onRevalidate={() => void docs.refresh(doc.entry, true)} onNew={() => setPanels((s) => ({ ...s, new: true }))}
           onIssues={() => updateState({ view: "detail", pane: "issues", mode: mode === "model" ? "linked" : doc.ui.mode })} />
         <MetaToolbar state={doc.ui} mode={mode} locked={locked} dirty={draftChanged(doc.draft)} resourceDrawer={resourceDrawer} inspectorDrawer={inspectorDrawer} resourceOpen={panels.resources} inspectorOpen={panels.inspector} focused={panels.focused}
@@ -149,8 +162,6 @@ export function MetaTab() {
             inspectorDrawer={inspectorDrawer} inspectorOpen={panels.inspector} inspectorWidth={layout.widths.inspector}
             onInspectorOpen={onInspectorOpen} onInspectorWidth={(inspector) => layout.setWidths((s) => ({ ...s, inspector }))}
             onState={updateState} onEdited={() => void refreshAfterEdit()} onOpenRefs={openRefs} onEditingChange={onEditingChange} readBusy={doc.busy || doc.draft.busy} onStage={draftActions.stage} />} />
-        <footer className="meta-document-status"><span>{doc.entry.origin} · {doc.entry.module || "未知模块"}</span><span>{doc.detail ? `${doc.detail.encoding} · ${doc.detail.eol}${doc.detail.bom ? " · BOM" : ""}` : ""}</span>
-          <span>{panels.editing ? "当前操作编辑中" : doc.draft.busy ? "正在处理草稿" : draftChanged(doc.draft) ? `${doc.draft.steps.length} 步待保存` : doc.busy ? "正在读取文件" : doc.error ? "解析失败" : "与文件同步"}</span><span className="meta-status-object">{entity?.displayName || entity?.name || doc.entry.name}</span></footer>
         <MetaDraftDialogs draft={doc.draft} reviewOpen={panels.review} closing={docs.documents.find((d) => d.key === panels.closing) ?? null} locked={!!doc.draft.busy}
           onCancelReview={() => setPanels((s) => ({ ...s, review: false, closeAfterSave: null }))} onSave={() => void draftActions.save()}
           onCancelClose={() => setPanels((s) => ({ ...s, closing: null }))}

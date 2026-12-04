@@ -75,6 +75,15 @@ afterEach(async () => {
 });
 
 describe("ProblemsView 筛选与分组", () => {
+  it("筛选、范围、新鲜度与操作收进同一条工具行", async () => {
+    await render([u({ line: 1 })]);
+    const bar = container.querySelector(".dw-problem-scopes")!;
+    expect(bar.querySelector(".wb-pfilter")).not.toBeNull();
+    expect(bar.querySelector('[aria-label="问题范围"]')).not.toBeNull();
+    expect(bar.textContent).toContain("按文件分组");
+    expect(bar.textContent).toContain("最近一次编译结果");
+    expect(container.querySelector(".wb-problems-bar")).toBeNull();
+  });
   it("范围只显示当前模块/文件，预览不跳编辑器且换工程后关闭", async () => {
     const problems = [u({ path: "D:/p/gl/src/A.java" }), u({ path: "D:/p/gl/src/B.java" }), u({ path: "D:/p/ar/src/C.java" })];
     const actions = await render(problems, { root: "D:/p", activePath: problems[0].path });

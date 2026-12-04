@@ -1,7 +1,8 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "../ui/icon";
 import { FreshnessBadge } from "../ui/FreshnessBadge";
 import { LogSourcePicker } from "./LogSourcePicker";
+import { returnFromLogs, toolReturnLabel, useToolReturn } from "../../lib/toolReturn";
 import {
   TIME_RANGES,
   type RangeKey,
@@ -9,10 +10,11 @@ import {
 } from "../../lib/ncLog";
 
 /**
- * 日志页顶部：结论覆盖面 + 过滤条 + logger 切换。
+ * 日志页顶部：模式、结论、过滤条一次收口。
  *
- * 常用来源及已选项直接展示，其余来源通过带搜索的菜单多选。
- * 「全部」是默认态，点任意 chip 就变成白名单。
+ * 模式切换原先独占一条、筛选摘要又独占一条，正文只剩两行。现在把这两条
+ * 并进工具行：摘要与来源配置告警做成带 title 的紧凑徽标，检索条收进按
+ * 「全文检索」展开的浮层（切到检索模式时自动展开）。
  */
 export function LogToolbar({
   advanced,
@@ -27,6 +29,11 @@ export function LogToolbar({
   updatedAt,
   error,
   searchMode = false,
+  searchActive = false,
+  searchHint = "",
+  sourceNotice = null,
+  inputRef,
+  onMode,
   onToggleLogger,
   onClearLoggers,
   onRange,
@@ -49,24 +56,57 @@ export function LogToolbar({
   updatedAt: number | null;
   error: boolean;
   searchMode?: boolean;
+  /** 检索已提交过：即使退回归因模式也保持检索条可见。 */
+  searchActive?: boolean;
+  searchHint?: string;
+  sourceNotice?: string | null;
+  inputRef?: RefObject<HTMLInputElement>;
+  onMode: (search: boolean) => void;
   onToggleLogger: (name: string) => void;
   onClearLoggers: () => void;
   onRange: (range: RangeKey) => void;
   onOnlyProblems: (value: boolean) => void;
   onSlowMs: (ms: number) => void;
   onRefresh: () => void;
-  /** 检索条等：放在同一个头部容器里，才不会多出一条多余的边框。 */
+  /** 检索条：放进浮层，不常驻占一行。 */
   children?: ReactNode;
   onClose?: () => void;
 }) {
   const groups = sources?.loggers ?? [];
   const advancedId = useId();
+  const searchId = useId();
+  const [searchOpen, setSearchOpen] = useState(searchActive);
+  const flow = useToolReturn();
+  const rangeLabel = TIME_RANGES.find(r => r.key === range)?.label ?? "";
   const filterHint = [loggers.length ? `${loggers.length} 个来源` : "", !onlyProblems ? "含普通记录" : "", slowMs !== 1000 ? `慢 SQL ≥ ${slowMs}ms` : ""].filter(Boolean).join(" · ");
+  const scopeText = searchMode
+    ? `检索范围：${rangeLabel} · ${loggers.length ? loggers.join("、") : "全部来源"}`
+    : `当前筛选：${rangeLabel} · ${loggers.length ? loggers.join("、") : "全部来源"} · ${onlyProblems ? "仅问题与慢 SQL" : "包含普通记录"} · 慢 SQL ≥ ${slowMs}ms`;
+  const shortScope = searchMode
+    ? "按原文匹配"
+    : `${rangeLabel} · ${loggers.length ? `${loggers.length} 个来源` : "全部来源"}${onlyProblems ? " · 仅问题" : ""}`;
+
+  useEffect(() => {
+    // 退出检索态（清空或切回「问题归因」）时一并收起，不留一个空检索条常驻。
+    setSearchOpen(searchActive);
+    if (!searchActive) return;
+    const timer = window.setTimeout(() => inputRef?.current?.focus?.(), 0);
+    return () => window.clearTimeout(timer);
+  }, [searchActive, inputRef]);
+
   return (
     <div className="lg-head-wrap">
       <div className="lg-head">
+        <button type="button" className="lg-icon-btn" title={`返回${toolReturnLabel(flow.logs)}`} aria-label={`返回${toolReturnLabel(flow.logs)}`} onClick={returnFromLogs}>
+          <Icon name="arrowLeft" size={16} />
+        </button>
+        <div className="ux-segment lg-mode" role="group" aria-label="日志排查方式">
+          <button type="button" aria-pressed={!searchMode} title="按问题规则与慢 SQL 阈值归因 · 可追踪同一 callid" onClick={() => onMode(false)}>问题归因</button>
+          <button type="button" aria-pressed={searchMode} title="按原文匹配 · 时间与来源有效 · 不受“仅问题”限制" onClick={() => onMode(true)}>全文检索</button>
+        </div>
         <h1>日志排查</h1>
-        <span className="lg-sub" title={summary}>{summary}</span>
+        <span className="lg-filter-chip" title={scopeText}>{shortScope}</span>
+        <span className="lg-sub" title={`${summary}\n${scopeText}`}>{summary}</span>
         <FreshnessBadge
           state={busy ? "loading" : error ? "error" : "live"}
           at={updatedAt}
@@ -74,6 +114,12 @@ export function LogToolbar({
           staleAfterMs={120_000}
           onRefresh={onRefresh}
         />
+        {sourceNotice && (
+          <button type="button" className="lg-note" title={sourceNotice} aria-label="日志来源配置提示">
+            <Icon name="alert" size={16} />
+            <span className="lg-sr-only">{sourceNotice}</span>
+          </button>
+        )}
         <span className="lg-sp" />
         <label className="lg-field">
           <span>时间</span>
@@ -89,6 +135,11 @@ export function LogToolbar({
           onClick={onToggleAdvanced} title={filterHint || "来源、慢 SQL 阈值与原始记录"}>
           <Icon name="filter" size={16} aria-hidden="true" />高级筛选{filterHint && <span> · 已设置</span>}<Icon name="chevronDown" size={16} />
         </button>
+        <button type="button" className="lg-btn lg-search-toggle" aria-expanded={searchOpen} aria-controls={searchId}
+          aria-label="展开或收起检索条件" title={searchHint || "展开检索条件"}
+          onClick={() => setSearchOpen((value) => !value)}>
+          <Icon name="search" size={16} />
+        </button>
         <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
           <Icon name="refresh" size={16} className={busy ? "lg-spin" : undefined} />
           {searchMode ? "重新检索" : "刷新"}
@@ -96,9 +147,8 @@ export function LogToolbar({
         {onClose && <button type="button" className="lg-btn" aria-label="关闭日志排查" title="关闭日志排查" onClick={onClose}><Icon name="close" size={16}/></button>}
       </div>
 
-      <div className="lg-filter-summary" role="status">
-        {searchMode ? "检索范围" : "当前筛选"}：{TIME_RANGES.find(r => r.key === range)?.label} · {loggers.length ? loggers.join("、") : "全部来源"}
-        {!searchMode && <> · {onlyProblems ? "仅问题与慢 SQL" : "包含普通记录"} · 慢 SQL ≥ {slowMs}ms</>}
+      <div id={searchId} className="lg-search-pop" hidden={!searchOpen}>
+        {children}
       </div>
 
       <div id={advancedId} hidden={!advanced}>
@@ -126,8 +176,6 @@ export function LogToolbar({
 
       <LogSourcePicker groups={groups} loggers={loggers} onToggle={onToggleLogger} onClear={onClearLoggers} />
       </div>
-
-      {children}
     </div>
   );
 }

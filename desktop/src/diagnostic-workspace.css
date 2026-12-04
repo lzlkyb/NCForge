@@ -7,10 +7,16 @@
 .dw-problem-cause svg { flex:none; margin-top:2px; }
 .dw-problem-row[data-selected] { background:hsl(var(--accent)); }
 .dw-preview-button { margin-inline:3px; flex:none; }
-.dw-problem-scopes { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 10px; border-bottom:1px solid hsl(var(--border)); font-size:12px; }
+/* 单一工具行：严重度 / 范围 / 路径过滤 / 新鲜度 / 分组 / 复制。
+   它在滚动容器 `.wb-panel-body` 之外，天然常驻，无需 sticky。 */
+.dw-problem-scopes { display:flex; align-items:center; flex:none; flex-wrap:wrap; gap:6px; padding:4px 10px; border-bottom:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:12px; }
+.dw-problem-scopes label { display:inline-flex; align-items:center; gap:5px; color:hsl(var(--muted-foreground)); white-space:nowrap; }
 .dw-problem-scopes select { min-height:28px; padding:3px 6px; border:1px solid hsl(var(--border)); border-radius:var(--r-control); color:hsl(var(--foreground)); background:hsl(var(--card)); }
-.dw-problem-freshness { color:hsl(var(--muted-foreground)); min-width:0; flex:1; }
-.dw-problem-stale { color:hsl(var(--warning-ink)); }
+.dw-problem-path { display:inline-flex; align-items:center; gap:5px; min-width:0; max-width:min(320px,32vw); padding:2px 6px; border-radius:var(--r-control); background:hsl(var(--secondary)); color:hsl(var(--muted-foreground)); }
+.dw-problem-path b { color:hsl(var(--foreground)); font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dw-problem-sp { flex:1; min-width:0; }
+.dw-problem-freshness { color:hsl(var(--muted-foreground)); min-width:0; flex:0 1 auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dw-problem-stale { color:hsl(var(--warning-ink)); white-space:nowrap; }
 .dw-source-preview { flex:none; max-height:230px; overflow:auto; border-top:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:12px; }
 .dw-source-preview header { display:flex; position:sticky; top:0; align-items:center; flex-wrap:wrap; gap:7px; min-height:34px; padding:5px 10px; background:hsl(var(--card)); border-bottom:1px solid hsl(var(--border)); }
 .dw-source-preview header strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

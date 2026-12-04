@@ -10,14 +10,24 @@ import { TransactionMenu, TxBar, useDbTransaction } from "./TxBar";
 import { DbContextBar } from "./DbContextBar";
 import { setSqlFormatPrefs, useSqlFormatPrefs, type SqlLayout } from "../../lib/sqlFormatPrefs";
 import { toast } from "../ui/toast";
-import type { SqlExecutionScope, SqlFormatScope, SqlRunMode } from "./SqlEditor";
+import type { SqlExecutionScope, SqlFormatScope, SqlRunMode, RunStmt } from "./SqlEditor";
+import { statementBrief, statementTitle } from "../../lib/sqlStatementTitle";
 import type { SqlConsoleFocus } from "../../hooks/useSqlConsoleSplit";
 
+/** 下拉大纲一次最多列这么多条；再多翻找不如回编辑器搜索。 */
+const MAX_OUTLINE_ITEMS = 80;
+
 /** 连接上下文与执行工具条共用事务切换锁，切换模式时不能换库。 */
-export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, onFormat, onExport, onValueSearch, onScriptReplay, onScriptSettings, historyOpen, onHistory, snipsOpen, onSnips, memoryOpen, onMemory, sessionsOpen, onSessions, focusMode = "split", onFocusChange }: {
+export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarget, outline, onOutlinePick, onRun, onStop, onExplain, onFormat, onExport, onValueSearch, onScriptReplay, onScriptSettings, historyOpen, onHistory, snipsOpen, onSnips, memoryOpen, onMemory, sessionsOpen, onSessions, focusMode = "split", onFocusChange }: {
   tab: SqlTab;
   scope: SqlExecutionScope | null;
   scriptCount?: number;
+  /** 复查目标收进工具条胶囊；目标与当前连接/schema 不符时高亮。 */
+  reviewTarget?: { label: string; mismatch: boolean };
+  onReviewTarget?: () => void;
+  /** 多语句大纲收进下拉，不再单独占一条 26px 横条。 */
+  outline?: RunStmt[];
+  onOutlinePick?: (line: number) => void;
   focusMode?: SqlConsoleFocus;
   onFocusChange?: (mode: SqlConsoleFocus) => void;
   onRun: (mode: SqlRunMode, collectStats?: boolean) => void;
@@ -108,6 +118,15 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
       { label: "还原布局", icon: "restore" as const, disabled: focusMode === "split", onSelect: () => onFocusChange("split") },
     ] : []),
   ];
+  const outlineItems: ContextMenuItem[] = (outline ?? []).slice(0, MAX_OUTLINE_ITEMS).map((stmt, index) => ({
+    label: `${index + 1}. ${(statementTitle(stmt.text) ?? statementBrief(stmt.text)) || "（空语句）"}`,
+    hint: `第 ${stmt.startLine} 行`,
+    onSelect: () => onOutlinePick?.(stmt.startLine),
+  }));
+  if (outline && outline.length > MAX_OUTLINE_ITEMS) outlineItems.push({
+    label: `还有 ${outline.length - MAX_OUTLINE_ITEMS} 条 · 到编辑器里查找`,
+    disabled: true, onSelect: () => {},
+  });
   const formatItems: ContextMenuItem[] = [
     { label: currentScope?.selected ? "格式化选中 SQL" : "格式化整个编辑器", icon: "sqlFormat", onSelect: () => onFormat("auto") },
     { label: "仅格式化当前语句", icon: "code", onSelect: () => onFormat("current") },
@@ -151,6 +170,14 @@ export function SqlToolbar({ tab, scope, scriptCount, onRun, onStop, onExplain, 
           aria-haspopup="menu" data-on={historyOpen || snipsOpen || memoryOpen || sessionsOpen || undefined}
           onClick={event => popup(event.currentTarget, moreItems)}><Icon name="more" size={16} /></button>
       </div>
+      {(reviewTarget || outline) && <div className="dbx-inline-chips">
+        {reviewTarget && <button type="button" className="dbx-inline-chip" data-tone={reviewTarget.mismatch ? "warn" : undefined}
+          title={reviewTarget.mismatch ? `复查目标与当前连接不匹配：${reviewTarget.label} · 点击核对` : `复查目标：${reviewTarget.label} · 点击更换`}
+          onClick={() => onReviewTarget?.()}><Icon name="querySource" size={16} />复查目标 · {reviewTarget.label}</button>}
+        {outline && <button type="button" className="dbx-inline-chip" aria-haspopup="menu"
+          title={`${outline.length} 条语句 · 点开跳到某条语句首行`} onClick={event => popup(event.currentTarget, outlineItems)}>
+          <Icon name="panel" size={16} />{outline.length} 条语句<Icon name="chevronDown" size={16} /></button>}
+      </div>}
       <DbContextBar compact connId={tab.connId} independent={!!tab.slot} transactionMode={transaction.mode}
         sessionControl={<TransactionMenu key={tab.id} compact transaction={transaction} />}
         connectionControl={<ConnPicker connId={tab.connId} compact disabled={!!transaction.active || running} onPick={id => void switchConn(tab.id, id)} />} />

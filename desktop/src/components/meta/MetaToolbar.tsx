@@ -6,7 +6,9 @@ import type { MetaView } from "./MetaViewPanel";
 const MODES: [MetaMode, string][] = [["linked", "联动"], ["model", "模型"], ["fields", "字段"]];
 const GENERATE = { key: "generate", label: "生成中心", hint: "DDL / VO", icon: "code" } as const;
 const EXCEL = { key: "excel", label: "导入导出", hint: "Excel", icon: "file" } as const;
-const TASKS = [{ key: "detail", label: "编辑", icon: "edit" }, GENERATE, EXCEL] as const;
+// 低频任务（生成 / 导入导出 / 发布）只在「工具」菜单里出现一次：
+// 合并后的工具行需要给标题、严重度和校验留位置，不再重复摆两排按钮。
+const TASKS = [{ key: "detail", label: "编辑", icon: "edit" }] as const;
 const TOOLS: { key: MetaView; label: string; hint: string; icon: IconName }[] = [
   { key: "compare", label: "对比", hint: "字段差异", icon: "copy" },
   { key: "history", label: "历史", hint: "SVN", icon: "clock" },

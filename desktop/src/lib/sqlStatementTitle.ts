@@ -62,6 +62,19 @@ function firstLine(text: string, block: boolean): string {
 }
 
 /**
+ * 没有注释标题时的短名：去掉前导注释、压掉换行与多余空白，取前 N 个字。
+ * 工具条的下拉大纲用它当菜单项文字——十条 `select count(*)` 得靠正文认出来。
+ */
+export function statementBrief(sql: string, max = 18): string {
+  const body = sql
+    .replace(/^\s*(?:--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/\s*)*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = [...body];
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : body;
+}
+
+/**
  * 语句的显示标题；没有可用的紧贴注释返回 null（调用方保留原来的「查询 N」）。
  *
  * `max` 是字符数上限，超出用省略号收尾。按码点截断，不会把代理对切坏。

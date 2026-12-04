@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="current" data-theme="light" data-page="meta" data-draft="1" data-review="1" data-outline="1" data-outcome="1" data-error="1" data-focus="1" data-locate="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元数据页 / SQL 控制台 / SVN 审查页 · 布局收口设计稿</title>
+<style>
+/* ── 语义令牌：照 desktop/src/index.css 的真实值抄写，明暗各一套 ── */
+:root{
+  --surface-0:168 23% 97%; --surface-1:169 24% 92%; --surface-2:0 0% 100%; --surface-3:170 16% 94.7%; --surface-4:0 0% 100%;
+  --background:var(--surface-0); --chrome:var(--surface-1); --card:var(--surface-2); --muted:var(--surface-3);
+  --foreground:211.76 17.17% 19.41%; --muted-foreground:202 14% 38%;
+  --primary:174.15 53.25% 30.2%; --primary-foreground:0 0% 100%; --primary-solid:174.15 53.25% 30.2%;
+  --secondary:195 13.33% 94.12%; --accent:162 27.78% 92.94%; --accent-foreground:172.39 51.82% 26.86%;
+  --selection-bg:160 28% 91%; --selection-fg:164 39% 24%;
+  --destructive:0 84% 60%; --destructive-ink:0 72% 40%; --success:142 71% 45%; --success-ink:142 71% 28%;
+  --warning:25 95% 53%; --warning-ink:27 90% 35%; --border:175 15% 86%; --border-subtle:172 14% 92%; --ring:var(--primary);
+  --r-control:6px; --h-control:30px; --h-toolbar:36px; --h-icon:28px;
+  --font-mono:"Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  --shadow:0 1px 3px rgb(0 0 0 / .08); --edge-light:inset 0 1px 0 rgb(255 255 255 / 0);
+}
+html[data-theme="dark"]{
+  --surface-0:214 32% 10.6%; --surface-1:214 30% 12.4%; --surface-2:214 27% 14.6%; --surface-3:214 24% 17%; --surface-4:214 21% 19.6%;
+  --foreground:214 18% 91%; --muted-foreground:214 12% 70%;
+  --primary:170 40% 62%; --primary-foreground:214 30% 12%; --primary-solid:168 48% 33%;
+  --secondary:214 24% 17.5%; --accent:173 22% 19.5%; --accent-foreground:168 34% 70%;
+  --selection-bg:160 21% 23%; --selection-fg:158 31% 82%;
+  --destructive:0 72% 71%; --destructive-ink:0 72% 76%; --success:142 69% 58%; --success-ink:142 69% 65%;
+  --warning:27 96% 61%; --warning-ink:27 96% 68%; --border:215 15% 23%; --border-subtle:215 12% 16.5%;
+  --shadow:0 8px 24px rgb(0 0 0 / .35); --edge-light:inset 0 1px 0 rgb(255 255 255 / .045);
+}
+*{box-sizing:border-box}
+body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font:12.5px/1.45 "Segoe UI","Microsoft YaHei",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+svg.ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--font-mono)}
+.muted{color:hsl(var(--muted-foreground))}
+
+/* ── 稿子外壳 ── */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid hsl(var(--border));background:hsl(var(--surface-1));box-shadow:var(--edge-light)}
+.title{font-size:13px;font-weight:650;white-space:nowrap}
+.seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--surface-0))}
+.seg button{padding:4px 10px;border-radius:4px;font-size:12px;color:hsl(var(--muted-foreground));white-space:nowrap}
+.seg button[aria-pressed="true"]{background:hsl(var(--primary));color:hsl(var(--primary-foreground));font-weight:600}
+.tbtn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--card));font-size:12px;white-space:nowrap}
+.tbtn:hover{background:hsl(var(--accent))}
+.conds{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:hsl(var(--muted-foreground))}
+.conds label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.spacer{flex:1;min-width:0}
+main{display:flex;gap:16px;align-items:flex-start;padding:16px}
+.stage{min-width:0;flex:1}
+.window{width:1180px;max-width:100%;height:640px;display:flex;flex-direction:column;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--card));box-shadow:var(--shadow),var(--edge-light);overflow:hidden}
+.win-head{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;background:hsl(var(--surface-1));border-bottom:1px solid hsl(var(--border));font-size:11.5px;color:hsl(var(--muted-foreground));flex:none}
+.win-dots{display:inline-flex;gap:5px;margin-right:6px}
+.win-dots i{width:8px;height:8px;border-radius:50%;background:hsl(var(--border));display:block}
+.workspace{flex:1;min-height:0;display:flex}
+.sidebar{width:196px;flex:none;border-right:1px solid hsl(var(--border));background:hsl(var(--surface-0));font-size:11.5px;overflow:hidden}
+.sidebar h3{margin:0;padding:9px 10px;border-bottom:1px solid hsl(var(--border-subtle));font-size:11.5px;font-weight:600}
+.sidebar div{padding:6px 10px;border-bottom:1px solid hsl(var(--border-subtle));color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar div.on{background:hsl(var(--accent));color:hsl(var(--accent-foreground));font-weight:600}
+.maincol{flex:1;min-width:0;display:flex;flex-direction:column}
+.doc-body{flex:1;min-height:0;overflow:hidden;padding:12px 16px;background:hsl(var(--card));position:relative}
+.readout{width:250px;flex:none;position:sticky;top:76px;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--card));box-shadow:var(--shadow),var(--edge-light);overflow:hidden}
+.readout h3{margin:0;padding:9px 12px;border-bottom:1px solid hsl(var(--border));font-size:12px}
+.readout .rbody{padding:10px 12px;font-size:11.5px}
+.readout table{width:100%;border-collapse:collapse}
+.readout td{padding:5px 0;border-bottom:1px solid hsl(var(--border-subtle))}
+.readout td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.gain{color:hsl(var(--success-ink))}
+.note{line-height:1.6;color:hsl(var(--muted-foreground))}
+.note b{font-weight:600;color:hsl(var(--foreground))}
+
+/* ── 通用行 ── */
+.row{display:flex;align-items:center;gap:8px;min-width:0;padding:0 10px;min-height:34px;border-bottom:1px solid hsl(var(--border));background:hsl(var(--card));flex:none}
+.row.chrome{background:hsl(var(--chrome))}
+.row.cmd{background:hsl(var(--surface-1));box-shadow:var(--edge-light);min-height:var(--h-toolbar)}
+.stack-label{font-size:10px;color:hsl(var(--muted-foreground));border:1px dashed hsl(var(--border));border-radius:3px;padding:0 4px;margin-right:2px}
+.sp{flex:1;min-width:0}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:1px solid hsl(var(--border));border-radius:11px;background:hsl(var(--card));font-size:11px;white-space:nowrap}
+.pill[data-tone="warn"]{border-color:hsl(var(--warning) / .45);background:hsl(var(--warning) / .12);color:hsl(var(--warning-ink))}
+.pill[data-tone="ok"]{border-color:hsl(var(--success) / .45);background:hsl(var(--success) / .12);color:hsl(var(--success-ink))}
+.pill[data-tone="bad"]{border-color:hsl(var(--destructive) / .45);background:hsl(var(--destructive) / .12);color:hsl(var(--destructive-ink))}
+.btn{display:inline-flex;align-items:center;gap:5px;height:var(--h-control);padding:0 9px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--card));font-size:11.5px;white-space:nowrap}
+.btn:hover{background:hsl(var(--accent))}
+.btn.pri{background:hsl(var(--primary-solid));border-color:transparent;color:#fff;font-weight:600}
+.btn.sm{height:26px;padding:0 8px}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;height:28px;width:28px;border-radius:var(--r-control);color:hsl(var(--muted-foreground))}
+.icon-btn:hover{background:hsl(var(--accent))}
+.sev{display:inline-flex;gap:8px;font-size:11px}
+.sev .e{color:hsl(var(--destructive-ink))}.sev .w{color:hsl(var(--warning-ink))}.sev .i{color:hsl(var(--muted-foreground))}
+.pop{position:absolute;z-index:30;top:calc(100% + 4px);right:8px;min-width:190px;padding:5px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--surface-4));box-shadow:0 10px 28px rgb(0 0 0 / .2);display:none}
+.pop.open{display:block}
+.pop button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:4px;text-align:left;font-size:11.5px}
+.pop button:hover{background:hsl(var(--accent))}
+.anchor{position:relative}
+.note-line{padding:5px 12px;font-size:11px;color:hsl(var(--muted-foreground));background:hsl(var(--warning) / .09);border-bottom:1px solid hsl(var(--border));flex:none}
+
+/* ── 元数据页 ── */
+.meta-tabs{display:flex;align-items:stretch;height:33px;flex:none;background:hsl(var(--chrome));border-bottom:1px solid hsl(var(--border));overflow:hidden}
+.meta-tabs button{display:flex;align-items:center;gap:6px;padding:0 12px;border-right:1px solid hsl(var(--border));font-size:11.5px;white-space:nowrap;color:hsl(var(--muted-foreground))}
+.meta-tabs button[aria-selected="true"]{background:hsl(var(--card));color:hsl(var(--foreground));font-weight:600;box-shadow:inset 0 2px 0 hsl(var(--primary))}
+.tab-n{font-size:10px;color:hsl(var(--muted-foreground))}
+.meta-head{justify-content:space-between;padding:7px 12px;background:hsl(var(--chrome))}
+.meta-head h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta-mode{display:flex;gap:2px;padding:2px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--chrome));flex:none}
+.meta-mode button{padding:3px 12px;border-radius:4px;font-size:11.5px;color:hsl(var(--muted-foreground))}
+.meta-mode button[aria-pressed="true"]{background:hsl(var(--selection-bg,var(--accent)));color:hsl(var(--accent-foreground));font-weight:600}
+.meta-tools{gap:12px}
+.meta-tools .meta-link{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;border:1px solid hsl(var(--border));border-radius:var(--r-control);font-size:11.5px;white-space:nowrap}
+.meta-tools .meta-link.plain{border-color:transparent}
+.draft-bar{min-height:32px;padding:5px 12px;background:hsl(var(--chrome));border-bottom:1px solid hsl(var(--border));font-size:11px;gap:10px;flex:none}
+.status-foot{display:flex;gap:16px;align-items:center;min-height:26px;padding:0 12px;border-top:1px solid hsl(var(--border));background:hsl(var(--chrome));font-size:11px;color:hsl(var(--muted-foreground));flex:none}
+.meta-unified{min-height:40px;gap:10px;padding:4px 10px;background:hsl(var(--card));box-shadow:var(--edge-light)}
+.meta-unified h2{font-size:13px;font-weight:600;margin:0;white-space:nowrap}
+.draft-chip{min-height:30px;padding:3px 10px;background:hsl(var(--chrome));border-bottom:1px solid hsl(var(--border));font-size:11px;gap:8px;flex:none}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;max-width:760px}
+.field{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:8px;font-size:11.5px}
+.field label{color:hsl(var(--muted-foreground))}
+.field input,.field select{height:26px;border:1px solid hsl(var(--border));border-radius:4px;background:hsl(var(--card));padding:0 7px;font:inherit;color:inherit;min-width:0}
+.section-title{font-size:11px;font-weight:600;color:hsl(var(--muted-foreground));margin:14px 0 8px;letter-spacing:.03em}
+
+/* ── SQL 页 ── */
+.dbx-bar{gap:8px;padding:4px 10px;background:hsl(var(--surface-1));box-shadow:var(--edge-light);min-height:var(--h-toolbar)}
+.dbx-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:var(--h-control);padding:0 6px;border-radius:var(--r-control);font-size:11.5px;white-space:nowrap}
+.dbx-btn.ghost{border-color:transparent;color:hsl(var(--muted-foreground))}
+.dbx-btn.pri{background:hsl(var(--primary-solid));border-color:transparent;color:#fff;font-weight:600}
+.dbx-run{display:flex;align-items:center;gap:0}
+.dbx-run .dbx-btn.pri:first-child{border-radius:var(--r-control) 0 0 var(--r-control);min-width:62px}
+.dbx-run .dbx-btn.pri:last-child{width:28px;padding:0;border-left:1px solid rgb(255 255 255 / .25);border-radius:0 var(--r-control) var(--r-control) 0}
+.conn{display:inline-flex;align-items:center;gap:6px;max-width:210px;padding:0 8px;border-left:1px solid hsl(var(--border))}
+.conn b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.review-target{gap:8px;min-height:30px;padding:0 12px;background:hsl(var(--card));font-size:11.5px}
+.review-target.mismatch{color:hsl(var(--warning-ink));background:hsl(var(--warning) / .1)}
+.outline{gap:3px;height:26px;padding:0 8px;background:hsl(var(--card));border-bottom:1px solid hsl(var(--border));font-size:11px;overflow:hidden;flex:none}
+.outline button{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:4px;color:hsl(var(--muted-foreground));white-space:nowrap}
+.outline button:hover{background:hsl(var(--accent))}
+.outline .n{font-family:var(--font-mono);font-size:10px;opacity:.7}
+.sql-editor{font:12px/1.7 var(--font-mono);padding:12px 0}
+.sql-line{display:grid;grid-template-columns:46px 1fr;padding:0 12px;white-space:pre}
+.sql-line span:first-child{text-align:right;color:hsl(var(--muted-foreground));opacity:.65;padding-right:10px}
+.sql-line.hl{background:hsl(var(--accent))}
+.sql-kw{color:hsl(var(--primary));font-weight:600}
+.result-foot{display:flex;align-items:center;gap:10px;min-height:30px;padding:0 12px;border-top:1px solid hsl(var(--border));background:hsl(var(--surface-1));font-size:11px;color:hsl(var(--muted-foreground));flex:none}
+.dbx-chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid hsl(var(--border));border-radius:var(--r-control);background:hsl(var(--card));font-size:11px;white-space:nowrap;color:hsl(var(--muted-foreground))}
+.dbx-chip[data-tone="warn"]{border-color:hsl(var(--warning) / .5);color:hsl(var(--warning-ink));background:hsl(var(--warning) / .1)}
+.dbx-chip[data-on]{border-color:hsl(var(--primary));color:hsl(var(--foreground))}
+
+/* ── SVN 页 ── */
+.vc-focus{min-height:29px;padding:0 10px;justify-content:space-between;background:hsl(var(--surface-1));font-size:11.5px;flex:none}
+.vc-files{display:flex;gap:5px;overflow:hidden}
+.vc-files span{padding:2px 7px;border-radius:10px;background:hsl(var(--surface-2));border:1px solid hsl(var(--border));white-space:nowrap}
+.vc-files span.on{background:hsl(var(--accent));color:hsl(var(--accent-foreground));font-weight:600}
+.task-feedback{padding:6px 12px;min-height:34px;gap:10px;border-bottom:1px solid hsl(var(--border));font-size:11.5px;flex:none}
+.progress{width:150px;height:6px;border-radius:3px;background:hsl(var(--border));overflow:hidden;flex:none}
+.progress i{display:block;height:100%;width:64%;background:hsl(var(--primary))}
+.vc-alert{margin:6px 10px;padding:7px 9px;border-radius:var(--r-control);background:hsl(var(--warning) / .1);color:hsl(var(--warning-ink));font-size:11.5px;display:flex;align-items:center;gap:8px;flex:none}
+.vc-alert.bad{background:hsl(var(--destructive) / .1);color:hsl(var(--destructive-ink))}
+.vc-outcome{min-height:34px;padding:6px 12px;gap:8px;border-bottom:1px solid hsl(var(--border));font-size:11.5px;flex:none}
+.vc-outcome b{font-weight:600}
+.vc-unified{min-height:36px;padding:4px 10px;gap:8px;background:hsl(var(--surface-1));box-shadow:var(--edge-light);flex:none}
+.vc-unified .pill{height:26px}
+.diff{font:11.5px/1.65 var(--font-mono);padding:10px 0}
+.diff div{display:grid;grid-template-columns:24px 24px 1fr;padding:0 12px;white-space:pre}
+.diff .add{background:hsl(var(--success) / .1);color:hsl(var(--success-ink))}
+.diff .del{background:hsl(var(--destructive) / .09);color:hsl(var(--destructive-ink))}
+.diff .ctx{color:hsl(var(--muted-foreground))}
+
+/* ── 模式与条件开关 ── */
+html[data-mode="current"] .proposed-only,
+html[data-mode="proposed"] .current-only{display:none!important}
+html:not([data-draft="1"]) .cond-draft,
+html:not([data-review="1"]) .cond-review,
+html:not([data-outline="1"]) .cond-outline,
+html:not([data-outcome="1"]) .cond-outcome,
+html:not([data-error="1"]) .cond-error,
+html:not([data-focus="1"]) .cond-focus,
+html:not([data-locate="1"]) .cond-locate{display:none!important}
+html[data-page="meta"] .page:not(#page-meta),
+html[data-page="sql"] .page:not(#page-sql),
+html[data-page="svn"] .page:not(#page-svn){display:none!important}
+.page{display:flex;flex-direction:column;flex:1;min-height:0}
+@media (max-width:1180px){.readout{display:none}main{padding:10px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3v.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM9 5v14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+</svg>
+
+<header class="topbar">
+  <span class="title">剩余三处 · 布局收口设计稿</span>
+  <div class="seg" role="group" aria-label="选择页面">
+    <button type="button" data-page-btn="meta" aria-pressed="true">元数据页</button>
+    <button type="button" data-page-btn="sql" aria-pressed="false">SQL 控制台</button>
+    <button type="button" data-page-btn="svn" aria-pressed="false">SVN 审查页</button>
+  </div>
+  <div class="seg" role="group" aria-label="对比方案">
+    <button type="button" data-mode-btn="current" aria-pressed="true">现状</button>
+    <button type="button" data-mode-btn="proposed" aria-pressed="false">方案</button>
+  </div>
+  <button type="button" class="tbtn" id="themeBtn">切换暗色</button>
+  <label class="tbtn" title="改变窗口宽度，观察窄窗换行">窗口宽 <input id="width" type="range" min="900" max="1400" value="1180" style="width:110px"></label>
+  <div class="conds" id="conds">
+    <label><input type="checkbox" data-cond="draft" checked>草稿行</label>
+    <label><input type="checkbox" data-cond="review" checked>复查目标</label>
+    <label><input type="checkbox" data-cond="outline" checked>语句大纲</label>
+    <label><input type="checkbox" data-cond="outcome" checked>提交回执</label>
+    <label><input type="checkbox" data-cond="error" checked>错误提示</label>
+    <label><input type="checkbox" data-cond="focus" checked>专注条</label>
+    <label><input type="checkbox" data-cond="locate" checked>定位提示</label>
+  </div>
+</header>
+
+<main>
+  <div class="stage">
+    <div class="window" id="win">
+      <div class="win-head"><span class="win-dots"><i></i><i></i><i></i></span><span id="winTitle">元数据页 · 组件编辑</span><span class="sp"></span><span>NCForge · 一比一 DOM/CSS 复刻</span></div>
+      <div class="workspace">
+        <aside class="sidebar">
+          <h3 id="sideTitle">元数据资源</h3>
+          <div class="on">客户档案 · cust_arch.bmf</div>
+          <div>销售订单 · so_order.bmf</div>
+          <div>库存台账 · stock_ledger.bmf</div>
+          <div>bi_conf_cache.bmf</div>
+          <div>公共组件 / common</div>
+        </aside>
+
+        <!-- ── 元数据页 ── -->
+        <section class="page" id="page-meta">
+          <div class="meta-tabs current-only" data-stack>
+            <button type="button" aria-selected="true">cust_arch.bmf <span class="tab-n">3</span></button>
+            <button type="button" aria-selected="false">so_order.bmf</button>
+            <button type="button" aria-selected="false">bi_conf_cache.bmf</button>
+          </div>
+          <div class="row meta-head current-only" data-stack>
+            <span class="stack-label">2</span>
+            <h2 class="ell">客户档案</h2><span class="muted mono">cust_arch.bmf</span>
+            <span class="sp"></span>
+            <span class="sev"><span class="e">2 错误</span><span class="w">3 警告</span><span class="i">1 提示</span></span>
+            <button type="button" class="btn sm"><svg class="ic"><use href="#i-shield"/></svg>校验</button>
+            <button type="button" class="icon-btn"><svg class="ic"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="row meta-tools current-only" data-stack>
+            <span class="stack-label">3</span>
+            <div class="meta-mode" role="group"><button type="button" aria-pressed="true">联动</button><button type="button" aria-pressed="false">模型</button><button type="button" aria-pressed="false">字段</button></div>
+            <span class="sp"></span>
+            <button type="button" class="meta-link plain"><svg class="ic"><use href="#i-edit"/></svg>编辑</button>
+            <button type="button" class="meta-link"><svg class="ic"><use href="#i-file"/></svg>新建组件</button>
+            <button type="button" class="icon-btn"><svg class="ic"><use href="#i-expand"/></svg></button>
+            <div class="anchor">
+              <button type="button" class="meta-link" data-pop="metaTools">工具<svg class="ic"><use href="#i-down"/></svg></button>
+              <div class="pop" id="metaTools"><button type="button">对比 · 字段差异</button><button type="button">历史 · SVN</button><button type="button">生成中心 · DDL / VO</button><button type="button">导入导出 · Excel</button><button type="button">发布 POC</button></div>
+            </div>
+            <button type="button" class="meta-link">属性</button>
+          </div>
+          <div class="row draft-bar current-only cond-draft" data-stack>
+            <span class="stack-label">4</span><svg class="ic"><use href="#i-edit"/></svg><b>3 步待保存</b>
+            <button type="button" class="btn sm">撤销</button><button type="button" class="btn sm">重做</button><button type="button" class="btn sm">放弃草稿</button>
+            <span class="sp"></span><button type="button" class="btn sm pri">预览保存</button>
+          </div>
+
+          <div class="meta-tabs proposed-only" data-stack>
+            <button type="button" aria-selected="true">客户档案 <span class="muted">cust_arch.bmf</span><span class="tab-n">3</span><span class="sev" style="margin-left:6px"><span class="e">2 错</span><span class="w">3 警</span></span></button>
+            <button type="button" aria-selected="false">销售订单 <span class="muted">so_order.bmf</span></button>
+            <button type="button" aria-selected="false">bi_conf_cache <span class="muted">.bmf</span></button>
+          </div>
+          <div class="row meta-unified proposed-only" data-stack>
+            <span class="stack-label">合并</span>
+            <h2 class="ell">客户档案</h2>
+            <span class="sev"><span class="e">2 错误</span><span class="w">3 警告</span></span>
+            <div class="meta-mode" role="group"><button type="button" aria-pressed="true">联动</button><button type="button" aria-pressed="false">模型</button><button type="button" aria-pressed="false">字段</button></div>
+            <span class="sp"></span>
+            <button type="button" class="btn sm">编辑</button>
+            <button type="button" class="btn sm" title="收起资源栏和属性栏">专注</button>
+            <div class="anchor">
+              <button type="button" class="btn sm" data-pop="metaTools2">工具<svg class="ic"><use href="#i-down"/></svg></button>
+              <div class="pop" id="metaTools2"><button type="button">对比 · 字段差异</button><button type="button">历史 · SVN</button><button type="button">生成中心 · DDL / VO</button><button type="button">导入导出 · Excel</button><button type="button">发布 POC</button><button type="button">校验组件</button></div>
+            </div>
+            <button type="button" class="icon-btn" title="校验"><svg class="ic"><use href="#i-shield"/></svg></button>
+            <span class="pill" data-tone="ok" title="编码 UTF-8 · LF；状态已移到全局状态栏">已同步</span>
+          </div>
+          <div class="row draft-chip proposed-only cond-draft" data-stack>
+            <span class="stack-label">草稿</span>
+            <span class="pill" data-tone="warn">3 步待保存</span>
+            <div class="anchor"><button type="button" class="btn sm">撤销 / 重做<svg class="ic"><use href="#i-down"/></svg></button><div class="pop"><button type="button">撤销上一步</button><button type="button">重做</button><button type="button">放弃草稿</button></div></div>
+            <span class="sp"></span><button type="button" class="btn sm pri">预览保存</button>
+          </div>
+
+          <div class="doc-body">
+            <div class="section-title">字段定义 · 12 个字段</div>
+            <div class="fields">
+              <div class="field"><label>组件编码</label><input value="cust_arch"></div>
+              <div class="field"><label>显示名称</label><input value="客户档案"></div>
+              <div class="field"><label>所属模块</label><select><option>crm</option></select></div>
+              <div class="field"><label>主键字段</label><input value="pk_cust"></div>
+              <div class="field"><label>数据来源</label><input value="bd_customer"></div>
+              <div class="field"><label>发布状态</label><select><option>已发布</option></select></div>
+            </div>
+            <div class="section-title">校验问题 · 6 条</div>
+            <div class="muted">2 错误 · 3 警告 · 1 提示 —— 点击上方严重度徽标可直接跳到问题面板。</div>
+          </div>
+          <div class="status-foot current-only" data-stack><span>本地工作区 · crm 模块</span><span>UTF-8 · LF</span><span>3 步待保存</span><span>客户档案</span></div>
+        </section>
+
+        <!-- ── SQL 控制台 ── -->
+        <section class="page" id="page-sql">
+          <div class="row dbx-bar current-only" data-stack>
+            <span class="stack-label">1</span>
+            <div class="dbx-run"><button type="button" class="dbx-btn pri"><svg class="ic"><use href="#i-play"/></svg>执行</button><button type="button" class="dbx-btn pri"><svg class="ic"><use href="#i-down"/></svg></button></div>
+            <button type="button" class="dbx-btn ghost">格式化</button><button type="button" class="dbx-btn ghost">SQL 工具</button>
+            <span class="sp"></span>
+            <span class="conn"><b>DEV · nc50</b><span class="muted">bi_conf</span></span>
+            <span class="pill">事务 · 自动</span>
+          </div>
+          <div class="row review-target current-only cond-review" data-stack>
+            <span class="stack-label">2</span><svg class="ic"><use href="#i-file"/></svg>
+            <span>复查目标 · bi_conf_cache 的 SELECT 语句</span><span class="sp"></span>
+            <button type="button" class="btn sm">更换复查目标</button>
+          </div>
+          <div class="outline current-only cond-outline" data-stack>
+            <span class="stack-label">3</span>
+            <button type="button"><span class="n">1</span>SELECT * FROM bi_conf_cache</button>
+            <button type="button"><span class="n">2</span>UPDATE bi_conf_cache SET ...</button>
+            <button type="button"><span class="n">3</span>COMMIT</button>
+          </div>
+
+          <div class="row dbx-bar proposed-only" data-stack>
+            <span class="stack-label">合并</span>
+            <div class="dbx-run"><button type="button" class="dbx-btn pri"><svg class="ic"><use href="#i-play"/></svg>执行</button><button type="button" class="dbx-btn pri"><svg class="ic"><use href="#i-down"/></svg></button></div>
+            <button type="button" class="dbx-btn ghost">格式化</button><button type="button" class="dbx-btn ghost">SQL 工具</button>
+            <div class="anchor">
+              <button type="button" class="dbx-chip cond-review" data-pop="reviewPop" data-tone="warn"><svg class="ic"><use href="#i-file"/></svg>复查目标 · bi_conf_cache<svg class="ic"><use href="#i-down"/></svg></button>
+              <div class="pop" id="reviewPop"><button type="button">查看复查目标详情</button><button type="button">更换复查目标…</button><button type="button">清除复查目标</button></div>
+            </div>
+            <div class="anchor">
+              <button type="button" class="dbx-chip cond-outline" data-pop="outlinePop"><svg class="ic"><use href="#i-panel"/></svg>16 条语句<svg class="ic"><use href="#i-down"/></svg></button>
+              <div class="pop" id="outlinePop" style="min-width:280px"><button type="button"><span class="n">1</span> SELECT * FROM bi_conf_cache</button><button type="button"><span class="n">2</span> UPDATE bi_conf_cache SET ...</button><button type="button"><span class="n">3</span> COMMIT</button><button type="button">… 共 16 条，点条目跳行</button></div>
+            </div>
+            <span class="sp"></span>
+            <span class="conn"><b>DEV · nc50</b><span class="muted">bi_conf</span></span>
+            <span class="pill">事务 · 自动</span>
+          </div>
+
+          <div class="doc-body sql-editor">
+            <div class="sql-line"><span>1</span><span><i class="sql-kw">SELECT</i> * <i class="sql-kw">FROM</i> bi_conf_cache <i class="sql-kw">WHERE</i> rownum &lt;= 100;</span></div>
+            <div class="sql-line hl"><span>2</span><span><i class="sql-kw">UPDATE</i> bi_conf_cache <i class="sql-kw">SET</i> conf_value = 'on' <i class="sql-kw">WHERE</i> conf_key = 'trace';</span></div>
+            <div class="sql-line"><span>3</span><span><i class="sql-kw">COMMIT</i>;</span></div>
+            <div class="sql-line"><span>4</span><span class="muted">-- 后续 13 条语句…</span></div>
+          </div>
+          <div class="result-foot"><span class="pill" data-tone="ok">3 条执行成功</span><span>100 行 · 13ms</span><span class="sp"></span><span>结果 3 / 16</span></div>
+        </section>
+
+        <!-- ── SVN 审查页 ── -->
+        <section class="page" id="page-svn">
+          <div class="row vc-focus current-only cond-focus" data-stack>
+            <span class="stack-label">1</span>
+            <span class="vc-files"><span class="on">A.java</span><span>B.java</span><span>config.xml</span></span>
+            <button type="button" class="btn sm">退出专注对比</button>
+          </div>
+          <div class="row task-feedback current-only" data-stack>
+            <span class="stack-label">2</span><b>正在扫描工作副本…</b>
+            <span class="progress"><i></i></span><span class="muted">当前模块：pm · 版本控制操作无法中途停止，请等待完成。</span>
+          </div>
+          <div class="note-line current-only cond-error" data-stack><span class="stack-label">3</span><svg class="ic"><use href="#i-alert"/></svg> SVN 服务器连接超时，清单为上次扫描结果。<button type="button" class="btn sm">重新扫描</button><button type="button" class="btn sm">填写账号</button><details style="display:inline"><summary>查看原始输出</summary></details></div>
+          <div class="vc-alert current-only cond-locate" data-stack><span class="stack-label">4</span><svg class="ic"><use href="#i-search"/></svg><span>正在定位 · A.java</span><span class="sp"></span><button type="button" class="btn sm">取消定位</button></div>
+          <div class="row vc-outcome current-only cond-outcome" data-stack>
+            <span class="stack-label">5</span><svg class="ic" style="color:hsl(var(--success-ink))"><use href="#i-check"/></svg>
+            <b>已提交 r1247</b><span class="muted mono ell">修复客户档案字段映射与导出顺序</span><span class="sp"></span>
+            <button type="button" class="btn sm">查看 r1247</button><button type="button" class="btn sm">刷新清单</button>
+          </div>
+
+          <div class="row vc-unified proposed-only" data-stack>
+            <span class="stack-label">合并</span>
+            <div class="vc-files"><span class="on">A.java</span><span>B.java</span><span>config.xml</span></div>
+            <button type="button" class="btn sm" title="退出专注对比">退出专注</button>
+            <span class="sp"></span>
+            <span class="pill cond-outcome" data-tone="ok" title="点击查看 r1247">已提交 r1247</span>
+            <span class="pill cond-locate" data-tone="warn" title="正在定位 A.java">定位中 · A.java</span>
+            <span class="pill" data-tone="bad" title="扫描失败：SVN 服务器连接超时">扫描异常</span>
+            <button type="button" class="icon-btn" title="打开任务状态"><svg class="ic"><use href="#i-clock"/></svg></button>
+          </div>
+          <div class="row task-feedback proposed-only" data-stack>
+            <span class="stack-label">保留</span><b>正在扫描工作副本…</b>
+            <span class="progress"><i></i></span><span class="muted" title="版本控制操作无法中途停止，请等待完成。">当前模块：pm</span>
+          </div>
+          <div class="vc-alert bad proposed-only cond-error" data-stack><span class="stack-label">阻断</span><svg class="ic"><use href="#i-alert"/></svg><span>SVN 服务器连接超时，清单为上次扫描结果。</span><span class="sp"></span><button type="button" class="btn sm">重新扫描</button></div>
+
+          <div class="doc-body diff">
+            <div class="ctx"><span> </span><span>42</span><span>public class CustomerVO {</span></div>
+            <div class="del"><span>-</span><span>43</span><span>  private String custName;</span></div>
+            <div class="add"><span>+</span><span>43</span><span>  private String customerName;</span></div>
+            <div class="ctx"><span> </span><span>44</span><span>}</span></div>
+            <div class="muted" style="margin-top:12px;font-family:inherit">Status · A.java · 已标记为已核对 · 1 处改动</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <aside class="readout">
+    <h3>实测（当前窗口宽）</h3>
+    <div class="rbody">
+      <table>
+        <tr><td>页面</td><td id="roPage">元数据页</td></tr>
+        <tr><td>当前模式</td><td id="roMode">现状</td></tr>
+        <tr><td>常驻横条</td><td id="roStack">—</td></tr>
+        <tr><td>正文高度</td><td id="roBody">—</td></tr>
+        <tr><td>条数</td><td id="roCount">—</td></tr>
+      </table>
+      <div class="section-title">现状 → 方案（同条件实测）</div>
+      <table id="roCompare">
+        <tr><td>元数据页</td><td>—</td></tr>
+        <tr><td>SQL 控制台</td><td>—</td></tr>
+        <tr><td>SVN 审查页</td><td>—</td></tr>
+      </table>
+      <div class="section-title">取舍</div>
+      <div class="note">
+        <b>元数据页</b>：页签保留；标题/严重度/模式/任务/校验合成一行；文件名与计数进页签；低频任务进溢出菜单；草稿行条件保留；26px 状态脚移到全局状态栏。<br><br>
+        <b>SQL 控制台</b>：主工具条不动；复查目标变徽标（mismatch 高亮）；语句大纲变下拉浮层；只在复查/脚本态省 1–2 行。<br><br>
+        <b>SVN 审查页</b>：提交回执、定位提示做成工具条徽标；只保留阻断性错误内联；扫描进度保留但固定文案进 tooltip。
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+  const html = document.documentElement;
+  const $ = (s, root) => (root || document).querySelector(s);
+  const $$ = (s, root) => [...(root || document).querySelectorAll(s)];
+  const pageNames = { meta: "元数据页", sql: "SQL 控制台", svn: "SVN 审查页" };
+  const titles = { meta: "元数据页 · 组件编辑", sql: "SQL 控制台 · DEV / nc50", svn: "SVN 审查页 · 工作副本" };
+  const sides = { meta: "元数据资源", sql: "数据库对象", svn: "改动清单" };
+
+  function measureMode(mode){
+    const old = html.dataset.mode;
+    html.dataset.mode = mode;
+    const page = $("#page-" + html.dataset.page);
+    const stacks = $$("[data-stack]", page).filter(el => el.getClientRects().length > 0 && el.offsetHeight > 0);
+    const stackPx = stacks.reduce((n, el) => n + Math.round(el.getBoundingClientRect().height), 0);
+    const body = $(".doc-body", page);
+    const result = { stackPx, bodyPx: body ? Math.round(body.getBoundingClientRect().height) : 0, count: stacks.length };
+    html.dataset.mode = old;
+    return result;
+  }
+
+  function readout(){
+    const mode = html.dataset.mode;
+    const cur = measureMode("current");
+    const prop = measureMode("proposed");
+    $("#roPage").textContent = pageNames[html.dataset.page];
+    $("#roMode").textContent = mode === "current" ? "现状" : "方案";
+    const now = mode === "current" ? cur : prop;
+    $("#roStack").textContent = now.stackPx + " px";
+    $("#roBody").textContent = now.bodyPx + " px";
+    $("#roCount").textContent = now.count + " 条";
+    $("#roCompare").innerHTML = Object.keys(pageNames).map(k => {
+      const oldPage = html.dataset.page;
+      html.dataset.page = k;
+      const a = measureMode("current"), b = measureMode("proposed");
+      html.dataset.page = oldPage;
+      const gain = a.stackPx - b.stackPx;
+      return "<tr><td>" + pageNames[k] + "</td><td>" + a.stackPx + " → " + b.stackPx + " px <span class='gain'>(" + (gain >= 0 ? "省 " + gain : "多 " + (-gain)) + ")</span></td></tr>";
+    }).join("");
+  }
+
+  function refresh(){ requestAnimationFrame(readout); }
+
+  $$("[data-page-btn]").forEach(btn => btn.addEventListener("click", () => {
+    html.dataset.page = btn.dataset.pageBtn;
+    $$("[data-page-btn]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    $("#winTitle").textContent = titles[html.dataset.page];
+    $("#sideTitle").textContent = sides[html.dataset.page];
+    refresh();
+  }));
+  $$("[data-mode-btn]").forEach(btn => btn.addEventListener("click", () => {
+    html.dataset.mode = btn.dataset.modeBtn;
+    $$("[data-mode-btn]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    refresh();
+  }));
+  $("#themeBtn").addEventListener("click", () => {
+    const dark = html.dataset.theme !== "dark";
+    html.dataset.theme = dark ? "dark" : "light";
+    $("#themeBtn").textContent = dark ? "切换浅色" : "切换暗色";
+  });
+  $("#width").addEventListener("input", e => { $("#win").style.width = e.target.value + "px"; refresh(); });
+  $$("[data-cond]").forEach(cb => cb.addEventListener("change", () => {
+    html.dataset[cb.dataset.cond] = cb.checked ? "1" : "0";
+    refresh();
+  }));
+  $$("[data-pop]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    const pop = $("#" + btn.dataset.pop);
+    const wasOpen = pop.classList.contains("open");
+    $$(".pop").forEach(p => p.classList.remove("open"));
+    if (!wasOpen) pop.classList.add("open");
+  }));
+  document.addEventListener("click", () => $$(".pop").forEach(p => p.classList.remove("open")));
+  window.addEventListener("resize", refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@ import { RightPane } from "./RightPane";
 import { SvnToolbar } from "./SvnToolbar";
 import { SvnReviewFiles } from "./SvnReviewFiles";
 import { SVN_COMMIT_DRAWER_MIN_WIDTH, SvnCommitDrawer } from "./SvnCommitDrawer";
-import { SvnCommitOutcome } from "./SvnCommitOutcome";
+import { SvnCommitChip, SvnCommitOutcome } from "./SvnCommitOutcome";
 import { SvnScanNotice } from "./SvnScanNotice";
 import { SvnRemote } from "./SvnRemote";
 import { HistoryView } from "./HistoryView";
@@ -208,15 +208,29 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
   </>;
   const waitingFile = changeIntent?.path.split(/[\\/]/).pop();
   const hiddenSelection = selected && !queue.some(item => keyOf(item.path) === keyOf(selected.path));
+  // 这条状态行没有内容时必须整条不渲染：常驻一条空的 36px 带子，
+  // 正是这轮改造要消掉的东西。提交回执由 chip 自己判空，这里同步判一次。
+  const hasStatusBar = !!focused || !!status.error || !!waitingFile || (!!hiddenSelection && !changeIntent)
+    || (!draft.unknown && !!draft.lastCommit);
   return <>
     <DockRegion region="toolbar"><SvnToolbar rev={info.data?.revision ?? 0} info={info.data} url={info.data?.url ?? null} generatedAtMs={status.data?.generatedAtMs ?? null} shown={(streamed ?? status.data?.changes)?.shown ?? null} fetching={status.isFetching} busy={writeBusy?.kind ?? busy} canRevert={!!selected && !selected.isDir && !locked} revertTitle={selected ? `备份并撤销 ${selected.rel}` : "先选择文件"} committable={eligible.length} pickedCount={pickedCount} conflicts={conflictPaths?.length ?? 0} hkOpen={hkOpen} onRefresh={refreshNow} onUpdate={() => {svnSession.set({page:"remote"});dock?.showDocument();}} onRevert={() => setRevertTarget(selected)} onCommit={() => { svnSession.set({commitOpen:!commitOpen}); dock?.showDocument(); }} onHousekeeping={() => setHkOpen(true)} onFiles={() => setSideOpen(true)} /></DockRegion>
     <DockRegion region="sidebar"><ChangeList view={view} root={root} reviewed={reviewed} outdated={outdated} picked={pickedAll} busy={selectionLocked} selected={selectedPath} loading={status.isFetching} error={status.error ? friendlySvnError(status.error) : null} onSelect={pick} onOpenFile={openFile} showIgnored={showIgnored} onToggleIgnored={() => svnSession.set({showIgnored:!showIgnored})} onMarkReqAll={markReqAll} projects={workspaceProjects} /></DockRegion>
     <DockRegion region="document"><div className="vc-review-document" data-focus={focused || undefined}>
-      {focused && <div className="vc-focus-bar"><SvnReviewFiles items={queue} selected={selectedPath} onSelect={pick}/><button type="button" className="vc-btn vc-btn-sm vc-focus-exit" onClick={()=>{setFocused(false);requestAnimationFrame(()=>workarea.current?.querySelector<HTMLButtonElement>('[aria-label="专注对比"]')?.focus());}}>退出专注对比</button></div>}
+      {/* 专注导航、定位状态、提交回执、扫描异常合成一条；只有阻断性的待确认与扫描错误留在正文上方。 */}
+      {hasStatusBar && <div className="vc-unified-bar">
+        {focused && <SvnReviewFiles items={queue} selected={selectedPath} onSelect={pick} />}
+        {focused && <button type="button" className="vc-btn vc-btn-sm vc-focus-exit" onClick={() => { setFocused(false); requestAnimationFrame(() => workarea.current?.querySelector<HTMLButtonElement>('[aria-label="专注对比"]')?.focus()); }}>退出专注</button>}
+        <span className="vc-sp" />
+        {status.error && <span className="vc-status-chip" data-tone="bad" title={`扫描失败：${friendlySvnError(status.error)}`}>扫描异常</span>}
+        {waitingFile && <button type="button" className="vc-status-chip" data-tone={status.error ? "bad" : "warn"}
+          title={status.error ? "重新扫描后继续定位" : changeIntent?.action === "commit" ? "正在确认提交状态" : "点击取消定位"}
+          onClick={() => svnSession.set({ changeIntent: null })}><Icon name="search" size={16} />定位中 · {waitingFile}</button>}
+        {hiddenSelection && !changeIntent && <button type="button" className="vc-status-chip" data-tone="warn" title="当前文件不在清单的可见范围内"
+          onClick={() => openSvnChange(selected.path, selected.letter === "C" ? "conflict" : "review")}>文件不在清单内 · 显示并定位</button>}
+        <SvnCommitChip root={root} onHistory={showHistory} />
+      </div>}
       <SvnTaskFeedback root={root} fetching={status.isFetching} scanned={scanProgress} busy={writeBusy?.kind ?? busy} startedAt={writeBusy?.startedAt} hasPrevious={!!status.data} />
       <SvnScanNotice error={status.error} fetching={status.isFetching} onAuth={() => setAuth({open:true,error:null})} onRefresh={refreshNow} />
-      {waitingFile && <div className="vc-alert" role="status" data-tone={status.error ? "warn" : "info"}><Icon name="info" size={16}/><span>{status.error ? "重新扫描后继续定位" : changeIntent?.action === "commit" ? "正在确认提交状态" : "正在定位"} · {waitingFile}</span><button className="vc-btn vc-btn-sm" type="button" onClick={() => svnSession.set({changeIntent:null})}>取消定位</button></div>}
-      {hiddenSelection && !changeIntent && <div className="vc-alert" data-tone="info"><span>当前文件不在清单的可见范围内。</span><button className="vc-btn vc-btn-sm" type="button" onClick={() => openSvnChange(selected.path,selected.letter === "C" ? "conflict" : "review")}>显示并定位</button></div>}
       <SvnCommitOutcome root={root} onHistory={showHistory} onRefresh={refreshNow} />
       <div className="vc-review-workarea" ref={workarea}>
         <div className="vc-review-main"><RightPane file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { const targetRoot = draftRootOf(selected); selectSvnPaths(targetRoot,[...getSvnDraft(targetRoot).picked,selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>

@@ -4,9 +4,10 @@
 .wb-root[data-tool="meta"]:has(.meta-document-tabs) .wb-document-surface>.wb-doc-tabs,
 .wb-root[data-tool="settings"]:has(.wb-settings-page) .wb-document-surface>.wb-doc-tabs,
 .wb-root[data-tool="logs"]:has(.lg-page) .wb-document-surface>.wb-doc-tabs { display:none; }
-.meta-document-tools { display:flex;align-items:center;flex-wrap:wrap;flex-shrink:0;border-bottom:1px solid hsl(var(--border)); }
-.meta-workbench .meta-document-tools .meta-main-head { flex:1;min-width:300px;min-height:40px;padding:4px 10px;border:0; }
-.meta-document-tools .meta-editor-toolbar { min-height:40px;padding:4px 10px;border:0;gap:8px; }
+/* 标题 / 严重度 / 模式 / 任务 / 校验共用一条工具行；不要在这里恢复 flex-wrap。 */
+.meta-document-tools { display:flex;align-items:center;gap:8px;flex-wrap:nowrap;flex-shrink:0;min-height:40px;padding:4px 10px;border-bottom:1px solid hsl(var(--border));background:hsl(var(--card));overflow:hidden; }
+.meta-workbench .meta-document-tools .meta-main-head { flex:0 1 auto;min-width:0;padding:0;border:0;background:transparent; }
+.meta-document-tools .meta-editor-toolbar { min-height:0;padding:0;border:0;gap:8px; }
 .meta-workbench[data-generation="true"] .meta-document-tools { display:none; }
 .meta-file-info { padding:10px;overflow-wrap:anywhere;font-size:11px;line-height:1.5;color:hsl(var(--muted-foreground)); }
 .lg-page .lg-head-wrap { display:flex;flex-wrap:wrap;align-items:center; }

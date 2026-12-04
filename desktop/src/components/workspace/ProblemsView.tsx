@@ -55,21 +55,24 @@ export const ProblemsView = memo(function ProblemsView({ problems, diags, runnin
   // 根因单独一行挂在错误下面（B4）：包一层容器只是为了让「行 + 说明」成组，
   // 不动 `.dw-problem-row` 自己的 flex 布局——那一行还有预览按钮，改布局会牵动面板宽度
   const row = (p: UnifiedProblem, key: string) => <div key={key} className="dw-problem-item"><ProblemRow problem={p} selected={selectedKey === problemKey(p)} onOpen={() => open(p)} onPreview={() => setSelected(selectedKey === problemKey(p) ? null : p)} /><ProblemCause message={p.message} /></div>;
+  const clearFilter = () => { setScope("project"); onClearPathFilter?.(); };
   return <div className="dw-problems-shell">
-    <div className="dw-problem-scopes">
+    {/* 严重度 / 范围 / 新鲜度 / 分组 / 复制合成一行：之前三条常驻横条把 275px 面板吃掉近 1/3。 */}
+    <div className="dw-problem-scopes" role="toolbar" aria-label="问题列表工具">
+      {problems.length > 0 && FILTERS.map(f => { const n = f.key === "all" ? scoped.length : scoped.filter(p => p.severity === f.key).length; return <button key={f.key} type="button" className="wb-pfilter" data-active={filter === f.key || undefined} title={`只看${f.label}（${n} 条）`} onClick={() => setFilter(f.key)}>{f.label}{n > 0 && <span className="wb-pfilter-n">{n}</span>}</button>; })}
       <label>范围 <select aria-label="问题范围" value={scope} disabled={!!pathFilter} onChange={event => { setScope(event.target.value as DiagnosticScope); setSelected(null); }}>
         <option value="project">工程结果</option><option value="module" disabled={!currentModule}>当前模块{currentModule ? ` · ${currentModule}` : ""}</option><option value="file" disabled={!activePath}>当前文件</option>
       </select></label>
-      <span className="dw-problem-freshness">{compiled ? result?.completedAtMs ? `编译结果 ${new Date(result.completedAtMs).toLocaleTimeString()}` : "最近一次编译结果" : "代码检查与编译问题"}</span>
+      {pathFilter && <span className="dw-problem-path"><Icon name="file" size={16} /><span className="wb-prow-msg">仅看 <b title={pathFilter}>{baseName(pathFilter)}</b> 的问题</span><span className="wb-pfilter-n">{scoped.length}</span><button type="button" className="wb-status-btn" title="清除路径过滤，显示整个工程的问题" onClick={clearFilter}>显示全部文件</button></span>}
+      <span className="dw-problem-sp" />
       {changed.length > 0 && compiled && <span className="dw-problem-stale" title="编译读取磁盘版本；未保存草稿或编译后再次保存的文件需要重新编译确认。">{changed.length} 个文件需核对新版本</span>}
+      <span className="dw-problem-freshness">{compiled ? result?.completedAtMs ? `编译结果 ${new Date(result.completedAtMs).toLocaleTimeString()}` : "最近一次编译结果" : "代码检查与编译问题"}</span>
+      {problems.length > 0 && <>
+        <button type="button" className="wb-status-btn" data-active={grouped || undefined} title="按文件分组显示" onClick={() => setGrouped(g => !g)}>按文件分组</button>
+        <button type="button" className="wb-status-btn inline-flex items-center gap-1" title={`复制当前列表（${shown.length} 条）`} disabled={!shown.length} onClick={() => void copyText(formatProblems(shown), () => toast(`已复制 ${shown.length} 条问题`, "success"), () => toast("复制失败：剪贴板不可用", "error"))}><Icon name="copy" size={16} aria-hidden="true" />复制全部</button>
+      </>}
     </div>
     <div className="wb-panel-body">
-      {pathFilter && <div className="wb-problems-scope"><Icon name="file" size={16} /><span className="wb-prow-msg">仅看 <b title={pathFilter}>{baseName(pathFilter)}</b> 的问题</span><span className="wb-pfilter-n">{scoped.length}</span><span className="wb-problems-sp" /><button type="button" className="wb-status-btn" title="清除路径过滤，显示整个工程的问题" onClick={() => { setScope("project"); onClearPathFilter?.(); }}>显示全部文件</button></div>}
-      {problems.length > 0 && <div className="wb-problems-bar">
-        {FILTERS.map(f => { const n = f.key === "all" ? scoped.length : scoped.filter(p => p.severity === f.key).length; return <button key={f.key} type="button" className="wb-pfilter" data-active={filter === f.key || undefined} onClick={() => setFilter(f.key)}>{f.label}{n > 0 && <span className="wb-pfilter-n">{n}</span>}</button>; })}
-        <span className="wb-problems-sp" /><button type="button" className="wb-status-btn" data-active={grouped || undefined} title="按文件分组显示" onClick={() => setGrouped(g => !g)}>按文件分组</button>
-        <button type="button" className="wb-status-btn inline-flex items-center gap-1" title={`复制当前列表（${shown.length} 条）`} disabled={!shown.length} onClick={() => void copyText(formatProblems(shown), () => toast(`已复制 ${shown.length} 条问题`, "success"), () => toast("复制失败：剪贴板不可用", "error"))}><Icon name="copy" size={16} aria-hidden="true" />复制全部</button>
-      </div>}
       {running && <div className="wb-panel-note" role="status">正在编译…上次结果保留供查看</div>}
       {!running && !compiled && !problems.length && !pathFilter && <div className="wb-panel-note">还没有编译过。点「编译」后这里列出问题。</div>}
       {compiled && !problems.length && !diags.length && !pathFilter && <div className="wb-panel-note">没有发现问题</div>}

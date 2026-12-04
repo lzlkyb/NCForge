@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statementTitle } from "./sqlStatementTitle";
+import { statementBrief, statementTitle } from "./sqlStatementTitle";
 
 describe("语句标题取紧贴的注释", () => {
   it("单行注释就是标题", () => {
@@ -58,5 +58,18 @@ describe("语句标题取紧贴的注释", () => {
     const title = statementTitle(long, 6)!;
     expect([...title]).toHaveLength(7);
     expect(title.endsWith("…")).toBe(true);
+  });
+});
+
+describe("语句摘要（工具条下拉大纲）", () => {
+  it("压掉前导注释与换行", () => {
+    expect(statementBrief("-- 说明\nselect a,\n   b from t")).toBe("select a, b from t");
+    expect(statementBrief("/* 块注释 */\nselect 1 from dual")).toBe("select 1 from dual");
+  });
+
+  it("超长按字符截断", () => {
+    const text = statementBrief("select aaaaaaaabbbbbbbbcccccccc from t", 10);
+    expect([...text]).toHaveLength(11);
+    expect(text.endsWith("…")).toBe(true);
   });
 });

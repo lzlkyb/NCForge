@@ -12,7 +12,6 @@ import { ValueSearchDialog } from "./ValueSearchDialog";
 import { ScriptReplayDialog } from "./ScriptReplayDialog";
 import { ScriptSettingsDialog } from "./ScriptRunSettings";
 import { SqlDangerDialog } from "./SqlDangerDialog";
-import { SqlOutlineBar } from "./SqlOutlineBar";
 import { explain, newConsole } from "../../lib/dbActions";
 import { cancelOperation, getOperations } from "../../lib/operations";
 import { dbApi } from "../../lib/dbApi";
@@ -28,7 +27,6 @@ import { useSqlConsoleRun } from "../../hooks/useSqlRunConfirm";
 import { useViewActive } from "../../lib/viewActivity";
 import { updateSnippet } from "../../lib/dbSnippets";
 import { reviewSqlMatches, reviewTargetLabel, reviewTargetMatches } from "../../lib/dbQueryReview";
-import { Icon } from "../ui/icon";
 import "../../db-execution.css";
 /** SQL 控制台：工具条 / 事务条 / 编辑器 / 可拖高度的结果区 / 历史与会话抽屉。 */
 
@@ -145,13 +143,21 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
       if (!api.current?.fix?.({ editorSql: current.editorSql, start: current.offset + fix.start, end: current.offset + fix.end, text: fix.text })) stale();
     },
   }), [setSplitFocus, split.focus, tabId]);
+  // 语句大纲只在多语句脚本里才有导航价值（沿用原 SqlOutlineBar 的 MIN=3）；
+  // 单条查询挂一个「1 条语句」的胶囊只是白占工具条宽度。
+  const statements = outline?.tabId === tab.id ? outline.statements : undefined;
+  const outlineChip = statements && statements.length >= 3 ? statements : undefined;
   return (
     <div className="dbx-console">
       <SqlToolbar
         key={tabId}
         tab={tab}
         scope={isRunning(tab) ? executingScopes.current.get(tab.id) ?? null : scope}
-        scriptCount={outline?.tabId === tab.id ? outline.statements.length : undefined}
+        scriptCount={statements?.length}
+        reviewTarget={tab.review ? { label: reviewTargetLabel(tab.review.target), mismatch: reviewMismatch } : undefined}
+        onReviewTarget={() => setChangeReviewTarget(true)}
+        outline={outlineChip}
+        onOutlinePick={revealOutline}
         focusMode={split.focus}
         onFocusChange={focus}
         onRun={(m, collectStats) => void run(m, collectStats)}
@@ -171,16 +177,9 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
         sessionsOpen={sessOpen}
         onSessions={() => (sessOpen ? closeSessionPanel() : openSessionPanel(tab.connId))}
       />
-      {tab.review && <div className={`dbx-review-target${reviewMismatch ? " mismatch" : ""}`} role="status">
-        <Icon name="querySource" size={16} />
-        <span>{reviewMismatch ? "请核对复查目标" : "复查目标"} · {reviewTargetLabel(tab.review.target)}</span>
-        <button type="button" className="dbx-btn ghost" onClick={() => setChangeReviewTarget(true)}>更换复查目标</button>
-      </div>}
       {changeReviewTarget && tab.review && <QueryReviewDialog review={{ ...tab.review.target, sql: tab.sql,
         parameterTypes: reviewSqlMatches(tab.sql, tab.review.sql) ? tab.review.parameterTypes : undefined,
         layout: reviewSqlMatches(tab.sql, tab.review.sql) ? tab.review.layout : undefined }} onClose={() => setChangeReviewTarget(false)} />}
-      {/* 多语句脚本的导航：点了跳到该语句首行。条数少时组件自己返回 null。 */}
-      {outline?.tabId === tab.id && <SqlOutlineBar statements={outline.statements} onPick={revealOutline} />}
       {danger && tab.connId && (
         <SqlDangerDialog items={danger.items} total={danger.total} connId={tab.connId} slot={tab.slot ?? null} onCancel={cancelDanger} onConfirm={confirmDanger} />
       )}

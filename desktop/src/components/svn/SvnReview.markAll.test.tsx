@@ -41,7 +41,7 @@ vi.mock("./RightPane", () => ({ RightPane: () => null }));
 vi.mock("./SvnToolbar", () => ({ SvnToolbar: () => null }));
 vi.mock("./SvnTaskFeedback", () => ({ SvnTaskFeedback: () => null }));
 vi.mock("./SvnScanNotice", () => ({ SvnScanNotice: () => null }));
-vi.mock("./SvnCommitOutcome", () => ({ SvnCommitOutcome: () => null }));
+vi.mock("./SvnCommitOutcome", () => ({ SvnCommitOutcome: () => null, SvnCommitChip: () => null }));
 vi.mock("./SvnCommitDrawer", () => ({ SvnCommitDrawer: () => null, SVN_COMMIT_DRAWER_MIN_WIDTH: 900 }));
 vi.mock("./SvnReviewDialogs", () => ({ SvnReviewDialogs: () => null }));
 vi.mock("./CommitPanel", () => ({ CommitPanel: () => null }));
@@ -116,12 +116,24 @@ it("过滤已审文件后，跳转清单只保留正文中可定位的文件", a
   expect([...host.querySelectorAll("[data-file-key]")].some(el => el.textContent?.includes("B.java"))).toBe(false);
   await act(async () => setSvnDiffPrefs(root,{onlyNew:false}));
 });
+it("没有可显示的状态时整条工具行不渲染，有状态才出现", async () => {
+  await paint();
+  // 默认态：没有专注、扫描错误、定位或提交回执时，不能留一条空的 36px 带子。
+  expect(host.querySelector(".vc-unified-bar")).toBeNull();
+  // 扫描进行中时定位不会立刻完成，这条行必须出现——否则用户无法取消定位。
+  h.fetching = true;
+  await act(async () => svnSession.set({ changeIntent: { path: h.items[0].path, action: "commit" } }));
+  await paint();
+  expect(host.querySelector(".vc-unified-bar")).not.toBeNull();
+});
 it("代码页加入提交等待扫描时显示文件名，并允许取消定位", async () => {
   h.fetching = true;
   const path = h.items[0].path;
   svnSession.set({changeIntent:{path,action:"commit"},selectedPath:path});
   await paint();
-  expect(host.textContent).toContain("正在确认提交状态 · A.java");
-  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "取消定位")?.click());
+  const locate = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("定位中 · A.java"));
+  expect(locate).toBeTruthy();
+  expect(locate?.title).toContain("正在确认提交状态");
+  await act(async () => locate?.click());
   expect(svnSession.get().changeIntent).toBeNull();
 });
