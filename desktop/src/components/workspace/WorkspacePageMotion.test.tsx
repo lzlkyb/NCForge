@@ -9,22 +9,33 @@ import { applyMotionPreference } from "../../lib/motionPreference";
 const originalAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
 const originalTransition = Object.getOwnPropertyDescriptor(document, "startViewTransition");
 const animation = { finished: Promise.resolve(), cancel: vi.fn() };
-const animate = vi.fn(() => animation);
+// finished 立刻 resolve 的 mock 会在微任务里把遮罩摘掉，所以「挂在谁身上」只能在
+// animate 被调用的那一刻读，事后再问 parentElement 永远是 null。
+let veilHost: HTMLElement | null = null;
+const animate = vi.fn(function (this: HTMLElement) {
+  veilHost = this.parentElement;
+  return animation;
+});
 let host: HTMLDivElement;
 let root: Root;
 function Page({ page, ready = true }: { page: string; ready?: boolean }) {
   const target = useRef<HTMLDivElement>(null);
   return <><div ref={target}>
-    <div id="wb-code-surface" hidden={page !== "files"}><div className="wb-tabs">Source.java</div><textarea defaultValue="draft" /></div>
-    <div id="wb-document-surface" hidden={page === "files"}>
-      {!ready ? <div data-workspace-skeleton={page} data-loading-region="document" />
-        : page === "db" ? <><div className="dbx-doctabs" /><div className="dbx-editor" /></>
-        : <div className="lg-page" />}
+    {/* 真机里两面都在 .wb-content-frame 之内；热切换的遮罩挂在这一层，
+        才能同时盖住侧栏宽度与工具栏高度的变化。 */}
+    <div className="wb-content-frame">
+      <div id="wb-code-surface" hidden={page !== "files"}><div className="wb-tabs">Source.java</div><textarea defaultValue="draft" /></div>
+      <div id="wb-document-surface" hidden={page === "files"}>
+        {!ready ? <div data-workspace-skeleton={page} data-loading-region="document" />
+          : page === "db" ? <><div className="dbx-doctabs" /><div className="dbx-editor" /></>
+          : <div className="lg-page" />}
+      </div>
     </div>
   </div><WorkspacePageMotion page={page} target={target} /></>;
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  veilHost = null;
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
@@ -55,16 +66,17 @@ describe("工作台页面过渡", () => {
     expect(host.querySelector("textarea")).toBe(input);
     expect(input.value).toBe("still editing");
   });
-  it("连续切页只在新面加一层遮罩，编辑器立即可读并保留草稿", () => {
+  it("连续切页只在内容框加一层遮罩，编辑器立即可读并保留草稿", () => {
     act(() => root.render(<Page page="files" />));
     const input = host.querySelector("textarea")!;
     input.value = "unsaved code";
     expect(animate).not.toHaveBeenCalled();
     act(() => root.render(<Page page="logs" />));
-    expect(animate).toHaveBeenCalledWith([{ opacity: .62 }, { opacity: 0 }], { duration: 140, easing: expect.any(String), fill: "both" });
+    // 热切换：不透明底色起 → 停两帧让重排落定 → 140ms 淡出。
+    expect(animate).toHaveBeenCalledWith([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: expect.any(String), fill: "both", delay: 32 });
     const veil = animate.mock.contexts[0] as HTMLDivElement;
     expect(veil.className).toBe("wb-page-veil");
-    expect(veil.parentElement).toBe(host.querySelector("#wb-document-surface"));
+    expect(veilHost).toBe(host.querySelector(".wb-content-frame"));
     expect(host.querySelectorAll(".wb-page-veil")).toHaveLength(1);
     act(() => root.render(<Page page="db" />));
     expect(animation.cancel).toHaveBeenCalledTimes(1);
@@ -74,10 +86,10 @@ describe("工作台页面过渡", () => {
     expect(host.querySelector("textarea")).toBe(input);
     expect(input.value).toBe("unsaved code");
   });
-  it("文件页回到代码面，遮罩挂在代码面上", () => {
+  it("文件页回到代码面，遮罩挂在内容框上", () => {
     act(() => root.render(<Page page="db" />));
     act(() => root.render(<Page page="files" />));
-    expect((animate.mock.contexts[0] as HTMLDivElement).parentElement).toBe(host.querySelector("#wb-code-surface"));
+    expect(veilHost).toBe(host.querySelector(".wb-content-frame"));
   });
   it("新引擎同样使用即时内容淡入，导航不请求截图", () => {
     const capture = vi.fn(); Object.defineProperty(document, "startViewTransition", { configurable: true, value: capture });
@@ -98,6 +110,9 @@ describe("工作台页面过渡", () => {
     expect(animate).not.toHaveBeenCalled();
     await act(async () => root.render(<Page page="db" />));
     expect(animate).toHaveBeenCalledOnce();
+    // 冷路由仍只盖面、从半透明起：满遮盖会把骨架一起抹成纯色。
+    expect(veilHost).toBe(host.querySelector("#wb-document-surface"));
+    expect(animate).toHaveBeenCalledWith([{ opacity: .62 }, { opacity: 0 }], { duration: 140, easing: expect.any(String), fill: "both" });
     await act(async () => { host.querySelector('.dbx-editor')!.append('result'); });
     expect(animate).toHaveBeenCalledOnce();
   });

@@ -23,7 +23,7 @@ const bootstrap=raw.replace('/node_modules/@tauri-apps/api/mocks.js','/mocks.js'
     document.addEventListener('securitypolicyviolation',e=>window.switchViolations.push(e.effectiveDirective));
     const animate=Element.prototype.animate;
     Element.prototype.animate=function(frames, options){
-      if(this.classList?.contains('wb-page-veil'))window.pageMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,target:this.className,duration:options.duration,onlyOpacity:frames.every(frame=>Object.keys(frame).every(key=>key==='opacity'))});
+      if(this.classList?.contains('wb-page-veil'))window.pageMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,target:this.className,parent:this.parentElement?.className||null,firstOpacity:frames[0]?.opacity,delay:options.delay||0,duration:options.duration,onlyOpacity:frames.every(frame=>Object.keys(frame).every(key=>key==='opacity'))});
       if(this.classList.contains('ui-selection-tab'))window.tabMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,duration:options.duration});
       return animate.call(this,frames,options);
     };
@@ -113,6 +113,11 @@ try{
     assert.equal(transitions.length,0,'page navigation does not take full-window snapshots');
     for(const [key] of definitions)assert.ok(pageMotion.some(event=>event.page===key),`${key} plays an actual region transition`);
     assert.ok(pageMotion.every(event=>event.onlyOpacity&&event.duration===140&&event.target==='wb-page-veil'), 'page transitions play one opacity-only veil; editing canvases never animate');
+    // 每页骨架不同（工具栏 / 侧栏有无与宽度），热切换必须盖住整个内容框，
+    // 否则侧栏换列与工具栏出入的位移就露在遮罩外面 —— 那正是「跳」的来源。
+    const warmVeils=pageMotion.filter(event=>event.parent==='wb-content-frame');
+    assert.ok(warmVeils.length>0,'warm switches veil the whole content frame');
+    assert.ok(warmVeils.every(event=>event.firstOpacity===1&&event.delay===32),'warm veil starts opaque and holds two frames before fading');
   }
   if(session){const done=new Promise(resolve=>session.once('Tracing.tracingComplete',resolve));await session.send('Tracing.end');await done;await writeFile(new URL('trace.json',artifacts),JSON.stringify({traceEvents:events}));}
   if(phase==='after'&&!tracing){

@@ -9,7 +9,9 @@
 .app-side-tools { display:grid; gap:var(--gap-control); margin-block-start:var(--gap-control); padding-block-start:var(--gap-control); border-top:1px solid hsl(var(--border-subtle)); }
 .app-header { background:hsl(var(--chrome)); box-shadow:none; }
 .app-shell .wb-root { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; background:hsl(var(--chrome)); }
-.wb-content-frame { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border:1px solid hsl(var(--border)); border-radius:var(--r-card) var(--r-card) 0 0; background:hsl(var(--card)); }
+/* position:relative 是切页遮罩的定位上下文（见 .wb-page-veil）：遮罩要盖住
+   工具栏 + 侧栏 + 正文这一整块，重排才能在满遮盖下完成。 */
+.wb-content-frame { position:relative; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border:1px solid hsl(var(--border)); border-radius:var(--r-card) var(--r-card) 0 0; background:hsl(var(--card)); }
 /* 2026-12-03 R4.4「光的方向」：深色下投影等于不存在（黑叠黑），一整块内容区浮起只能靠
    内壁顶边那 1px 受光。浅色卡片本身是 100% 白，白顶光无效 —— 浅色层级交给白度 + 投影 +
    边框三种手段，故只在 .dark 生效，与 R4.2 的「明暗两套物理隐喻」一致。
@@ -46,8 +48,11 @@ html.dark .app-shell :is(.wb-toolbar, .wb-bottom) { box-shadow: var(--edge-light
 .wb-surface-stack > [hidden] { display:flex !important; visibility:hidden; pointer-events:none; content-visibility:hidden; }
 .wb-code-surface,.wb-document-surface { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:hsl(var(--card)); }
 /* 切页过渡只有这一层纯色遮罩：内容画布（Monaco / 结果网格 / 日志）不参与动画，
-   避免 140ms 里整块画布被提升成合成层、文字走位图。颜色随面取，glass 材质下也一致。 */
-.wb-page-veil { position:absolute; inset:0; z-index:3; pointer-events:none; background:inherit; }
+   避免 140ms 里整块画布被提升成合成层、文字走位图。
+   两个挂载点：热切换挂 .wb-content-frame（盖住工具栏与侧栏宽度的变化），
+   冷路由挂面（不能盖住骨架）。显式取 card 色而不是 inherit —— 遮罩不该跟着
+   glass 材质的半透明背景漂移，且挂到哪一层都要是同一块底色。 */
+.wb-page-veil { position:absolute; inset:0; z-index:3; pointer-events:none; background:hsl(var(--card)); }
 .wb-document-surface .vc-docked-document { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 .wb-document-surface .md-page { flex:1; min-height:0; min-width:0; }
 .wb-document-surface .pk-right { flex:1; min-height:0; min-width:0; }
