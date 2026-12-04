@@ -1,22 +1,22 @@
 //! 全 NC 类名目录：只缓存 ZIP 中央目录，成员语义仍由 JDT 提供。
 //! 与编译用的哈希索引分开，避免让不使用编辑器的编译流程常驻完整类名。
+use crate::java_type_cache::{self, CachedJar, JarNames};
 use crate::nc_index::ClassIndex;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize)]
-struct CachedJar {
-    path: PathBuf,
-    len: u64,
-    modified: u128,
-    names: Vec<String>,
-}
-struct Entry {
-    name: String,
+/// 一条类名记录：类名本身存在 `TypeCatalog::names` 的 arena 里，这里只记偏移。
+///
+/// 58 万个 `String` 的代价不只是 58 万次分配：每个 `String` 24 字节头 + 独立堆块，
+/// 指针跳转把二分查找变成随机访存。arena 里名字连续存放，二分时基本是顺序读。
+#[derive(Clone, Copy)]
+struct Item {
+    off: u32,
+    len: u32,
     jar: u32,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -32,7 +32,11 @@ fn jar_fingerprint(path: &Path) -> Option<JarFingerprint> {
     })
 }
 pub struct TypeCatalog {
-    entries: Vec<Entry>,
+    /// 所有类名按 UTF-8 连续存放；`items` 的 `(off, len)` 指向这里。
+    /// 类名都是 ASCII 标识符与 `.`/`$`，切片不会落在字符边界中间。
+    names: String,
+    /// 按 simple name 排序（同 simple 再按全名），供前缀二分与包含查找。
+    items: Vec<Item>,
     fingerprints: Vec<Option<JarFingerprint>>,
     kinds: std::sync::Mutex<HashMap<String, Option<u8>>>,
 }
@@ -232,15 +236,16 @@ impl TypeCatalog {
             return None;
         }
         // 损坏的本地优化缓存不能导致无界分配；失效时重新读取 jar 中央目录。
-        let cached: Vec<CachedJar> = std::fs::metadata(cache)
-            .ok()
-            .filter(|m| m.len() <= 128 * 1024 * 1024)
-            .and_then(|_| File::open(cache).ok())
-            .and_then(|f| serde_json::from_reader(BufReader::new(f)).ok())
-            .unwrap_or_default();
+        // 读不出来（含旧版本留下的损坏 JSON）就当作没缓存，代价是这一次重扫。
+        let cached: Vec<CachedJar> = java_type_cache::read(cache).unwrap_or_default();
         let mut cached: HashMap<PathBuf, CachedJar> =
             cached.into_iter().map(|j| (j.path.clone(), j)).collect();
-        let mut entries = Vec::new();
+        let mut names_arena = String::new();
+        let mut items: Vec<Item> = Vec::new();
+        // 同名类严格遵循 NC/Eclipse 的类路径优先级：按 `index.jars` 顺序，
+        // 第一个出现的 jar 才算。「已收录」用与 `ClassIndex::jar_for_class` 同一套
+        // 哈希判定，省掉原来对每个类名（58 万次）反查索引的 HashMap 查找。
+        let mut seen: HashSet<u64> = HashSet::new();
         let mut fingerprints = Vec::with_capacity(index.jars.len());
         let mut saved = Vec::new();
         let mut changed = false;
@@ -263,18 +268,28 @@ impl TypeCatalog {
                     File::open(path)
                         .ok()
                         .and_then(|f| zip::ZipArchive::new(f).ok())
-                        .map(|z| z.file_names().filter_map(type_name).collect())
+                        .map(|z| {
+                            let mut names = JarNames::default();
+                            for entry in z.file_names() {
+                                if let Some(name) = type_name(entry) {
+                                    names.push(&name);
+                                }
+                            }
+                            names
+                        })
                         .unwrap_or_default()
                 }
             };
-            for name in &names {
-                // 同名类严格遵循 NC/Eclipse 的类路径优先级，不猜 jar。
-                if index.jar_for_class(name) == Some(id as u32) {
-                    entries.push(Entry {
-                        name: name.clone(),
-                        jar: id as u32,
-                    });
+            for name in names.iter() {
+                if !seen.insert(ClassIndex::class_key(name)) {
+                    continue;
                 }
+                items.push(Item {
+                    off: names_arena.len() as u32,
+                    len: name.len() as u32,
+                    jar: id as u32,
+                });
+                names_arena.push_str(name);
             }
             saved.push(CachedJar {
                 path: path.clone(),
@@ -287,43 +302,47 @@ impl TypeCatalog {
             }
         }
         if changed || !cached.is_empty() {
-            let temp = cache.with_extension("types.tmp");
-            if let Ok(file) = File::create(&temp) {
-                if serde_json::to_writer(file, &saved).is_ok() {
-                    let _ = std::fs::rename(&temp, cache);
-                } else {
-                    let _ = std::fs::remove_file(&temp);
-                }
-            }
+            let _ = java_type_cache::write(cache, &saved);
         }
-        entries.sort_by(|a, b| {
-            simple(&a.name)
-                .cmp(simple(&b.name))
-                .then(a.name.cmp(&b.name))
-        });
-        entries.dedup_by(|a, b| a.name == b.name);
+        {
+            // 排序要同时借 `names_arena`（只读）与 `items`（可变），先绑一个只读引用。
+            let names = &names_arena;
+            let text = |item: &Item| &names[item.off as usize..(item.off + item.len) as usize];
+            items.sort_unstable_by(|a, b| {
+                let an = text(a);
+                let bn = text(b);
+                simple(an).cmp(simple(bn)).then(an.cmp(bn))
+            });
+        }
         Some(Self {
-            entries,
+            names: names_arena,
+            items,
             fingerprints,
             kinds: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    fn name(&self, item: &Item) -> &str {
+        &self.names[item.off as usize..(item.off + item.len) as usize]
     }
     pub fn search(&self, index: &ClassIndex, prefix: &str, limit: usize) -> Vec<TypeCandidate> {
         if prefix.chars().count() < 2 || prefix.len() > 100 {
             return vec![];
         }
-        let start = self.entries.partition_point(|e| simple(&e.name) < prefix);
+        let start = self
+            .items
+            .partition_point(|item| simple(self.name(item)) < prefix);
         let mut found = Vec::new();
-        for entry in self.entries[start..]
+        for item in self.items[start..]
             .iter()
-            .take_while(|e| simple(&e.name).starts_with(prefix))
+            .take_while(|item| simple(self.name(item)).starts_with(prefix))
             .take(200)
         {
-            if let Some(kind) = self.kind(index, entry) {
+            if let Some(kind) = self.kind(index, item) {
                 found.push(TypeCandidate {
-                    name: entry.name.clone(),
+                    name: self.name(item).to_string(),
                     kind,
-                    jar: entry.jar,
+                    jar: item.jar,
                 });
                 if found.len() >= limit {
                     break;
@@ -346,24 +365,26 @@ impl TypeCatalog {
         if query.chars().count() < 2 || query.len() > 100 || limit == 0 {
             return vec![];
         }
-        let mut hits: Vec<(u8, &Entry)> = self
-            .entries
+        let mut hits: Vec<(u8, &Item)> = self
+            .items
             .iter()
-            .filter_map(|e| type_match_score(query, &e.name).map(|s| (s, e)))
+            .filter_map(|item| type_match_score(query, self.name(item)).map(|s| (s, item)))
             .collect();
         hits.sort_by(|a, b| {
+            let an = self.name(a.1);
+            let bn = self.name(b.1);
             a.0.cmp(&b.0)
-                .then(simple(&a.1.name).len().cmp(&simple(&b.1.name).len()))
-                .then(a.1.name.cmp(&b.1.name))
+                .then(simple(an).len().cmp(&simple(bn).len()))
+                .then(an.cmp(bn))
         });
         hits.truncate(limit.saturating_mul(8).max(200));
         let mut found = Vec::new();
-        for (_, entry) in hits {
-            if let Some(kind) = self.kind(index, entry) {
+        for (_, item) in hits {
+            if let Some(kind) = self.kind(index, item) {
                 found.push(TypeCandidate {
-                    name: entry.name.clone(),
+                    name: self.name(item).to_string(),
                     kind,
-                    jar: entry.jar,
+                    jar: item.jar,
                 });
                 if found.len() >= limit {
                     break;
@@ -373,25 +394,27 @@ impl TypeCatalog {
         found
     }
     pub fn contains(&self, index: &ClassIndex, name: &str) -> bool {
-        self.entries
-            .binary_search_by(|e| {
-                simple(&e.name)
+        self.items
+            .binary_search_by(|item| {
+                let item_name = self.name(item);
+                simple(item_name)
                     .cmp(simple(name))
-                    .then(e.name.as_str().cmp(name))
+                    .then(item_name.cmp(name))
             })
             .ok()
-            .is_some_and(|id| self.kind(index, &self.entries[id]).is_some())
+            .is_some_and(|id| self.kind(index, &self.items[id]).is_some())
     }
-    fn kind(&self, index: &ClassIndex, entry: &Entry) -> Option<u8> {
+    fn kind(&self, index: &ClassIndex, item: &Item) -> Option<u8> {
+        let name = self.name(item);
         let mut cache = self.kinds.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(kind) = cache.get(&entry.name) {
+        if let Some(kind) = cache.get(name) {
             return *kind;
         }
-        let kind = public_kind(&index.jars[entry.jar as usize], &entry.name);
+        let kind = public_kind(&index.jars[item.jar as usize], name);
         if cache.len() >= 4096 {
             cache.clear();
         }
-        cache.insert(entry.name.clone(), kind);
+        cache.insert(name.to_string(), kind);
         kind
     }
 }

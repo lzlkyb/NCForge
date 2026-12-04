@@ -97,6 +97,7 @@ pub mod java_bridge;
 pub mod java_comments;
 mod java_members;
 mod java_tree;
+pub mod java_type_cache;
 pub mod java_type_completion;
 pub mod java_types;
 pub mod jvm_runtime;

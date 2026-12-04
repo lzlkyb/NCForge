@@ -559,6 +559,15 @@ impl ClassIndex {
         self.by_class.get(&h(fqcn)).copied()
     }
 
+    /// 类名 → 本索引用的哈希键。
+    ///
+    /// `java_types` 在同一批 jar 上再判一次「同名类只留首个」，必须与 [`Self::jar_for_class`]
+    /// 用同一套哈希与优先级。否则两份目录对「这个类属于哪个 jar」会给出不同答案：
+    /// 补全里点开的是一个 jar、跳转去的却是另一个。
+    pub(crate) fn class_key(fqcn: &str) -> u64 {
+        h(fqcn)
+    }
+
     /// 包里有类的所有 jar（用于 `import a.b.*;`）。
     pub fn jars_for_package(&self, pkg: &str) -> &[u32] {
         self.by_pkg
