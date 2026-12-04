@@ -107,6 +107,8 @@ try{
     },key);warm.push({round,key,...reading});
   }
   assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.switchViolations),[]);
+  // 结构性防退化：切页期间不该出现成串长任务（时间阈值留给机器噪声，不在这里硬卡）
+  for(const w of warm)assert.ok(w.longTasks<=3,`${w.key} page switch keeps long tasks <= 3 (got ${w.longTasks})`);
   const transitions=await page.evaluate(()=>window.switchTransitions);
   const pageMotion=await page.evaluate(()=>window.pageMotion);
   if(phase==='after') {

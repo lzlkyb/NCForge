@@ -54,6 +54,9 @@ export function useTabRestore(
         opening = null;
         if (cancelled) return;
         // 恢复读盘期间用户新开/切换标签会产生第二次会话变更；旧快照不再覆盖用户现场。
+        // 🔴 已知缺陷：`openFile` 自己也会产生两次变更（tabs + editorGroups），于是这里
+        // 把「恢复自己的副作用」当成用户干预，只恢复 activePath 那一个、19 个延迟壳不追加。
+        // 修它要重设计「用户干预」的识别（按内容而不是次数），单独一条线做。
         if (changes > 1 || (!ok && changes > 0)) { done = true; return; }
         if (ok) opened.push(path);
       }
