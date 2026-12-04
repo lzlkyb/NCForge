@@ -129,6 +129,9 @@ try{
     const treeAfter=await tree.evaluate(el=>({identity:el.dataset.identity,top:el.scrollTop,width:el.clientWidth,height:el.scrollHeight}));
     assert.equal(treeAfter.identity,'retained');assert.equal(treeAfter.top,treeBefore.top);assert.equal(treeAfter.width,treeBefore.width);assert.equal(treeAfter.height,treeBefore.height);
     assert.ok(treeAfter.height>=3000*27,'offscreen rows preserve the full scroll extent');
+    // 大目录只渲染视口附近的行：spacer 撑住滚动范围，DOM 行数必须下来
+    const renderedRows=await page.locator('.wb-tree-list .wb-row').count();
+    assert.ok(renderedRows>0&&renderedRows<400,`large directory renders a viewport window, not all 3000 rows (got ${renderedRows})`);
     await tree.focus();await page.keyboard.press('End');
     const end=await tree.evaluate(el=>{const row=document.getElementById(el.getAttribute('aria-activedescendant'));return {selected:row?.getAttribute('aria-selected'),visible:!!row&&row.getBoundingClientRect().top>=el.getBoundingClientRect().top&&row.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom,top:el.scrollTop};});
     assert.equal(end.selected,'true');assert.ok(end.visible,'keyboard End reveals an offscreen row');

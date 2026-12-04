@@ -5,6 +5,7 @@ import {
   type SetStateAction,
 } from "react";
 import { treeKeyAction, treeRowId, type FlatRow, type TreeSelection } from "../../lib/treeNav";
+import { clearTreeRow, requestTreeRow } from "../../lib/treeRowReveal";
 import { isImeComposing } from "../../lib/utils";
 
 export interface TreeKeyDeps {
@@ -54,8 +55,19 @@ export function useTreeKeyboard(deps: TreeKeyDeps) {
   } = deps;
 
   const scrollTo = useCallback((path: string) => {
-    // jsdom 没有 scrollIntoView；真实环境里它保证键盘焦点不会停在视口外
-    document.getElementById(treeRowId(path))?.scrollIntoView?.({ block: "nearest" });
+    // jsdom 没有 scrollIntoView；真实环境里它保证键盘焦点不会停在视口外。
+    const row = document.getElementById(treeRowId(path));
+    if (row) {
+      row.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    // 大目录切掉了窗口外的行：先点名让它渲染出来，下一帧再滚。
+    requestTreeRow(path);
+    requestAnimationFrame(() => {
+      const rendered = document.getElementById(treeRowId(path));
+      if (rendered) rendered.scrollIntoView?.({ block: "nearest" });
+      else clearTreeRow(path); // 没渲染出来就放手，别让它钉住后续每次窗口计算
+    });
   }, []);
 
   /** 把一次按键翻译成树动作。返回 true = 这个键被树吃掉了。 */

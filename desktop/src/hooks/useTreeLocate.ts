@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { treeRowId } from "../lib/treeNav";
+import { requestTreeRow, clearTreeRow } from "../lib/treeRowReveal";
 import { REVEAL_IN_TREE_EVENT } from "../lib/revealInTree";
 import { prefersReducedMotion } from "../lib/motionPreference";
 import { MOTION } from "../lib/motion";
@@ -116,11 +117,14 @@ export function useTreeLocate(
       const row = document.getElementById(treeRowId(scrollRequest.path));
       if (!row) {
         if (tries < ROW_WAIT_FRAMES) {
+          // 窗口化后大目录只渲染视口附近：点名让对应的那一层把它扩进窗口
+          requestTreeRow(scrollRequest.path);
           timer = window.setTimeout(() => attempt(tries + 1), 0);
           return;
         }
         // 行确实不存在：树在，但目标被「只看改动 / 只看问题 / 筛选词」挡住了。
         // 不静默失败——给一条带动作的提示（见 TreeFilterNotice）。
+        clearTreeRow(scrollRequest.path);
         if (scrollRequest.automaticPath) settledFor.current = scrollRequest.automaticPath;
         setNotice(scrollRequest.path);
         return;

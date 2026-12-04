@@ -7,7 +7,7 @@
 import { useJavaTreeKinds } from "../../hooks/useJavaTreeKinds";
 import type { ProblemMark } from "../../lib/problemMarks";
 import { diagnosticPathKey } from "../../lib/diagnosticScope";
-import { memo, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, type MouseEvent as ReactMouseEvent } from "react";
 import { javaKindOfSymbol } from "../../lib/treeFileKind";
 import { hasJavaMembers, type TreeMembers, type JavaTreeMember } from "../../lib/javaTreeMembers";
 import { JavaMemberRows } from "./JavaMemberRows";
@@ -16,6 +16,8 @@ import { treeRowInset } from "./treeRowInset";
 import { TreeDirRow, TreeRowNote } from "./TreeRow";
 import { ActiveTreeFileRow } from "./TreeActivePath";
 import { treeRowChunks } from "./TreeRowChunks";
+import { useTreeRowWindow } from "./useTreeRowWindow";
+import { treeWindowable } from "../../lib/treeWindowRange";
 import { TreeCommitAuthors } from "./TreeCommitAuthors";
 import { filePathKey, joinPath, type EncodingMark } from "../../lib/workspace";
 import { chainOpen, dirChain } from "../../lib/treeCompact";
@@ -30,6 +32,8 @@ import type { EditState } from "./useTreeEdit";
 // 选中态/编辑态变化会重建 ctx 触发整树重渲，但这些依赖不变 → 命中缓存，免每键重算
 // O(展开目录×items) 的包展开+筛选。引用用 WeakMap 发 id，避免持住大数组。
 const kidCache = new Map<string, { deps: string; kids: ReturnType<typeof packageChildren> }>();
+/** 非 ok 态共用的空数组：`useCallback` 的依赖引用必须稳定，否则窗口 hook 每次渲染都重算。 */
+const NO_KIDS: ReturnType<typeof packageChildren> = [];
 const kidRefIds = new WeakMap<object, number>();
 let kidNextId = 1;
 function kidRefId(o: object | null | undefined): number {
@@ -126,6 +130,20 @@ function EditRow({ ctx, depth }: { ctx: TreeRowsCtx; depth: number }) {
 export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: string; depth: number; ctx: TreeRowsCtx }) {
   const state = ctx.dirs[dir];
   const javaKinds = useJavaTreeKinds(dir, state);
+  // 窗口 hook 必须在所有早退分支之前：loading→ok 之间 hooks 数量不能变（否则 React #310）。
+  // kids 在非 ok 态是共享空数组，useCallback 的依赖引用才稳定。
+  const kids = state?.status === "ok" ? cachedKids(dir, state, ctx) : NO_KIDS;
+  // 只对「单层大目录 + 行高固定」切片。两点容易搞错：
+  //  ① `ctx.members` 在包视图下恒存在（包视图默认就是开的），要看里面真有没有展开的成员；
+  //  ② SVN 最后提交人是**行内**渲染的（`wb-tree-commit`），不改行高，不该因此禁止切片。
+  const windowable = treeWindowable(kids.length, !!ctx.members?.size);
+  const indexOfRow = useCallback(
+    (path: string) => kids.findIndex(({ dir: from, item }) => joinPath(from, item.name) === path),
+    [kids],
+  );
+  const win = useTreeRowWindow(kids.length, windowable, indexOfRow);
+  const visibleKids = win.end - win.start >= kids.length ? kids : kids.slice(win.start, win.end);
+
   const rows: JSX.Element[] = [];
   const notePad = treeRowInset(depth, ctx.packageView, true);
   const creating = ctx.editing && ctx.editing.mode !== "rename" && ctx.editing.parent === dir;
@@ -149,7 +167,6 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
     return <>{rows}</>;
   }
 
-  const kids = cachedKids(dir, state, ctx);
   const source = sourceForPath(ctx.packageRoots, dir);
   if (source === dir && ctx.packageIndexes?.get(dir) === undefined) {
     rows.push(<TreeRowNote key={`${dir}#index`} padLeft={notePad}>正在整理包列表…</TreeRowNote>);
@@ -169,7 +186,7 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
   }
 
   const renameTarget = ctx.editing?.mode === "rename" ? ctx.editing.target : undefined;
-  for (const { dir: from, item, label, kind } of kids) {
+  for (const { dir: from, item, label, kind } of visibleKids) {
     const full = joinPath(from, item.name);
     // A compacted package is edited at its visible row, even when the target is the chain tail.
     const chain = item.isDir ? dirChain(ctx.compact && packageCompact(ctx.packageRoots, full, ctx.packageIndexes), full, label ?? item.name, ctx.dirs) : null;
@@ -233,5 +250,9 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
     }
   }
   const fileDirs = ctx.showCommitAuthors ? new Set(kids.filter(({ item }) => !item.isDir).map(({ dir: from }) => from)) : undefined;
-  return <TreeCommitAuthors dirs={fileDirs}><div role="presentation" className="wb-tree-branch" data-enter={depth > 0 && rows.length <= 40 || undefined}>{treeRowChunks(rows)}</div></TreeCommitAuthors>;
+  return <TreeCommitAuthors dirs={fileDirs}><div ref={win.ref} role="presentation" className="wb-tree-branch" data-enter={depth > 0 && rows.length <= 40 || undefined}>
+    {win.spacerTop > 0 && <div className="wb-tree-window-gap" style={{ height: win.spacerTop }} aria-hidden="true" />}
+    {treeRowChunks(rows)}
+    {win.spacerBottom > 0 && <div className="wb-tree-window-gap" style={{ height: win.spacerBottom }} aria-hidden="true" />}
+  </div></TreeCommitAuthors>;
 });
