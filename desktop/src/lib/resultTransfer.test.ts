@@ -147,6 +147,30 @@ describe("Oracle SQL 输出", () => {
     expect(validateTransfer({ columns: [column("N", "NUMBER")], rows: [["1);delete from T;"]] }, options("insert", { table: "T" }))).toContain("无法生成");
   });
 
+  it("中文、含空格、小写的列别名按 Oracle 规则加双引号，不再拒绝复制", () => {
+    const data = {
+      columns: [column("仓库"), column("寄存供应商编码"), column("MyCol")],
+      rows: [["CK01", "S001", "x"], [null, "", "y"]],
+    };
+    expect(serializeTransfer(data, options("insert", { table: "T" }))).toBe(
+      'INSERT INTO T ("仓库", "寄存供应商编码", "MyCol") VALUES (\'CK01\', \'S001\', \'x\');\n' +
+      'INSERT INTO T ("仓库", "寄存供应商编码", "MyCol") VALUES (NULL, \'\', \'y\');');
+    expect(serializeTransfer(data, options("where", { columnIndices: [0] }))).toBe('"仓库" IN (\'CK01\')');
+    expect(serializeTransfer({ columns: [column("仓库")], rows: [[null]] }, options("where", { includeNull: true }))).toBe('"仓库" IS NULL');
+    expect(serializeTransfer({ columns: [column('"MyCol"')], rows: [["v"]] }, options("insert", { table: "T" }))).toBe('INSERT INTO T ("MyCol") VALUES (\'v\');');
+    const update = { columns: [column("仓库"), column("MyCol")], originalRows: [["CK01", "x"]], rows: [["CK01", "y"]] };
+    expect(serializeTransfer(update, options("update", { table: "T", keys: [0], keysConfirmed: true, columnIndices: [1] }))).toBe('UPDATE T SET "MyCol" = \'y\' WHERE "仓库" = \'CK01\';');
+    // 大写的规范列名保持裸写，避免把真实表列变成大小写敏感的引号标识符。
+    expect(serializeTransfer({ columns: [column("ID_2")], rows: [["1"]] }, options("insert", { table: "T" }))).toBe("INSERT INTO T (ID_2) VALUES ('1');");
+  });
+
+  it("无法作为标识符的列名仍然拦截：空名与控制字符，别名与引号名视为同一列", () => {
+    const bad = { columns: [column("A\nB")], rows: [["1"]] };
+    expect(validateTransfer(bad, options("insert", { table: "T" }))).toContain("列名无效");
+    const duplicated = { columns: [column("仓库"), column('"仓库"')], rows: [["1", "2"]] };
+    expect(validateTransfer(duplicated, options("insert", { table: "T" }))).toContain("重复目标列名");
+  });
+
   it("DATE、TIMESTAMP 小数秒和时区使用对应 Oracle 函数", () => {
     expect(transferSqlLiteral("2026-11-06", "DATE")).toBe("TO_DATE('2026-11-06', 'YYYY-MM-DD')");
     expect(transferSqlLiteral("2026-11-06 08:09:10", "DATE")).toBe("TO_DATE('2026-11-06 08:09:10', 'YYYY-MM-DD HH24:MI:SS')");

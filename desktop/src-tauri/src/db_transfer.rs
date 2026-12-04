@@ -405,12 +405,51 @@ fn date_pattern() -> &'static regex::Regex {
 fn identifier_pattern() -> &'static regex::Regex {
     static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     PATTERN.get_or_init(|| {
-        regex::Regex::new(r#"^(?:[A-Za-z_][\w$#]*|"(?:[^"\r\n]|"")+")$"#)
+        regex::Regex::new(r#"^(?:[A-Za-z_][A-Za-z0-9_$#]*|"(?:[^"\r\n]|"")+")$"#)
             .expect("constant identifier regex")
     })
 }
 fn valid_identifier(s: &str) -> bool {
     identifier_pattern().is_match(s)
+}
+/// 无引号即大写：`仓库`、`A B`、`MyCol` 都不算，必须带双引号才是同一个列。
+fn plain_sql_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_uppercase() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '_' | '$' | '#'))
+}
+fn quoted_sql_name(s: &str) -> bool {
+    if s.len() < 3 || !s.starts_with('"') || !s.ends_with('"') {
+        return false;
+    }
+    let mut chars = s[1..s.len() - 1].chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' | '\n' => return false,
+            '"' if chars.peek() != Some(&'"') => return false,
+            '"' => {
+                chars.next();
+            }
+            _ => {}
+        }
+    }
+    true
+}
+/// 列别名可以是中文、含空格或小写；Oracle 里加双引号就是合法标识符，不该拦着导出与复制。
+pub fn sql_name(name: &str) -> Option<String> {
+    if plain_sql_name(name) || quoted_sql_name(name) {
+        return Some(name.to_owned());
+    }
+    if name.is_empty() || name.chars().any(char::is_control) {
+        return None;
+    }
+    Some(format!("\"{}\"", name.replace('"', "\"\"")))
+}
+fn sql_name_required(name: &str) -> Result<String, String> {
+    sql_name(name).ok_or_else(|| "SQL 列名无效，请确认目标列映射".to_string())
 }
 fn valid_target(s: &str) -> bool {
     if valid_identifier(s) {
@@ -448,10 +487,7 @@ pub fn validate_sql_layout(
         .copied()
         .collect();
     for i in referenced {
-        let name = &cols[i].name;
-        if !valid_identifier(name) {
-            return Err("SQL 列名无效，请确认目标列映射".into());
-        }
+        let name = sql_name_required(&cols[i].name)?;
         let identity = if name.starts_with('"') {
             name[1..name.len() - 1].replace("\"\"", "\"")
         } else {
@@ -903,8 +939,8 @@ impl<W: Write> TextWriter<W> {
                 let names = self
                     .cols
                     .iter()
-                    .map(|c| c.name.clone())
-                    .collect::<Vec<_>>()
+                    .map(|c| sql_name_required(&c.name))
+                    .collect::<Result<Vec<_>, _>>()?
                     .join(", ");
                 let values = row
                     .iter()
@@ -933,26 +969,26 @@ impl<W: Write> TextWriter<W> {
             .iter()
             .filter(|i| !self.options.keys.contains(i) || row[**i] != original[**i])
             .map(|i| {
-                format!(
+                Ok(format!(
                     "{} = {}",
-                    source[*i].name,
+                    sql_name_required(&source[*i].name)?,
                     sql_literal(&row[*i], &source[*i])
-                )
+                ))
             })
-            .collect();
+            .collect::<Result<_, String>>()?;
         if !assignments.is_empty() {
             let conditions = self
                 .options
                 .keys
                 .iter()
                 .map(|i| {
-                    format!(
+                    Ok(format!(
                         "{} = {}",
-                        source[*i].name,
+                        sql_name_required(&source[*i].name)?,
                         sql_literal(&original[*i], &source[*i])
-                    )
+                    ))
                 })
-                .collect::<Vec<_>>()
+                .collect::<Result<Vec<_>, String>>()?
                 .join(" AND ");
             let target = target_name(&self.options);
             self.line(&format!(
@@ -1042,7 +1078,11 @@ pub fn condition_text(
             tuples.push(values);
         }
     }
-    let names: Vec<_> = layout.columns.iter().map(|c| c.name.clone()).collect();
+    let names = layout
+        .columns
+        .iter()
+        .map(|c| sql_name_required(&c.name))
+        .collect::<Result<Vec<_>, _>>()?;
     if kind == "where" {
         let conditions: Vec<_> = tuples
             .iter()

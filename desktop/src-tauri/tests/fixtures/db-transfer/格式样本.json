@@ -7612,6 +7612,162 @@
         "includeNull": false
       },
       "expected": "UPDATE T SET ID = 'changed' WHERE ID = '00012345678901234567890';"
+    },
+    {
+      "name": "INSERT中文别名加双引号",
+      "data": {
+        "columns": [
+          {
+            "name": "仓库",
+            "type": "VARCHAR2(80)",
+            "precision": 0,
+            "scale": 0
+          },
+          {
+            "name": "寄存供应商编码",
+            "type": "VARCHAR2(80)",
+            "precision": 0,
+            "scale": 0
+          }
+        ],
+        "rows": [
+          [
+            "CK01",
+            "S001"
+          ]
+        ]
+      },
+      "options": {
+        "format": "insert",
+        "header": "name",
+        "nullText": "",
+        "delimiter": ",",
+        "lineEnding": "lf",
+        "bom": false,
+        "spreadsheetSafe": true,
+        "transpose": false,
+        "jsonStructure": "objects",
+        "table": "T",
+        "schema": "",
+        "keys": [],
+        "keysConfirmed": false,
+        "columnIndices": [],
+        "columnLabels": [],
+        "includeQuery": false,
+        "nc": false,
+        "commitEvery": 0,
+        "condition": "in",
+        "includeNull": false
+      },
+      "expected": "INSERT INTO T (\"仓库\", \"寄存供应商编码\") VALUES ('CK01', 'S001');"
+    },
+    {
+      "name": "IN中文别名与空格名加双引号",
+      "data": {
+        "columns": [
+          {
+            "name": "仓库",
+            "type": "VARCHAR2(80)",
+            "precision": 0,
+            "scale": 0
+          }
+        ],
+        "rows": [
+          [
+            "CK01"
+          ],
+          [
+            "CK02"
+          ],
+          [
+            "CK01"
+          ],
+          [
+            "CK 03"
+          ]
+        ]
+      },
+      "options": {
+        "format": "where",
+        "header": "name",
+        "nullText": "",
+        "delimiter": ",",
+        "lineEnding": "lf",
+        "bom": false,
+        "spreadsheetSafe": true,
+        "transpose": false,
+        "jsonStructure": "objects",
+        "table": "",
+        "schema": "",
+        "keys": [],
+        "keysConfirmed": false,
+        "columnIndices": [],
+        "columnLabels": [],
+        "includeQuery": false,
+        "nc": false,
+        "commitEvery": 0,
+        "condition": "in",
+        "includeNull": false
+      },
+      "expected": "\"仓库\" IN ('CK01', 'CK02', 'CK 03')"
+    },
+    {
+      "name": "UPDATE中文别名SET与英文键WHERE",
+      "data": {
+        "columns": [
+          {
+            "name": "ID",
+            "type": "VARCHAR2(80)",
+            "precision": 0,
+            "scale": 0
+          },
+          {
+            "name": "仓库",
+            "type": "VARCHAR2(80)",
+            "precision": 0,
+            "scale": 0
+          }
+        ],
+        "originalRows": [
+          [
+            "1",
+            "CK01"
+          ]
+        ],
+        "rows": [
+          [
+            "1",
+            "CK02"
+          ]
+        ]
+      },
+      "options": {
+        "format": "update",
+        "header": "name",
+        "nullText": "",
+        "delimiter": ",",
+        "lineEnding": "lf",
+        "bom": false,
+        "spreadsheetSafe": true,
+        "transpose": false,
+        "jsonStructure": "objects",
+        "table": "T",
+        "schema": "",
+        "keys": [
+          0
+        ],
+        "keysConfirmed": true,
+        "columnIndices": [
+          1
+        ],
+        "columnLabels": [],
+        "includeQuery": false,
+        "nc": false,
+        "commitEvery": 0,
+        "condition": "in",
+        "includeNull": false
+      },
+      "expected": "UPDATE T SET \"仓库\" = 'CK02' WHERE ID = '1';"
     }
   ]
 }
