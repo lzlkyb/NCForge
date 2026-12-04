@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
+const collectDisplay = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/tauri", () => ({ invoke }));
+vi.mock("../../lib/displayDiagnostics", () => ({ collectDisplayDiagnostics: collectDisplay }));
 vi.mock("../ui/Modal", () => ({ Modal: ({ open, children }: { open: boolean; children: ReactNode }) => open ? <div role="dialog">{children}</div> : null }));
 import { DiagnosticsExportDialog } from "./DiagnosticsExportDialog";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,13 +19,46 @@ const deferred = <T,>() => {
 };
 beforeEach(async () => {
   invoke.mockReset();
+  collectDisplay.mockReset().mockResolvedValue({ captureStatus: "ok", devicePixelRatio: 1.25 });
   invoke.mockImplementation((command: string) => Promise.resolve(command === "diagnostics_preview"
-    ? [{ path: "logs/app.log", label: "应用日志", bytes: 10, present: true }]
+    ? [{ path: "logs/app.log", label: "应用日志", bytes: 10, present: true },
+      { path: "display.json", label: "显示环境", bytes: 0, present: true }]
     : "D:/diagnostics.zip"));
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   await act(async () => root.render(<DiagnosticsExportDialog open onClose={() => {}} />));
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
+it("导出时收集显示环境，取消勾选后不探测也不上报", async () => {
+  expect(collectDisplay).not.toHaveBeenCalled();
+  await act(async () => button("导出").click());
+  expect(collectDisplay).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenCalledWith("export_diagnostics", expect.objectContaining({
+    ui: expect.objectContaining({ display: { captureStatus: "ok", devicePixelRatio: 1.25 } }),
+    include: ["logs/app.log", "display.json"],
+  }));
+  await act(async () => root.render(<DiagnosticsExportDialog open={false} onClose={() => {}} />));
+  await act(async () => root.render(<DiagnosticsExportDialog open onClose={() => {}} />));
+  await act(async () => document.querySelector<HTMLInputElement>('input[aria-label="显示环境 display.json"]')!.click());
+  await act(async () => button("导出").click());
+  expect(collectDisplay).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenLastCalledWith("export_diagnostics", expect.objectContaining({
+    ui: expect.objectContaining({ display: undefined }), include: ["logs/app.log"],
+  }));
+});
+
+it("字体探测期间保持忙碌，重开后旧探测不得触发导出", async () => {
+  const probe = deferred<{ captureStatus: string }>();
+  collectDisplay.mockReturnValue(probe.promise);
+  await act(async () => button("导出").click());
+  expect(button("取消").disabled).toBe(true);
+  expect(invoke.mock.calls.some(call => call[0] === "export_diagnostics")).toBe(false);
+  await act(async () => root.render(<DiagnosticsExportDialog open={false} onClose={() => {}} />));
+  await act(async () => root.render(<DiagnosticsExportDialog open onClose={() => {}} />));
+  await act(async () => { probe.resolve({ captureStatus: "ok" }); await probe.promise; });
+  expect(invoke.mock.calls.some(call => call[0] === "export_diagnostics")).toBe(false);
+  expect(button("导出").disabled).toBe(false);
+});
+
 it("打开导出位置失败显示友好错误，并能重试同一路径", async () => {
   await act(async () => button("导出").click());
   expect(document.body.textContent).toContain("D:/diagnostics.zip");

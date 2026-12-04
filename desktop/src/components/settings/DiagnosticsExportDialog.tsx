@@ -4,6 +4,7 @@ import { friendlyError } from "../../lib/friendlyError";
 import { getAppearance } from "../../lib/appearance";
 import { getUiDensity } from "../../lib/uiDensity";
 import { formatBytes } from "../../lib/resource";
+import { collectDisplayDiagnostics } from "../../lib/displayDiagnostics";
 import { Button } from "../ui/button";
 import { Modal } from "../ui/Modal";
 
@@ -91,13 +92,16 @@ export function DiagnosticsExportDialog({ open, onClose }: { open: boolean; onCl
     setError(null);
     const include = items.filter((i) => !skipped.has(i.path)).map((i) => i.path);
     try {
+      const display = include.includes("display.json") ? await collectDisplayDiagnostics() : undefined;
+      if (!isCurrent()) return;
       const path = await invoke<string>("export_diagnostics", {
         ui: {
           density: getUiDensity(),
           appearance: getAppearance(),
           theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
-          // WebView 版本只能从 UA 拿；Rust 侧会截断到 160 字符。
+          // Keep the existing UA for old packages; display.json also records native runtime versions.
           webview: navigator.userAgent,
+          display,
         },
         include,
         outDir: null,

@@ -55,9 +55,15 @@ pub async fn export_diagnostics(
             .unwrap_or_else(|_| config_dir.clone()),
     };
 
+    let mut ui = ui.unwrap_or_default();
+    if include
+        .as_ref()
+        .is_none_or(|items| items.iter().any(|item| item == "display.json"))
+    {
+        ui.native_display = Some(diagnostics::display::window_snapshot(&app).await);
+    }
     tauri::async_runtime::spawn_blocking(move || -> Result<String, AppError> {
-        let entries =
-            diagnostics::collect(&config_dir, &ui.unwrap_or_default(), include.as_deref());
+        let entries = diagnostics::collect(&config_dir, &ui, include.as_deref());
         // 全勾掉时导出一个只有 README 的空包没有意义，直接报错让人看清。
         if entries.is_empty() {
             return Err(AppError::input("diagnostics.empty", "没有勾选任何内容")

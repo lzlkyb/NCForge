@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 
 use zip::write::SimpleFileOptions;
 
+pub mod display;
+
 /// 日志源白名单。`in_zip` 是包内路径，`file` 是相对 `config_dir` 的真实路径。
 pub struct LogSource {
     pub in_zip: &'static str,
@@ -75,6 +77,10 @@ pub const LOG_SOURCES: &[LogSource] = &[
 pub const GENERATED: &[(&str, &str)] = &[
     ("meta.json", "版本 / 系统 / 启动耗时"),
     ("state.json", "界面档位与会话概况（已脱敏）"),
+    (
+        "display.json",
+        "显示环境：字体 / 缩放 / 字体平滑 / 远程会话 / 程序指纹",
+    ),
     ("manifest.txt", "包内文件清单"),
     ("README.txt", "说明：有什么、没有什么、发给谁"),
 ];
@@ -132,6 +138,9 @@ NCForge 诊断包
   meta.json      版本、操作系统、启动各阶段耗时
   state.json     界面档位（密度/外观/主题）、打开的标签数、
                  工程路径的哈希与末级目录名
+  display.json   字体加载探测、固定样本文字宽度、DPI/缩放、系统字体平滑、
+                 远程会话类型、WebView 运行时版本、程序 SHA-256 指纹
+                 不读取页面文字；字体族名与样本宽度不代表每个字形的实际字体
   logs/          应用日志（界面错误、NC 客户端输出、中间件输出）
                  超过 32 MB 的日志只保留最后 32 MB，并在文件开头标注
   crashes/       后端崩溃记录（含调用栈）
@@ -153,6 +162,9 @@ pub struct UiSnapshot {
     pub theme: Option<String>,
     pub open_tabs: Option<u32>,
     pub webview: Option<String>,
+    pub display: Option<serde_json::Value>,
+    #[serde(skip)]
+    pub native_display: Option<serde_json::Value>,
 }
 
 /// 预览条目：给确认页用，不含内容。
@@ -178,7 +190,11 @@ pub fn plan(config_dir: &Path) -> Vec<PlanItem> {
         bytes: 0,
         present: true,
     };
-    let mut items = vec![generated("meta.json"), generated("state.json")];
+    let mut items = vec![
+        generated("meta.json"),
+        generated("state.json"),
+        generated("display.json"),
+    ];
     for src in LOG_SOURCES {
         let meta = fs::metadata(config_dir.join(src.file)).ok();
         items.push(PlanItem {
@@ -217,6 +233,12 @@ pub fn collect(
     }
     if allowed("state.json") {
         out.push(("state.json".into(), state_json(config_dir, ui).into_bytes()));
+    }
+    if allowed("display.json") {
+        out.push((
+            "display.json".into(),
+            display::collect(ui.display.as_ref(), ui.native_display.as_ref()).into_bytes(),
+        ));
     }
     for src in LOG_SOURCES {
         if !allowed(src.in_zip) {
@@ -439,6 +461,7 @@ mod tests {
             theme: Some("dark".into()),
             open_tabs: Some(7),
             webview: Some("Mozilla/5.0 Chrome/120".into()),
+            ..Default::default()
         };
         let text = state_json(&dir, &ui);
         assert!(text.contains("compact") && text.contains("glass") && text.contains("dark"));
@@ -489,6 +512,32 @@ mod tests {
             names,
             vec!["meta.json".to_string(), "logs/frontend.log".to_string()]
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 显示诊断可单独导出且不泄漏前端额外字段() {
+        let dir = tmp("diag-display");
+        let ui: UiSnapshot = serde_json::from_value(serde_json::json!({
+            "display": { "captureStatus": "ok", "devicePixelRatio": 1.25, "sql": "customer-secret" },
+            "nativeDisplay": { "injected": "customer-secret" },
+        })).unwrap();
+        assert!(
+            ui.native_display.is_none(),
+            "native evidence must not come from IPC"
+        );
+        let entries = collect(&dir, &ui, Some(&["display.json".into()]));
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "display.json");
+        let text = String::from_utf8(entries[0].1.clone()).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["schemaVersion"], 1);
+        assert_eq!(value["browser"]["devicePixelRatio"], 1.25);
+        assert!(value["window"].is_null());
+        assert!(!text.contains("customer-secret"));
+        assert!(value["build"]["binarySha256"]
+            .as_str()
+            .is_some_and(|s| s.len() == 64));
         fs::remove_dir_all(&dir).unwrap();
     }
 
