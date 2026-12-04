@@ -23,7 +23,7 @@ const bootstrap=raw.replace('/node_modules/@tauri-apps/api/mocks.js','/mocks.js'
     document.addEventListener('securitypolicyviolation',e=>window.switchViolations.push(e.effectiveDirective));
     const animate=Element.prototype.animate;
     Element.prototype.animate=function(frames, options){
-      if(frames?.[0]?.opacity===.86)window.pageMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,target:this.className,duration:options.duration,onlyOpacity:frames.every(frame=>Object.keys(frame).every(key=>key==='opacity'))});
+      if(this.classList?.contains('wb-page-veil'))window.pageMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,target:this.className,duration:options.duration,onlyOpacity:frames.every(frame=>Object.keys(frame).every(key=>key==='opacity'))});
       if(this.classList.contains('ui-selection-tab'))window.tabMotion.push({page:document.querySelector('.wb-root')?.dataset.tool,duration:options.duration});
       return animate.call(this,frames,options);
     };
@@ -112,7 +112,7 @@ try{
   if(phase==='after') {
     assert.equal(transitions.length,0,'page navigation does not take full-window snapshots');
     for(const [key] of definitions)assert.ok(pageMotion.some(event=>event.page===key),`${key} plays an actual region transition`);
-    assert.ok(pageMotion.every(event=>event.onlyOpacity&&event.duration===140&&!/monaco-editor|dbx-grid|wb-root|wb-status/.test(event.target)), 'transitions leave the app shell and editing canvases stable');
+    assert.ok(pageMotion.every(event=>event.onlyOpacity&&event.duration===140&&event.target==='wb-page-veil'), 'page transitions play one opacity-only veil; editing canvases never animate');
   }
   if(session){const done=new Promise(resolve=>session.once('Tracing.tracingComplete',resolve));await session.send('Tracing.end');await done;await writeFile(new URL('trace.json',artifacts),JSON.stringify({traceEvents:events}));}
   if(phase==='after'&&!tracing){

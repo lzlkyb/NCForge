@@ -403,7 +403,7 @@ function AppContent() {
           onToggleRail={toggleRail}
           navItems={navItems}
         />
-        <main id="main" tabIndex={-1} className="app-main page-transition flex min-h-0 min-w-0 flex-col">
+        <main id="main" tabIndex={-1} className="app-main flex min-h-0 min-w-0 flex-col">
           {/* active 只经 context 下发：切页不重建 toolPanels（P2-20）。 */}
           <ActiveTabContext.Provider value={activeTab}>
             <WorkbenchShell activeTab={activeTab} tool={toolPanels} />

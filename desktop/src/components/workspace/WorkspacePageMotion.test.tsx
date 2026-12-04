@@ -15,8 +15,8 @@ let root: Root;
 function Page({ page, ready = true }: { page: string; ready?: boolean }) {
   const target = useRef<HTMLDivElement>(null);
   return <><div ref={target}>
-    <div className="wb-code-surface" hidden={page !== "files"}><div className="wb-tabs">Source.java</div><textarea defaultValue="draft" /></div>
-    <div className="wb-document-surface" hidden={page === "files"}>
+    <div id="wb-code-surface" hidden={page !== "files"}><div className="wb-tabs">Source.java</div><textarea defaultValue="draft" /></div>
+    <div id="wb-document-surface" hidden={page === "files"}>
       {!ready ? <div data-workspace-skeleton={page} data-loading-region="document" />
         : page === "db" ? <><div className="dbx-doctabs" /><div className="dbx-editor" /></>
         : <div className="lg-page" />}
@@ -55,20 +55,29 @@ describe("工作台页面过渡", () => {
     expect(host.querySelector("textarea")).toBe(input);
     expect(input.value).toBe("still editing");
   });
-  it("连续切页只淡入新区域，编辑器立即可读并保留草稿", () => {
+  it("连续切页只在新面加一层遮罩，编辑器立即可读并保留草稿", () => {
     act(() => root.render(<Page page="files" />));
     const input = host.querySelector("textarea")!;
     input.value = "unsaved code";
     expect(animate).not.toHaveBeenCalled();
     act(() => root.render(<Page page="logs" />));
-    expect(animate).toHaveBeenCalledWith([{ opacity: .86 }, { opacity: 1 }], { duration: 140, easing: expect.any(String) });
-    expect(animate.mock.contexts[0]).toBe(host.querySelector(".lg-page"));
+    expect(animate).toHaveBeenCalledWith([{ opacity: .62 }, { opacity: 0 }], { duration: 140, easing: expect.any(String), fill: "both" });
+    const veil = animate.mock.contexts[0] as HTMLDivElement;
+    expect(veil.className).toBe("wb-page-veil");
+    expect(veil.parentElement).toBe(host.querySelector("#wb-document-surface"));
+    expect(host.querySelectorAll(".wb-page-veil")).toHaveLength(1);
     act(() => root.render(<Page page="db" />));
     expect(animation.cancel).toHaveBeenCalledTimes(1);
     expect(animate).toHaveBeenCalledTimes(2);
-    expect(animate.mock.contexts[1]).toBe(host.querySelector(".dbx-doctabs"));
+    // 旧遮罩必须同步撤掉，不能两层叠着把新画面又压暗一次
+    expect(host.querySelectorAll(".wb-page-veil")).toHaveLength(1);
     expect(host.querySelector("textarea")).toBe(input);
     expect(input.value).toBe("unsaved code");
+  });
+  it("文件页回到代码面，遮罩挂在代码面上", () => {
+    act(() => root.render(<Page page="db" />));
+    act(() => root.render(<Page page="files" />));
+    expect((animate.mock.contexts[0] as HTMLDivElement).parentElement).toBe(host.querySelector("#wb-code-surface"));
   });
   it("新引擎同样使用即时内容淡入，导航不请求截图", () => {
     const capture = vi.fn(); Object.defineProperty(document, "startViewTransition", { configurable: true, value: capture });
@@ -83,7 +92,7 @@ describe("工作台页面过渡", () => {
     expect(animate).not.toHaveBeenCalled();
     expect(host.querySelector("textarea")?.value).toBe("draft");
   });
-  it("首次进入等待停靠区就绪，且每次导航只播放一次", async () => {
+  it("首次进入等骨架换成真实内容后才播，且每次导航只播一次", async () => {
     await act(async () => root.render(<Page page="files" />));
     await act(async () => root.render(<Page page="db" ready={false} />));
     expect(animate).not.toHaveBeenCalled();

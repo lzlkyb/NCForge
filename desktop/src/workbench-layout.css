@@ -44,7 +44,10 @@ html.dark .app-shell :is(.wb-toolbar, .wb-bottom) { box-shadow: var(--edge-light
 .wb-surface-stack > :is(.wb-code-surface,.wb-document-surface) { grid-area:1 / 1; }
 /* Keep editor viewports measurable while a tool covers them; hidden content cannot take focus or paint. */
 .wb-surface-stack > [hidden] { display:flex !important; visibility:hidden; pointer-events:none; content-visibility:hidden; }
-.wb-code-surface,.wb-document-surface { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:hsl(var(--card)); }
+.wb-code-surface,.wb-document-surface { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden; background:hsl(var(--card)); }
+/* 切页过渡只有这一层纯色遮罩：内容画布（Monaco / 结果网格 / 日志）不参与动画，
+   避免 140ms 里整块画布被提升成合成层、文字走位图。颜色随面取，glass 材质下也一致。 */
+.wb-page-veil { position:absolute; inset:0; z-index:3; pointer-events:none; background:inherit; }
 .wb-document-surface .vc-docked-document { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 .wb-document-surface .md-page { flex:1; min-height:0; min-width:0; }
 .wb-document-surface .pk-right { flex:1; min-height:0; min-width:0; }
