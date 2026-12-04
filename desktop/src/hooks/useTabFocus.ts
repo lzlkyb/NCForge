@@ -35,12 +35,22 @@ export function useTabFocus({
       else if (left < 0) strip.scrollLeft += left - 8;
       else if (right > width) strip.scrollLeft += right - width + 8;
     };
-    reveal();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(reveal);
+    // 读几何推迟到下一帧。effect 里同步读 `getBoundingClientRect()` 时 DOM 刚大改、
+    // 布局还是脏的，浏览器必须当场把**整页**布局做完——而且是在 React 的 commit 里，
+    // 直接顶长任务（files 页 30 个标签条元素，打桩实测单次 54–74ms；其余页没有标签条
+    // 所以不疼）。rAF 回调前浏览器已完成布局，这里再读只是走缓存，写 scrollLeft 也仍在
+    // 绘制之前，定位结果一样，只是晚一帧。
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; reveal(); });
+    };
+    schedule();
+    if (typeof ResizeObserver === "undefined") return () => { if (frame) cancelAnimationFrame(frame); };
+    const observer = new ResizeObserver(schedule);
     observer.observe(strip);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { if (frame) cancelAnimationFrame(frame); observer.disconnect(); };
   }, [activePath, tabs.length]);
 
   useEffect(() => {

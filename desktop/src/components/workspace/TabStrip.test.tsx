@@ -176,7 +176,7 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     act(()=>x.click());expect(onClose).toHaveBeenCalledOnce();expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("标签切换只滚动当前编辑器组，超宽标签从文件名开头显示", () => {
+  it("标签切换只滚动当前编辑器组，超宽标签从文件名开头显示", async () => {
     const tabs = [tab("C:\\w\\A.java"), tab("C:\\w\\B.java"), tab("C:\\w\\VeryLongServiceImplementation.java")];
     render(tabs, tabs[0].path);
     const strip = container.querySelector<HTMLElement>(".wb-tabs-scroll")!;
@@ -186,9 +186,14 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     vi.spyOn(rows[1], "getBoundingClientRect").mockImplementation(() => new DOMRect(720 - strip.scrollLeft, 20, 180, 30));
     vi.spyOn(rows[2], "getBoundingClientRect").mockImplementation(() => new DOMRect(920 - strip.scrollLeft, 20, 330, 30));
 
+    // 定位被推迟到下一帧（见 `useTabFocus` 里 schedule 的注释：在 effect 里同步读几何
+    // 会在 React commit 内触发整页强制布局），所以每次切换后要等一帧再断言。
+    const frame = () => new Promise(requestAnimationFrame);
     render(tabs, tabs[1].path);
+    await frame();
     expect(strip.scrollLeft).toBe(288);
     render(tabs, tabs[2].path);
+    await frame();
     expect(strip.scrollLeft).toBe(520);
     expect(rows[2].querySelector(".wb-tab-name")?.textContent).toBe("VeryLongServiceImplementation.java");
   });
