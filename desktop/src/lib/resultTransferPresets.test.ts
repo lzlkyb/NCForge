@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultTransferOptions } from "./resultTransfer";
-import { lastTransferFormat, rememberTransferFormat, readTransferPresets, saveTransferPreset } from "./resultTransferPresets";
+import { lastTransferFormat, readQuickCopyFormat, rememberQuickCopyFormat, rememberTransferFormat, readTransferPresets, saveTransferPreset, subscribeQuickCopyFormat } from "./resultTransferPresets";
 
 const storage = new Map<string, string>();
 const key = "ncforge-db-output-presets";
@@ -44,5 +44,37 @@ describe("输出预设安全字段", () => {
   it("空名称不能保存，名称长度受限", () => {
     expect(() => saveTransferPreset("   ", defaultTransferOptions())).toThrow("请输入");
     expect(saveTransferPreset("名".repeat(80), defaultTransferOptions())[0].name).toHaveLength(40);
+  });
+});
+
+describe("快捷复制格式记忆", () => {
+  it("默认 TSV，记住后读回；与高级复制、导出的记忆各存一份", () => {
+    expect(readQuickCopyFormat()).toBe("tsv");
+    rememberQuickCopyFormat("json");
+    expect(storage.get(`${key}:last:quick`)).toBe("json");
+    expect(readQuickCopyFormat()).toBe("json");
+    // 三种入口互不覆盖：快捷菜单不写 last:copy，也不被 last:copy 影响。
+    expect(lastTransferFormat("copy")).toEqual({ format: "tsv", header: "name" });
+    rememberTransferFormat("copy", defaultTransferOptions("csv"));
+    expect(readQuickCopyFormat()).toBe("json");
+  });
+  it("只有对话框才成立的格式不会被主按钮当成默认", () => {
+    for (const bad of ["xlsx", "jsonl", "update", "", "JSON", " tsv"]) {
+      storage.set(`${key}:last:quick`, bad);
+      expect(readQuickCopyFormat()).toBe("tsv");
+    }
+  });
+  it("存储不可用时静默降级，不抛错", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("quota"); } });
+    expect(readQuickCopyFormat()).toBe("tsv");
+    expect(() => rememberQuickCopyFormat("csv")).not.toThrow();
+  });
+  it("改偏好时通知所有已挂载的工具条，退订后不再通知", () => {
+    const listener = vi.fn(), unsubscribe = subscribeQuickCopyFormat(listener);
+    rememberQuickCopyFormat("csv");
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    rememberQuickCopyFormat("json");
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

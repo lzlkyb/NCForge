@@ -3,6 +3,19 @@ import { copyTransfer } from "./resultTransferClipboard";
 import { scopeIndices, selectionIndices, type TransferFrame } from "./resultTransferContext";
 import type { Cell } from "./dbApi";
 
+/**
+ * 这个格式在当前选区上能不能一键跑通。判据和 `quickCopyTransfer` 里的兜底必须一致：
+ * `where` 只认单列，`insert` 要有能猜出来的目标表，其余格式对任何选区都成立。
+ * 用于「记住的格式此刻不可用就回退 TSV」，不看数据内容，所以代价是 O(列数)。
+ */
+export function quickCopyUsable(frame: TransferFrame, format: TransferFormat): boolean {
+  const columns = selectionIndices(frame).length;
+  if (!columns) return false;
+  if (format === "where") return columns === 1;
+  if (format === "insert") return !!frame.source.table && frame.source.table !== "表名";
+  return true;
+}
+
 export async function quickCopyTransfer(frame: TransferFrame, format: TransferFormat = "tsv", raw = false, edits?: ReadonlyMap<string, Cell>): Promise<boolean> {
   const options = defaultTransferOptions(format);
   options.columnIndices = [...selectionIndices(frame)]; options.columnLabels = frame.labels;

@@ -10,6 +10,35 @@ export function lastTransferFormat(mode:"copy"|"file"): Pick<TransferOptions,"fo
 export function rememberTransferFormat(mode:"copy"|"file",options:TransferOptions):void {
   try {localStorage.setItem(`${KEY}:last:${mode}`,JSON.stringify({format:options.format,header:options.header}));} catch { /* Storage may be unavailable; output itself remains usable. */ }
 }
+/**
+ * 「复制」下拉里能一键进剪贴板的格式。不含 xlsx / jsonl / update：
+ * 那些必须由对话框补表名、保存位置或定位键，拿来做主按钮的默认动作只会报错。
+ */
+export const quickCopyFormats = ["tsv", "csv", "json", "markdown", "html", "insert", "where"] as const;
+export type QuickCopyFormat = (typeof quickCopyFormats)[number];
+/**
+ * 快捷复制的「上次用的格式」单独存一份，不与 `last:copy`（高级复制对话框）共用：
+ * 对话框还带着范围、表名和定位键，混用会让主按钮拿到一个缺参数的格式。
+ * 全局一份、不分结果集——用户想记住的是「我习惯贴到哪」，按结果集区分反而猜不到下次是什么。
+ */
+const QUICK_KEY = `${KEY}:last:quick`;
+// 多个结果页签是同时挂载、靠 hidden 切换的；同一个窗口内 storage 事件不会触发，
+// 所以在改偏好时主动通知所有已挂载的复制工具条，切过去看到的仍是上次选的格式。
+const quickListeners = new Set<() => void>();
+export function subscribeQuickCopyFormat(listener: () => void): () => void {
+  quickListeners.add(listener);
+  return () => { quickListeners.delete(listener); };
+}
+export function readQuickCopyFormat(): QuickCopyFormat {
+  try {
+    const value = localStorage.getItem(QUICK_KEY);
+    return (quickCopyFormats as readonly string[]).includes(value ?? "") ? value as QuickCopyFormat : "tsv";
+  } catch { return "tsv"; }
+}
+export function rememberQuickCopyFormat(format: QuickCopyFormat): void {
+  try { localStorage.setItem(QUICK_KEY, format); } catch { /* Storage may be unavailable; output itself remains usable. */ }
+  quickListeners.forEach(listener => listener());
+}
 const fields = ["format", "header", "nullText", "delimiter", "lineEnding", "bom", "spreadsheetSafe", "transpose", "jsonStructure", "includeQuery", "condition", "includeNull"] as const;
 export const builtinTransferPresets: TransferPreset[] = [
   { name: "贴到 Excel", options: { format: "tsv", header: "name", spreadsheetSafe: true } },

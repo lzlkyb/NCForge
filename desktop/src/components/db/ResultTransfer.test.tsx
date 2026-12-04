@@ -27,7 +27,7 @@ vi.mock("../../lib/resultTransferClipboard", () => ({ copyTransfer: mocks.copy }
 vi.mock("../ui/toast", () => ({ toast: vi.fn() }));
 vi.mock("../ui/Modal", () => ({ Modal: ({ open, children, ariaLabel }: { open: boolean; children: ReactNode; ariaLabel: string }) => open ? <div role="dialog" aria-label={ariaLabel}>{children}</div> : null }));
 vi.mock("./InsertExportDialog", () => ({ InsertExportDialog: () => null }));
-vi.mock("../workspace/ContextMenu", () => ({ ContextMenu: ({ items, onClose }: { items: ContextMenuItem[]; onClose: () => void }) => <div role="menu">{items.map((item, i) => <button key={i} role="menuitem" disabled={item.disabled} onClick={() => { onClose(); item.onSelect(); }}>{item.label}</button>)}</div> }));
+vi.mock("../workspace/ContextMenu", () => ({ ContextMenu: ({ items, onClose }: { items: ContextMenuItem[]; onClose: () => void }) => <div role="menu">{items.map((item, i) => <button key={i} role="menuitem" disabled={item.disabled} aria-current={item.checked ? "true" : undefined} title={item.hint} onClick={() => { onClose(); item.onSelect(); }}>{item.label}</button>)}</div> }));
 import { ResultTransfer } from "./ResultTransfer";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,6 +64,16 @@ function toggleColumn(name: string, parent: ParentNode) {
   act(() => { row!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
 }
 async function advancedCopy() { await click("复制为"); await click("高级复制…"); }
+const QUICK_KEY = "ncforge-db-output-presets:last:quick";
+const COPY_KEY = "ncforge-db-output-presets:last:copy";
+const FILE_KEY = "ncforge-db-output-presets:last:file";
+function remount() { act(() => root.unmount()); root = createRoot(host); act(render); }
+function item(label: string): HTMLButtonElement {
+  const node = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label);
+  expect(node, `Missing menu item: ${label}`).toBeDefined(); return node!;
+}
+const primary = () => host.querySelector<HTMLButtonElement>(".dbx-transfer-split > button")!;
+const checkedLabel = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-current="true"]')][0]?.textContent ?? null;
 
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); mocks.jobs.clear(); mocks.listeners.clear();
@@ -173,5 +183,85 @@ describe("复制与导出独立快照", () => {
     expect(fileRequest.options).toEqual(copyOptions); expect(fileRequest.data).toEqual(copyData); expect(fileSource).toEqual(copySource);
     expect(fileRequest.options).toMatchObject({ format: "csv", columnIndices: [2], delimiter: ";", nullText: "\\N", transpose: true });
     expect(fileRequest.sql).toBe("select * from T where ID = ?"); expect(fileRequest.data!.rows[0][2]).toBe("B");
+  });
+});
+
+describe("快捷复制记住上次格式", () => {
+  it("下拉里选了 JSON 就打勾，主按钮之后直接按 JSON 复制", async () => {
+    mocks.copy.mockResolvedValue(true);
+    await click("复制为");
+    expect(checkedLabel()).toBe("TSV · 贴到 Excel / WPS");
+    await click("JSON");
+    expect(localStorage.getItem(QUICK_KEY)).toBe("json");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("json");
+    mocks.copy.mockClear();
+    await click("复制选区 2 行 × 2 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("json");
+    await click("复制为");
+    expect(checkedLabel()).toBe("JSON"); expect(item("JSON").disabled).toBe(false);
+    expect(primary().title).toBe("复制选区 2 行 × 2 列 · JSON");
+  });
+  it("重开面板仍按记住的格式，不回到 TSV", async () => {
+    localStorage.setItem(QUICK_KEY, "markdown"); mocks.copy.mockResolvedValue(true);
+    remount();
+    expect(primary().title).toContain("Markdown");
+    await click("复制选区 2 行 × 2 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("markdown");
+  });
+  it("多列选区让记住的单列 IN 条件临时回退 TSV，但不改写偏好", async () => {
+    localStorage.setItem(QUICK_KEY, "where"); mocks.copy.mockResolvedValue(true);
+    remount();
+    expect(primary().title).toContain("· TSV");
+    await click("复制为");
+    expect(item("SQL · IN 条件（单列）").disabled).toBe(true);
+    expect(item("SQL · IN 条件（单列）").title).toBe("需选 1 列");
+    await click("复制选区 2 行 × 2 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
+    expect(localStorage.getItem(QUICK_KEY)).toBe("where");
+    frame.selection = { anchor: { r: 0, c: 2 }, end: { r: 1, c: 2 } }; act(render);
+    expect(primary().title).toContain("SQL · IN 条件");
+    mocks.copy.mockClear();
+    await click("复制选区 2 行 × 1 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("where");
+  });
+  it("猜不出目标表时 INSERT 置灰并说明原因，主按钮回退 TSV", async () => {
+    frame.source.table = "表名"; localStorage.setItem(QUICK_KEY, "insert"); mocks.copy.mockResolvedValue(true);
+    remount();
+    await click("复制为");
+    expect(item("SQL · INSERT").disabled).toBe(true); expect(item("SQL · INSERT").title).toBe("需目标表");
+    expect(item("SQL · INSERT").getAttribute("aria-current")).toBe("true");
+    await click("复制选区 2 行 × 2 列");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
+    expect(localStorage.getItem(QUICK_KEY)).toBe("insert");
+  });
+  it("复制被拒绝时不改偏好，避免主按钮反复撞同一个错", async () => {
+    mocks.copy.mockResolvedValue(false);
+    await click("复制为"); await click("JSON");
+    expect(localStorage.getItem(QUICK_KEY)).toBeNull();
+    expect(primary().title).toContain("· TSV");
+  });
+  it("多个结果页签同时挂载时，一处改格式其它工具条同步更新", async () => {
+    mocks.copy.mockResolvedValue(true);
+    act(() => root.render(<><ResultTransfer frame={frame} /><ResultTransfer frame={frame} /></>));
+    const bars = () => [...host.querySelectorAll<HTMLButtonElement>(".dbx-transfer-split > button.dbx-btn")];
+    expect(bars()).toHaveLength(2);
+    await click("复制为"); await click("JSON");
+    expect(bars().map(bar => bar.title)).toEqual([
+      "复制选区 2 行 × 2 列 · JSON", "复制选区 2 行 × 2 列 · JSON",
+    ]);
+  });
+  it("快捷菜单、高级复制、导出各存各的格式，选择不会互相覆盖", async () => {
+    localStorage.setItem(COPY_KEY, '{"format":"csv","header":"name"}');
+    localStorage.setItem(FILE_KEY, '{"format":"jsonl","header":"name"}');
+    mocks.copy.mockResolvedValue(true);
+    await click("复制为"); await click("JSON");
+    expect(localStorage.getItem(QUICK_KEY)).toBe("json");
+    expect(localStorage.getItem(COPY_KEY)).toBe('{"format":"csv","header":"name"}');
+    expect(localStorage.getItem(FILE_KEY)).toBe('{"format":"jsonl","header":"name"}');
+    await advancedCopy();
+    expect(dialog("高级复制").querySelector<HTMLSelectElement>('[aria-label="输出格式"]')!.value).toBe("csv");
+    await click("关闭", dialog("高级复制"));
+    await click("导出");
+    expect(dialog().querySelector<HTMLSelectElement>('[aria-label="输出格式"]')!.value).toBe("jsonl");
   });
 });

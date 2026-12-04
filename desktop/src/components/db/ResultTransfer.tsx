@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import "../../db-transfer.css";
 import "../../db-transfer-workbench.css";
 import { Icon } from "../ui/icon";
 import { ContextMenu, type ContextMenuItem } from "../workspace/ContextMenu";
 import { freezeTransferFrame, selectionIndices, type TransferFrame } from "../../lib/resultTransferContext";
 import { selectionBounds } from "../../lib/gridViewport";
-import { quickCopyTransfer } from "../../lib/resultTransferQuick";
+import { quickCopyTransfer, quickCopyUsable } from "../../lib/resultTransferQuick";
+import { readQuickCopyFormat, rememberQuickCopyFormat, subscribeQuickCopyFormat, type QuickCopyFormat } from "../../lib/resultTransferPresets";
 import { clearTransferJob, transferJobKey, useTransferJob } from "../../lib/resultTransferJobs";
 import type { Cell } from "../../lib/dbApi";
 import { ResultTransferDialog } from "./ResultTransferDialog";
@@ -13,14 +14,26 @@ import type { TransferDialogSeed } from "../../hooks/useResultTransferDialog";
 import { OperationEtaById } from "../ui/OperationEta";
 type Mode="copy"|"file";
 interface DialogState {frame:TransferFrame;open:boolean;revision:number;seed?:TransferDialogSeed}
+/** 顺序即菜单顺序；不做「最近使用置顶」，那会打乱已经形成的点击位置记忆。 */
+const quickItems: readonly (readonly [QuickCopyFormat, string])[] = [
+  ["tsv", "TSV · 贴到 Excel / WPS"], ["csv", "CSV"], ["json", "JSON"], ["markdown", "Markdown 表格"],
+  ["html", "HTML 表格"], ["insert", "SQL · INSERT"], ["where", "SQL · IN 条件（单列）"],
+];
+const quickTitle: Record<QuickCopyFormat, string> = { tsv: "TSV", csv: "CSV", json: "JSON", markdown: "Markdown", html: "HTML", insert: "SQL · INSERT", where: "SQL · IN 条件" };
+/** 置灰时必须说清为什么，否则用户会以为功能坏了。 */
+const quickReason: Partial<Record<QuickCopyFormat, string>> = { where: "需选 1 列", insert: "需目标表" };
 
 export function ResultTransfer({ frame, edits }: { frame: TransferFrame; edits?: ReadonlyMap<string, Cell> }) {
   const [ui, setUi] = useState<{busy:boolean;menu:{x:number;y:number;items:ContextMenuItem[]}|null;dialogs:Partial<Record<Mode,DialogState>>}>({busy:false,menu:null,dialogs:{}});
+  // 主按钮按「上次选的格式」执行；此刻用不了（where 多列、insert 没有目标表）就临时回退 TSV，
+  // 但不改写偏好，否则一次无关的选区就会把用户习惯抹掉。
+  const preferred = useSyncExternalStore(subscribeQuickCopyFormat, readQuickCopyFormat, readQuickCopyFormat);
   const lock = useRef(false), job = useTransferJob(transferJobKey(frame.source));
   const selected = !!frame.selection, enabled = !!frame.visible.length;
   const bounds = selectionBounds(frame.order, frame.visible, frame.selection);
   const rows = selected ? bounds ? bounds.rowEnd - bounds.rowStart + 1 : 0 : frame.order.length;
   const columns = selectionIndices(frame).length;
+  const primaryFormat: QuickCopyFormat = quickCopyUsable(frame, preferred) ? preferred : "tsv";
   const copyLabel = selected ? "复制选区" : "复制当前结果", copySize = `${rows} 行 × ${columns} 列`;
   const activate = (mode:Mode, chosen:DialogState) => {
     const other=mode==="copy" ? "file" : "copy";
@@ -37,13 +50,22 @@ export function ResultTransfer({ frame, edits }: { frame: TransferFrame; edits?:
     clearTransferJob(transferJobKey(frame.source));
     activate("file",{frame:ui.dialogs.copy?.frame ?? freezeTransferFrame(frame,edits),open:true,revision:(stored?.revision ?? 0)+1,seed});
   };
-  const quick = async (format: Parameters<typeof quickCopyTransfer>[1]) => { if (lock.current) return; lock.current = true; setUi(s => ({ ...s, busy: true })); try { await quickCopyTransfer(frame, format, false, edits); } finally { lock.current = false; setUi(s => ({ ...s, busy: false })); } };
+  const quick = async (format: QuickCopyFormat, remember = false) => {
+    if (lock.current) return;
+    lock.current = true; setUi(s => ({ ...s, busy: true }));
+    try {
+      // 只有真的复制成功才改偏好：被校验或剪贴板拒绝的格式记下来，下次主按钮就会一直撞同一个错。
+      if (await quickCopyTransfer(frame, format, false, edits) && remember) rememberQuickCopyFormat(format);
+    } finally { lock.current = false; setUi(s => ({ ...s, busy: false })); }
+  };
   const menu = (x: number, y: number) => setUi(s => ({ ...s, menu: { x, y, items: [
     { label: `${selected ? "选区" : "当前筛选结果"} ${copySize}`, disabled: true, onSelect: () => undefined },
-    ...([ ["tsv", "TSV · 贴到 Excel / WPS"], ["csv", "CSV"], ["json", "JSON"], ["markdown", "Markdown 表格"], ["html", "HTML 表格"], ["insert", "SQL · INSERT"], ["where", "SQL · IN 条件（单列）"] ] as const).map(([format, label]) => ({ label, icon: "copy" as const, disabled: !enabled || (format === "where" && columns !== 1), onSelect: () => void quick(format) })),
+    ...quickItems.map(([format, label]) => ({ label, icon: "copy" as const, checked: format === preferred, hint: quickCopyUsable(frame, format) ? undefined : quickReason[format], disabled: !quickCopyUsable(frame, format), onSelect: () => void quick(format, true) })),
     { label: "高级复制…", icon: "sliders", separator: true, onSelect: () => open("copy") },
   ] } }));
-  return <><div className="dbx-transfer-split"><button type="button" className="dbx-btn ghost" disabled={!enabled || ui.busy} title={`${copyLabel} ${copySize} · ${selected ? "单格复制原始值" : "TSV"}`} aria-label={`${copyLabel} ${copySize}`} onClick={() => void quick("tsv")}><Icon name={ui.busy ? "spinner" : "copy"} size={16} /><span className="dbx-transfer-action-label">{ui.busy ? "正在生成" : copyLabel}</span></button><button type="button" className="dbx-ibtn" aria-label="复制为" aria-expanded={!!ui.menu} disabled={ui.busy} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4); }}><Icon name="chevronDown" size={16} /></button></div><button type="button" className="dbx-btn ghost" title="选择格式、范围与原生保存位置" aria-label="导出" onClick={() => open("file")}><Icon name="download" size={16} /><span className="dbx-transfer-action-label">导出…</span></button>
+  // 单格且格式为 TSV 时才走「取原始完整文本」的特例，其余情况提示里必须写清真实格式。
+  const hint = selected && rows === 1 && columns === 1 && primaryFormat === "tsv" ? "单格复制原始值" : quickTitle[primaryFormat];
+  return <><div className="dbx-transfer-split"><button type="button" className="dbx-btn ghost" disabled={!enabled || ui.busy} title={`${copyLabel} ${copySize} · ${hint}`} aria-label={`${copyLabel} ${copySize}`} onClick={() => void quick(primaryFormat)}><Icon name={ui.busy ? "spinner" : "copy"} size={16} /><span className="dbx-transfer-action-label">{ui.busy ? "正在生成" : copyLabel}</span></button><button type="button" className="dbx-ibtn" aria-label="复制为" aria-expanded={!!ui.menu} disabled={ui.busy} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4); }}><Icon name="chevronDown" size={16} /></button></div><button type="button" className="dbx-btn ghost" title="选择格式、范围与原生保存位置" aria-label="导出" onClick={() => open("file")}><Icon name="download" size={16} /><span className="dbx-transfer-action-label">导出…</span></button>
     {job && <button type="button" className="dbx-transfer-job-link" aria-label="查看导出任务" onClick={() => open("file")} title={job.summary}>
       <Icon name={job.state === "running" ? "download" : job.state === "cancelling" ? "stop" : job.state === "success" ? "check" : "alertTriangle"} size={16} />
       <span>{transferLabel(job)}</span>

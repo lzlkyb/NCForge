@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ copy: vi.fn(async () => true) }));
 vi.mock("./resultTransferClipboard", () => ({ copyTransfer: mocks.copy }));
-import { quickCopyTransfer } from "./resultTransferQuick";
+import { quickCopyTransfer, quickCopyUsable } from "./resultTransferQuick";
 import { serializeTransfer, type TransferData, type TransferOptions } from "./resultTransfer";
 import type { TransferFrame, TransferSource } from "./resultTransferContext";
 
@@ -46,5 +46,26 @@ describe("快捷复制范围", () => {
   it("不能猜出目标表时清空INSERT映射，保留来源以提供错误反馈", async () => {
     const value = frame(); value.source.table = "表名";
     await quickCopyTransfer(value, "insert"); expect(args()[1].table).toBe(""); expect(args()[2].sql).toBe(value.source.sql);
+  });
+});
+
+describe("快捷复制可用性判据", () => {
+  it("IN 条件只认单列选区，多列时不可用", () => {
+    const value = frame();
+    expect(quickCopyUsable(value, "where")).toBe(false);
+    value.selection = { anchor: { r: 0, c: 2 }, end: { r: 1, c: 2 } };
+    expect(quickCopyUsable(value, "where")).toBe(true);
+  });
+  it("INSERT 需要有目标表，占位表名不算", () => {
+    const value = frame();
+    expect(quickCopyUsable(value, "insert")).toBe(true);
+    value.source.table = "表名"; expect(quickCopyUsable(value, "insert")).toBe(false);
+    value.source.table = undefined; expect(quickCopyUsable(value, "insert")).toBe(false);
+  });
+  it("其它格式对任何选区都成立，但没有可见列时一律不可用", () => {
+    const value = frame();
+    for (const format of ["tsv", "csv", "json", "markdown", "html"] as const) expect(quickCopyUsable(value, format)).toBe(true);
+    value.selection = null; value.visible = [];
+    for (const format of ["tsv", "insert", "where"] as const) expect(quickCopyUsable(value, format)).toBe(false);
   });
 });
