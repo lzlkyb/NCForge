@@ -1,0 +1,1322 @@
+{
+  "phase": "after",
+  "entry": "/assets/index-CP54xUQu.js",
+  "environment": {
+    "browser": "158.0.4370.45",
+    "platform": "win32",
+    "node": "v24.13.0"
+  },
+  "fixture": {
+    "files": 3000,
+    "tabs": 30,
+    "lines": 1602,
+    "backgroundQuery": true
+  },
+  "summary": {
+    "file": {
+      "n": 90,
+      "p50": 95.39999997615814,
+      "p95": 125.5,
+      "max": 128.20000004768372,
+      "longTasks": 1
+    },
+    "page": {
+      "n": 60,
+      "p50": 38.10000002384186,
+      "p95": 199.5,
+      "max": 221,
+      "longTasks": 11
+    },
+    "typing": {
+      "n": 29,
+      "p50": 38.5,
+      "p95": 61.89999997615814,
+      "max": 76
+    },
+    "menu": {
+      "n": 10,
+      "p50": 21.19999998807907,
+      "p95": 40.90000003576279,
+      "max": 40.90000003576279
+    }
+  },
+  "samples": [
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 94.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 102,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 99.90000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 90.89999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 94.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 93.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 94.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 99.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 89.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 100.59999996423721,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 94.60000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 98.89999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 90.79999995231628,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 95.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 89.60000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 101.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 100.59999996423721,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 100.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 99.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 122.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 104.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 126.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 113.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 123.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 126.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 112.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 125.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 128.20000004768372,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 114.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 118.79999995231628,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 127.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 83,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 91.89999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 95.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 89.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 90.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 91.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 89.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 91.59999996423721,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 91,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 89.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 91.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 91.59999996423721,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 89.70000004768372,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 90.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 101.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 102.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 101.89999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 100.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 91.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 90.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92.29999995231628,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 105.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 107,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 96.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 100.60000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 101.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 91.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 92.70000004768372,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 96.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92.90000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 96.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 101.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 93.90000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 90.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 95.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 92.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 92.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 100.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 100.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 100.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 99.89999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 122,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 51
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 106.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 98.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 103.70000004768372,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 94.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 95.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 99.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 92,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 92.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 80.70000004768372,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 94.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 90.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File00.java",
+      "ms": 91,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "File01.java",
+      "ms": 90.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "file",
+      "name": "Demo.java",
+      "ms": 88.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 59.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 34.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 41.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 24,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 28.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 186.5999999642372,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 96
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 51.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 22.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 18.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 21.899999976158142,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 24.399999976158142,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 181.89999997615814,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 95
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 59.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 28.299999952316284,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 22.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 25.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 38.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 199.5,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 106
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 63.39999997615814,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 40.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 20,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 26.099999964237213,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 49.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 221,
+      "committed": true,
+      "longTasks": 2,
+      "maxTask": 108
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 65.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 38.10000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 32.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 21,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 38.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 218.5,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 114
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 59.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 41,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 32.40000003576279,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 18.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 40.60000002384186,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 214.5999999642372,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 112
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 57.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 23.899999976158142,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 20.600000023841858,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 21.799999952316284,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 40.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 187.89999997615814,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 100
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 65.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 30.099999964237213,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 20,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 24.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 23.5,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 181.80000001192093,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 94
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 55.700000047683716,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 26,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 21,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 21.69999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 23.19999998807907,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 182.30000001192093,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 95
+    },
+    {
+      "kind": "page",
+      "name": "db",
+      "ms": 44.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "svn",
+      "ms": 29.600000023841858,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "meta",
+      "ms": 44.30000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "logs",
+      "ms": 28.700000047683716,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "settings",
+      "ms": 40.80000001192093,
+      "committed": true,
+      "longTasks": 0,
+      "maxTask": 0
+    },
+    {
+      "kind": "page",
+      "name": "files",
+      "ms": 185.69999998807907,
+      "committed": true,
+      "longTasks": 1,
+      "maxTask": 95
+    }
+  ],
+  "retention": {
+    "tabs": 30,
+    "editor": true,
+    "sqlDraft": true,
+    "codeDraftAndView": true,
+    "undo": true,
+    "undoToSaved": true,
+    "backgroundQuery": true
+  },
+  "memorySamples": [
+    {
+      "documents": 2,
+      "nodes": 6472,
+      "jsEventListeners": 2767,
+      "heapUsedBytes": 32615920
+    },
+    {
+      "documents": 2,
+      "nodes": 6543,
+      "jsEventListeners": 2906,
+      "heapUsedBytes": 33652928
+    }
+  ],
+  "ipc": {
+    "server_status": 2,
+    "plugin:window|is_maximized": 1,
+    "debug_status": 3,
+    "review_blocks_marks": 1,
+    "db_cached_tables": 1,
+    "get_app_info": 1,
+    "check_update_policy": 1,
+    "check_update": 1,
+    "resources_status": 2,
+    "boot_report": 1,
+    "launch_config_list": 17,
+    "client_status": 1,
+    "nc_home_probe": 1,
+    "get_workspace": 1,
+    "nc_manifest": 2,
+    "fs_read_file": 14,
+    "fs_list_dir": 1,
+    "crash_summary": 1,
+    "svn_info": 1,
+    "svn_status": 2,
+    "hotwebs_probe": 1,
+    "tree_projects": 1,
+    "workspace_projects": 1,
+    "lang_prepare": 1,
+    "boot_stage": 1,
+    "local_history_list": 1,
+    "fs_encoding_marks": 14,
+    "lang_status": 1,
+    "svn_file_commits": 1,
+    "fs_java_kinds": 47,
+    "svn_diff": 13,
+    "get_config": 5,
+    "local_history_capture": 105,
+    "db_conn_list": 1,
+    "db_connect": 1,
+    "db_caps": 1,
+    "db_read_only": 2,
+    "db_slot_acquire": 1,
+    "db_meta": 3,
+    "db_schema_cache": 1,
+    "db_exec_result": 1,
+    "req_state": 2,
+    "bmf_index_scan": 1,
+    "nc_log_sources": 1,
+    "nc_log_query": 2,
+    "get_autostart": 1,
+    "build_cache_info": 1,
+    "build_history": 1,
+    "hotswap_status": 1,
+    "lang_fast_status": 1,
+    "lang_binding_status": 5
+  },
+  "errors": []
+}

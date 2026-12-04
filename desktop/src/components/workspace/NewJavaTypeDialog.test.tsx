@@ -161,4 +161,19 @@ describe("新建 Java 类型对话框", () => {
     expect(onClose).toHaveBeenCalled();
     expect(mocks.invoke).not.toHaveBeenCalledWith("fs_create_java", expect.anything());
   });
+
+  it("实际创建文件时保留关闭保护，并说明等待落盘回执的原因", async () => {
+    let resolve!: (value: string) => void;
+    const pending = new Promise<string>(done => { resolve = done; });
+    mocks.invoke.mockImplementation(async (cmd: string, args: { name: string; kind: string }) => cmd === "fs_java_preview" ? fakePreview(args.name, args.kind) : pending);
+    await mount();
+    await typeInto(q("#nj-name") as HTMLInputElement, "WarJob"); await flush();
+    await act(async () => button("创建并打开").click());
+    expect(document.body.textContent).toContain("等待落盘回执");
+    expect(button("取消").disabled).toBe(true);
+    expect((q('button[aria-label="关闭"]') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => button("取消").click()); expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { resolve(PARENT + "\\WarJob.java"); await pending; });
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
 });

@@ -152,6 +152,23 @@ pub async fn db_export_insert(
         drop_bridge(&st, key);
     }
     let fetched = res?;
+    // Formatting can touch hundreds of MiB. Keep it off the async command runtime
+    // just like the database calls, and move the owned rows instead of cloning them.
+    tauri::async_runtime::spawn_blocking(move || {
+        render_insert(conn, req, fetched, meta, max_rows, t0)
+    })
+    .await
+    .map_err(|e| format!("生成导出脚本任务失败：{e}"))?
+}
+
+fn render_insert(
+    conn: DbConnConfig,
+    req: ExportInsertReq,
+    fetched: Fetched,
+    meta: Option<Vec<ColMeta>>,
+    max_rows: usize,
+    t0: Instant,
+) -> Result<ExportInsertOut, String> {
     let target = sql_export::qualified_input(req.schema.as_deref(), &req.table);
     let plan = sql_export::build_plan(
         target.clone(),
@@ -319,30 +336,40 @@ async fn fetch(
     let mut oversize = false;
     let mut bytes = 0usize;
     loop {
-        bytes += collect_rows(&body, &mut rows, &mut long_values, max_rows);
-        // 文本总量撞上限：再往下取只会先把内存占满，不如停下给一句能照做的告警。
-        if bytes > MAX_TEXT_BYTES {
-            oversize = true;
-            break;
-        }
         let more = body
             .get("hasMore")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let remaining = MAX_TEXT_BYTES.saturating_sub(bytes);
+        // A page may contain large CLOBs. Admission must precede its second copy,
+        // and the admitted conversion must not occupy an async worker either.
+        let (next_rows, next_long_values, added, page_oversize) =
+            tauri::async_runtime::spawn_blocking(move || {
+                let mut rows = rows;
+                let mut long_values = long_values;
+                let (added, oversize) =
+                    collect_rows(&body, &mut rows, &mut long_values, max_rows, remaining);
+                (rows, long_values, added, oversize)
+            })
+            .await
+            .map_err(|e| format!("整理导出数据任务失败：{e}"))?;
+        rows = next_rows;
+        long_values = next_long_values;
+        bytes += added;
+        truncated |= more && rows.len() >= max_rows;
+        if page_oversize {
+            oversize = true;
+            break;
+        }
         if !more {
             break;
         }
         if rows.len() >= max_rows {
-            truncated = true;
             break;
         }
         let left = (max_rows - rows.len()).min(PAGE).to_string();
         // `more` 只回 rows（不带 columns），行结构与首页一致，直接接着收
         body = call(handle.clone(), "more", vec![left], Duration::from_secs(300)).await?;
-    }
-    // 正好卡在上限、且服务端还有更多：也算截断
-    if rows.len() >= max_rows && body.get("hasMore").and_then(Value::as_bool) == Some(true) {
-        truncated = true;
     }
     Ok(Fetched {
         columns,
@@ -353,20 +380,31 @@ async fn fetch(
     })
 }
 
-/// 收一页行进 `out`；返回这一页的文本字节数（调用方用它累计 `MAX_TEXT_BYTES`）。
+/// 收一页完整行进 `out`；返回新增文本字节数与是否因剩余字节预算停止。
 fn collect_rows(
     body: &Value,
     out: &mut Vec<Vec<String>>,
     long_values: &mut usize,
     max_rows: usize,
-) -> usize {
+    max_bytes: usize,
+) -> (usize, bool) {
     let Some(arr) = body.get("rows").and_then(Value::as_array) else {
-        return 0;
+        return (0, false);
     };
     let mut bytes = 0usize;
     for r in arr {
         if out.len() >= max_rows {
             break;
+        }
+        let row_bytes = r.as_array().map_or(0, |cells| {
+            cells.iter().fold(0usize, |total, cell| {
+                total.saturating_add(cell_text_bytes(cell))
+            })
+        });
+        // Do not clone even the first oversized row, or admit a partial row into
+        // an INSERT statement. The existing oversize warning explains the stop.
+        if row_bytes > max_bytes.saturating_sub(bytes) {
+            return (bytes, true);
         }
         let cells: Vec<String> = r
             .as_array()
@@ -385,10 +423,36 @@ fn collect_rows(
                     .collect()
             })
             .unwrap_or_default();
-        bytes += cells.iter().map(String::len).sum::<usize>();
+        bytes += row_bytes;
         out.push(cells);
     }
-    bytes
+    (bytes, false)
+}
+
+fn cell_text_bytes(value: &Value) -> usize {
+    match value {
+        Value::Null => 0,
+        Value::String(text) => text.len(),
+        // Counting serialization also covers uncommon structured driver values
+        // without allocating a full temporary string before admission.
+        _ => {
+            struct Count(usize);
+            impl std::io::Write for Count {
+                fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                    self.0 = self.0.saturating_add(bytes.len());
+                    Ok(bytes.len())
+                }
+                fn flush(&mut self) -> std::io::Result<()> {
+                    Ok(())
+                }
+            }
+            let mut count = Count(0);
+            if serde_json::to_writer(&mut count, value).is_err() {
+                return usize::MAX;
+            }
+            count.0
+        }
+    }
 }
 
 fn cell_text(v: &Value) -> Option<String> {
@@ -932,6 +996,115 @@ pub async fn db_export_reveal(
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn insert_collection_checks_bytes_before_copying_and_keeps_complete_rows() {
+        let body = serde_json::json!({
+            "rows": [["凭"], ["x".repeat(1024 * 1024)]]
+        });
+        let mut rows = Vec::new();
+        let mut long_values = 0;
+        assert_eq!(
+            collect_rows(&body, &mut rows, &mut long_values, 10, 3),
+            (3, true)
+        );
+        assert_eq!(rows, vec![vec!["凭".to_string()]]);
+        assert_eq!(long_values, 0);
+
+        let wide = serde_json::json!({ "rows": [["12", "34"]] });
+        let mut rows = Vec::new();
+        assert_eq!(
+            collect_rows(&wide, &mut rows, &mut long_values, 10, 3),
+            (0, true)
+        );
+        assert!(rows.is_empty(), "预算不能留下只有部分列的行");
+    }
+
+    #[test]
+    fn insert_collection_applies_remaining_budget_across_pages_and_row_limit() {
+        let mut rows = Vec::new();
+        let mut long_values = 0;
+        let first = serde_json::json!({ "rows": [["1234"]] });
+        let second = serde_json::json!({ "rows": [["xy"], ["z"]] });
+        let (bytes, stopped) = collect_rows(&first, &mut rows, &mut long_values, 10, 6);
+        assert_eq!((bytes, stopped), (4, false));
+        assert_eq!(
+            collect_rows(&second, &mut rows, &mut long_values, 10, 6 - bytes),
+            (2, true)
+        );
+        assert_eq!(rows.len(), 2);
+        // Reaching the requested row limit is separate from exceeding the byte budget.
+        assert_eq!(
+            collect_rows(&second, &mut rows, &mut long_values, 2, 0),
+            (0, false)
+        );
+    }
+
+    #[test]
+    fn insert_collection_counts_every_cell_type_like_the_actual_copy() {
+        let cells =
+            serde_json::json!([null, "凭证\"", true, false, 123456789, -1.25, {"a": ["凭", null]}]);
+        for cell in cells.as_array().unwrap() {
+            assert_eq!(
+                cell_text_bytes(cell),
+                cell_text(cell).map_or(0, |text| text.len())
+            );
+        }
+        let expected: usize = cells.as_array().unwrap().iter().map(cell_text_bytes).sum();
+        let body = serde_json::json!({ "rows": [cells] });
+        let mut rows = Vec::new();
+        let mut long_values = 0;
+        assert_eq!(
+            collect_rows(&body, &mut rows, &mut long_values, 1, expected),
+            (expected, false)
+        );
+        assert_eq!(rows[0][0], "");
+        assert_eq!(rows[0][2], "true");
+    }
+
+    #[test]
+    fn insert_render_preserves_partial_result_and_warning_receipts() {
+        let conn = serde_json::from_value(serde_json::json!({
+            "id": "test", "name": "测试库", "source": "manual", "user": "NC", "url": "test"
+        }))
+        .unwrap();
+        let req = serde_json::from_value(serde_json::json!({
+            "id": "test", "sql": "select * from T", "table": "T", "commitEvery": 2
+        }))
+        .unwrap();
+        let fetched = Fetched {
+            columns: vec![ResultCol {
+                name: "ID".into(),
+                ty: "NUMBER".into(),
+            }],
+            rows: vec![vec!["1".into()], vec!["2".into()]],
+            truncated: true,
+            oversize: true,
+            long_values: 1,
+        };
+        let out = render_insert(conn, req, fetched, None, 2, Instant::now()).unwrap();
+        assert_eq!(out.rows, 2);
+        assert!(out.truncated);
+        assert!(out.sql_text.contains("values (1)"));
+        assert!(out.sql_text.contains("values (2)"));
+        assert_eq!(out.sql_text.matches("commit;").count(), 1);
+        assert!(out
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("行数到了上限 2")));
+        assert!(out
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("结果文本超过 256 MB")));
+        assert!(out
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("有 1 个超长文本")));
+        assert!(out
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("读不到 T 的列元数据")));
+    }
 
     /// 回归：旧实现先 `commit()` 覆盖同名文件、再 `rename` 到旁名，完整导出会被残缺
     /// 产物顶掉。现在必须先定落点、部分结果走 no-clobber。

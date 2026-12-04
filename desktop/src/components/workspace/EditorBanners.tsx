@@ -3,7 +3,7 @@ import { missingResourceId } from "../../lib/resourceMissing";
 import { ResourceDownloadButton } from "../resource/ResourceDownloadButton";
 import { Icon } from "../ui/icon";
 import { ReadingNotice } from "./ReadingNotice";
-import { useOperations } from "../../lib/operations";
+import { useOperationActive } from "../../lib/operations";
 import type { Eol } from "../../lib/workspace";
 import type { TabMeta } from "../../lib/workspaceSession";
 
@@ -39,9 +39,8 @@ export function EditorBanners({
   onSaveUtf8: (path: string) => void;
   onDismissLargeHint: (path: string) => void;
 }) {
-  const tasks = useOperations();
-  const saveBusy=tasks.some(o=>o.key===`file.save:${activePath?.toLowerCase()}` && o.endedAt===undefined);
-  const reloadBusy=tasks.some(o=>o.key===`file.reload:${activePath?.toLowerCase()}` && o.endedAt===undefined);
+  const saveBusy=useOperationActive(`file.save:${activePath?.toLowerCase()}`);
+  const reloadBusy=useOperationActive(`file.reload:${activePath?.toLowerCase()}`);
   return (
     <>
       {active?.readOnlyReason === "mixed" && (

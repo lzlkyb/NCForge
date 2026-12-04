@@ -1,0 +1,107 @@
+{
+  "results": [
+    "表单错误就地显示并聚焦第一处",
+    "普通表单校验不生成全局通知",
+    "10次同事件只展示一张浮层",
+    "重复次数可查",
+    "51条收起后无残留摘要",
+    "失败任务显示待查看",
+    "查看不修改失败结果",
+    "查看后待查看计数解除",
+    "收起后仍保留最近50条历史",
+    "Escape关闭并归还任务入口焦点",
+    "风险收起后保留风险标题和处理入口",
+    "有效视口 1x 下任务面板可访问",
+    "有效视口 1.25x 下任务面板可访问",
+    "有效视口 1.5x 下任务面板可访问",
+    "无未处理前端异常"
+  ],
+  "matrix": [
+    {
+      "theme": "light",
+      "style": "classic",
+      "density": "compact",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "light",
+      "style": "classic",
+      "density": "standard",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "light",
+      "style": "classic",
+      "density": "comfortable",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "light",
+      "style": "glass",
+      "density": "compact",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "light",
+      "style": "glass",
+      "density": "standard",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "light",
+      "style": "glass",
+      "density": "comfortable",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "classic",
+      "density": "compact",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "classic",
+      "density": "standard",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "classic",
+      "density": "comfortable",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "glass",
+      "density": "compact",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "glass",
+      "density": "standard",
+      "bodyOverflow": false,
+      "buttons": false
+    },
+    {
+      "theme": "dark",
+      "style": "glass",
+      "density": "comfortable",
+      "bodyOverflow": false,
+      "buttons": false
+    }
+  ],
+  "errors": [],
+  "note": "Browser effective viewports approximate scaling; Windows/WebView2 native DPI and real IPC are not covered."
+}

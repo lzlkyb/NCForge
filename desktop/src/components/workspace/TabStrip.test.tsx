@@ -186,13 +186,14 @@ describe("标签键盘与子按钮",()=>{  it.each(["Enter"," "])("关闭按钮�
     vi.spyOn(rows[1], "getBoundingClientRect").mockImplementation(() => new DOMRect(720 - strip.scrollLeft, 20, 180, 30));
     vi.spyOn(rows[2], "getBoundingClientRect").mockImplementation(() => new DOMRect(920 - strip.scrollLeft, 20, 330, 30));
 
-    // 定位被推迟到下一帧（见 `useTabFocus` 里 schedule 的注释：在 effect 里同步读几何
-    // 会在 React commit 内触发整页强制布局），所以每次切换后要等一帧再断言。
+    // 两帧之间留出布局机会，避免恢复页面的脏布局落在输入提交里。
     const frame = () => new Promise(requestAnimationFrame);
     render(tabs, tabs[1].path);
     await frame();
+    await frame();
     expect(strip.scrollLeft).toBe(288);
     render(tabs, tabs[2].path);
+    await frame();
     await frame();
     expect(strip.scrollLeft).toBe(520);
     expect(rows[2].querySelector(".wb-tab-name")?.textContent).toBe("VeryLongServiceImplementation.java");

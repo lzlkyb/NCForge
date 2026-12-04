@@ -46,11 +46,14 @@ export function InlineNotice({
   icon,
   className = "",
   children,
+  onDismiss,
 }: {
   variant?: NoticeVariant;
   icon?: IconName;
   className?: string;
   children: ReactNode;
+  /** 仅供可忽略建议；持久风险用折叠摘要，表单错误应由修正输入解除。 */
+  onDismiss?: () => void;
 }) {
   const s = noticeStyles[variant];
   return (
@@ -60,6 +63,7 @@ export function InlineNotice({
     >
       <Icon name={icon ?? s.iconName} size={16} className={`mt-0.5 shrink-0 ${s.icon}`} />
       <div className="min-w-0 flex-1">{children}</div>
+      {onDismiss && <button type="button" onClick={onDismiss} aria-label="关闭提示" className="grid h-[var(--h-icon)] w-[var(--h-icon)] shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><Icon name="close" size={16} aria-hidden="true"/></button>}
     </div>
   );
 }

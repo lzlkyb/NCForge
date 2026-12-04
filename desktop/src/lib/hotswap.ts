@@ -82,8 +82,8 @@ const failureToastKey = (target: HotswapTarget) => `hotswap-failed-${target}`;
  * 已经不对，用户点开小签卡片时也已经看到了同样的信息（而且它会压住卡片）。
  * 不传目标就两个都收。
  */
-export function dismissHotswapFailure(target?: HotswapTarget): void {
-  for (const t of target ? [target] : (["server", "client"] as const)) toast.dismiss(failureToastKey(t));
+export function dismissHotswapFailure(target?: HotswapTarget, resolved = true): void {
+  for (const t of target ? [target] : (["server", "client"] as const)) toast.dismiss(failureToastKey(t), { resolved });
 }
 
 export const hotswapStatus = () => invoke<HotswapStatus>("hotswap_status");
@@ -130,6 +130,7 @@ export function useHotswapEvent(): HotswapEvent | null {
 }
 
 let started = false;
+const reportedAt = new Map<HotswapTarget, number>();
 let refreshStatus: (() => void) | null = null;
 
 /**
@@ -148,6 +149,10 @@ export function startHotswapEvents(queryClient: QueryClient): void {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: HOTSWAP_STATUS_KEY });
   refreshStatus = refresh;
   void listen<HotswapReport>("hotswap-result", (report) => {
+    // IPC 重送不应重新弹窗或重装断点；迟到的旧报告也不能盖掉已恢复的新结果。
+    const previous = reportedAt.get(report.target);
+    if (previous !== undefined && report.atMs <= previous) return;
+    reportedAt.set(report.target, report.atMs);
     emit({ report, breakpoints: null });
     refresh();
     // 新结果取代同一个 JVM 旧的失败提醒：再失败会弹新的，成功则不该还挂着「失败」
@@ -163,6 +168,7 @@ export function startHotswapEvents(queryClient: QueryClient): void {
             ? { label: "重启客户端", onClick: () => requestServiceRestart("client") }
             : { label: "重启服务", onClick: () => requestServiceRestart("middleware") },
           key: failureToastKey(report.target),
+          event: { source: "hotswap", object: report.target, kind: "result", round: report.atMs },
         },
       );
       return;

@@ -40,3 +40,11 @@ it("焦点组保留声明跳转，失去焦点后立即移除已有符号链", a
   await act(async () => root.render(<Breadcrumb root="C:/w" active={active} showSymbols={false} />));
   expect(host.querySelectorAll('.wb-crumb-sym')).toHaveLength(0);
 });
+it("截断符号的提示保留完整声明名和跳转行号", async () => {
+  const name = "processExtendedBusinessTransactionForSelectedOrganization";
+  h.symbols.mockResolvedValue([{ ...symbol, name }]);
+  await act(async () => root.render(<Breadcrumb root="C:/w" active={active} />));
+  const item = host.querySelector<HTMLButtonElement>(".wb-crumb-sym")!;
+  expect(item.title).toContain(name);
+  expect(item.title).toContain("第 8 行");
+});

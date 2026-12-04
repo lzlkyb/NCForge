@@ -190,10 +190,31 @@ afterEach(async () => {
   container.remove();
 });
 
+it("滚动大目录时保留重叠行的 DOM，不因分块边界改变而重建", async () => {
+  const files = Array.from({ length: 3000 }, (_, i) => ({ name: `File${String(i).padStart(4, "0")}.txt`, isDir: false, size: 10 }));
+  setSession({ tree: { root: ROOT, expanded: new Set([ROOT]), marks: {}, dirs: { [ROOT]: { status: "ok", items: files } } } });
+  const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(1040);
+  const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const top = this.classList.contains("wb-tree-branch") ? -(container.querySelector(".wb-tree-list")?.scrollTop ?? 0) : 0;
+    return { top, height: 26, width: 400, left: 0, right: 400, bottom: top + 26 } as DOMRect;
+  });
+  try {
+    await render();
+    await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    const retained = rowByExact("File0050.txt"); expect(retained).not.toBeNull();
+    const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
+    await act(async () => { list.scrollTop = 1560; list.dispatchEvent(new Event("scroll")); await new Promise(requestAnimationFrame); });
+    expect(rowByExact("File0050.txt")).toBe(retained);
+    expect(list.querySelectorAll(".wb-row").length).toBeLessThan(150);
+    expect(list.querySelector(".wb-tree-row-chunk")).toBeNull();
+  } finally { height.mockRestore(); measure.mockRestore(); }
+});
+
 it("大目录分批保留完整键盘顺序，末行仍可定位并进入重命名", async () => {
   const files = Array.from({ length: 240 }, (_, i) => ({ name: `File${String(i).padStart(3, "0")}.txt`, isDir: false, size: 10 }));
   setSession({ tree: { root: ROOT, expanded: new Set([ROOT]), marks: {}, dirs: { [ROOT]: { status: "ok", items: files } } } });
   await render();
+  await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
   const list = container.querySelector<HTMLElement>('[role="tree"]')!;
   expect(list.querySelectorAll('[role="treeitem"]')).toHaveLength(240);
   await act(async () => list.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })));

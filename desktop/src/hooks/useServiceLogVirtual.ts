@@ -48,13 +48,23 @@ export function useServiceLogVirtual(rows: ServiceLogRow[], body: RefObject<HTML
         const key = entry.target.getAttribute("data-row-key");
         if (!key) continue;
         const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
-        if (height > 0 && Math.abs(height - (heights.current.get(key) ?? 0)) > .25) { heights.current.set(key, height); changed = true; }
+        if (height > 0) {
+          // New rows often match the estimate exactly. Recording them must not
+          // rebuild all offsets and restore the scroll anchor on every window.
+          const previous = heights.current.get(key);
+          if (previous === undefined) {
+            heights.current.set(key, height);
+            if (Math.abs(height - Math.ceil(fontSize * 1.75)) > .001) changed = true;
+          } else if (Math.abs(height - previous) > .25) {
+            heights.current.set(key, height); changed = true;
+          }
+        }
       }
       if (changed) measured.schedule();
     });
     observer.current = measure; measure.observe(element); nodes.current.forEach(node => measure.observe(node)); refresh.flush();
     return () => { observer.current = null; measure.disconnect(); refresh.cancel(); measured.cancel(); };
-  }, [body, refresh, measured, visible]);
+  }, [body, refresh, measured, visible, fontSize]);
   useLayoutEffect(() => {
     const next = `${wrap}:${fontSize}:${viewport.width}`;
     if (config.current === next) return;

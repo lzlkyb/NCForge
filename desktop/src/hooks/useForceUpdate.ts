@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../lib/tauri";
+import { useAppHidden } from "../lib/appVisibility";
 
 /**
  * 后端 `check_update_policy` 的返回（见 `commands/update_policy.rs`）。
@@ -38,7 +39,8 @@ export function useForceUpdate() {
   const [verdict, setVerdict] = useState<ForceUpdateVerdict | null>(null);
   const [checking, setChecking] = useState(false);
   const inFlight = useRef(false);
-  const lastAt = useRef(0);
+  const lastAt = useRef<number | null>(null);
+  const hidden = useAppHidden();
 
   const refresh = useCallback(async () => {
     if (inFlight.current) return;
@@ -59,17 +61,12 @@ export function useForceUpdate() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    // 宿主最小化也可能没有 document.visibilitychange；统一用窗口可见性暂停并补查。
+    if (hidden) return;
+    if (lastAt.current === null || Date.now() - lastAt.current >= MIN_GAP_MS) void refresh();
     const timer = setInterval(() => void refresh(), POLICY_INTERVAL_MS);
-    const onVisible = () => {
-      if (!document.hidden && Date.now() - lastAt.current >= MIN_GAP_MS) void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [refresh]);
+    return () => clearInterval(timer);
+  }, [refresh, hidden]);
 
   return { verdict, checking, refresh };
 }

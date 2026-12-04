@@ -25,10 +25,11 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
   const { form, run, ready, blocker, sameTarget, patch, pick, loadPlan, start, stop } =
     useTransferRows({ connId, table, tabId, leftOwner });
   const { rightConn, owner, other, plan, mode, filter } = form;
-  const { busy, out, err } = run;
+  const { busy, out, err, preparing, planning } = run;
+  const locked = !!busy || preparing;
 
   return (
-    <Modal open onClose={() => !busy && onClose()} closeOnOverlay={!busy} className="modal-surface dbx-dlg wide" ariaLabel={`把 ${table} 的数据搬到另一张表`}>
+    <Modal open onClose={onClose} className="modal-surface dbx-dlg wide" ariaLabel={`把 ${table} 的数据搬到另一张表`}>
       <div className="hd">
         <Icon name="arrowRight" size={16} />
         搬运表数据
@@ -44,14 +45,14 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
           </div>
           <div className="dbx-diff-side">
             <span className="dbx-diff-side-label">目标</span>
-            <ConnPicker connId={rightConn} onPick={pick} disabled={!!busy} compact />
+            <ConnPicker connId={rightConn} onPick={pick} disabled={locked} compact />
             <input
               className="dbx-inp mono"
               style={{ width: 120 }}
               value={owner}
               placeholder="schema"
               aria-label="目标 schema"
-              disabled={!!busy}
+              disabled={locked}
               onChange={(e) => patch({ owner: e.target.value.toUpperCase(), plan: null })}
             />
             <input
@@ -60,23 +61,23 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
               value={other}
               placeholder="表名"
               aria-label="目标表名"
-              disabled={!!busy}
+              disabled={locked}
               onChange={(e) => patch({ other: e.target.value.toUpperCase(), plan: null })}
-              onKeyDown={(e) => e.key === "Enter" && void loadPlan()}
+              onKeyDown={(e) => !e.nativeEvent.isComposing && e.key === "Enter" && void loadPlan()}
             />
-            <button type="button" className="dbx-btn ghost" disabled={!!busy || !leftOwner || !owner || !other} onClick={() => void loadPlan()}>
-              看列映射
+            <button type="button" className="dbx-btn ghost" disabled={locked || planning || !leftOwner || !owner || !other} onClick={() => void loadPlan()}>
+              {planning ? "读取映射中…" : "看列映射"}
             </button>
           </div>
         </div>
 
         <div className="dbx-diff-sides" style={{ marginTop: 8 }}>
           <label className="dbx-diff-side">
-            <input type="radio" checked={mode === "append"} disabled={!!busy} onChange={() => patch({ mode: "append" })} />
+            <input type="radio" checked={mode === "append"} disabled={locked} onChange={() => patch({ mode: "append" })} />
             追加
           </label>
           <label className="dbx-diff-side">
-            <input type="radio" checked={mode === "replace"} disabled={!!busy} onChange={() => patch({ mode: "replace" })} />
+            <input type="radio" checked={mode === "replace"} disabled={locked} onChange={() => patch({ mode: "replace" })} />
             先清空目标表
           </label>
           <input
@@ -85,7 +86,7 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
             value={filter}
             placeholder="源表过滤条件（可选），如 code like 'A%'"
             aria-label="源表过滤条件"
-            disabled={!!busy}
+            disabled={locked}
             onChange={(e) => patch({ filter: e.target.value })}
           />
         </div>
@@ -111,12 +112,15 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
         {blocker && plan && (
           <div className="dbx-err" style={{ marginTop: 8 }}>{blocker}</div>
         )}
-        {err && <div className="dbx-err" style={{ marginTop: 8 }}>{err}</div>}
+        {err && <div role="alert" className="dbx-err" style={{ marginTop: 8 }}>{err}</div>}
+        {preparing && <div className="dbx-hint" role="status">正在确认搬运目标，关闭此窗口会取消本次准备…</div>}
+        {planning && <div className="dbx-hint" role="status">正在读取两侧列映射…</div>}
         {busy && (
-          <div className="dbx-hint" style={{ marginTop: 8 }}>
-            {busy.canceling ? "已请求停止，当前批写完就停…" : `已写入 ${busy.rows} 行…（每 200 行提交一次）`}
+          <div className="dbx-hint" role="status" style={{ marginTop: 8 }}>
+            {busy.canceling ? "已请求停止，当前批写完就停…" : !busy.progressKnown ? "搬运继续中，实时进度不可用；完成后以后端回执为准。" : `已确认写入 ${busy.rows} 行…（每 200 行提交一次）`}
           </div>
         )}
+        {(busy || out?.canceled) && <p className="dbx-hint">离开窗口不会停止搬运；可从本表「更多表操作 → 搬运到另一张表」重开。停止后，已提交的批次仍会保留，剩余数据不会继续搬运。</p>}
         {out && (
           <div className="dbx-hint" style={{ marginTop: 8 }}>
             {out.canceled ? "已停止 · 已写入 " : "写进 "}
@@ -132,15 +136,16 @@ export function TransferRowsDialog({ connId, table, tabId, onClose }: {
         </span>
         <span className="dbx-sp" />
         {busy ? (
+          <><button type="button" className="dbx-btn ghost" onClick={onClose}>转到后台</button>
           <button type="button" className="dbx-btn ghost" disabled={busy.canceling} onClick={stop}>
-            {busy.canceling ? "停止中…" : "停止"}
-          </button>
+            {busy.canceling ? "停止中…" : "停止搬运"}
+          </button></>
         ) : (
-          <button type="button" className="dbx-btn ghost" onClick={onClose}>关闭</button>
+          <button type="button" className="dbx-btn ghost" onClick={onClose}>{preparing ? "取消准备" : "关闭"}</button>
         )}
         <button type="button" className="dbx-btn" disabled={!ready} onClick={() => void start()}>
           <Icon name={busy ? "spinner" : "arrowRight"} size={16} />
-          {busy ? "搬运中…" : out ? "再搬一次" : "开始搬运"}
+          {preparing ? "等待确认…" : busy ? "搬运中…" : out ? "再搬一次" : "开始搬运"}
         </button>
       </div>
     </Modal>

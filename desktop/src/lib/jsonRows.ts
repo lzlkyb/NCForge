@@ -31,7 +31,8 @@ export function parseJsonRows(text: string): ParsedRows {
     if (Array.isArray(data[0])) {
       const raw = data.map(r => (Array.isArray(r) ? r.map(cellText) : [cellText(r)]));
       // 参差不齐的行补齐到最宽：导入按列映射取值，短行不补会在写回时变成 undefined。
-      const columns = Math.max(0, ...raw.map(r => r.length));
+      // 大文件的行数会超过函数实参数量上限，不能把每行长度展开到 Math.max。
+      const columns = raw.reduce((max, row) => Math.max(max, row.length), 0);
       const rows = raw.map(r => r.length === columns ? r : [...r, ...Array<string>(columns - r.length).fill("")]);
       return parsed(Array.from({ length: columns }, (_, i) => `列${i + 1}`), rows);
     }

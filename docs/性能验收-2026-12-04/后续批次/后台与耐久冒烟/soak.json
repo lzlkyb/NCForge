@@ -1,0 +1,35 @@
+{
+  "startedAt": "2026-12-04T12:21:49.421Z",
+  "finishedAt": "2026-12-04T12:21:56.682Z",
+  "elapsedMs": 7260.995600000002,
+  "requestedMinutes": 0.1,
+  "rounds": 1,
+  "samples": [
+    {
+      "elapsedMs": 913.8704999999973,
+      "rounds": 0,
+      "documents": 2,
+      "nodes": 6923,
+      "jsEventListeners": 2900,
+      "heapUsedBytes": 34813160,
+      "codeDraft": true,
+      "tabs": 30
+    },
+    {
+      "elapsedMs": 6601.349300000002,
+      "rounds": 1,
+      "documents": 2,
+      "nodes": 6911,
+      "jsEventListeners": 2900,
+      "heapUsedBytes": 34912948,
+      "codeDraft": true,
+      "tabs": 30
+    }
+  ],
+  "stable": false,
+  "draftAndUndo": true,
+  "sqlDraft": true,
+  "errors": [],
+  "completed": true,
+  "scope": "Production Edge frontend with memory-only backend; does not exercise native/JVM/database resource use"
+}

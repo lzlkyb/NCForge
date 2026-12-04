@@ -336,7 +336,6 @@ pub fn spawn_prewarm_search_pack(state: Arc<AppState>) {
         let Some(root) = root else { return };
         let cache = state.config_dir.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || {
-            let _budget = crate::prewarm_budget::acquire();
             // A queued warmup must not build an obsolete workspace after a switch.
             if state.config.blocking_read().workspace_root.as_deref() != Some(root.as_str()) {
                 return;

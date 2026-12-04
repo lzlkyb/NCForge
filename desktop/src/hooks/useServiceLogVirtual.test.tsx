@@ -9,6 +9,7 @@ let root: Root, host: HTMLDivElement, body: { current: HTMLDivElement }, rows: S
 let virtual: ReturnType<typeof useServiceLogVirtual>;
 const frames = new Map<number, FrameRequestCallback>();
 let sequence = 0;
+let resize: ResizeObserverCallback;
 const row = (id: number): ServiceLogRow => ({ key: String(id), kind: "line", line: { id, time: "", thread: "", logger: "", text: "line " + id, stack: false, level: "info" } });
 function Probe({ follow = false, visible = true }: { follow?: boolean; visible?: boolean }) {
   virtual = useServiceLogVirtual(rows, body, follow, visible, false, 13, 0); return null;
@@ -17,7 +18,7 @@ beforeEach(() => {
   frames.clear();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { frames.set(++sequence, callback); return sequence; });
   vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { constructor(callback: ResizeObserverCallback) { resize = callback; } observe() {} unobserve() {} disconnect() {} });
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); body = { current: host };
   Object.defineProperties(host, { clientHeight: { value: 100 }, clientWidth: { value: 400 } });
   rows = Array.from({ length: 4000 }, (_, i) => row(i));
@@ -38,6 +39,21 @@ it("keeps the reading anchor when earlier history is prepended", () => {
   render(); scroll(2500); paint();
   rows = [...Array.from({ length: 20 }, (_, i) => row(i - 20)), ...rows]; render();
   expect(host.scrollTop).toBe(2500 + 20 * 23);
+});
+it("retains offsets for new rows matching the estimate and corrects real height changes", () => {
+  render();
+  const node = document.createElement("div"); node.dataset.rowKey = "0";
+  virtual.rowRef("0", node);
+  const original = virtual.offsets;
+  const deliver = (height: number) => act(() => resize([{ target: node, borderBoxSize: [{ blockSize: height }] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+  deliver(23);
+  expect(frames.size).toBe(0); expect(virtual.offsets).toBe(original);
+  deliver(46); expect(frames.size).toBe(1); paint();
+  expect(virtual.offsets[1]).toBe(46); expect(virtual.height).toBe(4001 * 23);
+  const fractional = document.createElement("div"); fractional.dataset.rowKey = "1";
+  virtual.rowRef("1", fractional);
+  act(() => resize([{ target: fractional, borderBoxSize: [{ blockSize: 22.75 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+  expect(frames.size).toBe(1); paint(); expect(virtual.offsets[2]).toBe(68.75);
 });
 it("jumps immediately, follows the tail and cancels hidden viewport work", () => {
   render(); act(() => virtual.jumpTo("3500"));

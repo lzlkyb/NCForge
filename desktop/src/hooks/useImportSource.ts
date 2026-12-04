@@ -61,8 +61,10 @@ export function useImportSource(opts: {
    */
   const [fmt, setFmt] = useState<Record<number, string>>({});
   const readSeq = useRef(0);
+  const readAbort = useRef<AbortController>();
   const manualMapRef = useRef(false);
   const parsed = src.csv;
+  useEffect(() => () => { readSeq.current++; readAbort.current?.abort(); }, []);
 
   useEffect(() => {
     if (cols) {
@@ -122,6 +124,8 @@ export function useImportSource(opts: {
   const readFile = async (f: File) => {
     setErr(null);
     const seq = ++readSeq.current;
+    readAbort.current?.abort();
+    const controller = new AbortController(); readAbort.current = controller;
     manualMapRef.current = false;
     setMap([]);
     setFmt({});
@@ -130,7 +134,7 @@ export function useImportSource(opts: {
       dbTaskSpec(`import.read:${connId}:${table}:${seq}`, "读取导入文件", connId, table, undefined, tabId),
     );
     try {
-      const { rows: r, encoding, sheet } = await readImportFile(f);
+      const { rows: r, encoding, sheet } = await readImportFile(f, controller.signal);
       if (seq !== readSeq.current) {
         task?.finish("cancelled", "已选择其它文件");
         return;
@@ -143,6 +147,7 @@ export function useImportSource(opts: {
       setSrc({ name: f.name, csv: r, encoding, reading: false, sheet });
       task?.finish("success", `已读取 ${r.rows.length} 行，尚未写入数据库`);
     } catch (e) {
+      if (controller.signal.aborted) { task?.finish("cancelled", "文件读取已停止"); return; }
       task?.finish("failed", "文件读取失败，返回导入窗口查看原因");
       if (seq === readSeq.current) setErr(`读不了这个文件：${e instanceof Error ? e.message : String(e)}`);
     } finally {

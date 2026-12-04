@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAppHidden } from "../../lib/appVisibility";
+import { subscribeUiDensity } from "../../lib/uiDensity";
 import { TREE_ROW_H, TREE_WINDOW_OVERSCAN, treeWindowRange } from "../../lib/treeWindowRange";
 import { clearTreeRow, peekTreeRow, subscribeTreeRow } from "../../lib/treeRowReveal";
 
@@ -31,9 +33,11 @@ export function useTreeRowWindow(
   enabled: boolean,
   indexOfRow: (path: string) => number,
 ): TreeRowWindow {
+  const hidden = useAppHidden();
   const elRef = useRef<HTMLDivElement | null>(null);
   const rowHRef = useRef(TREE_ROW_H);
   const firstRowTopRef = useRef(0);
+  const measuredWindow = useRef<{ top: number; height: number; rowH: number; count: number }>();
   const [state, setState] = useState(() => ({
     start: 0,
     // 首帧就切好：否则挂载那一下仍要建全部行，等于没省
@@ -56,9 +60,15 @@ export function useTreeRowWindow(
     // 加了会让公式变成不动点振荡（滚到底算出中间某段）。
     const firstRowTop = el.getBoundingClientRect().top - host.getBoundingClientRect().top;
     firstRowTopRef.current = firstRowTop;
-    const { start, end } = treeWindowRange(firstRowTop, host.clientHeight, count, rowH);
-    // 被键盘 / 定位点名的行必须在窗口里，否则 `getElementById` 找不到它，滚动与闪烁全失效
+    const height = host.clientHeight;
+    const previous = measuredWindow.current;
     const want = peekTreeRow();
+    // 已挂载的缓冲区仍覆盖视口时沿用窗口；原生滚动不必每移一行就重排整组文件行。
+    if (!want && previous?.count === count && previous.height === height && previous.rowH === rowH &&
+      Math.abs(previous.top - firstRowTop) <= TREE_WINDOW_OVERSCAN * rowH / 2) return;
+    measuredWindow.current = { top: firstRowTop, height, rowH, count };
+    const { start, end } = treeWindowRange(firstRowTop, height, count, rowH);
+    // 被键盘 / 定位点名的行必须在窗口里，否则 `getElementById` 找不到它，滚动与闪烁全失效
     let lo = start;
     let hi = end;
     if (want) {
@@ -72,49 +82,48 @@ export function useTreeRowWindow(
     setState((prev) => (prev.start === lo && prev.end === hi && Math.abs(prev.rowH - rowH) < 0.5 ? prev : { start: lo, end: hi, rowH }));
   }, [count, indexOfRow]);
 
-  // ref 回调要能在挂载后回调最新一次 compute（它的依赖会随 kids 变）
-  const computeRef = useRef(compute);
-  computeRef.current = compute;
-
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!enabled) {
       setState((prev) => (prev.start === 0 && prev.end === count ? prev : { start: 0, end: count, rowH: prev.rowH }));
       return;
     }
-    compute();
+    if (hidden) return;
     const el = elRef.current;
     const host = el?.closest<HTMLElement>(".wb-tree-list");
     if (!host) return;
     let frame = 0;
+    let initialFrame = 0;
     const schedule = () => {
-      if (frame) return;
+      if (frame || initialFrame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         compute();
       });
     };
+    // 恢复页面时 DOM 刚解除隐藏；留一次布局机会再测量，避免在 commit 内强制整页布局。
+    initialFrame = requestAnimationFrame(() => { initialFrame = 0; schedule(); });
     host.addEventListener("scroll", schedule, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     observer?.observe(host);
     if (el) observer?.observe(el);
+    const unsubscribeDensity = subscribeUiDensity(schedule);
     return () => {
       host.removeEventListener("scroll", schedule);
       if (frame) cancelAnimationFrame(frame);
+      if (initialFrame) cancelAnimationFrame(initialFrame);
       observer?.disconnect();
+      unsubscribeDensity();
     };
-  }, [enabled, count, compute]);
+  }, [enabled, hidden, count, compute]);
 
   // 有行被点名（键盘 End / 自动定位）而它不在窗口里：立刻重算一次
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || hidden) return;
     return subscribeTreeRow(compute);
-  }, [enabled, compute]);
+  }, [enabled, hidden, compute]);
 
   const ref = useCallback((node: HTMLDivElement | null) => {
     elRef.current = node;
-    // 首帧的 useLayoutEffect 早于这个 ref 回调（loading/骨架先渲染、branch 后挂），
-    // 那次 compute 拿不到元素。挂载后再算一次，否则窗口永远停在初始区间。
-    if (node) requestAnimationFrame(() => computeRef.current());
   }, []);
 
   return enabled

@@ -6,6 +6,7 @@ import type { PatchDraft } from "../lib/patchDraft";
 import { cancelOperation, getOperations, operationActive } from "../lib/operations";
 import { listen } from "../lib/tauri";
 import { notePackaged } from "../lib/reqActions";
+import { patchBuildErrors } from "../lib/patchValidation";
 import {
   EMPTY_DRAFT,
   NO_FORCE,
@@ -81,18 +82,8 @@ export function usePatchBuild(
 
   const doBuild = async (files: string[]) => {
     if (operationActive("patch.build")) return;
-    if (!desc.trim()) {
-      toast("先写一句「改动内容描述」——它就是补丁包的名字", "error");
-      return;
-    }
-    if (!dir) {
-      toast("还没选补丁输出目录", "error");
-      return;
-    }
-    if (files.length === 0) {
-      toast("没有勾选任何文件", "error");
-      return;
-    }
+    // 页面负责就地提示和聚焦；这里保留同一校验以保护其它调用入口。
+    if (Object.keys(patchBuildErrors(desc, dir, files.length)).length) return;
     setBuilding(true);
     setProgress(null);
     setResult(null);

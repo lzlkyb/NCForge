@@ -25,37 +25,38 @@ export function SelectionIndicator({ container, value, selector, variant = "rail
       if (!box.width || !box.height) { node.hidden = true; delete host.dataset.motionSelectionReady; return; }
       const old = previous.current && !node.hidden ? node.getBoundingClientRect() : null;
       const sameGroup = previous.current?.parentElement === target.parentElement;
-      animation.current?.cancel();
       const height = variant === "tab" ? 2 : box.height;
       const top = (variant === "tab" ? box.bottom - height : box.top) - parent.top + host.scrollTop - host.clientTop;
-      Object.assign(node.style, { left: `${box.left - parent.left + host.scrollLeft - host.clientLeft}px`,
+      const left = box.left - parent.left + host.scrollLeft - host.clientLeft;
+      const destinationY = variant === "tab" ? box.bottom - height : box.top;
+      const dx = old ? old.left - box.left : 0, dy = old ? old.top - destinationY : 0;
+      const near = sameGroup && Math.abs(dx) + Math.abs(dy) <= (variant === "rail" ? 180 : host.clientWidth);
+      animation.current?.cancel();
+      Object.assign(node.style, { left: `${left}px`,
         top: `${top}px`, width: `${box.width}px`, height: `${height}px` });
       node.hidden = false; host.dataset.motionSelectionReady = "true";
       previous.current = target;
       if (!animate || !old || reduced || !node.animate) return;
-      const destinationY = variant === "tab" ? box.bottom - height : box.top;
-      const dx = old.left - box.left, dy = old.top - destinationY;
-      const near = sameGroup && Math.abs(dx) + Math.abs(dy) <= (variant === "rail" ? 180 : host.clientWidth);
       animation.current = node.animate(near
         ? [{ transform: `translate(${dx}px,${dy}px) scale(${old.width / box.width},${old.height / height})`, opacity: .8 }, { transform: "none", opacity: 1 }]
         : [{ opacity: .6 }, { opacity: 1 }], { duration: MOTION.feedback, easing: MOTION.ease });
       void animation.current.finished.catch(() => {});
     };
     refresh.current = update;
-    // Let sibling layout effects settle before measuring navigation; otherwise a marker can force
-    // a second full layout when a retained editor surface becomes visible in the same commit.
-    if (!previous.current || reduced || hidden) { update(false); return; }
-    const frame = requestAnimationFrame(() => update(true));
+    if (hidden) { update(false); return; }
+    if (reduced) animation.current?.cancel();
+    // A return clears the previous marker. Measuring that first position in the commit
+    // forces the entire retained editor to lay out. Keep the CSS selection until the
+    // browser has had a rendering opportunity, then read all geometry before writes.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => update(!!previous.current && !reduced)); });
     return () => cancelAnimationFrame(frame);
   }, [container, value, selector, variant, revision, reduced, hidden]);
   useEffect(() => {
     const host = container.current;
     if (!host) return;
-    // An ancestor ref can attach after its child's layout effect; initialize after that commit too.
-    refresh.current(false);
     let frame: number | undefined;
     const update = () => { if (!host.dataset.tabReflow) refresh.current(false); };
-    const changed = () => { if (frame === undefined) frame = requestAnimationFrame(() => { frame = undefined; update(); }); };
+    const changed = () => { if (frame === undefined) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { frame = undefined; update(); }); }); };
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
     observer?.observe(host);
     const content = new MutationObserver(changed);

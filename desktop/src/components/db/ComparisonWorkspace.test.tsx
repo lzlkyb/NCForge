@@ -80,7 +80,9 @@ it("重复键原位报错，可手动追加复合键；未使用行号替代唯�
 });
 
 it("行虚拟化保持绝对索引，列在预算内全部常驻，键盘能到末行末列，切密度和返回文档恢复视图",()=>{
-  const cols=[col("ID"),...Array.from({length:30},(_,i)=>col(`F${i}`))];
+  // 保持在当前常驻列预算内，宽表裁剪由独立用例覆盖。
+  const cols=[col("ID"),...Array.from({length:18},(_,i)=>col(`F${i}`))];
+  const lastColumn=cols.length*2-1;
   const rows:Cell[][]=Array.from({length:1500},(_,i)=>[i,...cols.slice(1).map(()=>"old")]);
   const id=mount(snapshot({columns:cols,rows}),snapshot({columns:cols,rows:rows.map(row=>row.map((value,c)=>c===0 ? value : "new"))}));
   const element=grid();Object.defineProperty(element,"clientHeight",{value:220});Object.defineProperty(element,"clientWidth",{value:620});
@@ -93,14 +95,30 @@ it("行虚拟化保持绝对索引，列在预算内全部常驻，键盘能到�
   const beforeTop=element.scrollTop;
   act(()=>applyUiDensity("comfortable"));expect(element.scrollTop).toBeCloseTo(beforeTop/26*30);
   expect(element.style.getPropertyValue("--cmp-row-h")).toBe("30px");
-  press(element,"End",true);expect(tab(id).activeCell).toEqual({r:1499,c:61});
+  press(element,"End",true);expect(tab(id).activeCell).toEqual({r:1499,c:lastColumn});
   const activeId=element.getAttribute("aria-activedescendant")!;
-  expect(document.getElementById(activeId)).toBe(cell(1499,61));expect(document.activeElement).toBe(element);
+  expect(document.getElementById(activeId)).toBe(cell(1499,lastColumn));expect(document.activeElement).toBe(element);
   const saved={top:tab(id).scrollTop,left:tab(id).scrollLeft};
   act(()=>root.render(null));act(()=>root.render(<Harness id={id} />));
   expect(grid().scrollTop).toBe(saved.top);expect(grid().scrollLeft).toBe(saved.left);
-  expect(cell(1499,61).getAttribute("aria-selected")).toBe("true");
+  expect(cell(1499,lastColumn).getAttribute("aria-selected")).toBe("true");
   expect(host.querySelectorAll(".dbx-compare-row").length).toBeLessThan(40);
+});
+
+it("宽表超过列预算时裁剪屏幕外列，冻结列和键盘末格仍可访问",()=>{
+  const cols=[col("ID"),...Array.from({length:40},(_,i)=>col("W"+i))];
+  const rows:Cell[][]=Array.from({length:400},(_,i)=>[i,...cols.slice(1).map(()=>"old")]);
+  const id=mount(snapshot({columns:cols,rows}),snapshot({columns:cols,rows:rows.map(row=>row.map((value,c)=>c===0?value:"new"))}));
+  const element=grid(),lastColumn=cols.length*2-1;
+  Object.defineProperty(element,"clientHeight",{value:220});Object.defineProperty(element,"clientWidth",{value:620});
+  act(()=>{element.scrollTop=200*26;element.scrollLeft=3000;element.dispatchEvent(new Event("scroll",{bubbles:true}));});
+  expect(host.querySelectorAll('[role="columnheader"]').length).toBeLessThan(cols.length*2);
+  expect(host.querySelector('.dbx-compare-heading[data-frozen="true"]')).not.toBeNull();
+  press(element,"End",true);
+  expect(tab(id).activeCell).toEqual({r:399,c:lastColumn});
+  const last=cell(399,lastColumn);
+  expect(last).not.toBeNull();expect(document.getElementById(element.getAttribute("aria-activedescendant")!)).toBe(last);
+  expect(last.getAttribute("aria-selected")).toBe("true");expect(document.activeElement).toBe(element);
 });
 
 it("长值详情保持原值复制，Esc 关闭后恢复原单元格焦点",()=>{

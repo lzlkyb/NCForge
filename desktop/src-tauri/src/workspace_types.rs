@@ -451,6 +451,7 @@ fn spawn_rebuild(key: String, root: PathBuf, cache_dir: PathBuf) {
             }
         }
         let _release = Release;
+        let _budget = crate::prewarm_budget::acquire();
         rebuild_now(&key, &root, &cache_dir);
     });
 }

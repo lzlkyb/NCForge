@@ -22,6 +22,7 @@ import {
 } from "../../lib/javaCodeGen";
 import { trackOperation, operationActive } from "../../lib/operations";
 import { KINDS, applySourceAction, resolveSourceActionEdit, sourceActions, type JavaSourceAction } from "../../lib/javaActions";
+import { useDialogTaskPhase } from "../../hooks/useDialogTaskPhase";
 import { mergeJavaSourceEdits } from "../../lib/javaSourceEdits";
 
 interface Props {
@@ -41,7 +42,7 @@ const LOCAL_ITEMS: { kind: GenKind; label: string; sub: string }[] = [
 export function GenerateDialog({ open, onClose }: Props) {
   const [picked, setPicked] = useState<GenKind[]>(["getters", "setters"]);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, writing, begin, current, finish, write, close } = useDialogTaskPhase(open);
   // override / implement 的动作清单（来自 jdt.ls），为空表示没请求或不支持
   const [members, setMembers] = useState<JavaSourceAction[]>([]);
   const [pickedMembers, setPickedMembers] = useState<number[]>([]);
@@ -64,7 +65,6 @@ export function GenerateDialog({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     setError(snap && !snap.isJava ? "当前文件不是 Java" : parsed ? null : "没认出类声明（光标不需要在类里，但文件要是 .java）");
-    setBusy(false);
     setMembers([]);
     setPickedMembers([]);
   }, [open, snap, parsed]);
@@ -100,10 +100,11 @@ export function GenerateDialog({ open, onClose }: Props) {
       setError("编辑器不可用");
       return;
     }
-    setBusy(true);
+    const ticket = begin("read"); if (ticket === null) return;
     setError(null);
     try {
       const list = await trackOperation({ key: "language.generate", label: "读取可生成的方法", page: "files", phase: which === "override" ? "查找可覆盖的父类方法" : "查找待实现的接口方法" }, () => sourceActions(model, KINDS[which]), list => ({ state: list.length ? "success" : "cancelled", detail: list.length ? `返回 ${list.length} 项可选动作` : "未返回可用动作，请查看对话框说明" }));
+      if (!current(ticket)) return;
       setMembers(list);
       setPickedMembers(list.map((_, i) => i));
       if (list.length === 0) {
@@ -113,26 +114,27 @@ export function GenerateDialog({ open, onClose }: Props) {
             : "代码智能没有给出可实现的接口方法（接口未实现时先看「问题」面板里的编译错误）",
         );
       }
-    } catch (e) { setError(String(e)); } finally {
-      setBusy(false);
-    }
+    } catch (e) { if (current(ticket)) setError(String(e)); } finally { finish(ticket); }
   };
 
   const applyMembers = async () => {
     if (operationActive("language.generate")) return;
     const model = currentModel();
     if (!model || model !== sourceModel || model.getValue() !== snap?.text || currentSelection()?.readOnly) { setError("文件已修改、切换或只读，请重新打开生成窗口"); return; }
-    setBusy(true);
+    const ticket = begin("read"); if (ticket === null) return;
     try {
-      const { applied, skipped } = await trackOperation({ key: "language.generate", label: "生成接口与覆盖方法", page: "files", phase: "应用选中的代码动作" }, async () => {
+      const { applied, skipped } = await trackOperation({ key: "language.generate", label: "生成接口与覆盖方法", page: "files", cancelled: () => !current(ticket), phase: "应用选中的代码动作" }, async () => {
         const edits = [];
         for (const i of pickedMembers) {
           const edit = await resolveSourceActionEdit(model, members[i]);
+          if (!current(ticket)) throw new Error("已取消生成，未应用任何成员");
           if (edit) edits.push(edit);
         }
         if (model.isDisposed() || currentModel() !== model || model.getValue() !== snap?.text || currentSelection()?.readOnly) throw new Error("生成期间文件已修改，未应用任何成员");
+        if (!write(ticket)) throw new Error("已取消生成，未应用任何成员");
         return await applySourceAction(model, { title: "生成所选成员", kind: "source", edit: mergeJavaSourceEdits(edits) }) ?? { applied: 0, skipped: 0 };
       }, r => ({ state: r.applied ? "success" : "failed", detail: `应用 ${r.applied} 处、跳过 ${r.skipped} 处；仅修改编辑器，尚未保存` }));
+      if (!current(ticket)) return;
       if (applied === 0) {
         setError("没有插入任何代码：动作返回的编辑不属于当前文件");
         return;
@@ -144,7 +146,7 @@ export function GenerateDialog({ open, onClose }: Props) {
         skipped > 0 ? "warning" : "success",
       );
       onClose();
-    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e) { if (current(ticket)) setError(String(e)); } finally { finish(ticket); }
   };
 
   const summary = summarize(picked, opts);
@@ -153,9 +155,7 @@ export function GenerateDialog({ open, onClose }: Props) {
     <Modal
       open={open}
       ariaLabel="生成代码"
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={() => close(onClose)}
       className="w-full max-w-lg rounded-[var(--r-card)] modal-surface p-5"
     >
       <h4 className="mb-1 flex items-center gap-2 text-base font-semibold">
@@ -234,15 +234,16 @@ export function GenerateDialog({ open, onClose }: Props) {
         </div>
       )}
 
-      {error && <p className="mb-2 text-sm text-destructive-ink">{error}</p>}
+      {busy && <p className="mb-2 text-xs text-muted-foreground" role="status">{writing ? "正在将代码应用到编辑器，请等待完成；暂时不能关闭。" : "正在读取代码动作，可取消等待；取消后不会应用改动。"}</p>}
+      {error && <p role="alert" className="mb-2 text-sm text-destructive-ink">{error}</p>}
 
       <div className="mt-4 flex items-center justify-between gap-2">
         <span className="truncate text-xs text-muted-foreground">
           {summary ? `将生成：${summary}` : "未选择"}
         </span>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
-            取消
+          <Button variant="outline" size="sm" onClick={() => close(onClose)} disabled={writing}>
+            {busy ? "取消等待" : "取消"}
           </Button>
           {members.length > 0 ? (
             <Button size="sm" onClick={() => void applyMembers()} disabled={busy || pickedMembers.length === 0}>

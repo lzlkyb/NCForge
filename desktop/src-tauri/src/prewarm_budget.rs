@@ -1,4 +1,5 @@
 //! Cross-index background I/O admission. Foreground commands never wait on this gate.
+//! Acquire in the worker doing the scan, not in an entry point that only queues it.
 use std::sync::{Mutex, MutexGuard};
 static GATE: Mutex<()> = Mutex::new(());
 pub fn acquire() -> MutexGuard<'static, ()> {

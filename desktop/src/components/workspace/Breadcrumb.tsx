@@ -70,7 +70,7 @@ export function Breadcrumb({ root, active, showSymbols = true }: { root: string;
           <button
             type="button"
             className="wb-crumb-seg wb-crumb-sym"
-            title={`跳到第 ${s.line} 行`}
+            title={`${s.name} · 跳到第 ${s.line} 行`}
             onClick={() => navigate({ kind: "file", path: active.path, line: s.line, column: s.column })}
           >
             {nc ? <span className="wb-outline-kind">{ncDeclarationLabel(s.kind)}</span> : <JavaSymbolIcon kind={s.kind} />}

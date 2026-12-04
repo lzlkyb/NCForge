@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useStructDiff } from "./useStructDiff";
+import type { StructDiff } from "../lib/dbStructDiff";
+const mocks = vi.hoisted(() => ({ diff: vi.fn(), begin: vi.fn(), finish: vi.fn(), epoch: 1 }));
+vi.mock("../lib/dbApi", () => ({ dbApi: { structDiff: mocks.diff } }));
+vi.mock("../lib/dbStore", () => ({ rtOf: () => ({ currentSchema: "DST" }), connOf: () => null }));
+vi.mock("../lib/db", () => ({ friendlyDbError: String }));
+vi.mock("../lib/dbOperations", () => ({ dbTaskSpec: (key: string) => ({ key }) }));
+vi.mock("../lib/operations", () => ({ beginOperation: mocks.begin }));
+vi.mock("../lib/workspaceEpoch", () => ({ workspaceEpoch: () => mocks.epoch }));
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root, api: ReturnType<typeof useStructDiff>, scope = 0;
+let owner = "SRC";
+function Probe() { api = useStructDiff({ connId: "src", table: "A", leftOwner: owner, tabId: "test-" + scope }); return null; }
+beforeEach(() => { scope++; owner = "SRC"; vi.clearAllMocks(); mocks.begin.mockReturnValue({ finish: mocks.finish }); root = createRoot(document.createElement("div")); });
+afterEach(async () => { await act(async () => root.unmount()); });
+it("关闭再打开仍是同一轮只读查询，晚返回结果保留且不重复请求", async () => {
+  let resolve!: (value: StructDiff) => void;
+  mocks.diff.mockReturnValue(new Promise<StructDiff>(done => { resolve = done; }));
+  await act(async () => root.render(<Probe />));
+  await act(async () => api.pick("target"));
+  let running!: Promise<void>;
+  await act(async () => { running = api.run(); void api.run(); });
+  expect(mocks.diff).toHaveBeenCalledTimes(1);
+  await act(async () => root.render(null));
+  await act(async () => root.render(<Probe />));
+  expect(api.busy).toBe(true);
+  const result = { ddl: [] } as unknown as StructDiff;
+  await act(async () => { resolve(result); await running; });
+  expect(api.res).toBe(result); expect(api.busy).toBe(false);
+  await act(async () => root.render(null));
+  await act(async () => root.render(<Probe />));
+  expect(api.res).toBe(result);
+});
+it("切换schema时旧查询只写回自己的会话，不污染新目标", async () => {
+  let resolve!: (value: StructDiff) => void;
+  mocks.diff.mockReturnValue(new Promise<StructDiff>(done => { resolve = done; }));
+  await act(async () => root.render(<Probe />));
+  await act(async () => api.pick("target"));
+  let running!: Promise<void>;
+  await act(async () => { running = api.run(); });
+  owner = "OTHER";
+  await act(async () => root.render(<Probe />));
+  expect(api.busy).toBe(false); expect(api.owner).toBe("");
+  await act(async () => { resolve({ ddl: [] } as unknown as StructDiff); await running; });
+  expect(api.res).toBeNull();
+});

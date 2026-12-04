@@ -19,15 +19,23 @@ const TABLE: TargetCol[] = [
 const mapAll = (n: number): Mapping[] => Array.from({ length: n }, (_, i) => ({ to: i, from: i }));
 
 describe("planImport", () => {
+  it("只在请求下一批时投影该批，停止迭代不读取后面的行", () => {
+    let reads = 0;
+    const row = new Proxy(["1"], { get(target, key, receiver) { if (key === "0") reads++; return Reflect.get(target, key, receiver); } });
+    const plan = planImport({ headers: ["ID"], rows: Array(10000).fill(row), lineCount: 10001, blankLines: 0 }, TABLE, [{ to: 0, from: 0 }], 200);
+    expect(reads).toBe(0); const batches = plan.chunks[Symbol.iterator]();
+    expect(batches.next().value?.rows).toHaveLength(200); expect(reads).toBe(200);
+    expect(plan.columns).toEqual([{ name: "ID", ty: "NUMBER" }]);
+  });
   it("按批切开且每批起始行号对回文件（表头算第 1 行）", () => {
     const header = "ID,NAME,CREATED";
     const body = Array.from({ length: 450 }, (_, i) => `${i},n${i},2026-10-31 10:00:00`);
     const csv = parseCsv([header, ...body].join("\n"));
 
     const plan = planImport(csv, TABLE, mapAll(3), 200);
-    expect(plan.chunks.map((c) => c.rows.length)).toEqual([200, 200, 50]);
+    expect(Array.from(plan.chunks).map((c) => c.rows.length)).toEqual([200, 200, 50]);
     // 第 0 条数据在文件第 2 行；第 200 条在第 202 行；第 400 条在第 402 行
-    expect(plan.chunks.map((c) => c.startLine)).toEqual([2, 202, 402]);
+    expect(Array.from(plan.chunks).map((c) => c.startLine)).toEqual([2, 202, 402]);
   });
 
   it("列名与类型按映射顺序取，跳过的列不出现", () => {
@@ -42,30 +50,30 @@ describe("planImport", () => {
       { name: "NAME", ty: "VARCHAR2" },
       { name: "ID", ty: "NUMBER" },
     ]);
-    expect(plan.chunks[0].rows).toEqual([["2", "1"]]);
+    expect(Array.from(plan.chunks)[0].rows).toEqual([["2", "1"]]);
   });
 
   it("行比映射短时补 null，不越界读成 undefined", () => {
     const csv = parseCsv("A,B,C\n1,2,3\n4\n");
     const plan = planImport(csv, TABLE, mapAll(3), 200);
-    expect(plan.chunks[0].rows[1]).toEqual(["4", null, null]);
+    expect(Array.from(plan.chunks)[0].rows[1]).toEqual(["4", null, null]);
   });
 
   it("空单元格原样留空串（写 NULL 是后端的口径，前端不提前转）", () => {
     const csv = parseCsv("A,B,C\n1,,3\n");
     const plan = planImport(csv, TABLE, mapAll(3), 200);
-    expect(plan.chunks[0].rows[0]).toEqual(["1", "", "3"]);
+    expect(Array.from(plan.chunks)[0].rows[0]).toEqual(["1", "", "3"]);
   });
 
   it("batch 传 0 不会死循环", () => {
     const csv = parseCsv("A\n1\n2\n");
     const plan = planImport(csv, TABLE, [{ to: 0, from: 0 }], 0);
-    expect(plan.chunks.map((c) => c.rows.length)).toEqual([1, 1]);
-    expect(plan.chunks.map((c) => c.startLine)).toEqual([2, 3]);
+    expect(Array.from(plan.chunks).map((c) => c.rows.length)).toEqual([1, 1]);
+    expect(Array.from(plan.chunks).map((c) => c.startLine)).toEqual([2, 3]);
   });
 
   it("只有表头时没有任何批（执行按钮该是灰的）", () => {
     const csv = parseCsv("A,B,C");
-    expect(planImport(csv, TABLE, mapAll(3), 200).chunks).toEqual([]);
+    expect(Array.from(planImport(csv, TABLE, mapAll(3), 200).chunks)).toEqual([]);
   });
 });

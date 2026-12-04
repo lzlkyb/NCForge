@@ -1,4 +1,5 @@
-import { Fragment, useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useRef, type KeyboardEvent } from "react";
+import { useAppHidden } from "../../lib/appVisibility";
 import type { PanelTab } from "./BottomPanel";
 import { PRIMARY_PANELS, SECONDARY_PANELS, revealWorkbenchPanel, togglePinnedPanel, useWorkbenchLayout } from "../../lib/workbenchLayout";
 import { Menu, MenuItem } from "../ui/Menu";
@@ -14,19 +15,29 @@ const RUN_VIEWS = ["build", "svc", "debug", "tests"] as const;
 const groupOf = (panel: PanelTab): PanelTab => (RUN_VIEWS as readonly PanelTab[]).includes(panel) ? "run" : panel === "calls" || panel === "types" ? "relations" : panel;
 export function PanelTabs({ tab, onTab, errors, paused, disabled = false }: { tab: PanelTab; onTab: (tab: PanelTab) => void; errors: number; paused: boolean; disabled?: boolean }) {
   const layout = useWorkbenchLayout();
+  const hidden = useAppHidden();
   const grouped = groupOf(tab), lastRun = useRef<PanelTab>("build");
   if (grouped === "run") lastRun.current = tab;
   const visible = ORDER.filter(p => PRIMARY_PANELS.includes(p) || layout.pinned.includes(p) || p === grouped);
   const tabRefs = useRef(new Map<PanelTab, HTMLButtonElement>());
   const select = (panel: PanelTab) => { if (disabled) return; const selected = panel === "run" ? lastRun.current : panel; revealWorkbenchPanel(selected); onTab(selected); };
-  useLayoutEffect(() => {
-    const selected = tabRefs.current.get(grouped), list = selected?.parentElement;
-    if (!list) return;
-    const reveal = () => selected?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    reveal();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(reveal); observer.observe(list); return () => observer.disconnect();
-  }, [tab, layout.pinned, grouped]);
+  useEffect(() => {
+    const selected = tabRefs.current.get(grouped), list = selected?.closest<HTMLElement>(".wb-ptabs");
+    if (!selected || !list || hidden) return;
+    let frame = 0;
+    const reveal = () => {
+      const box = selected.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+      if (box.left < bounds.left) list.scrollLeft += box.left - bounds.left;
+      else if (box.right > bounds.right) list.scrollLeft += box.right - bounds.right;
+    };
+    // scrollIntoView in a commit lays out the retained editor and scrolls ancestors,
+    // even when this closed panel has no visible tab. Reveal only this strip after layout.
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { frame = 0; reveal(); }); }); };
+    schedule();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    observer?.observe(list);
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
+  }, [tab, layout.pinned, grouped, hidden]);
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
     const index = visible.findIndex(panel => tabRefs.current.get(panel) === event.target);

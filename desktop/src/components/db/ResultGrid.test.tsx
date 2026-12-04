@@ -39,6 +39,20 @@ function Grid({edited=vi.fn()}:{edited?:(r:number,c:number,v:Cell)=>void}) {
   return <ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={()=>{}} sel={selection?.end ?? null} onSel={(p,extend)=>setSelection(s=>({anchor:extend && s ? s.anchor : p,end:p}))} selection={selection} visible={[0,1]} frozen={["ID"]} widthOverrides={{}} onWidths={()=>{}} edit={{canEdit:c=>c===1,changed:new Map(),onEdit:edited}} />;
 }
 
+it("large vertical jumps fill the new window in the scroll event before the next frame", () => {
+  act(() => root.render(<Grid />));
+  const grid = host.querySelector<HTMLDivElement>('[role="grid"]')!;
+  Object.defineProperty(grid, "clientHeight", { value: 200 });
+  Object.defineProperty(grid, "clientWidth", { value: 400 });
+  expect(host.querySelector("#dbx-cell-500-1")).toBeNull();
+  act(() => { grid.scrollTop = 500 * 26; grid.dispatchEvent(new Event("scroll", { bubbles: true })); });
+  expect(host.querySelector("#dbx-cell-500-1")).not.toBeNull();
+  expect(host.querySelectorAll(".dbx-grow").length).toBeLessThan(40);
+  const retained = host.querySelector("#dbx-cell-500-1");
+  scrollGrid(grid, 500 * 26 + 1);
+  expect(host.querySelector("#dbx-cell-500-1")).toBe(retained);
+});
+
 it("切密度保持首行与选区，CSS 行高、虚拟位置、键盘滚动使用同一几何",()=>{
   act(()=>root.render(<Grid />));
   const grid=host.querySelector<HTMLDivElement>('[role="grid"]')!;
@@ -99,9 +113,9 @@ it("虚拟范围仅绘制逻辑外周，活动格、冻结列、修改值和 NUL
   const grid=host.querySelector<HTMLDivElement>('[role="grid"]')!;
   Object.defineProperty(grid,"clientHeight",{value:200});Object.defineProperty(grid,"clientWidth",{value:400});
   scrollGrid(grid, 500 * 26, 3000);
-  // 100 列 × 32 行落在预算内 ⇒ 列不虚拟化。横向滚到 3000px 时全部列头都还在，
-  // 说明拖滚动条不需要重新挂载列 —— 露白就是「先卸载再挂回来」那一帧。
-  expect(host.querySelectorAll('[role="columnheader"]').length).toBe(cols.length + 1);
+  // 宽表裁掉屏幕外列；冻结列和横向视口中的列仍须在同一次 scroll 提交中就绪。
+  expect(host.querySelectorAll('[role="columnheader"]').length).toBeLessThan(30);
+  expect(host.querySelector('[role="columnheader"][aria-colindex="2"]')).not.toBeNull();
   const changed=host.querySelector<HTMLDivElement>('#dbx-cell-500-0')!;
   expect(changed.classList.contains("chg")).toBe(true);
   expect(changed.style.position).toBe("sticky");

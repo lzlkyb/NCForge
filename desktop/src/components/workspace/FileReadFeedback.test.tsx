@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { beginOperation, type OperationHandle } from "../../lib/operations";
 import { FileReadFeedback } from "./FileReadFeedback";
+import { WAIT_FEEDBACK } from "../../lib/motion";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,9 +56,11 @@ it("关掉「正在读」的提示后，这次读取失败仍然要冒出来", a
   await render();
   vi.useFakeTimers();
   const handle = await start();
-  // 300ms 后才算「值得占一行」，先让它可见
-  await act(async () => vi.advanceTimersByTime(400));
+  await act(async () => vi.advanceTimersByTime(WAIT_FEEDBACK.reveal-1));
+  expect(host.querySelector('[role="status"]')).toBeNull();
+  await act(async () => vi.advanceTimersByTime(1));
   expect(host.querySelector('[role="status"]')).toBeTruthy();
+  expect(host.querySelector('.op-wait-dot')?.hasAttribute('data-live')).toBe(true);
   await close();
   expect(host.textContent).toBe("");
   // 用户关掉的是转圈，不是失败：失败要重新出现，否则他永远不知道这次读挂了

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperationStatus } from "./OperationStatus";
 import { beginOperation, clearCompletedOperations, getOperations } from "../../lib/operations";
+import { ToastProvider, toast } from "./toast";
 const h=vi.hoisted(()=>({openFile:vi.fn(),setSession:vi.fn()}));
 vi.mock("../../lib/openFileRequest",()=>({requestOpenFile:h.openFile}));
 vi.mock("../../lib/workspaceSession",()=>({setSession:h.setSession}));
@@ -13,6 +14,28 @@ let root:Root,host:HTMLDivElement;
 beforeEach(()=>{vi.clearAllMocks();clearCompletedOperations();host=document.createElement("div");document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();});
 describe("运行任务入口",()=>{
+  it("通知记录共用任务入口，关闭浮层仍能复制详情，清理不删除活跃通知",()=>{
+    act(()=>root.render(<ToastProvider><OperationStatus/></ToastProvider>));
+    act(()=>toast.error("查询失败",{key:"query",raw:"CONNECTION_RESET"}));
+    act(()=>host.querySelector<HTMLButtonElement>('.toast button[aria-label="关闭"]')!.click());
+    act(()=>host.querySelector<HTMLButtonElement>('.op-status')!.click());
+    act(()=>[...document.querySelectorAll<HTMLButtonElement>('.op-tabs button')].find(b=>b.textContent==="通知记录")!.click());
+    expect(document.querySelector('.op-notification')?.textContent).toContain("CONNECTION_RESET");
+    expect(document.querySelector('.op-notification')?.textContent).toContain("已收起");
+    act(()=>toast.error("别的错误",{key:"active"}));
+    act(()=>[...document.querySelectorAll<HTMLButtonElement>('.op-panel button')].find(b=>b.textContent==="清除已收起")!.click());
+    expect(document.querySelectorAll('.op-notification')).toHaveLength(1);
+    expect(document.querySelector('.op-notification')?.textContent).toContain("别的错误");
+  });
+  it("查看失败改变待查看而不改变失败结果",()=>{
+    const task=beginOperation({key:"review-ui",label:"查询"})!;task.finish("failed","网络中断");
+    act(()=>root.render(<OperationStatus/>));expect(host.textContent).toContain("1 待查看");
+    act(()=>host.querySelector<HTMLButtonElement>('.op-status')!.click());
+    act(()=>[...document.querySelectorAll<HTMLButtonElement>('.op-panel button')].find(b=>b.textContent==="标为已查看")!.click());
+    expect(host.textContent).not.toContain("待查看");
+    expect(getOperations()[0]).toMatchObject({state:"failed",detail:"网络中断"});
+    expect(document.querySelector('.op-panel')?.textContent).toContain("已查看");
+  });
   it("两个入口互斥，Escape返回焦点，结束后不隐藏已打开面板",()=>{
     const task=beginOperation({key:"ui",label:"编译",page:"files"})!;
     act(()=>root.render(<><OperationStatus/><OperationStatus compact/></>));

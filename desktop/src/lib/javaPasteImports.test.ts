@@ -45,4 +45,11 @@ describe("粘贴导入链路", () => {
     await expect(applyPasteImports(request, ["nc.a.Foo"])).rejects.toThrow("未应用");
     expect(model.pushEditOperations).not.toHaveBeenCalled();
   });
+  it("取消依赖等待后不再将晚返回的导入写进编辑器", async () => {
+    const { request, model } = fixture();
+    const controller = new AbortController();
+    mocks.request.mockImplementation(async () => { controller.abort(); return {}; });
+    await expect(applyPasteImports(request, ["nc.a.Foo"], controller.signal)).rejects.toThrow("取消");
+    expect(model.pushEditOperations).not.toHaveBeenCalled();
+  });
 });

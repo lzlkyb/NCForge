@@ -1,0 +1,32 @@
+[
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "Thick colored border on one side of a card — the most recognizable tell of AI-generated UIs. Use a subtler accent or remove it entirely.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "D:\\AItool\\winapp\\nc-workbench\\desktop\\src\\patch.css",
+    "line": 871,
+    "snippet": "border-left: 2px solid hsl(var(--border))"
+  },
+  {
+    "antipattern": "layout-transition",
+    "name": "Layout property animation",
+    "description": "Animating width, height, padding, or margin causes layout thrash and janky performance. Use transform and opacity instead, or grid-template-rows for height animations.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "D:\\AItool\\winapp\\nc-workbench\\desktop\\src\\patch.css",
+    "line": 516,
+    "snippet": "transition: width"
+  },
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "Thick colored border on one side of a card — the most recognizable tell of AI-generated UIs. Use a subtler accent or remove it entirely.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "D:\\AItool\\winapp\\nc-workbench\\desktop\\src\\services.css",
+    "line": 145,
+    "snippet": ".sv-card::before — absolute 3px pseudo-element stripe (left: 0)"
+  }
+]

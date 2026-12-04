@@ -31,7 +31,7 @@ export interface ImportChunk {
 
 export interface ImportPlan {
   columns: { name: string; ty: string; dateFormat?: string }[];
-  chunks: ImportChunk[];
+  chunks: Iterable<ImportChunk>;
 }
 
 /**
@@ -56,12 +56,12 @@ export function planImport(
   });
   // batch 是常量，但调用方传 0 / 负数会让 for 循环永不前进，宁可用 1 兜底也不死循环
   const step = Math.max(1, Math.floor(batch) || 1);
-  const chunks: ImportChunk[] = [];
-  for (let start = 0; start < csv.rows.length; start += step) {
-    const rows = csv.rows
-      .slice(start, start + step)
-      .map((r) => picked.map((p) => r[p.from] ?? null));
-    chunks.push({ rows, startLine: start + 2 });
+  // 等上一批回执再投影下一批；大文件不提前复制整份矩阵。
+  function* chunks(): Generator<ImportChunk> {
+    for (let start = 0; start < csv.rows.length; start += step) {
+      const rows = csv.rows.slice(start, start + step).map((r) => picked.map((p) => r[p.from] ?? null));
+      yield { rows, startLine: start + 2 };
+    }
   }
-  return { columns, chunks };
+  return { columns, chunks: { [Symbol.iterator]: chunks } };
 }

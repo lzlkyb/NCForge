@@ -34,7 +34,10 @@ export function SqlCompletionMemoryDrawer({ connId, onClose }: { connId: string;
     const generation = sqlJoinHistoryGeneration(scope);
     save(usageOk && joinsOk);
     setConfirm(null);
-    toast.info("已清除补全记忆和 JOIN 历史", { key: `sql-memory-${scope}`, action: { label: "撤销", onClick: () => {
+    const notificationKey = `sql-memory-${scope}`;
+    // Each explicit clear owns a new undo; the previous generation can no longer restore.
+    toast.dismiss(notificationKey);
+    toast.info("已清除补全记忆和 JOIN 历史", { key: notificationKey, event: { source: "sql-memory", object: scope, kind: "clear", round: generation }, action: { label: "撤销", onClick: () => {
       if (sqlJoinHistoryGeneration(scope) !== generation) return;
       const restoredUsage = restoreSqlUsage(scope, snapshot);
       const restoredJoins = restoreJoins();

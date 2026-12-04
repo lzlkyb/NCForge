@@ -1,7 +1,10 @@
 /* 复查目标与多语句大纲收成工具条胶囊：只在对应状态出现，不再各占一条横条。 */
-.dbx-inline-chips { display:flex; align-items:center; gap:4px; flex:none; min-width:0; }
+.dbx-inline-chips { display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0; }
 .dbx-inline-chip { display:inline-flex; align-items:center; gap:5px; height:var(--h-control); max-width:220px; padding:0 8px; border:1px solid hsl(var(--border)); border-radius:var(--r-control); background:hsl(var(--card)); color:hsl(var(--muted-foreground)); font-size:var(--dbx-fs-meta); white-space:nowrap; overflow:hidden; flex:none; }
 .dbx-inline-chip:hover:not(:disabled) { background:hsl(var(--accent)); color:hsl(var(--foreground)); }
+.dbx-inline-chip-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.dbx-inline-chip > svg { flex:none; }
+.dbx-inline-chip:has(.dbx-inline-chip-label) { flex:0 1 auto; min-width:var(--h-control); }
 .dbx-inline-chip[data-tone="warn"] { border-color:hsl(var(--warning) / .5); color:hsl(var(--warning-ink)); background:hsl(var(--warning) / .1); }
 
 /* 命令栏常用动作靠左，会话与连接靠右；窄栏让会话与连接独占下一行。 */

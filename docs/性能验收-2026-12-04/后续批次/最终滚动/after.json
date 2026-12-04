@@ -1,0 +1,168 @@
+{
+  "phase": "after",
+  "entry": "/assets/index-CN6P3BbF.js",
+  "environment": {
+    "browser": "158.0.4370.45",
+    "platform": "win32",
+    "node": "v24.13.0"
+  },
+  "fixture": {
+    "gridRows": 10000,
+    "gridColumns": 100,
+    "files": 3000,
+    "logLines": 10000
+  },
+  "measurements": [
+    {
+      "name": "wide-grid-horizontal",
+      "axis": "x",
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 83.5,
+      "slowFrames": 6,
+      "frames": 179,
+      "longTasks": 1,
+      "mutations": 7040,
+      "blanks": 0,
+      "maxTop": 104766,
+      "maxLeft": 10463,
+      "loadedRows": 4035,
+      "renderedRows": 21,
+      "headers": 19,
+      "layoutBoundary": {
+        "style": "classic",
+        "contain": "layout paint",
+        "ancestors": [
+          {
+            "class": "wb-layout",
+            "contain": "strict"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wide-grid-vertical",
+      "axis": "y",
+      "p50": 33.3,
+      "p95": 50,
+      "max": 50.20000000000073,
+      "slowFrames": 169,
+      "frames": 179,
+      "longTasks": 0,
+      "mutations": 3052,
+      "blanks": 0,
+      "maxTop": 104766,
+      "maxLeft": 10463,
+      "loadedRows": 4035,
+      "renderedRows": 21,
+      "headers": 19,
+      "layoutBoundary": {
+        "style": "classic",
+        "contain": "layout paint",
+        "ancestors": [
+          {
+            "class": "wb-layout",
+            "contain": "strict"
+          }
+        ]
+      }
+    },
+    {
+      "name": "wide-grid-diagonal",
+      "axis": "xy",
+      "p50": 50,
+      "p95": 133.3,
+      "max": 266.59999999999854,
+      "slowFrames": 174,
+      "frames": 179,
+      "longTasks": 13,
+      "mutations": 11210,
+      "blanks": 0,
+      "maxTop": 104766,
+      "maxLeft": 10463,
+      "loadedRows": 4035,
+      "renderedRows": 21,
+      "headers": 19,
+      "layoutBoundary": {
+        "style": "classic",
+        "contain": "layout paint",
+        "ancestors": [
+          {
+            "class": "wb-layout",
+            "contain": "strict"
+          }
+        ]
+      }
+    },
+    {
+      "name": "file-tree",
+      "axis": "y",
+      "p50": 66.7,
+      "p95": 150,
+      "max": 183.40000000000146,
+      "slowFrames": 163,
+      "frames": 179,
+      "longTasks": 21,
+      "mutations": 2816,
+      "blanks": 0,
+      "maxTop": 80358,
+      "maxLeft": 0,
+      "renderedRows": 0,
+      "headers": 0,
+      "layoutBoundary": {
+        "style": "classic",
+        "contain": "none",
+        "ancestors": [
+          {
+            "class": "wb-tree",
+            "contain": "strict"
+          },
+          {
+            "class": "wb-layout",
+            "contain": "strict"
+          }
+        ]
+      }
+    },
+    {
+      "name": "service-log",
+      "axis": "y",
+      "p50": 33.3,
+      "p95": 50.1,
+      "max": 83.40000000000146,
+      "slowFrames": 157,
+      "frames": 179,
+      "longTasks": 0,
+      "mutations": 2150,
+      "blanks": 0,
+      "maxTop": 93595,
+      "maxLeft": 0,
+      "renderedRows": 8,
+      "headers": 0,
+      "layoutBoundary": {
+        "style": "classic",
+        "contain": "strict",
+        "ancestors": [
+          {
+            "class": "wb-layout",
+            "contain": "strict"
+          }
+        ]
+      }
+    }
+  ],
+  "limits": {
+    "wide-grid-horizontal": 20,
+    "wide-grid-vertical": 20,
+    "wide-grid-diagonal": 25,
+    "file-tree": 20,
+    "service-log": 20
+  },
+  "timingFailures": [
+    "wide-grid-vertical: 50ms > 20ms",
+    "wide-grid-diagonal: 133.3ms > 25ms",
+    "file-tree: 150ms > 20ms",
+    "service-log: 50.1ms > 20ms"
+  ],
+  "errors": []
+}

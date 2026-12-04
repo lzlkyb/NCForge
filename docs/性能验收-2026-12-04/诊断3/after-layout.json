@@ -1,0 +1,547 @@
+[
+  {
+    "name": "scrollIntoView",
+    "ms": 51.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.300000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at new e6 (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7062)\n    at new xN (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13171)\n    at eE._createConfiguration (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:655:16390)\n    at new mb (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:655:14180)\n    at new yS (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:659:92816)\n    at new eE (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:659:95074)\n    at tS._createInstance (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:608:2011)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 36.90000003576279,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:27:97)\n    at PM._readFromDomElements (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at new xN (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13337)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 14,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:10924\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 54.59999996423721,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:10849\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 26.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 15,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at u (http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:28624)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:29669"
+  },
+  {
+    "name": "scrollTop",
+    "ms": 17.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLTextAreaElement.get [as scrollTop] (<anonymous>:22:84)\n    at Xj (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:18184)\n    at _le.setSelectionRange (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:623:2574)\n    at _n.writeToTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:620:26366)\n    at DN._setAndWriteTextAreaState (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10791)\n    at DN.writeNativeTextAreaContent (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:11052)\n    at DN._setHasFocus (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10619)\n    at DN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10208)\n    at NN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:625:5343)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 11.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "scrollTop",
+    "ms": 17.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLTextAreaElement.get [as scrollTop] (<anonymous>:22:84)\n    at Xj (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:18184)\n    at _le.setSelectionRange (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:623:2574)\n    at _n.writeToTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:620:26366)\n    at DN._setAndWriteTextAreaState (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10791)\n    at DN.writeNativeTextAreaContent (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:11052)\n    at DN._setHasFocus (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10619)\n    at DN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10208)\n    at NN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:625:5343)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 10.699999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 9.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at new e6 (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7062)\n    at new xN (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13171)\n    at eE._createConfiguration (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:655:16390)\n    at new mb (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:655:14180)\n    at new yS (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:659:92816)\n    at new eE (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:659:95074)\n    at tS._createInstance (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:608:2011)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 5.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:27:97)\n    at PM._readFromDomElements (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at xN._recomputeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13919)"
+  },
+  {
+    "name": "scrollTop:set",
+    "ms": 23.400000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.set [as scrollTop] (<anonymous>:22:152)\n    at http://127.0.0.1:51898/assets/SvnTab-Cf1YfJWB.js:3:10197\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 25.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:10849\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollTop",
+    "ms": 17.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as scrollTop] (<anonymous>:22:84)\n    at http://127.0.0.1:51898/assets/MetaTab-DAGykgwB.js:11:75905\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at bs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:32949)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31379)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)\n    at ea (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:35757)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 6,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:27:97)\n    at PM._readFromDomElements (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at xN._recomputeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13919)"
+  },
+  {
+    "name": "scrollTop:set",
+    "ms": 42.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.set [as scrollTop] (<anonymous>:22:152)\n    at http://127.0.0.1:51898/assets/SettingsTab-BQJ1YHyJ.js:2:6174\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at bs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:32949)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31379)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)\n    at ea (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:35757)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 5.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:27:97)\n    at PM._readFromDomElements (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at xN._recomputeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13919)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 60.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 32.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 18.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 22.900000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:27:97)\n    at PM._readFromDomElements (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at xN._recomputeOptions (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:13919)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 20,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 56.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 31.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 50.40000003576279,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 31.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 18.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.699999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 56.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 33.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19.599999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 58.700000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 36.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 17.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 20,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 61.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 36.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 18.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 82.29999995231628,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 34.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 17.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.700000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 64.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 43.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 17.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19.799999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 14.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 52.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 31.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 56,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 35.09999996423721,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 18.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 23.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 12.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 6.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 66.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 43.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 24.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 61.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 42.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 25.599999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 22.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 15.400000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.400000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 55.60000002384186,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "clientHeight",
+    "ms": 33.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientHeight] (<anonymous>:27:97)\n    at ResizeObserver.T (http://127.0.0.1:51898/assets/DbTab-DIoJCag2.js:162:12218)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 17.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "scrollTop",
+    "ms": 42.40000003576279,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLTextAreaElement.get [as scrollTop] (<anonymous>:22:84)\n    at Xj (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:18184)\n    at _le.setSelectionRange (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:623:2574)\n    at _n.writeToTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:620:26366)\n    at DN._setAndWriteTextAreaState (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10791)\n    at DN.writeNativeTextAreaContent (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:11052)\n    at DN._setHasFocus (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10619)\n    at DN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10208)\n    at NN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:625:5343)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 21.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 24.900000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 19.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "scrollTop",
+    "ms": 38.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLTextAreaElement.get [as scrollTop] (<anonymous>:22:84)\n    at Xj (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:18184)\n    at _le.setSelectionRange (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:623:2574)\n    at _n.writeToTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:620:26366)\n    at DN._setAndWriteTextAreaState (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10791)\n    at DN.writeNativeTextAreaContent (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:11052)\n    at DN._setHasFocus (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10619)\n    at DN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:621:10208)\n    at NN.focusTextArea (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:625:5343)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 24.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 14.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at y (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:5831)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:11:6103\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Et (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:42418)\n    at http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40720\n    at on (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:1651)\n    at MessagePort.Mn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:9:2044)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 75.10000002384186,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15762\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "scrollIntoView",
+    "ms": 47.89999997615814,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at prototype.<computed> [as scrollIntoView] (<anonymous>:17:55)\n    at ResizeObserver.m (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:6:15722)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 23,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51898/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 22,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:27:97)\n    at h (http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51898/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 27.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 33,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 18,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 20,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 29,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 22.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 19.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51898/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51898/assets/vendor-react-B-86gA-q.js:24:40267)"
+  }
+]

@@ -1,13 +1,14 @@
-import { useState, useCallback, useEffect, useRef, createContext, useContext, type ReactNode } from "react";
+import { useState, useEffect, useRef, createContext, useContext, type ReactNode } from "react";
 import { Icon } from "./icon";
 import { usePresence } from "../../hooks/usePresence";
 import { useAutoAnimateRM } from "../../hooks/useAutoAnimateRM";
 import { useAppHidden } from "../../lib/appVisibility";
 import { copyText } from "../../lib/utils";
+import { useToastStack } from "../../hooks/useToastStack";
+import { ToastHistoryContext } from "./toastHistory";
 import {
   MAX_TOASTS,
   TOAST_LIFETIME,
-  retainRecent,
   variantIconBoxes,
   variantIcons,
   variantProgress,
@@ -44,11 +45,11 @@ type ToastFn = {
   warning: (message: string, options?: ToastOptions) => void;
   info: (message: string, options?: ToastOptions) => void;
   /** 收回带该 key 的通知（没有就什么都不做）。错误通知不自动消失，内容过时时由发起方收回。 */
-  dismiss: (key: string) => void;
+  dismiss: (key: string, options?: { resolved?: boolean }) => void;
 };
 
 let toastImpl: ((message: string, variant?: ToastVariant, options?: ToastOptions) => void) | null = null;
-let dismissImpl: ((key: string) => void) | null = null;
+let dismissImpl: ((key: string, resolved?: boolean) => void) | null = null;
 
 function emitToast(message: string, variant: ToastVariant = "info", options?: ToastOptions) {
   toastImpl?.(message, variant, options);
@@ -64,37 +65,15 @@ export const toast: ToastFn = Object.assign(emitToast, {
   success: (m: string, o?: ToastOptions) => emitToast(m, "success", o),
   warning: (m: string, o?: ToastOptions) => emitToast(m, "warning", o),
   info: (m: string, o?: ToastOptions) => emitToast(m, "info", o),
-  dismiss: (key: string) => dismissImpl?.(key),
+  dismiss: (key: string, options?: { resolved?: boolean }) => dismissImpl?.(key, options?.resolved),
 }) as ToastFn;
 
-let toastId = 0;
-
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [{ toasts, overflow }, setStack] = useState<{ toasts: ToastItem[]; overflow: number }>({ toasts: [], overflow: 0 });
+  const { records, overflow, addToast, dismiss: removeToast, dismissByKey, dismissAll, clearOverflow, clearHistory } = useToastStack();
+  const toasts = records.filter(t => t.status === "active");
   const [showErrors, setShowErrors] = useState(false);
   const [copyReceipt, setCopyReceipt] = useState<{ ids: string; ok: boolean } | null>(null);
   const stackRef = useAutoAnimateRM<HTMLDivElement>();
-
-  const addToast = useCallback((message: string, variant: ToastVariant = "info", options?: ToastOptions) => {
-    const id = ++toastId;
-    // 只有调用方给出稳定事件 key 才合并；无 key 的相同文案可能是不同事件。
-    const sameEvent = (t: ToastItem) => !!options?.key && t.key === options.key && t.message === message && t.variant === variant;
-    setStack(prev => {
-      const rest = prev.toasts.filter((t) => !sameEvent(t));
-      const next = [...rest, { id, message, variant, raw: options?.raw, action: options?.action, key: options?.key }];
-      const retained = retainRecent(next);
-      return { toasts: retained, overflow: prev.overflow + next.length - retained.length };
-    });
-  }, []);
-
-  const removeToast = useCallback((id: number) => {
-    setStack(prev => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== id) }));
-  }, []);
-
-  const dismissByKey = useCallback((key: string) => {
-    setStack(prev => prev.toasts.some((t) => t.key === key)
-      ? { ...prev, toasts: prev.toasts.filter((t) => t.key !== key) } : prev);
-  }, []);
 
   // 批量失败时用户最想要的是「把这一串贴给同事/日志」，逐条复制不现实。
   const errors = toasts.filter((t) => t.variant === "error");
@@ -141,7 +120,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [addToast, dismissByKey]);
 
   return (
-    <ToastContext.Provider value={{ toast: addToast }}>
+    <ToastContext.Provider value={{ toast: addToast }}><ToastHistoryContext.Provider value={{ records, overflow, dismiss: removeToast, dismissAll, clearHistory }}>
       {children}
       {/* Toast 容器：右下角堆叠，z-[2000] 在 Header 之上，错误项用 role=alert 走 assertive 播报 */}
       <div
@@ -151,19 +130,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-label="通知"
       >
         {(overflow > 0 || (!expandedErrors && errors.length > recentErrors.length)) && (
-          <p className="pointer-events-auto self-end rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-muted-foreground" role="status">
+          <div className="ui-toast-summary pointer-events-auto" role="status">
             {overflow > 0 && `另有 ${overflow} 条通知超出保留上限`}
             {overflow > 0 && !expandedErrors && errors.length > recentErrors.length && " · "}
             {!expandedErrors && errors.length > recentErrors.length && `${errors.length - recentErrors.length} 条错误已折叠，可查看错误`}
-          </p>
+            {overflow > 0 && <button type="button" className="ui-toast-tool" aria-label="关闭溢出摘要" onClick={clearOverflow}><Icon name="close" size={16}/></button>}
+          </div>
         )}
-        {errors.length > 1 && (
+        {toasts.length > 1 && (
           <div className="ui-toast-tools pointer-events-auto">
             {errors.length > MAX_TOASTS && <button type="button" className="ui-toast-tool" onClick={() => setShowErrors(v => !v)} aria-expanded={expandedErrors}>
               <Icon name="chevronDown" className={expandedErrors ? "rotate-180" : ""} size={16} aria-hidden="true" />
               {expandedErrors ? "返回通知" : `查看错误（${errors.length}）`}
             </button>}
-            {copyControl}
+            {errors.length > 1 && copyControl}
+            <button type="button" className="ui-toast-tool" onClick={dismissAll}>收起全部</button>
           </div>
         )}
         {visibleToasts.map((t) => (
@@ -172,7 +153,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             copyControl={t.variant === "error" && errors.length === 1 ? copyControl : undefined} /></div>
         ))}
       </div>
-    </ToastContext.Provider>
+    </ToastHistoryContext.Provider></ToastContext.Provider>
   );
 }
 
@@ -186,9 +167,11 @@ function ToastItemView({ item, onDismiss, copyControl }: { item: ToastItem; onDi
   const isError = item.variant === "error";
   const lifetime = isError ? 0 : item.action ? 8000 : Math.max(TOAST_LIFETIME, item.message.length * 90);
   const remaining = useRef(lifetime);
+  const duration = useRef(lifetime);
 
   // 计时归通知自身所有：手动关闭、卸载及暂停均清理同一个时钟。
   useEffect(() => {
+    if (duration.current !== lifetime) { duration.current = lifetime; remaining.current = lifetime; }
     if (!open || paused || lifetime <= 0) return;
     const started = performance.now();
     const timer = window.setTimeout(() => setOpen(false), remaining.current);
@@ -227,6 +210,7 @@ function ToastItemView({ item, onDismiss, copyControl }: { item: ToastItem; onDi
       </span>
       <div className="min-w-0 flex-1 py-1">
         <span className="ui-toast-message">{item.message}</span>
+        {(item.count ?? 1) > 1 && <span className="ui-toast-repeat" aria-hidden="true">重复 {item.count} 次</span>}
         {isError && item.raw && item.raw !== item.message && <details className="ui-toast-details">
           <summary>技术详情</summary>
           <pre>{item.raw}</pre>

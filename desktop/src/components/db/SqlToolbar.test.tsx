@@ -169,6 +169,16 @@ it("常用编辑工具无需菜单，执行按钮显示文字并保留范围提�
   expect(props.onExplain).toHaveBeenCalledOnce();
   expect(button("停止")).toBeUndefined();
 });
+it("长复查目标有独立可截断标签并保留完整提示与核对入口", () => {
+  const label = "NC_PLATFORM_PRODUCTION_REVIEW_TARGET_WITH_A_VERY_LONG_SCHEMA";
+  const onReviewTarget = vi.fn();
+  render({ reviewTarget: { label, mismatch: true }, onReviewTarget });
+  const chip = host.querySelector<HTMLButtonElement>('.dbx-inline-chip[data-tone="warn"]')!;
+  expect(chip.querySelector(".dbx-inline-chip-label")?.textContent).toBe("复查目标 · " + label);
+  expect(chip.title).toContain(label);
+  act(() => chip.click());
+  expect(onReviewTarget).toHaveBeenCalledOnce();
+});
 it("无连接仍可格式化 SQL，数据库操作禁用", () => {
   const props = render({tab: {...tab, connId:null}});
   act(() => button("格式化 SQL").click());

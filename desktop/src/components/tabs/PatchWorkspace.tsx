@@ -16,6 +16,8 @@ import { OutRootField } from "../patch/OutRootField";
 import { PatchHealth } from "../patch/PatchHealth";
 import { usePatchScan } from "../../hooks/usePatchScan";
 import { usePatchBuild } from "../../hooks/usePatchBuild";
+import { usePatchValidation } from "../../hooks/usePatchValidation";
+import { PatchDescription } from "../patch/PatchFormFields";
 import { useCheckGuard } from "../../hooks/useCheckGuard";
 import { usePatchDraftPersist } from "../../hooks/usePatchDraftPersist";
 import { loadPatchDraft } from "../../lib/patchDraft";
@@ -106,6 +108,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   }, [candidates]);
 
   const chosen = useMemo(() => items.filter((it) => pickedSet.has(it.path)), [items, pickedSet]);
+  const validation = usePatchValidation(build.desc, build.dir, chosen.length);
   // 勾选指纹（路径拼串）一变，核对结果与二次确认态整台重置——state 机在 hook 里
   const { setCheck, armed, setArmed, tablesMissing } = useCheckGuard(
     chosen.map((c) => c.path).join("|"),
@@ -141,6 +144,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const dirty = build.desc.trim().length > 0;
 
   const buildNow = () => {
+    if (!validation.validate()) return;
     if (tablesMissing > 0 && !armed) {
       setArmed(true);
       toast(`有 ${tablesMissing} 张表在库里找不到，再点一次仍然生成`, "warning");
@@ -185,6 +189,8 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
       </DockRegion>
       <DockRegion region="sidebar">
         <PatchList
+          error={validation.errors.files}
+          focusRef={validation.filesRef}
           items={items}
           deleted={deleted}
           letters={letters}
@@ -227,15 +233,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
               )}
             </button>
             <span className="pk-sp" />
-            <label className="pk-desc">
-              改动描述
-              <input
-                value={build.desc}
-                placeholder="如：库存借出借入跨组织改造"
-                spellCheck={false}
-                onChange={(e) => build.setDesc(e.target.value)}
-              />
-            </label>
+            <PatchDescription value={build.desc} onChange={build.setDesc} error={validation.errors.desc} inputRef={validation.descRef}/>
             <span className="pk-zipname" title={build.zipName}>
               {build.zipName}
             </span>
@@ -277,6 +275,9 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
         </div>
 
       <PatchActions
+        dirError={validation.errors.dir}
+        dirRef={validation.dirRef}
+        onValidate={validation.validate}
         dir={build.dir}
         origin={origin}
         onSaveDir={build.saveOutDir}

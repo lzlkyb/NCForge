@@ -16,6 +16,7 @@ vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQue
 vi.mock("../../lib/debugSession", () => ({ useDebugSnapshot: () => ({ paused: false }) }));
 vi.mock("../../lib/workspaceSession", () => ({
   useWorkspaceSelector: (sel: (s: { compileLog: string[] }) => unknown) => sel({ compileLog: [] }),
+  getSession: () => ({ compiling: false }),
   setSession: vi.fn(),
 }));
 vi.mock("./ProblemsView", () => ({

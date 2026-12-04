@@ -11,6 +11,7 @@ import { toast } from "../ui/toast";
 import { baseName } from "../../lib/workspace";
 import { applyRenamePlan, planRename, type RenamePlan } from "../../lib/renameSymbol";
 import { cursorAt, wordAtCursor } from "../../lib/editorActions";
+import { useDialogTaskPhase } from "../../hooks/useDialogTaskPhase";
 import { WorkbenchEditPreview } from "./WorkbenchEditPreview";
 
 interface Props {
@@ -22,7 +23,7 @@ interface Props {
 export function RenameDialog({ open, path, onClose }: Props) {
   const [name, setName] = useState("");
   const [plan, setPlan] = useState<RenamePlan | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, writing, begin, current, finish, close } = useDialogTaskPhase(String(open) + ":" + path);
   const [error, setError] = useState<string | null>(null);
 
   // 每次打开都按当前光标重来：上一次的清单不能留（光标已经换了地方）
@@ -30,9 +31,8 @@ export function RenameDialog({ open, path, onClose }: Props) {
     if (!open) return;
     setName(wordAtCursor());
     setPlan(null);
-    setBusy(false);
     setError(null);
-  }, [open]);
+  }, [open, path]);
 
   const preview = async () => {
     const at = cursorAt();
@@ -40,20 +40,21 @@ export function RenameDialog({ open, path, onClose }: Props) {
       setError("先把光标放到要改名的符号上（类名、方法名、字段名都可以）");
       return;
     }
-    setBusy(true);
+    const ticket = begin("read"); if (ticket === null) return;
     setError(null);
     try {
-      setPlan(await planRename(path, at.line, at.column, name));
+      const next = await planRename(path, at.line, at.column, name);
+      if (current(ticket)) setPlan(next);
     } catch (e) {
-      setError(String(e));
+      if (current(ticket)) setError(String(e));
     } finally {
-      setBusy(false);
+      finish(ticket);
     }
   };
 
   const apply = async () => {
     if (!plan) return;
-    setBusy(true);
+    const ticket = begin("write"); if (ticket === null) return;
     try {
       const r = await applyRenamePlan(plan);
       // 分开报：写盘的那部分已经生效，编辑器里的还没保存，混成一句话会让人以为都完事了。
@@ -71,20 +72,19 @@ export function RenameDialog({ open, path, onClose }: Props) {
       } else {
         toast(done, "success");
       }
-      onClose();
+      if (current(ticket)) onClose();
     } catch (e) {
-      setError(`改名失败：${e}`);
+      if (current(ticket)) setError("改名失败：" + e);
     } finally {
-      setBusy(false);
+      finish(ticket);
     }
   };
 
   const total = plan?.groups.reduce((n, g) => n + g.edits.length, 0) ?? 0;
 
   return (
-    // busy 中不给任何关闭途径（Esc 与点遮罩都走 onClose）：查找/写入跑到一半
-    // 关掉，用户既看不到清单也不知道到底改没改
-    <Modal open={open} ariaLabel="重命名符号" onClose={() => { if (!busy) onClose(); }} className="w-full max-w-lg rounded-[var(--r-card)] modal-surface p-5">
+    // 只读查找可取消等待；真正写入期间保留窗口以核对结果。
+    <Modal open={open} ariaLabel="重命名符号" onClose={() => close(onClose)} className="w-full max-w-lg rounded-[var(--r-card)] modal-surface p-5">
       <h4 className="mb-2 flex items-center gap-2 text-base font-semibold">
         <Icon name="edit" size={20} className="text-muted-foreground" />
         重命名符号
@@ -109,14 +109,15 @@ export function RenameDialog({ open, path, onClose }: Props) {
           setError(null);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !plan) {
+          if (!e.nativeEvent.isComposing && e.key === "Enter" && !plan) {
             e.preventDefault();
             void preview();
           }
         }}
       />
 
-      {error && <p className="mb-2 text-sm text-destructive-ink">{error}</p>}
+      {busy && <p className="mb-2 text-xs text-muted-foreground" role="status">{writing ? "正在改名并写入文件，请等待写入回执；暂时不能关闭。" : "正在查找引用，可取消等待；取消后不会应用改名。"}</p>}
+      {error && <p role="alert" className="mb-2 text-sm text-destructive-ink">{error}</p>}
 
       {plan && (
         <div className="mb-2 max-h-56 overflow-y-auto rounded-[var(--r-control)] border border-border">
@@ -140,8 +141,8 @@ export function RenameDialog({ open, path, onClose }: Props) {
       {plan?.workbench&&<WorkbenchEditPreview files={plan.workbench.files}/>}
       {plan?.workbench?.warnings.map((warning,i)=><p key={i} className="mt-2 text-xs text-warning-ink">{warning}</p>)}
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
-          取消
+        <Button variant="outline" size="sm" onClick={() => close(onClose)} disabled={writing}>
+          {busy ? "取消等待" : "取消"}
         </Button>
         {plan ? (
           <Button size="sm" onClick={() => void apply()} disabled={busy}>

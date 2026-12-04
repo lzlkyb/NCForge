@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react";
 import type { OperationEstimate } from "./operationEstimate";
+import { WAIT_FEEDBACK } from "./motion";
 
 export type OperationState = "running" | "cancelling" | "success" | "failed" | "cancelled" | "partial";
 export interface Operation {
   id:number; key:string; label:string; scope?:string; page?:string; path?:string; panel?:string; root?:string|null;
   state:OperationState; phase:string; startedAt:number; endedAt?:number; visible:boolean;
-  detail?:string; progress?:{done:number;total?:number;unit?:string}; estimate?:OperationEstimate;
+  detail?:string; progress?:{done:number;total?:number;unit?:string}; estimate?:OperationEstimate; reviewedAt?:number;
 }
 export interface OperationSpec {
   key:string; label:string; scope?:string; page?:string; path?:string; panel?:string; root?:string|null; phase?:string;
@@ -22,12 +23,25 @@ let items:Operation[]=[];let nextId=0;
 const listeners=new Set<()=>void>();
 const actions=new Map<number,{cancel?:()=>Promise<unknown>;retry?:()=>Promise<unknown>;errorDetail?:(error:unknown)=>string;reveal?:()=>void}>();
 const flights=new Map<string,Promise<unknown>>();
-const notify=()=>listeners.forEach(f=>f());
-const patch=(id:number,v:Partial<Operation>)=>{items=items.map(o=>o.id===id?{...o,...v}:o);notify();};
+let progressTimer:ReturnType<typeof setTimeout>|undefined;
+const notify=()=>{clearTimeout(progressTimer);progressTimer=undefined;listeners.forEach(f=>f());};
+const sameProgress=(a:Operation["progress"],b:Operation["progress"])=>a===b || !!a && !!b && a.done===b.done && a.total===b.total && a.unit===b.unit;
+const sameEstimate=(a:OperationEstimate|undefined,b:OperationEstimate|undefined)=>a===b || !!a && !!b && a.minSeconds===b.minSeconds && a.maxSeconds===b.maxSeconds && a.validUntil===b.validUntil;
+const patch=(id:number,v:Partial<Operation>)=>{
+  const old=items.find(o=>o.id===id);if(!old) return;
+  const changed=(Object.keys(v) as (keyof Operation)[]).filter(key=>key==="progress"?!sameProgress(old.progress,v.progress):key==="estimate"?!sameEstimate(old.estimate,v.estimate):!Object.is(old[key],v[key]));
+  if(!changed.length) return;
+  items=items.map(o=>o.id===id?{...o,...v}:o);
+  // 读数始终可同步读取；密集进度最多每 100ms 刷新视图，阶段/停止/终态不等待。
+  if(changed.some(key=>key!=="progress" && key!=="estimate")) notify();
+  else if(listeners.size && progressTimer===undefined) progressTimer=setTimeout(notify,100);
+};
 export const getOperations=()=>items;
 export const subscribeOperations=(f:()=>void)=>{listeners.add(f);return()=>{listeners.delete(f);};};
 export const useOperations=()=>useSyncExternalStore(subscribeOperations,getOperations,getOperations);
-export const operationNeedsReview = (o: Operation) => o.state === "failed" || o.state === "partial";
+export const operationNeedsReview = (o: Operation) => (o.state === "failed" || o.state === "partial") && o.reviewedAt === undefined;
+/** 查看只改变阅读状态；进行中被打开不能预先吞掉后续失败。 */
+export function markOperationReviewed(id:number){const o=items.find(item=>item.id===id);if(o && operationNeedsReview(o)) patch(id,{reviewedAt:Date.now()});}
 function operationStatusLabel() {
   const running = items.filter(o => o.endedAt === undefined && o.visible).length;
   const review = items.filter(operationNeedsReview).length;
@@ -58,7 +72,7 @@ export function beginOperation(spec:OperationSpec):OperationHandle|null {
   items=[...items,{id,key:spec.key,label:spec.label,scope:spec.scope,page:spec.page,path:spec.path,panel:spec.panel,root:spec.root,state:"running",phase:spec.phase??"处理中",startedAt:Date.now(),visible:false}];
   actions.set(id,{cancel:spec.cancel,errorDetail:spec.errorDetail,reveal:spec.reveal});notify();
   // 缓存命中/短操作不闪等待图标，业务结果不为动画额外延迟。
-  const timer=setTimeout(()=>{const o=items.find(o=>o.id===id);if(o?.state==="running" || o?.state==="cancelling") patch(id,{visible:true});},300);
+  const timer=setTimeout(()=>{const o=items.find(o=>o.id===id);if(o?.state==="running" || o?.state==="cancelling") patch(id,{visible:true});},WAIT_FEEDBACK.reveal);
   let finished=false;
   return {id,update:v=>{if(!finished) patch(id,v);},finish:(state="success",detail)=>{
     if(finished) return;finished=true;clearTimeout(timer);

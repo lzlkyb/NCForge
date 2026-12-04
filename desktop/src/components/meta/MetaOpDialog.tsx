@@ -1,9 +1,10 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { bmfEditPreview, bmfEditSave, type BmfEditOp } from "../../lib/bmf";
 import { toast } from "../ui/toast";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
 import type { MetaStage } from "../../lib/metaDraft";
+import { useDialogTaskPhase } from "../../hooks/useDialogTaskPhase";
 import { TaskFeedback } from "../ui/TaskFeedback";
 
 /**
@@ -45,27 +46,25 @@ export function MetaOpDialog({
 }) {
   const [diff, setDiff] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, writing, begin, current, finish, close } = useDialogTaskPhase(path + ":" + sha);
   const [err, setErr] = useState<{ msg: string; conflict: boolean } | null>(null);
-  const previewSeq = useRef(0);
 
   const currentKey = JSON.stringify({ path, sha, ops });
   const previewFresh = diff != null && previewKey === currentKey;
 
   const preview = async () => {
     if (!valid || busy) return;
-    const seq = ++previewSeq.current;
-    setBusy(true);
+    const seq = begin("read"); if (seq === null) return;
     setErr(null);
     try {
       const text = ops.length === 0 ? "没有变化。" : await bmfEditPreview(path, ops);
-      if (seq !== previewSeq.current) return;
+      if (!current(seq)) return;
       setDiff(text);
       setPreviewKey(currentKey);
     } catch (e) {
-      if (seq === previewSeq.current) setErr({ msg: String(e), conflict: false });
+      if (current(seq)) setErr({ msg: String(e), conflict: false });
     } finally {
-      setBusy(false);
+      finish(seq);
     }
   };
 
@@ -83,34 +82,34 @@ export function MetaOpDialog({
       toast("没有需要保存的修改", "info");
       return;
     }
-    setBusy(true);
+    const ticket = begin("write"); if (ticket === null) return;
     setErr(null);
     try {
       const r = await bmfEditSave(path, ops, sha);
       toast(r.changed ? `已保存${r.backup ? "（已备份）" : ""}` : "文件没有变化", "success");
-      onSaved();
+      if (current(ticket)) onSaved();
     } catch (e) {
       const msg = String(e);
-      setErr({ msg, conflict: msg.includes("SHA-256") || msg.includes("外部修改") });
+      if (current(ticket)) setErr({ msg, conflict: msg.includes("SHA-256") || msg.includes("外部修改") });
     } finally {
-      setBusy(false);
+      finish(ticket);
     }
   };
 
   const stage = async () => {
     if (!onStage || !valid || busy) return;
-    setBusy(true); setErr(null);
-    try { if (await onStage(draftLabel ?? ariaLabel, ops)) onSaved(); }
-    catch (error) { setErr({ msg: String(error), conflict: String(error).includes("外部修改") }); }
-    finally { setBusy(false); }
+    const ticket = begin("write"); if (ticket === null) return; setErr(null);
+    try { if (await onStage(draftLabel ?? ariaLabel, ops) && current(ticket)) onSaved(); }
+    catch (error) { if (current(ticket)) setErr({ msg: String(error), conflict: String(error).includes("外部修改") }); }
+    finally { finish(ticket); }
   };
 
   const body = (
     <div className={inline ? "meta-inline-edit" : undefined} onKeyDown={(e) => {
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       // 抽屉里的 Esc 只收起面板并保留输入；停靠编辑的 Esc 与「取消」一致。
-      if (inline && !busy && e.key === "Escape" && !e.currentTarget.closest('[aria-modal="true"]')) {
-        e.preventDefault(); e.stopPropagation(); onClose(); return;
+      if (inline && !writing && e.key === "Escape" && !e.currentTarget.closest('[aria-modal="true"]')) {
+        e.preventDefault(); e.stopPropagation(); close(onClose); return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -139,11 +138,11 @@ export function MetaOpDialog({
         </pre>
       )}
       {diff != null && !previewFresh && <p className="meta-note" role="status">输入已改变，请重新预览。</p>}
-      <TaskFeedback active={busy} compact label={onStage ? "正在校验并加入草稿…" : "正在校验并处理当前修改…"} operationKey={path} />
+      <TaskFeedback active={busy} compact label={writing ? onStage ? "正在校验并加入草稿，请等待当前处理结束" : "正在保存元数据，请等待写入回执；暂时不能关闭" : "正在生成只读预览，可取消等待…"} operationKey={path} />
 
       <div className="mt-4 flex items-center justify-end gap-2">
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          取消
+        <Button variant="ghost" onClick={() => close(onClose)} disabled={writing}>
+          {busy ? "取消等待" : "取消"}
         </Button>
         {!onStage && <Button variant="outline" onClick={() => void preview()} disabled={busy || !valid}>
           预览 diff
@@ -155,6 +154,6 @@ export function MetaOpDialog({
     </div>
   );
   return inline ? body : (
-    <Dialog open onClose={() => { if (!busy) onClose(); }} ariaLabel={ariaLabel} zIndex={1200}>{body}</Dialog>
+    <Dialog open onClose={() => close(onClose)} ariaLabel={ariaLabel} zIndex={1200}>{body}</Dialog>
   );
 }

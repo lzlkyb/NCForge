@@ -173,7 +173,7 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
       {(reviewTarget || outline) && <div className="dbx-inline-chips">
         {reviewTarget && <button type="button" className="dbx-inline-chip" data-tone={reviewTarget.mismatch ? "warn" : undefined}
           title={reviewTarget.mismatch ? `复查目标与当前连接不匹配：${reviewTarget.label} · 点击核对` : `复查目标：${reviewTarget.label} · 点击更换`}
-          onClick={() => onReviewTarget?.()}><Icon name="querySource" size={16} />复查目标 · {reviewTarget.label}</button>}
+          onClick={() => onReviewTarget?.()}><Icon name="querySource" size={16} /><span className="dbx-inline-chip-label">复查目标 · {reviewTarget.label}</span></button>}
         {outline && <button type="button" className="dbx-inline-chip" aria-haspopup="menu"
           title={`${outline.length} 条语句 · 点开跳到某条语句首行`} onClick={event => popup(event.currentTarget, outlineItems)}>
           <Icon name="panel" size={16} />{outline.length} 条语句<Icon name="chevronDown" size={16} /></button>}

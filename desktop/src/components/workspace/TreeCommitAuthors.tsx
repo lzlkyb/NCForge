@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { formatRevTime, svnFileCommits, type StatusLetter, type SvnFileCommit } from "../../lib/svn";
 import { pathKey } from "../../lib/treeSvn";
@@ -29,6 +29,7 @@ export function TreeCommitAuthors({ dirs, children }: { dirs?: Set<string>; chil
 const indexFiles = (files: SvnFileCommit[]) => new Map(files.map(file => [pathKey(file.path), file]));
 
 function DirectoryCommitAuthors({ scope, dirs, children }: { scope: TreeSvnCommitScope; dirs: string[]; children: ReactNode }) {
+  const cached = useRef<ReadonlyMap<string, DirectoryCommits>>(new Map());
   const results = useQueries({ queries: dirs.map(dir => ({
     queryKey: fileCommitKey(scope.root, dir),
     queryFn: () => svnFileCommits(scope.root, dir),
@@ -37,7 +38,13 @@ function DirectoryCommitAuthors({ scope, dirs, children }: { scope: TreeSvnCommi
     retry: false,
   })) }, scope.client);
   const value = new Map(dirs.map((dir, i) => [pathKey(dir), { files: results[i].data, failed: results[i].isError }]));
-  return <TreeCommitContext.Provider value={value}>{children}</TreeCommitContext.Provider>;
+  // Moving a virtual window changes its children, but not these directory
+  // results. Keep context identity so every retained file row needn't rerender.
+  if (value.size !== cached.current.size || [...value].some(([dir, result]) => {
+    const previous = cached.current.get(dir);
+    return previous?.files !== result.files || previous?.failed !== result.failed;
+  })) cached.current = value;
+  return <TreeCommitContext.Provider value={cached.current}>{children}</TreeCommitContext.Provider>;
 }
 
 interface TreeCommitLabel {

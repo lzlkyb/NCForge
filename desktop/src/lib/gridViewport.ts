@@ -12,7 +12,9 @@ export function selectionBounds(order: number[], visible: number[], selection: {
  * 中间就是肉眼可见的空白。原生控件（SWT Table / Qt View）从不这样，因为它们的列
  * 一直都在。预算内就照它们做。
  */
-export const ALL_COLUMNS_CELL_BUDGET = 6000;
+// 100 列常驻在纵向换窗时每帧重建数千格，生产压力采样 P95 达 100ms。
+// 保留普通窄表的原生横滚；宽表复用已有带缓冲的双向窗口。
+export const ALL_COLUMNS_CELL_BUDGET = 1500;
 
 /** 列数 × 当前行窗口是否落在预算内 —— 是则不虚拟化列，横向滚动完全不进 JS。 */
 export function shouldRenderAllColumns(columnCount: number, rowWindow: number) {

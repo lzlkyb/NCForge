@@ -9,6 +9,8 @@ export interface ToastOptions {
   action?: { label: string; onClick: () => void };
   /** 归属标识：发起方之后可以用 `toast.dismiss(key)` 收回（如服务重启后「热替换失败」已过时）。 */
   key?: string;
+  /** 同一轮事件的稳定身份；不同对象/重试轮次不得复用。key 同时可作为收回整组的标识。 */
+  event?: { source: string; object: string; kind: string; round: string | number };
 }
 
 export interface ToastItem {
@@ -18,18 +20,28 @@ export interface ToastItem {
   raw?: string;
   action?: { label: string; onClick: () => void };
   key?: string;
+  eventKey?: string;
+  count?: number;
 }
+
+export interface ToastRecord extends ToastItem {
+  status: "active" | "dismissed" | "resolved";
+  count: number;
+  createdAt: number;
+}
+export const toastEventKey = (options?: ToastOptions) => options?.event
+  ? JSON.stringify([options.event.source, options.event.object, options.event.kind, options.event.round]) : options?.key;
 
 export const TOAST_LIFETIME = 3500;
 /** 同屏最多几条；批量失败时优先显示最新错误，其余折叠。 */
 export const MAX_TOASTS = 4;
 /** 保留总量上限：错误优先，但同样不能无限占用内存。与设计稿的最近 50 条一致。 */
 const MAX_STORED_TOASTS = 50;
-export function retainRecent(toasts: ToastItem[]): ToastItem[] {
+export function retainRecent<T extends ToastItem>(toasts: T[]): T[] {
   if (toasts.length <= MAX_STORED_TOASTS) return toasts;
-  const recentErrors = toasts.filter((t) => t.variant === "error").slice(-MAX_STORED_TOASTS);
+  const recentErrors = toasts.filter((t) => t.variant === "error" && (!("status" in t) || t.status === "active")).slice(-MAX_STORED_TOASTS);
   const room = MAX_STORED_TOASTS - recentErrors.length;
-  const ordinary = room > 0 ? toasts.filter((t) => t.variant !== "error").slice(-room) : [];
+  const ordinary = room > 0 ? toasts.filter((t) => !recentErrors.includes(t)).slice(-room) : [];
   return toasts.filter((t) => recentErrors.includes(t) || ordinary.includes(t));
 }
 

@@ -1,15 +1,17 @@
 // Identical packaged-fixture workloads before/after; no database, filesystem or service writes.
-/* global window, document, requestAnimationFrame, performance, MutationObserver, PerformanceObserver */
+/* global window, document, requestAnimationFrame, performance, MutationObserver, PerformanceObserver, getComputedStyle */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { acceptImportWorker } from "./lib/import-worker-acceptance.mjs";
 
 const phase = process.argv[2] || "after";
 const trace = process.argv.includes("--trace-log");
 const traceGrid = process.argv.includes("--trace-grid");
+const importOnly = process.argv.includes("--import-only");
 assert.ok(["before", "after"].includes(phase));
 const dist = new URL(process.env.NCFORGE_PERF_DIST ?? "../dist/", import.meta.url);
 const artifacts = new URL(process.env.NCFORGE_PERF_ARTIFACTS ?? "../../docs/工作台滚动优化验收-2026-11-13/", import.meta.url);
@@ -39,7 +41,7 @@ let bootstrap = raw.replace("/node_modules/@tauri-apps/api/mocks.js", "/mocks.js
   .replace("kind:'rows',columns,rows:[[1,'A','甲'],[2,'B','乙'],[3,'C','丙']]", "kind:'rows',columns:window.scrollColumns,rows:window.scrollRows")
   .replace("ms:10,tx:tx()", "ms:10,output:[],tx:tx()")
   .replace("throw Error('DB acceptance IPC not configured: '+cmd);", "return null;")
-  .replace("{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}", "{kind:'sql',id:'acceptance-table',connId:'c',title:'SQL 1',sql:'select * from TEST_TABLE',maxRows:10000,timeoutSec:60}")
+  .replace("{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}", importOnly ? "{kind:'table',id:'acceptance-table',connId:'c',table:'TEST_TABLE',sub:'data'}" : "{kind:'sql',id:'acceptance-table',connId:'c',title:'SQL 1',sql:'select * from TEST_TABLE',maxRows:10000,timeoutSec:60}")
   .replace("const appearance=await import('/src/lib/appearance.ts');appearance.applyAppearance('glass');", "")
   .replace("/src/main.tsx", entry);
 assert.ok(!bootstrap.includes("/src/"), "No development module fallback");
@@ -101,7 +103,12 @@ try {
       observer.disconnect(); tasks.disconnect();
       const sorted = frames.slice(1).sort((a, b) => a - b), percentile = p => Math.round(sorted[Math.floor((sorted.length - 1) * p)] * 100) / 100;
       return { p50: percentile(.5), p95: percentile(.95), max: sorted.at(-1), slowFrames: sorted.filter(v => v > 25).length, frames: sorted.length, longTasks: longTasks.length, mutations, blanks, maxTop, maxLeft, loadedRows: el.classList.contains("dbx-grid") ? Number(el.getAttribute("aria-rowcount")) - 1 : undefined, logFooter: el.classList.contains("sc-log-body") ? el.closest(".sc-log")?.querySelector(".sc-log-footer")?.textContent : undefined, renderedRows: el.querySelectorAll(".dbx-grow,.sc-log-row").length, headers: el.querySelectorAll(".dbx-gh").length };
-    }, { axis, steps: trace ? 24 : 180 });
+    }, { axis, steps: trace || traceGrid ? 24 : 180 });
+    reading.layoutBoundary = await page.locator(selector).evaluate(el => ({
+      style: document.documentElement.dataset.uiStyle, contain: getComputedStyle(el).contain,
+      ancestors: [...function* () { for (let p = el.parentElement; p; p = p.parentElement) yield p; }()]
+        .filter(p => getComputedStyle(p).contain !== "none").map(p => ({ class: p.className, contain: getComputedStyle(p).contain })),
+    }));
     measurements.push({ name, axis, ...reading });
     console.log(JSON.stringify({ phase, name, ...reading }));
     if (phase === "after" && selector === ".dbx-grid") {
@@ -110,12 +117,17 @@ try {
     }
   };
   await navigate("数据库"); await page.locator("#dbx-conn-c").click();
+  if (importOnly) {
+    await acceptImportWorker(page, artifacts, entry);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await page.evaluate(() => window.scrollViolations), []);
+  } else {
   await page.getByRole("textbox", { name: "SQL 查询编辑器", exact: true }).focus(); await page.keyboard.press("Control+Enter");
   await page.locator(".dbx-grow [role=gridcell]").first().waitFor();
   const gridTrace = traceGrid ? await page.context().newCDPSession(page) : null, gridEvents = [];
   if (gridTrace) {
     gridTrace.on("Tracing.dataCollected", ({ value }) => gridEvents.push(...value));
-    await gridTrace.send("Tracing.start", { categories: "devtools.timeline", transferMode: "ReportEvents" });
+    await gridTrace.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-v8.cpu_profiler", transferMode: "ReportEvents" });
   }
   if (!trace) {
   await sample("wide-grid-horizontal", ".dbx-grid", "x");
@@ -154,7 +166,17 @@ try {
   if (phase === "after") await page.screenshot({ path: fileURLToPath(new URL("日志与整体外壳.png", artifacts)), animations: "disabled" });
   assert.deepEqual(errors, []);
   assert.deepEqual(await page.evaluate(() => window.scrollViolations), []);
-  await writeFile(new URL((trace ? "trace-sample" : phase) + ".json", artifacts), JSON.stringify({ phase, entry, measurements, errors }, null, 2) + "\n");
+  const limits = { "wide-grid-horizontal": 20, "wide-grid-vertical": 20, "wide-grid-diagonal": 25, "file-tree": 20, "service-log": 20 };
+  const timingFailures = measurements.filter(sample => sample.p95 > limits[sample.name])
+    .map(sample => `${sample.name}: ${sample.p95}ms > ${limits[sample.name]}ms`);
+  await writeFile(new URL((trace ? "trace-sample" : phase) + ".json", artifacts), JSON.stringify({ phase, entry,
+    environment: { browser: browser.version(), platform: process.platform, node: process.version },
+    fixture: { gridRows: 10000, gridColumns: 100, files: 3000, logLines: 10000 },
+    measurements, limits, timingFailures, errors }, null, 2) + "\n");
+  // Trace runs deliberately use fewer frames; regular acceptance must gate the
+  // actual timing budget as well as DOM bounds and correctness. Persist failures first.
+  if (phase === "after" && !trace && !traceGrid) assert.deepEqual(timingFailures, [], "scroll timing budgets");
+  }
 } catch (error) {
   if (page) console.log(JSON.stringify({ error: error.message, errors, body: (await page.locator("body").innerText()).slice(0, 2500), calls: await page.evaluate(() => window.dbCalls?.slice(-8)) }));
   throw error;

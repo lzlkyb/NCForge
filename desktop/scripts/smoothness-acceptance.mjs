@@ -6,8 +6,13 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { soakWorkbench } from './lib/workbench-soak.mjs';
 
 const phase = process.argv[2] ?? 'after';
+const backgroundQuery = process.argv.includes('--background-query');
+const traceTyping = process.argv.includes('--trace-typing');
+const soakMinutes = Number(process.argv.find(arg => arg.startsWith('--soak-minutes='))?.split('=')[1] ?? 0);
+assert.ok(Number.isFinite(soakMinutes) && soakMinutes >= 0 && soakMinutes <= 120);
 assert.ok(['before', 'after'].includes(phase));
 const dist = new URL(process.env.NCFORGE_PERF_DIST ?? '../dist/', import.meta.url);
 const artifacts = new URL(process.env.NCFORGE_PERF_ARTIFACTS ?? '../../docs/smoothness-20261119/', import.meta.url);
@@ -19,7 +24,7 @@ const material = await readFile(new URL('material-workbench-acceptance.mjs', imp
 const raw = db.match(/const bootstrap=`([\s\S]*?)`;/)?.[1];
 const memory = material.match(/\.replace\('mockIPC\(\(cmd,args\)=>\{', `([\s\S]*?)`\)/)?.[1];
 assert.ok(entry && raw && memory);
-const bootstrap = raw.replace('/node_modules/@tauri-apps/api/mocks.js', '/mocks.js')
+let bootstrap = raw.replace('/node_modules/@tauri-apps/api/mocks.js', '/mocks.js')
   .replace('mockIPC((cmd,args)=>{', memory.replace('mockIPC((cmd,args)=>{', `
 const files=['Demo.java',...Array.from({length:29},(_,i)=>'File'+String(i).padStart(2,'0')+'.java')];
 const source=base=>'public class Demo {\\n'+Array.from({length:1600},(_,i)=>'    // line '+i+(i%500===0?(base?' BASE':' edited'):'')).join('\\n')+'\\n}';
@@ -42,6 +47,12 @@ mockIPC((cmd,args)=>{
   .replace("const appearance=await import('/src/lib/appearance.ts');appearance.applyAppearance('glass');", '')
   .replace('/src/main.tsx', entry);
 assert.ok(!bootstrap.includes('/src/'));
+if (backgroundQuery) {
+  bootstrap = bootstrap.replace('mockIPC((cmd,args)=>{', 'mockIPC(async(cmd,args)=>{')
+    .replace("if(['db_exec','db_exec_result','db_exec_bound'].includes(cmd)) {",
+      "if(['db_exec','db_exec_result','db_exec_bound'].includes(cmd)) {if(window.smoothDelayQuery){await new Promise(resolve=>{window.smoothCompleteQuery=resolve;});window.smoothQueryFinished=true;}");
+  assert.ok(bootstrap.includes('window.smoothCompleteQuery=resolve'), 'background fixture must hold a real query invocation');
+}
 const mocks = await readFile(new URL('../node_modules/@tauri-apps/api/mocks.js', import.meta.url));
 const config = JSON.parse(await readFile(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
 const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => "'sha256-" + createHash('sha256').update(m[1]).digest('base64') + "'");
@@ -110,6 +121,16 @@ try {
   const events = [];
   if (trace) { trace.on('Tracing.dataCollected', ({ value }) => events.push(...value)); await trace.send('Tracing.start', { categories: 'devtools.timeline,v8.execute', transferMode: 'ReportEvents' }); }
   const warmReads = await page.evaluate(() => window.smoothIPC.fs_read_file);
+  if (backgroundQuery) {
+    await page.locator('.app-side').getByRole('button', { name: /^数据库/ }).click();
+    const queryEditor = page.getByRole('textbox', { name: 'SQL 查询编辑器', exact: true });
+    await queryEditor.waitFor();
+    await page.evaluate(() => { window.smoothDelayQuery = true; });
+    await queryEditor.focus(); await queryEditor.press('Control+Enter');
+    await page.waitForFunction(() => typeof window.smoothCompleteQuery === 'function');
+    await page.locator('.app-side').getByRole('button', { name: /^代码/ }).click();
+    await page.waitForTimeout(350);
+  }
   for (let i = 0; i < 30; i++) for (const name of ['File00.java', 'File01.java', 'Demo.java']) await measure('file', tabButton(name), name);
   assert.equal(await page.evaluate(() => window.smoothIPC.fs_read_file), warmReads, 'cached switching must not read files again');
   const pages = [['db', '数据库'], ['svn', '版本控制'], ['meta', '元数据'], ['logs', '日志排查'], ['settings', '设置'], ['files', '代码']];
@@ -123,7 +144,16 @@ try {
   const collectMemory = async () => {
     await page.waitForTimeout(400);
     await inspector.send('HeapProfiler.collectGarbage');
-    memorySamples.push({ ...await inspector.send('Memory.getDOMCounters'), heapUsedBytes: (await inspector.send('Runtime.getHeapUsage')).usedSize });
+    memorySamples.push({ ...await inspector.send('Memory.getDOMCounters'), heapUsedBytes: (await inspector.send('Runtime.getHeapUsage')).usedSize,
+      domCensus: await page.evaluate(() => {
+        const counts = {};
+        for (const el of document.querySelectorAll('*')) {
+          const key = el.tagName + '.' + (el.getAttribute('class') ?? '');
+          counts[key] = (counts[key] ?? 0) + 1;
+        }
+        return counts;
+      }),
+    });
   };
   await collectMemory();
   for (let round = 0; round < 10; round++) for (const [key, label] of pages) await measure('page', rail(label), key);
@@ -144,6 +174,11 @@ try {
   await rail('代码').click();
   await tab('Demo.java').click();
   const codeInput = page.locator('.wb-editor-group-slot .monaco-editor textarea').first();
+  const typingTrace = traceTyping ? await page.context().newCDPSession(page) : null, typingEvents = [];
+  if (typingTrace) {
+    typingTrace.on('Tracing.dataCollected', ({ value }) => typingEvents.push(...value));
+    await typingTrace.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-v8.cpu_profiler', transferMode: 'ReportEvents' });
+  }
   await codeInput.focus(); await page.keyboard.press('Control+End');
   await page.evaluate(() => {
     window.smoothTyping = [];
@@ -160,6 +195,11 @@ try {
   const waitDraft = () => page.waitForFunction(() => [...document.querySelectorAll('.wb-editor-group-slot .monaco-editor .view-lines')].some(el => el.textContent.includes('smoothness_preserved_draft')));
   await waitDraft(); assert.match(await visibleCode(), /smoothness_preserved_draft/);
   typing = await page.evaluate(() => { document.removeEventListener('keydown', window.smoothKeydown, true); return window.smoothTyping; });
+  if (typingTrace) {
+    const complete = new Promise(resolve => typingTrace.once('Tracing.tracingComplete', resolve));
+    await typingTrace.send('Tracing.end'); await complete;
+    await writeFile(new URL('typing-trace.json', artifacts), JSON.stringify({ traceEvents: typingEvents }));
+  }
   await tab('File00.java').click(); await tab('Demo.java').click();
   await rail('设置').click(); await rail('代码').click();
   await waitDraft(); assert.match(await visibleCode(), /smoothness_preserved_draft/); retention.codeDraftAndView = true;
@@ -189,11 +229,23 @@ try {
     assert.ok(times.length > 0, kind + ' has samples');
     summary[kind] = { n: times.length, p50: percentile(times, .5), p95: percentile(times, .95), max: Math.max(...times) };
   }
+  // Persist interaction findings even if a later endurance assertion fails.
+  await writeFile(new URL('interaction.json', artifacts), JSON.stringify({ phase, entry, summary, retention, memorySamples, errors }, null, 2) + '\n');
+  if (soakMinutes) await soakWorkbench({ page, inspector, minutes: soakMinutes, artifacts, rail, tab, codeInput, errors });
   const ipc = await page.evaluate(() => window.smoothIPC);
+  if (backgroundQuery) {
+    assert.equal(await page.evaluate(() => window.smoothQueryFinished), undefined, 'query remains in flight during interaction sampling');
+    await page.evaluate(() => { window.smoothDelayQuery = false; window.smoothCompleteQuery(); });
+    await page.waitForFunction(() => window.smoothQueryFinished === true);
+    await page.locator('.dbx-stop-action[data-running]').waitFor({ state: 'detached' });
+    retention.backgroundQuery = true;
+  }
   assert.deepEqual(errors, []);
   await page.screenshot({ path: fileURLToPath(new URL(phase + '.png', artifacts)) });
-  await writeFile(new URL(phase + '.json', artifacts), JSON.stringify({ phase, entry, environment: { browser: browser.version(), platform: process.platform, node: process.version }, fixture: { files: 3000, tabs: 30, lines: 1602 }, summary, samples, retention, memorySamples, ipc, errors }, null, 2) + '\n');
-  console.log(JSON.stringify({ phase, summary, retention, memorySamples, errors }));
+  await writeFile(new URL(phase + '.json', artifacts), JSON.stringify({ phase, entry, environment: { browser: browser.version(), platform: process.platform, node: process.version, traceTyping }, fixture: { files: 3000, tabs: 30, lines: 1602, backgroundQuery }, summary, samples, typingSamples: typing, retention, memorySamples, ipc, errors }, null, 2) + '\n');
+  console.log(JSON.stringify({ phase, summary, retention, memorySamples: memorySamples.map(sample => ({
+    documents: sample.documents, nodes: sample.nodes, jsEventListeners: sample.jsEventListeners, heapUsedBytes: sample.heapUsedBytes,
+  })), errors }));
   if (phase === 'after') {
     for (const [kind, limit] of [['file', 100], ['page', 150], ['typing', 50], ['menu', 100]]) {
       assert.ok(summary[kind].p95 <= limit, `${kind} p95 ${summary[kind].p95.toFixed(1)}ms exceeds ${limit}ms`);

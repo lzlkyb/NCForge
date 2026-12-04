@@ -1,4 +1,4 @@
-import { useOperations } from "../../lib/operations";
+import { useOperationActive } from "../../lib/operations";
 import { setPackageView, toggleRevealOnOpen, usePackageView, useRevealMode } from "../../lib/treeViewPrefs";
 import { TreeViewOptions } from "./TreeViewOptions";
 import { Icon } from "../ui/icon";
@@ -31,8 +31,7 @@ export function TreeHeader({
   const packageView = usePackageView();
   const revealMode = useRevealMode();
   const reveal = revealMode !== "off";
-  const tasks = useOperations();
-  const switching = tasks.some((o) => o.key === "workspace.switch" && !o.endedAt);
+  const switching = useOperationActive("workspace.switch");
   const filter = useTreeFilter(root);
   const revealTitle = revealMode === "off"
     ? "自动定位已关闭，点击开启：打开文件时在资源树中展开并选中"

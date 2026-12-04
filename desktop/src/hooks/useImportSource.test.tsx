@@ -81,3 +81,34 @@ it("用户手改映射后，目标列刷新不会覆盖手动选择", async () =
   await render(cols(["ID", "NAME"]));
   expect(api.map).toEqual([0, -1]);
 });
+
+it("重选文件终止上次解析，迟到的结果不覆盖当前文件", async () => {
+  const first = deferred<{ rows: typeof parsed; encoding: string; sheet: string }>();
+  mocks.readImportFile.mockReturnValueOnce(first.promise);
+  await render(cols(["ID", "NAME"]));
+  let pending!: Promise<void>;
+  await act(async () => { pending = api.readFile(file()); });
+  const signal = mocks.readImportFile.mock.calls[0][1] as AbortSignal;
+  await act(async () => api.readFile(new File(["ID,NAME\n2,b"], "next.csv")));
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    first.resolve({ rows: { ...parsed, rows: [["old", "stale"]] }, encoding: "UTF-8", sheet: "" });
+    await pending;
+  });
+  expect(api.src.name).toBe("next.csv");
+  expect(api.parsed?.rows).toEqual(parsed.rows);
+  expect(api.src.reading).toBe(false);
+});
+
+it("关闭导入窗口终止读取并忽略迟到的结果", async () => {
+  const first = deferred<{ rows: typeof parsed; encoding: string; sheet: string }>();
+  mocks.readImportFile.mockReturnValueOnce(first.promise);
+  await render(cols(["ID", "NAME"]));
+  let pending!: Promise<void>;
+  await act(async () => { pending = api.readFile(file()); });
+  const signal = mocks.readImportFile.mock.calls[0][1] as AbortSignal;
+  await act(async () => root.render(null));
+  expect(signal.aborted).toBe(true);
+  first.resolve({ rows: parsed, encoding: "UTF-8", sheet: "" });
+  await pending;
+});

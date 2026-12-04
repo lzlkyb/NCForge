@@ -581,6 +581,11 @@
 .pk-desc input:focus {
   border-color: hsl(var(--ring));
 }
+.pk-desc-field { display: flex; flex-direction: column; min-width: 0; flex: 0 1 270px; }
+.pk-desc-field .pk-desc { flex: auto; }
+.pk-output-field, .pk-sql-field { display: flex; flex-direction: column; min-width: 0; }
+.pk-field-error { margin: calc(var(--gap-control) / 2) 0; color: hsl(var(--destructive-ink)); font-size: inherit; line-height: 1.5; overflow-wrap: anywhere; }
+.pk-desc-field input[aria-invalid="true"], .pk-output-field input[aria-invalid="true"], .pk-sql-field input[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
 .pk-zipname {
   font-size: 11px;
   font-family: "Cascadia Mono", Consolas, monospace;

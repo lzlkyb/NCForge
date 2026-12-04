@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useOperations } from "../../lib/operations";
+import { useState, useSyncExternalStore } from "react";
+import { subscribeOperations } from "../../lib/operations";
 import { useDevelopmentFlow } from "../../hooks/useDevelopmentFlow";
 import { developmentControlsBusy } from "../../lib/developmentFlowSession";
 import type { DevelopmentOptions } from "../../lib/developmentFlow";
@@ -11,11 +11,12 @@ interface Props { onChanged?: () => void; compileAll?: (root?: string | null) =>
 /** 底部标签行的紧凑入口；进度由 DevelopmentFlowProgress 放进控制台。 */
 export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false }: Props) {
   const flow = useDevelopmentFlow(onChanged, compileAll);
-  useOperations(); // 服务或编译动作结束时同步解除入口限制。
+  // 只在入口限制变化时更新，后台下载等无关任务的进度不应重绘开发控件。
+  const controlsBusy = useSyncExternalStore(subscribeOperations, developmentControlsBusy, () => false);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DevelopmentOptions>(flow.config);
   const [error, setError] = useState("");
-  const locked = disabled || !flow.root || flow.running || developmentControlsBusy();
+  const locked = disabled || !flow.root || flow.running || controlsBusy;
   const edit = () => { setDraft({ ...flow.config }); setError(""); setOpen(true); };
   const change = (field: keyof DevelopmentOptions, checked: boolean) => setDraft((old) => ({ ...old, [field]: checked, ...(field === "debug" && !checked ? { autoAttach: false } : {}) }));
   const save = (start: boolean) => {

@@ -31,7 +31,8 @@ import type { EditState } from "./useTreeEdit";
 // kids（packageChildren+filter）按「items/filter/dirs/roots/indexes 引用 + hoist」缓存：
 // 选中态/编辑态变化会重建 ctx 触发整树重渲，但这些依赖不变 → 命中缓存，免每键重算
 // O(展开目录×items) 的包展开+筛选。引用用 WeakMap 发 id，避免持住大数组。
-const kidCache = new Map<string, { deps: string; kids: ReturnType<typeof packageChildren> }>();
+// 缓存跟随目录状态释放；按路径强引用会把已关闭工程的文件列表永久留在模块里。
+const kidCache = new WeakMap<TreeDirState, { dir: string; deps: string; kids: ReturnType<typeof packageChildren> }>();
 /** 非 ok 态共用的空数组：`useCallback` 的依赖引用必须稳定，否则窗口 hook 每次渲染都重算。 */
 const NO_KIDS: ReturnType<typeof packageChildren> = [];
 const kidRefIds = new WeakMap<object, number>();
@@ -48,11 +49,11 @@ function kidRefId(o: object | null | undefined): number {
 function cachedKids(dir: string, state: Extract<TreeDirState, { status: "ok" }>, ctx: TreeRowsCtx): ReturnType<typeof packageChildren> {
   const hoist = ctx.hoist(dir);
   const deps = `${kidRefId(state.items)}|${kidRefId(ctx.filter)}|${kidRefId(ctx.dirs)}|${kidRefId(ctx.packageRoots)}|${kidRefId(ctx.packageIndexes)}|${hoist ? 1 : 0}`;
-  const hit = kidCache.get(dir);
-  if (hit && hit.deps === deps) return hit.kids;
+  const hit = kidCache.get(state);
+  if (hit && hit.dir === dir && hit.deps === deps) return hit.kids;
   const kids = packageChildren(dir, state.items, { hoist, dirs: ctx.dirs }, ctx.packageRoots, ctx.packageIndexes)
     .filter(({ dir: from, item, label, kind }) => ctx.filter(label ?? item.name, joinPath(from, item.name), item.isDir, kind));
-  kidCache.set(dir, { deps, kids });
+  kidCache.set(state, { dir, deps, kids });
   return kids;
 }
 
@@ -252,7 +253,8 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
   const fileDirs = ctx.showCommitAuthors ? new Set(kids.filter(({ item }) => !item.isDir).map(({ dir: from }) => from)) : undefined;
   return <TreeCommitAuthors dirs={fileDirs}><div ref={win.ref} role="presentation" className="wb-tree-branch" data-enter={depth > 0 && rows.length <= 40 || undefined}>
     {win.spacerTop > 0 && <div className="wb-tree-window-gap" style={{ height: win.spacerTop }} aria-hidden="true" />}
-    {treeRowChunks(rows)}
+    {/* 已切片的窗口不再分块；chunk key 随首行变化会卸载仍在视口中的重叠行。 */}
+    {windowable ? rows : treeRowChunks(rows)}
     {win.spacerBottom > 0 && <div className="wb-tree-window-gap" style={{ height: win.spacerBottom }} aria-hidden="true" />}
   </div></TreeCommitAuthors>;
 });

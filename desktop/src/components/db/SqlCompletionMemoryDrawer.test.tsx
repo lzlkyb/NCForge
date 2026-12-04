@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConnRuntime } from "../../lib/dbStore";
 const h = vi.hoisted(() => ({ runtime: { status: "connected", currentSchema: "A" } as ConnRuntime }));
-vi.mock("../ui/toast", () => ({ toast: { info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock("../ui/toast", () => ({ toast: { info: vi.fn(), success: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("../../lib/dbStore", () => ({ useConnOf: () => ({ id: "c", name: "测试库", url: "test", user: "NC" }), useConnRt: () => h.runtime }));
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.resetModules(); localStorage.clear(); h.runtime = { status: "connected", currentSchema: "A" }; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });

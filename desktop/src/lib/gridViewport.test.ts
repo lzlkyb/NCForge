@@ -31,9 +31,10 @@ describe("列虚拟化的观感守卫", () => {
   const rowWidth = 40;
 
   it("预算内的结果表不虚拟化列：拖滚动条时每一个列都已在 DOM 里", () => {
-    // 100 列 × 60 行 = 6000，正在预算边界上。
-    expect(shouldRenderAllColumns(100, 60)).toBe(true);
-    expect(shouldRenderAllColumns(101, 60)).toBe(false);
+    // 普通窄表保持常驻；100 列宽表即使行窗口较短也应裁掉屏幕外列。
+    expect(shouldRenderAllColumns(25, 60)).toBe(true);
+    expect(shouldRenderAllColumns(26, 60)).toBe(false);
+    expect(shouldRenderAllColumns(100, 21)).toBe(false);
     expect(shouldRenderAllColumns(0, 60)).toBe(false);
     expect(columnViewport(visible, widths, new Set([0]), 5000, 600, rowWidth, { renderAll: true })).toHaveLength(200);
   });

@@ -1,0 +1,13 @@
+{"phase":"vitest-start","at":"2026-12-04T17:36:58.9450066+08:00","freeKiB":8841808,"totalKiB":16538936}
+{"phase":"vitest-resume-start","at":"2026-12-04T18:53:28.0278158+08:00","freeKiB":7898720,"totalKiB":16538936}
+{"phase":"vitest-sample","at":"2026-12-04T18:54:12.0777295+08:00","freeKiB":6915516}
+{"phase":"vitest-sample","at":"2026-12-04T18:55:25.6201798+08:00","freeKiB":7519168}
+{"phase":"vitest-sample","at":"2026-12-04T18:57:18.8438902+08:00","freeKiB":6990084}
+{"phase":"vitest-sample","at":"2026-12-04T18:58:41.7302703+08:00","freeKiB":7100636}
+{"phase":"vitest-sample","at":"2026-12-04T19:02:55.3686642+08:00","freeKiB":7879840}
+{"phase":"vitest-end","at":"2026-12-04T19:04:24.1872515+08:00","freeKiB":7859348,"exitCode":0}
+{"phase":"vite-build-start","at":"2026-12-04T19:05:01.6515304+08:00","freeKiB":8169044}
+{"phase":"vite-build-end","at":"2026-12-04T19:06:13.8997882+08:00","freeKiB":7130372,"exitCode":0}
+{"phase":"vite-build-sample","at":"2026-12-04T19:06:16.0337797+08:00","freeKiB":6961756}
+{"phase":"pages-start","at":"2026-12-04T19:06:32.2232719+08:00","freeKiB":8100716}
+{"phase":"pages-end","at":"2026-12-04T19:07:15.5731758+08:00","freeKiB":8218076,"exitCode":0}

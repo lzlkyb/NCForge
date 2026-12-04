@@ -242,10 +242,10 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
       onScroll={event => {
         const el = event.currentTarget;
         preciseTop.current = el.scrollTop;
-        // 横向列窗口一旦要换，就在这个 scroll 事件里**同步**提交：浏览器还没绘制，
-        // 新列已经进了 DOM。走 rAF 的话，滚动后的那一帧先被画出来，露出的就是底色。
-        // 像素级微移不动窗口，仍走 rAF 节流，拖拽不会被同步渲染拖住。
-        if (Math.abs(el.scrollLeft - committedLeft.current) > padX / 2) {
+        // 跨出行或列缓冲区时在 scroll 事件内补齐，避免把空窗口留给下一帧；
+        // 缓冲区内的像素微移仍走 rAF，原生滚动不必逐像素同步提交 React。
+        if (Math.abs(el.scrollLeft - committedLeft.current) > padX / 2 ||
+          Math.abs(el.scrollTop - scroll.top) > layout.average * OVERSCAN / 2) {
           scrollFrame.cancel();
           flushSync(() => syncScroll(el));
         } else {

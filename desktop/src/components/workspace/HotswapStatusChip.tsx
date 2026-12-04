@@ -131,7 +131,7 @@ export function HotswapStatusChip() {
           title={view.title}
           onClick={() => {
             // 卡片里就是同样的失败信息，而且右下角的 toast 会压住卡片
-            if (!open) dismissHotswapFailure();
+            if (!open) dismissHotswapFailure(undefined, false);
             toggle();
           }}
         >

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useOperations } from "../../lib/operations";
+import { useOperationActive } from "../../lib/operations";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { requestSettingsSection } from "../../lib/settingsJump";
@@ -24,8 +24,8 @@ export function NoWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const tasks = useOperations();
-  const switching = busy || tasks.some((o) => o.key === "workspace.switch" && o.endedAt === undefined);
+  const switchingOperation = useOperationActive("workspace.switch");
+  const switching = busy || switchingOperation;
 
   const run = async (path: string) => {
     if (!path.trim() || lock.current || switching) return;

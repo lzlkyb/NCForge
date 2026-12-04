@@ -706,6 +706,9 @@ fn start_worker() {
 }
 
 fn run(root: &Path, out_dir: &Path) {
+    // ensure_primary only queues work; hold admission throughout the actual scan
+    // so this dedicated thread cannot overlap the other background indexes.
+    let _budget = crate::prewarm_budget::acquire();
     let key = root_key(root);
     {
         let mut g = state().lock().unwrap_or_else(|e| e.into_inner());

@@ -1,0 +1,30 @@
+{
+  "entry": "/assets/index-CrXvDJX0.js",
+  "browser": "158.0.4370.45",
+  "measurements": [
+    {
+      "format": "csv",
+      "rows": 200000,
+      "bytes": 5266682,
+      "ms": 349.5,
+      "frames": 20,
+      "frameP95": 20.200000000186265,
+      "maxFrame": 20.59999999962747
+    },
+    {
+      "format": "json",
+      "rows": 200000,
+      "bytes": 10666671,
+      "ms": 350.79999999981374,
+      "frames": 20,
+      "frameP95": 19.40000000037253,
+      "maxFrame": 25
+    }
+  ],
+  "workers": {
+    "started": 3,
+    "closed": 3
+  },
+  "cancelled": true,
+  "databaseWrites": 0
+}

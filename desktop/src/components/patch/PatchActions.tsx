@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Icon } from "../ui/icon";
-import { toast } from "../ui/toast";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
-import { errorToast } from "../../lib/errorToast";
+import { failureText } from "../../lib/friendlyError";
+import { SqlAdder } from "./PatchFormFields";
 
 /** 像绝对路径就行——真正的落盘校验在后端 `patch_set_out_dir`。 */
 function looksAbsolute(v: string): boolean {
@@ -31,6 +31,9 @@ export function PatchActions({
   zipName,
   canBuild,
   onBuild,
+  onValidate,
+  dirError,
+  dirRef,
 }: {
   dir: string;
   /** 当前路径是哪来的。只在「还没被人改过」时有值；null = 不解释。 */
@@ -49,6 +52,9 @@ export function PatchActions({
   zipName: string;
   canBuild: boolean;
   onBuild: () => void;
+  onValidate?: () => boolean;
+  dirError?: string;
+  dirRef?: Ref<HTMLInputElement>;
 }) {
   // 输出目录用受控草稿：失焦只校验格式，落盘必须显式保存。
   // 以前 onBlur 直接调 onSaveDir——误敲一个路径、点到别处，配置就被改写、
@@ -56,44 +62,50 @@ export function PatchActions({
   const [draft, setDraft] = useState(dir);
   const [askBuild, setAskBuild] = useState(false);
   const [savingDir, setSavingDir] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const savingDirRef = useRef(false);
   useEffect(() => setDraft(dir), [dir]);
   const dirty = draft.trim() !== dir;
+  const error = saveError ?? dirError;
   const buildReason = dirty ? "输出目录未保存，请先保存或撤销" : !dir ? "请选择输出目录" : count === 0 ? "请选择出包文件" : !canBuild ? "请填写改动描述后生成" : null;
 
   const commitDir = () => {
     if (savingDirRef.current || building) return;
     const v = draft.trim();
-    if (!v || v === dir) return;
-    if (!looksAbsolute(v)) {
-      toast("这不像绝对路径（如 D:\\NC技术\\待上线补丁），不会保存", "error");
+    if (!v || !looksAbsolute(v)) {
+      setSaveError("请输入绝对路径，例如 D:\\NC技术\\待上线补丁");
+      inputRef.current?.focus();
       return;
     }
+    if (v === dir) return;
+    setSaveError(null);
     savingDirRef.current = true; setSavingDir(true);
-    void onSaveDir(v).catch((x) => errorToast("保存输出目录", x)).finally(() => { savingDirRef.current = false; setSavingDir(false); });
+    void onSaveDir(v).catch((x) => setSaveError(failureText("保存输出目录", x))).finally(() => { savingDirRef.current = false; setSavingDir(false); });
   };
 
   return (
     <div className="pk-actions">
       <div className="pk-action-meta">
-      <div className="pk-action-meta pk-output-summary"><div className="pk-out">
+      <div className="pk-action-meta pk-output-summary"><div className="pk-output-field"><div className="pk-out">
         <span>输出目录</span>
         <input
           aria-label="补丁输出目录"
+          ref={node => { inputRef.current = node; if (typeof dirRef === "function") dirRef(node); else if (dirRef) (dirRef as { current: HTMLInputElement | null }).current = node; }}
+          aria-invalid={!!error || undefined}
+          aria-describedby={error ? "patch-dir-error" : undefined}
           value={draft}
           disabled={savingDir || building}
           placeholder="D:\\NC技术\\待上线补丁"
           spellCheck={false}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => { setDraft(e.target.value); setSaveError(null); }}
           onBlur={(e) => {
             const v = e.target.value.trim();
-            if (v && !looksAbsolute(v)) {
-              toast("这不像绝对路径（如 D:\\NC技术\\待上线补丁）——格式不对，不会保存", "error");
-            }
+            if (v && !looksAbsolute(v)) setSaveError("请输入绝对路径，例如 D:\\NC技术\\待上线补丁");
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) commitDir();
-            if (e.key === "Escape" && !savingDir) setDraft(dir);
+            if (e.key === "Escape" && !savingDir) { setDraft(dir); setSaveError(null); }
           }}
         />
         {dirty && (
@@ -101,13 +113,13 @@ export function PatchActions({
             <button type="button" className="pk-link" disabled={savingDir || building} aria-busy={savingDir} onClick={commitDir}>
               {savingDir ? <><Icon name="spinner" size={16} className="animate-spin" />保存中</> : "保存"}
             </button>
-            <button type="button" className="pk-link" disabled={savingDir || building} onClick={() => setDraft(dir)}>
+            <button type="button" className="pk-link" disabled={savingDir || building} onClick={() => { setDraft(dir); setSaveError(null); }}>
               撤销
             </button>
           </>
         )}
         <OriginBadge origin={origin} />
-      </div>
+      </div>{error && <p className="pk-field-error" id="patch-dir-error" role="alert">{error}</p>}</div>
 
       <div className="pk-sql" data-filled={sqls.length > 0 || undefined}>
         <Icon name="database" size={16} />
@@ -166,9 +178,9 @@ export function PatchActions({
         className="pk-btn pk-btn-primary"
         // 草稿脏时必须挡住出包：输入框里明写着新路径，包却落到旧目录，事后很难发现。
         // 落盘是显式动作（见上面 commitDir 的注释），所以这里不替用户自动保存。
-        disabled={building || savingDir || !canBuild || !!dirty}
+        disabled={building || savingDir || (!canBuild && !onValidate) || !!dirty}
         title={buildReason ?? undefined}
-        onClick={() => setAskBuild(true)}
+        onClick={() => { if (!onValidate || onValidate()) setAskBuild(true); }}
       >
         <Icon name="package" size={16} />
         {building ? "出包中…" : `生成补丁包（${count} 项）`}
@@ -217,56 +229,6 @@ function OriginBadge({ origin }: { origin: { source: string; exists: boolean } |
   return (
     <span className="pk-origin" title="这个路径是在工作副本附近自动找到的，不是手填的">
       自动找到
-    </span>
-  );
-}
-
-/** 挂 SQL：手输绝对路径。工程里没装 dialog 插件，输入比为一个功能引依赖更省事。 */
-function SqlAdder({ onAdd }: { onAdd: (path: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [value, setValue] = useState("");
-
-  if (!open) {
-    return (
-      <button type="button" className="pk-link" onClick={() => setOpen(true)}>
-        <Icon name="plus" size={16} />
-        挂 SQL
-      </button>
-    );
-  }
-
-  const commit = () => {
-    const v = value.trim();
-    if (!v) return;
-    if (!/^[A-Za-z]:[\\/]/.test(v) && !v.startsWith("/")) {
-      toast("要给 SQL 文件的绝对路径（如 D:\\nc\\ddl.sql）", "error");
-      return;
-    }
-    onAdd(v);
-    setValue("");
-    setOpen(false);
-  };
-
-  return (
-    <span className="pk-sql-add">
-      <input
-        autoFocus
-        aria-label="附带的 SQL 文件路径"
-        value={value}
-        placeholder="D:\\nc\\ddl.sql"
-        spellCheck={false}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) commit();
-          if (e.key === "Escape") setOpen(false);
-        }}
-      />
-      <button type="button" className="pk-link" onClick={commit}>
-        确定
-      </button>
-      <button type="button" className="pk-link" onClick={() => setOpen(false)}>
-        取消
-      </button>
     </span>
   );
 }

@@ -1,0 +1,392 @@
+[
+  {
+    "name": "clientWidth",
+    "ms": 12,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at new e6 (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7062)\n    at new xN (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:13171)\n    at eE._createConfiguration (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:655:16390)\n    at new mb (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:655:14180)\n    at new yS (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:659:92816)\n    at new eE (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:659:95074)\n    at tS._createInstance (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:608:2011)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 42,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:17:97)\n    at PM._readFromDomElements (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at new xN (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:13337)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:10924\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 58.80000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:10849\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 17.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at u (http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:28624)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:29669"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 14.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at new e6 (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7062)\n    at new xN (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:13171)\n    at eE._createConfiguration (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:655:16390)\n    at new mb (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:655:14180)\n    at new yS (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:659:92816)\n    at new eE (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:659:95074)\n    at tS._createInstance (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:608:2011)"
+  },
+  {
+    "name": "clientHeight",
+    "ms": 19.200000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientHeight] (<anonymous>:17:97)\n    at ResizeObserver.T (http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:162:12218)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 6.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 5.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.200000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.300000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 5.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 25.200000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:10849\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:9:11363\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)"
+  },
+  {
+    "name": "offsetWidth",
+    "ms": 5.200000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLSpanElement.get [as offsetWidth] (<anonymous>:17:97)\n    at PM._readFromDomElements (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:33406)\n    at PM.read (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:32344)\n    at hq (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:33456)\n    at fq._actualReadFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:38887)\n    at fq.readFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:37199)\n    at xN._readFontInfo (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15201)\n    at xN._computeOptions (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:14205)\n    at xN._recomputeOptions (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:13919)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 18.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 21.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.400000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.400000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 16.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.699999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.30000001192093,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 5.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 13.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 5.300000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 16.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 12.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.19999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 10.800000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.300000011920929,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 16.69999998807907,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 11.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 16.599999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 20.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 20.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 15.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 10.100000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at e6.measureReferenceDomElement (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7958)\n    at e6.observe (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:7800)\n    at xN.observeContainer (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:617:15490)\n    at eE.layout (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:657:12235)\n    at http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:125:43456\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)"
+  },
+  {
+    "name": "clientHeight",
+    "ms": 28.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientHeight] (<anonymous>:17:97)\n    at ResizeObserver.T (http://127.0.0.1:51741/assets/DbTab-DIoJCag2.js:162:12218)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 17.399999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 18.200000047683716,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 18.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.899999976158142,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at ui (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:12:13280)\n    at Dce.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:149030)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:200640)\n    at Object.prepareRender (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:199212)\n    at http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204337\n    at id (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203329)\n    at O2._onRenderScheduled (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:204328)\n    at SL.t [as _runner] (http://127.0.0.1:51741/assets/monacoSetup-BbwaY_Gl.js:653:203950)"
+  },
+  {
+    "name": "clientWidth",
+    "ms": 19,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at HTMLDivElement.get [as clientWidth] (<anonymous>:17:97)\n    at h (http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6212)\n    at http://127.0.0.1:51741/assets/FilesTab-CDwJDtQl.js:92:6470"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 22.599999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 18.600000023841858,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.699999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.5,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.299999952316284,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.900000035762787,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.599999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 16.099999964237213,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  },
+  {
+    "name": "getBoundingClientRect",
+    "ms": 15.199999988079071,
+    "stack": "Error\n    at record (<anonymous>:7:64)\n    at Element.<computed> [as getBoundingClientRect] (<anonymous>:12:61)\n    at http://127.0.0.1:51741/assets/index-B9CbQpva.js:74:13892\n    at il (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:24312)\n    at Js (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31653)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31499)\n    at Zs (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31404)\n    at bf (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:31053)\n    at lc (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40916)\n    at Qn (http://127.0.0.1:51741/assets/vendor-react-B-86gA-q.js:24:40267)"
+  }
+]

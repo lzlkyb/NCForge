@@ -10,9 +10,10 @@
  */
 import { errorTextOf, failureText, type ErrorDomain } from "./friendlyError";
 import { toast } from "../components/ui/toast";
+import type { ToastOptions } from "../components/ui/toastModel";
 
-export function errorToast(action: string, e: unknown, domain: ErrorDomain = "general"): void {
+export function errorToast(action: string, e: unknown, domain: ErrorDomain = "general", options?: Omit<ToastOptions,"raw">): void {
   const carried = (e as { raw?: unknown } | null)?.raw;
   const raw = typeof carried === "string" && carried.trim() ? carried : errorTextOf(e) || String(e);
-  toast(failureText(action, e, domain), "error", { raw });
+  toast(failureText(action, e, domain), "error", { ...options, raw });
 }

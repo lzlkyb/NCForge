@@ -2,7 +2,7 @@ import { Menu, MenuItem } from "../ui/Menu";
 import { Button } from "../ui/button";
 import { WorkspaceGlyph } from "./WorkspaceGlyph";
 import { Icon } from "../ui/icon";
-import { useOperations } from "../../lib/operations";
+import { useOperationActive } from "../../lib/operations";
 import { listTasks, runTask, STEP_SHORT } from "../../lib/ncTasks";
 
 /**
@@ -10,7 +10,7 @@ import { listTasks, runTask, STEP_SHORT } from "../../lib/ncTasks";
  * 任务定义在设置 → 任务里维护；这里只负责运行，不提供任意命令输入。
  */
 export function TaskMenu({ root, compiling, compile }: { root: string; compiling: boolean; compile?: { module: string | null; reason: string | null; run: () => void } }) {
-  const tasks=useOperations();const running=tasks.some(o=>o.key==="nc.task" && !o.endedAt);
+  const running=useOperationActive("nc.task");
   const menu = (
     <Menu
       portal

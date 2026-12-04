@@ -315,6 +315,15 @@
 .sv-alert-text b {
   font-weight: 700;
 }
+.sv-alert-disclosure { align-items:flex-start; }
+.sv-alert-symbol { flex-shrink:0; margin-top:7px; }
+.sv-alert-main { flex:1; min-width:0; }
+.sv-alert-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.sv-alert-title { flex:1 1 20rem; font-weight:600; overflow-wrap:anywhere; }
+.sv-alert-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.sv-alert-detail { padding-top:4px; overflow-wrap:anywhere; }
+.sv-alert-detail b { font-weight:600; }
+.sv-alert-toggle { min-width:var(--h-control); padding-inline:6px; }
 
 /* ── 配置行 ── */
 .sv-cfg {

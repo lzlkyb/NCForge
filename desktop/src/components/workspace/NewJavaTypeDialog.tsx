@@ -150,6 +150,7 @@ export function NewJavaTypeDialog({
           </div>
         )}
       </div>
+      {busy && <p className="nj-hint px-5" role="status">正在创建 Java 文件，请等待落盘回执；暂时不能关闭。</p>}
       <div className="nj-foot">
         <span className="nj-hint">
           {preview?.error && name === "" ? "名字需以大写字母开头，只含字母、数字、下划线" : `换行符跟随同目录：${preview?.eol ?? "CRLF"}`}

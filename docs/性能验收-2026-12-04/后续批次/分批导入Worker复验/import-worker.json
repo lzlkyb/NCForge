@@ -1,0 +1,28 @@
+{
+  "measurements": [
+    {
+      "format": "csv",
+      "rows": 200000,
+      "bytes": 5266682,
+      "ms": 869.7000000001863,
+      "frames": 51,
+      "frameP95": 26.799999999813735,
+      "maxFrame": 45.60000000009313
+    },
+    {
+      "format": "json",
+      "rows": 200000,
+      "bytes": 10666671,
+      "ms": 933,
+      "frames": 56,
+      "frameP95": 24,
+      "maxFrame": 28.59999999962747
+    }
+  ],
+  "workers": {
+    "started": 3,
+    "closed": 3
+  },
+  "cancelled": true,
+  "databaseWrites": 0
+}

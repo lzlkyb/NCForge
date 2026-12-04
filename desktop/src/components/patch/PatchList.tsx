@@ -1,4 +1,5 @@
 import { Icon } from "../ui/icon";
+import type { Ref } from "react";
 import { keyOf } from "../../lib/svn";
 import {
   countFilters,
@@ -34,6 +35,8 @@ export function PatchList({
   onToggle,
   onToggleGroup,
   onSelect,
+  error,
+  focusRef,
 }: {
   items: PatchItem[];
   deleted: { rel: string }[];
@@ -55,6 +58,8 @@ export function PatchList({
   onToggle: (path: string) => void;
   onToggleGroup: (paths: string[], on: boolean) => void;
   onSelect: (path: string) => void;
+  error?: string;
+  focusRef?: Ref<HTMLDivElement>;
 }) {
   const counts = countFilters(items, picked);
   const shown = filterItems(items, picked, keyword, filter);
@@ -71,8 +76,9 @@ export function PatchList({
   ];
 
   return (
-    <div className="pk-list">
+    <div className="pk-list" ref={focusRef} tabIndex={-1} role="group" aria-label="补丁文件清单" aria-describedby={error ? "patch-files-error" : undefined}>
       <div className="pk-top">
+        {error && <p className="pk-field-error" id="patch-files-error" role="alert">{error}</p>}
         <div className="pk-search" data-focus-container>
           <Icon name="search" size={16} />
           <input

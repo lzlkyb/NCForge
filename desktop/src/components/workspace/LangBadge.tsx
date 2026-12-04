@@ -1,4 +1,4 @@
-import { useOperations } from "../../lib/operations";
+import { useOperationActive } from "../../lib/operations";
 import { Icon } from "../ui/icon";
 import { inLangModule, langCacheClear, langCacheStats, refreshLangStatus, restartLang, startLangNow, stopLang, useLangView, type LangCacheStats } from "../../lib/lang";
 import { formatBytes } from "../../lib/resource";
@@ -16,7 +16,7 @@ import { requestResourceDownload } from "../../lib/resourceActions";
  */
 export function LangBadge({ activePath }: { activePath: string | null }) {
   const v = useLangView();
-  const requesting = useOperations().some(o => o.key === "language.control" && (o.state === "running" || o.state === "cancelling"));
+  const requesting = useOperationActive("language.control");
   // 索引缓存：一份 = 一个「工程 + 模块」。多项目来回切时它决定「切回去要不要重头索引」，
   // 所以给用户一个看得见、清得掉的入口（不然只能去 AppData 里翻）。
   const [cache, setCache] = useState<LangCacheStats | null>(null);

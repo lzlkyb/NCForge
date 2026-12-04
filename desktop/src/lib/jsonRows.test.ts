@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { cellText, parseJsonRows } from "./jsonRows";
 
 describe("parseJsonRows", () => {
+  it("解析二十万行二维数组不触发实参数量上限", () => {
+    const r = parseJsonRows(JSON.stringify(Array.from({ length: 200000 }, (_, i) => [i])));
+    expect(r.rows).toHaveLength(200000);
+    expect(r.rows[r.rows.length - 1]).toEqual(["199999"]);
+  });
   it("对象数组：表头取键的并集，缺的键补空", () => {
     const r = parseJsonRows('[{"code":"A","qty":1},{"code":"B","memo":"x"}]');
     expect(r.headers).toEqual(["code", "qty", "memo"]);
