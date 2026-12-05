@@ -1,0 +1,46 @@
+/* Prototype only: restore the v0.7.0 single-row skeleton without changing production behavior. */
+html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-bar {
+  display:flex;flex-wrap:nowrap;gap:6px;min-height:var(--h-toolbar);
+  padding:calc(var(--gap-control) / 2) var(--gap-control);
+  padding-bottom:calc(var(--gap-control) / 2 - 1px);
+}
+html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-primary {
+  order:0;flex:0 1 auto;min-height:0;padding:0;gap:8px;
+}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-stop-slot:empty {display:none;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-scope {max-width:86px;}
+html[data-quality=proposed] .app-shell .dbx-execution-aux {order:1;}
+html[data-quality=proposed] .app-shell .dbx-execution-aux>.dbx-tool-label {display:none;}
+html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-bar>.dbx-context {
+  order:2;flex:1 1 auto;flex-wrap:nowrap;justify-content:flex-end;
+  min-height:0;padding:0;border:0;gap:6px;
+}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context .dbx-connection-readonly {margin-left:0;gap:4px;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context-connection {font-weight:500;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context-connection .dbx-connpick {max-width:132px;font-weight:500;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-session-trigger>svg:first-child {display:none;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-layout-switch {display:none;}
+.quality-sql-layout {order:3;flex:none;}
+.quality-sql-layout>.dbx-btn {width:auto;gap:4px;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-inline-chips {order:4;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar:has(.dbx-inline-chip[data-tone=warn]) {flex-wrap:wrap;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-inline-chips:has([data-tone=warn]) {flex-basis:100%;}
+html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-inline-chip {max-width:160px;}
+@container (max-width:1100px) {
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-scope {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context-connection .dbx-connpick {max-width:110px;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-schema-chip {max-width:110px;}
+}
+@container (max-width:780px) {
+  html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-bar {flex-wrap:wrap;gap:4px 6px;}
+  html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-bar>.dbx-context {order:4;flex:1 1 100%;justify-content:flex-start;gap:6px;}
+  .quality-sql-layout {margin-left:auto;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-inline-chips {order:5;}
+}
+@container (max-width:520px) {
+  html[data-quality=proposed] .app-shell .dbx-console .dbx-execution-bar>.dbx-context {gap:2px;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context-connection .dbx-connpick {max-width:88px;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-schema-chip {max-width:76px;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-context-session {padding-left:2px;}
+  html[data-quality=proposed] .app-shell .dbx-execution-bar .dbx-conn-status[data-state=connected] {display:none;}
+}
