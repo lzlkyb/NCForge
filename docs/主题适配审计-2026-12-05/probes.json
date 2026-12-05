@@ -1,0 +1,446 @@
+{
+  "results": [
+    {
+      "name": "db",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "rgba(0, 0, 0, 0)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "none",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 1129,
+        "height": 671,
+        "top": 162,
+        "left": 300
+      }
+    },
+    {
+      "name": "db",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "rgba(0, 0, 0, 0)",
+        "blur": "none",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "none",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 1129,
+        "height": 671,
+        "top": 162,
+        "left": 300
+      }
+    },
+    {
+      "name": "db",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "rgba(0, 0, 0, 0)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "none",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 1129,
+        "height": 671,
+        "top": 162,
+        "left": 300
+      }
+    },
+    {
+      "name": "db",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgba(0, 0, 0, 0)",
+        "blur": "none",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "none",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 1129,
+        "height": 671,
+        "top": 162,
+        "left": 300
+      }
+    },
+    {
+      "name": "connection-overlay",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "oklab(0 0 0 / 0.45)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "none",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 1440,
+        "height": 900,
+        "top": 0,
+        "left": 0
+      }
+    },
+    {
+      "name": "connection-overlay",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "oklab(0 0 0 / 0.45)",
+        "blur": "none",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "none",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 1440,
+        "height": 900,
+        "top": 0,
+        "left": 0
+      }
+    },
+    {
+      "name": "connection-overlay",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "oklab(0 0 0 / 0.45)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "none",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 1440,
+        "height": 900,
+        "top": 0,
+        "left": 0
+      }
+    },
+    {
+      "name": "connection-overlay",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "oklab(0 0 0 / 0.45)",
+        "blur": "none",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "none",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 1440,
+        "height": 900,
+        "top": 0,
+        "left": 0
+      }
+    },
+    {
+      "name": "info-popover",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "rgb(255, 255, 255)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "rgba(255, 255, 255, 0) 0px 1px 0px 0px inset, rgba(15, 27, 32, 0.12) 0px 4px 12px 0px, rgba(15, 27, 32, 0.14) 0px 16px 44px 0px",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 320,
+        "height": 127.5,
+        "top": 363.671875,
+        "left": 304
+      }
+    },
+    {
+      "name": "info-popover",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "rgba(248, 248, 246, 0.93)",
+        "blur": "blur(14px) saturate(1.08)",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "rgba(255, 255, 255, 0) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(20, 28, 42, 0.08) 0px 4px 12px 0px, rgba(20, 28, 42, 0.16) 0px 20px 54px 0px",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 320,
+        "height": 127.5,
+        "top": 363.671875,
+        "left": 304
+      }
+    },
+    {
+      "name": "info-popover",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "rgb(27, 36, 47)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "rgba(255, 255, 255, 0.055) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 4px 14px 0px, rgba(0, 0, 0, 0.42) 0px 16px 44px 0px",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 320,
+        "height": 127.5,
+        "top": 363.671875,
+        "left": 304
+      }
+    },
+    {
+      "name": "info-popover",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgba(50, 53, 57, 0.93)",
+        "blur": "blur(14px) saturate(1.08)",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "rgba(255, 255, 255, 0.055) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 320,
+        "height": 127.5,
+        "top": 363.671875,
+        "left": 304
+      }
+    },
+    {
+      "name": "service",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "rgb(255, 255, 255)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "none",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 1125,
+        "height": 326,
+        "top": 544,
+        "left": 304
+      }
+    },
+    {
+      "name": "service",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "rgb(253, 253, 252)",
+        "blur": "none",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "none",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 1125,
+        "height": 326,
+        "top": 544,
+        "left": 304
+      }
+    },
+    {
+      "name": "service",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "rgb(27, 36, 47)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "none",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 1125,
+        "height": 326,
+        "top": 544,
+        "left": 304
+      }
+    },
+    {
+      "name": "service",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgb(31, 33, 38)",
+        "blur": "none",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "none",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 1125,
+        "height": 326,
+        "top": 544,
+        "left": 304
+      }
+    },
+    {
+      "name": "toast",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "rgb(255, 255, 255)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(20, 28, 42, 0.08) 0px 4px 12px 0px, rgba(20, 28, 42, 0.16) 0px 20px 54px 0px",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 320,
+        "height": 113.140625,
+        "top": 770.859375,
+        "left": 1104
+      }
+    },
+    {
+      "name": "toast",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "rgba(248, 248, 246, 0.93)",
+        "blur": "blur(14px)",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(20, 28, 42, 0.08) 0px 4px 12px 0px, rgba(20, 28, 42, 0.16) 0px 20px 54px 0px",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 320,
+        "height": 113.140625,
+        "top": 770.859375,
+        "left": 1104
+      }
+    },
+    {
+      "name": "toast",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "rgb(39, 49, 60)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 320,
+        "height": 113.140625,
+        "top": 770.859375,
+        "left": 1104
+      }
+    },
+    {
+      "name": "toast",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgba(50, 53, 57, 0.93)",
+        "blur": "blur(14px)",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 320,
+        "height": 113.140625,
+        "top": 770.859375,
+        "left": 1104
+      }
+    },
+    {
+      "name": "palette",
+      "theme": "light",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(41, 49, 58)",
+        "background": "rgb(255, 255, 255)",
+        "blur": "none",
+        "border": "rgb(214, 225, 224)",
+        "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(20, 28, 42, 0.08) 0px 4px 12px 0px, rgba(20, 28, 42, 0.16) 0px 20px 54px 0px",
+        "outline": "rgb(41, 49, 58) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    },
+    {
+      "name": "palette",
+      "theme": "light",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(42, 45, 50)",
+        "background": "rgba(248, 248, 246, 0.93)",
+        "blur": "blur(14px)",
+        "border": "rgb(217, 215, 211)",
+        "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(20, 28, 42, 0.08) 0px 4px 12px 0px, rgba(20, 28, 42, 0.16) 0px 20px 54px 0px",
+        "outline": "rgb(42, 45, 50) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    },
+    {
+      "name": "palette",
+      "theme": "dark",
+      "material": "classic",
+      "styles": {
+        "color": "rgb(228, 231, 236)",
+        "background": "rgb(39, 49, 60)",
+        "blur": "none",
+        "border": "rgb(50, 57, 67)",
+        "shadow": "rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(228, 231, 236) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    },
+    {
+      "name": "palette",
+      "theme": "dark",
+      "material": "glass",
+      "styles": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgba(50, 53, 57, 0.93)",
+        "blur": "blur(14px)",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    },
+    {
+      "name": "reduced-transparency",
+      "supported": true,
+      "palette": {
+        "color": "rgb(235, 237, 239)",
+        "background": "rgb(50, 53, 57)",
+        "blur": "none",
+        "border": "rgb(81, 86, 92)",
+        "shadow": "rgba(255, 255, 255, 0.07) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.28) 0px 5px 16px 0px, rgba(0, 0, 0, 0.4) 0px 22px 60px 0px",
+        "outline": "rgb(235, 237, 239) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    },
+    {
+      "name": "forced-colors",
+      "palette": {
+        "color": "rgb(0, 0, 0)",
+        "background": "rgb(255, 255, 255)",
+        "blur": "none",
+        "border": "rgb(0, 0, 0)",
+        "shadow": "none",
+        "outline": "rgb(0, 0, 0) none 3px",
+        "width": 620,
+        "height": 189.25,
+        "top": 52,
+        "left": 410
+      }
+    }
+  ],
+  "errors": [
+    "Cannot read properties of null (reading 'root')"
+  ]
+}

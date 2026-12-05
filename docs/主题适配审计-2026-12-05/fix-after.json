@@ -1,0 +1,1816 @@
+{
+  "results": [
+    {
+      "name": "light-classic-compact density",
+      "passed": true
+    },
+    {
+      "name": "light-classic-standard density",
+      "passed": true
+    },
+    {
+      "name": "light-classic-comfortable density",
+      "passed": true
+    },
+    {
+      "name": "light-classic extension focused",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(37, 85, 72)",
+          "background": [
+            226,
+            238,
+            234,
+            1
+          ],
+          "ratio": 7.141685863014033,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(41, 49, 58)",
+          "background": [
+            255,
+            255,
+            255,
+            1
+          ],
+          "ratio": 13.168570402520123,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic status focused",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic extension inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(41, 49, 58)",
+          "background": [
+            233,
+            236,
+            235,
+            1
+          ],
+          "ratio": 11.075733648909278,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(41, 49, 58)",
+          "background": [
+            255,
+            255,
+            255,
+            1
+          ],
+          "ratio": 13.168570402520123,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic status inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic SVN status",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.538943 0.286911 0.0831067)",
+          "background": [
+            254,
+            233,
+            218,
+            1
+          ],
+          "ratio": 5.906526859521411,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic metadata PK",
+      "passed": true,
+      "details": [
+        {
+          "text": "PK",
+          "color": "rgb(33, 104, 95)",
+          "background": [
+            219.94901960784313,
+            232.97254901960784,
+            232.0078431372549,
+            1
+          ],
+          "ratio": 5.252064913535314,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-classic InfoPopover floating",
+      "passed": true,
+      "details": {
+        "actual": "rgb(255, 255, 255)",
+        "expected": "rgb(255, 255, 255)"
+      }
+    },
+    {
+      "name": "light-classic Modal scrim",
+      "passed": true,
+      "details": {
+        "actual": "rgba(25, 32, 45, 0.14)",
+        "expected": "rgba(25, 32, 45, 0.14)"
+      }
+    },
+    {
+      "name": "light-classic search unchanged disabled",
+      "passed": true
+    },
+    {
+      "name": "light-classic search primary",
+      "passed": true,
+      "details": {
+        "actual": "rgb(36, 118, 110)",
+        "expected": "rgb(36, 118, 110)"
+      }
+    },
+    {
+      "name": "light-classic narrow shell",
+      "passed": true
+    },
+    {
+      "name": "light-glass-compact density",
+      "passed": true
+    },
+    {
+      "name": "light-glass-standard density",
+      "passed": true
+    },
+    {
+      "name": "light-glass-comfortable density",
+      "passed": true
+    },
+    {
+      "name": "light-glass extension focused",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(37, 85, 72)",
+          "background": [
+            226,
+            238,
+            234,
+            1
+          ],
+          "ratio": 7.141685863014033,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(42, 45, 50)",
+          "background": [
+            253,
+            253,
+            252,
+            1
+          ],
+          "ratio": 13.575125651503715,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass status focused",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass extension inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(42, 45, 50)",
+          "background": [
+            233,
+            236,
+            235,
+            1
+          ],
+          "ratio": 11.621159500509432,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(42, 45, 50)",
+          "background": [
+            253,
+            253,
+            252,
+            1
+          ],
+          "ratio": 13.575125651503715,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass status inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass SVN status",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.5397 0.282525 0.0753)",
+          "background": [
+            252,
+            231,
+            215,
+            1
+          ],
+          "ratio": 5.817265650380137,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass metadata PK",
+      "passed": true,
+      "details": [
+        {
+          "text": "PK",
+          "color": "rgb(22, 70, 54)",
+          "background": [
+            218.2705882352941,
+            228.39999999999998,
+            224.5058823529412,
+            1
+          ],
+          "ratio": 8.257280031555837,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "light-glass InfoPopover floating",
+      "passed": true,
+      "details": {
+        "actual": "rgba(248, 248, 246, 0.93)",
+        "expected": "rgba(248, 248, 246, 0.93)"
+      }
+    },
+    {
+      "name": "light-glass Modal scrim",
+      "passed": true,
+      "details": {
+        "actual": "rgba(36, 54, 66, 0.12)",
+        "expected": "rgba(36, 54, 66, 0.12)"
+      }
+    },
+    {
+      "name": "light-glass search unchanged disabled",
+      "passed": true
+    },
+    {
+      "name": "light-glass search primary",
+      "passed": true,
+      "details": {
+        "actual": "color(srgb 0.910528 0.948512 0.935104)",
+        "expected": "color(srgb 0.910528 0.948512 0.935104)"
+      }
+    },
+    {
+      "name": "light-glass search hover",
+      "passed": true,
+      "details": {
+        "actual": "color(srgb 0.754552 0.849448 0.821387)",
+        "expected": "color(srgb 0.754552 0.849448 0.821387)"
+      }
+    },
+    {
+      "name": "light-glass narrow shell",
+      "passed": true
+    },
+    {
+      "name": "dark-classic-compact density",
+      "passed": true
+    },
+    {
+      "name": "dark-classic-standard density",
+      "passed": true
+    },
+    {
+      "name": "dark-classic-comfortable density",
+      "passed": true
+    },
+    {
+      "name": "dark-classic extension focused",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(195, 223, 213)",
+          "background": [
+            46,
+            71,
+            63,
+            1
+          ],
+          "ratio": 7.101295265144624,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(228, 231, 236)",
+          "background": [
+            27,
+            36,
+            47,
+            1
+          ],
+          "ratio": 12.642079800305602,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic status focused",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic extension inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(228, 231, 236)",
+          "background": [
+            58,
+            65,
+            62,
+            1
+          ],
+          "ratio": 8.446598439770158,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(228, 231, 236)",
+          "background": [
+            27,
+            36,
+            47,
+            1
+          ],
+          "ratio": 12.642079800305602,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic status inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic SVN status",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.96385 0.71392 0.51115)",
+          "background": [
+            63,
+            54,
+            49,
+            1
+          ],
+          "ratio": 6.690755028801952,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic metadata PK",
+      "passed": true,
+      "details": [
+        {
+          "text": "PK",
+          "color": "rgb(152, 205, 194)",
+          "background": [
+            41.63137254901961,
+            62.207843137254905,
+            69.50980392156863,
+            1
+          ],
+          "ratio": 6.309156928668759,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-classic InfoPopover floating",
+      "passed": true,
+      "details": {
+        "actual": "rgb(39, 49, 60)",
+        "expected": "rgb(39, 49, 60)"
+      }
+    },
+    {
+      "name": "dark-classic Modal scrim",
+      "passed": true,
+      "details": {
+        "actual": "rgba(0, 0, 0, 0.22)",
+        "expected": "rgba(0, 0, 0, 0.22)"
+      }
+    },
+    {
+      "name": "dark-classic search unchanged disabled",
+      "passed": true
+    },
+    {
+      "name": "dark-classic search primary",
+      "passed": true,
+      "details": {
+        "actual": "rgb(44, 125, 108)",
+        "expected": "rgb(44, 125, 108)"
+      }
+    },
+    {
+      "name": "dark-classic narrow shell",
+      "passed": true
+    },
+    {
+      "name": "dark-glass-compact density",
+      "passed": true
+    },
+    {
+      "name": "dark-glass-standard density",
+      "passed": true
+    },
+    {
+      "name": "dark-glass-comfortable density",
+      "passed": true
+    },
+    {
+      "name": "dark-glass extension focused",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(195, 223, 213)",
+          "background": [
+            46,
+            71,
+            63,
+            1
+          ],
+          "ratio": 7.101295265144624,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(235, 237, 239)",
+          "background": [
+            31,
+            33,
+            38,
+            1
+          ],
+          "ratio": 13.723437140519305,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass status focused",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass extension inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": ".java",
+          "color": "rgb(235, 237, 239)",
+          "background": [
+            58,
+            65,
+            62,
+            1
+          ],
+          "ratio": 8.921332201293037,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": ".java",
+          "color": "rgb(235, 237, 239)",
+          "background": [
+            31,
+            33,
+            38,
+            1
+          ],
+          "ratio": 13.723437140519305,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass status inactive",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass SVN status",
+      "passed": true,
+      "details": [
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        },
+        {
+          "text": "修改",
+          "color": "color(srgb 0.97115 0.718877 0.51385)",
+          "background": [
+            66,
+            51,
+            41,
+            1
+          ],
+          "ratio": 6.960871695447773,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass metadata PK",
+      "passed": true,
+      "details": [
+        {
+          "text": "PK",
+          "color": "rgb(215, 244, 231)",
+          "background": [
+            49.0078431372549,
+            62.74509803921569,
+            62.92156862745098,
+            1
+          ],
+          "ratio": 9.427327975513265,
+          "uncertain": false,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "dark-glass InfoPopover floating",
+      "passed": true,
+      "details": {
+        "actual": "rgba(50, 53, 57, 0.93)",
+        "expected": "rgba(50, 53, 57, 0.93)"
+      }
+    },
+    {
+      "name": "dark-glass Modal scrim",
+      "passed": true,
+      "details": {
+        "actual": "rgba(12, 16, 23, 0.25)",
+        "expected": "rgba(12, 16, 23, 0.25)"
+      }
+    },
+    {
+      "name": "dark-glass search unchanged disabled",
+      "passed": true
+    },
+    {
+      "name": "dark-glass search primary",
+      "passed": true,
+      "details": {
+        "actual": "color(srgb 0.167576 0.242936 0.222352)",
+        "expected": "color(srgb 0.167576 0.242936 0.222352)"
+      }
+    },
+    {
+      "name": "dark-glass search hover",
+      "passed": true,
+      "details": {
+        "actual": "color(srgb 0.249992 0.368408 0.327629)",
+        "expected": "color(srgb 0.249992 0.368408 0.327629)"
+      }
+    },
+    {
+      "name": "dark-glass narrow shell",
+      "passed": true
+    },
+    {
+      "name": "light-classic preview classic isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(246, 249, 248)",
+          "chrome": "rgb(230, 239, 238)",
+          "foreground": "rgb(41, 49, 58)",
+          "card": "rgb(255, 255, 255)",
+          "card-foreground": "rgb(41, 49, 58)",
+          "popover": "rgb(255, 255, 255)",
+          "popover-foreground": "rgb(41, 49, 58)",
+          "primary": "rgb(36, 118, 110)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(238, 241, 242)",
+          "secondary-foreground": "rgb(41, 49, 58)",
+          "muted": "rgb(239, 244, 243)",
+          "muted-foreground": "rgb(83, 101, 110)",
+          "accent": "rgb(232, 242, 239)",
+          "accent-foreground": "rgb(33, 104, 95)",
+          "border": "rgb(214, 225, 224)",
+          "input": "rgb(191, 207, 206)",
+          "ring": "rgb(36, 118, 110)"
+        },
+        "expected": {
+          "background": "rgb(246, 249, 248)",
+          "chrome": "rgb(230, 239, 238)",
+          "foreground": "rgb(41, 49, 58)",
+          "card": "rgb(255, 255, 255)",
+          "card-foreground": "rgb(41, 49, 58)",
+          "popover": "rgb(255, 255, 255)",
+          "popover-foreground": "rgb(41, 49, 58)",
+          "primary": "rgb(36, 118, 110)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(238, 241, 242)",
+          "secondary-foreground": "rgb(41, 49, 58)",
+          "muted": "rgb(239, 244, 243)",
+          "muted-foreground": "rgb(83, 101, 110)",
+          "accent": "rgb(232, 242, 239)",
+          "accent-foreground": "rgb(33, 104, 95)",
+          "border": "rgb(214, 225, 224)",
+          "input": "rgb(191, 207, 206)",
+          "ring": "rgb(36, 118, 110)"
+        }
+      }
+    },
+    {
+      "name": "light-classic preview classic navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgb(36, 118, 110)",
+        "expected": "rgb(36, 118, 110)"
+      }
+    },
+    {
+      "name": "light-classic preview glass isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(246, 245, 244)",
+          "chrome": "rgb(246, 245, 244)",
+          "foreground": "rgb(42, 45, 50)",
+          "card": "rgb(253, 253, 252)",
+          "card-foreground": "rgb(42, 45, 50)",
+          "popover": "rgb(248, 248, 246)",
+          "popover-foreground": "rgb(42, 45, 50)",
+          "primary": "rgb(36, 102, 83)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(236, 235, 233)",
+          "secondary-foreground": "rgb(42, 45, 50)",
+          "muted": "rgb(243, 242, 241)",
+          "muted-foreground": "rgb(81, 85, 93)",
+          "accent": "rgb(243, 242, 241)",
+          "accent-foreground": "rgb(22, 70, 54)",
+          "border": "rgb(217, 215, 211)",
+          "input": "rgb(200, 197, 192)",
+          "ring": "rgb(41, 117, 97)"
+        },
+        "expected": {
+          "background": "rgb(246, 245, 244)",
+          "chrome": "rgb(246, 245, 244)",
+          "foreground": "rgb(42, 45, 50)",
+          "card": "rgb(253, 253, 252)",
+          "card-foreground": "rgb(42, 45, 50)",
+          "popover": "rgb(248, 248, 246)",
+          "popover-foreground": "rgb(42, 45, 50)",
+          "primary": "rgb(36, 102, 83)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(236, 235, 233)",
+          "secondary-foreground": "rgb(42, 45, 50)",
+          "muted": "rgb(243, 242, 241)",
+          "muted-foreground": "rgb(81, 85, 93)",
+          "accent": "rgb(243, 242, 241)",
+          "accent-foreground": "rgb(22, 70, 54)",
+          "border": "rgb(217, 215, 211)",
+          "input": "rgb(200, 197, 192)",
+          "ring": "rgb(41, 117, 97)"
+        }
+      }
+    },
+    {
+      "name": "light-classic preview glass navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgba(214, 230, 225, 0.64)",
+        "expected": "rgba(214, 230, 225, 0.64)"
+      }
+    },
+    {
+      "name": "light-glass preview glass isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(246, 245, 244)",
+          "chrome": "rgb(246, 245, 244)",
+          "foreground": "rgb(42, 45, 50)",
+          "card": "rgb(253, 253, 252)",
+          "card-foreground": "rgb(42, 45, 50)",
+          "popover": "rgb(248, 248, 246)",
+          "popover-foreground": "rgb(42, 45, 50)",
+          "primary": "rgb(36, 102, 83)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(236, 235, 233)",
+          "secondary-foreground": "rgb(42, 45, 50)",
+          "muted": "rgb(243, 242, 241)",
+          "muted-foreground": "rgb(81, 85, 93)",
+          "accent": "rgb(243, 242, 241)",
+          "accent-foreground": "rgb(22, 70, 54)",
+          "border": "rgb(217, 215, 211)",
+          "input": "rgb(200, 197, 192)",
+          "ring": "rgb(41, 117, 97)"
+        },
+        "expected": {
+          "background": "rgb(246, 245, 244)",
+          "chrome": "rgb(246, 245, 244)",
+          "foreground": "rgb(42, 45, 50)",
+          "card": "rgb(253, 253, 252)",
+          "card-foreground": "rgb(42, 45, 50)",
+          "popover": "rgb(248, 248, 246)",
+          "popover-foreground": "rgb(42, 45, 50)",
+          "primary": "rgb(36, 102, 83)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(236, 235, 233)",
+          "secondary-foreground": "rgb(42, 45, 50)",
+          "muted": "rgb(243, 242, 241)",
+          "muted-foreground": "rgb(81, 85, 93)",
+          "accent": "rgb(243, 242, 241)",
+          "accent-foreground": "rgb(22, 70, 54)",
+          "border": "rgb(217, 215, 211)",
+          "input": "rgb(200, 197, 192)",
+          "ring": "rgb(41, 117, 97)"
+        }
+      }
+    },
+    {
+      "name": "light-glass preview glass navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgba(214, 230, 225, 0.64)",
+        "expected": "rgba(214, 230, 225, 0.64)"
+      }
+    },
+    {
+      "name": "light-glass preview classic isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(246, 249, 248)",
+          "chrome": "rgb(230, 239, 238)",
+          "foreground": "rgb(41, 49, 58)",
+          "card": "rgb(255, 255, 255)",
+          "card-foreground": "rgb(41, 49, 58)",
+          "popover": "rgb(255, 255, 255)",
+          "popover-foreground": "rgb(41, 49, 58)",
+          "primary": "rgb(36, 118, 110)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(238, 241, 242)",
+          "secondary-foreground": "rgb(41, 49, 58)",
+          "muted": "rgb(239, 244, 243)",
+          "muted-foreground": "rgb(83, 101, 110)",
+          "accent": "rgb(232, 242, 239)",
+          "accent-foreground": "rgb(33, 104, 95)",
+          "border": "rgb(214, 225, 224)",
+          "input": "rgb(191, 207, 206)",
+          "ring": "rgb(36, 118, 110)"
+        },
+        "expected": {
+          "background": "rgb(246, 249, 248)",
+          "chrome": "rgb(230, 239, 238)",
+          "foreground": "rgb(41, 49, 58)",
+          "card": "rgb(255, 255, 255)",
+          "card-foreground": "rgb(41, 49, 58)",
+          "popover": "rgb(255, 255, 255)",
+          "popover-foreground": "rgb(41, 49, 58)",
+          "primary": "rgb(36, 118, 110)",
+          "primary-foreground": "rgb(255, 255, 255)",
+          "secondary": "rgb(238, 241, 242)",
+          "secondary-foreground": "rgb(41, 49, 58)",
+          "muted": "rgb(239, 244, 243)",
+          "muted-foreground": "rgb(83, 101, 110)",
+          "accent": "rgb(232, 242, 239)",
+          "accent-foreground": "rgb(33, 104, 95)",
+          "border": "rgb(214, 225, 224)",
+          "input": "rgb(191, 207, 206)",
+          "ring": "rgb(36, 118, 110)"
+        }
+      }
+    },
+    {
+      "name": "light-glass preview classic navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgb(36, 118, 110)",
+        "expected": "rgb(36, 118, 110)"
+      }
+    },
+    {
+      "name": "dark-classic preview classic isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(18, 26, 36)",
+          "chrome": "rgb(22, 30, 41)",
+          "foreground": "rgb(228, 231, 236)",
+          "card": "rgb(27, 36, 47)",
+          "card-foreground": "rgb(228, 231, 236)",
+          "popover": "rgb(39, 49, 60)",
+          "popover-foreground": "rgb(228, 231, 236)",
+          "primary": "rgb(119, 197, 184)",
+          "primary-foreground": "rgb(21, 29, 40)",
+          "secondary": "rgb(34, 43, 55)",
+          "secondary-foreground": "rgb(228, 231, 236)",
+          "muted": "rgb(33, 42, 54)",
+          "muted-foreground": "rgb(169, 177, 188)",
+          "accent": "rgb(39, 61, 58)",
+          "accent-foreground": "rgb(152, 205, 194)",
+          "border": "rgb(50, 57, 67)",
+          "input": "rgb(61, 70, 81)",
+          "ring": "rgb(119, 197, 184)"
+        },
+        "expected": {
+          "background": "rgb(18, 26, 36)",
+          "chrome": "rgb(22, 30, 41)",
+          "foreground": "rgb(228, 231, 236)",
+          "card": "rgb(27, 36, 47)",
+          "card-foreground": "rgb(228, 231, 236)",
+          "popover": "rgb(39, 49, 60)",
+          "popover-foreground": "rgb(228, 231, 236)",
+          "primary": "rgb(119, 197, 184)",
+          "primary-foreground": "rgb(21, 29, 40)",
+          "secondary": "rgb(34, 43, 55)",
+          "secondary-foreground": "rgb(228, 231, 236)",
+          "muted": "rgb(33, 42, 54)",
+          "muted-foreground": "rgb(169, 177, 188)",
+          "accent": "rgb(39, 61, 58)",
+          "accent-foreground": "rgb(152, 205, 194)",
+          "border": "rgb(50, 57, 67)",
+          "input": "rgb(61, 70, 81)",
+          "ring": "rgb(119, 197, 184)"
+        }
+      }
+    },
+    {
+      "name": "dark-classic preview classic navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgb(119, 197, 184)",
+        "expected": "rgb(119, 197, 184)"
+      }
+    },
+    {
+      "name": "dark-classic preview glass isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(32, 35, 39)",
+          "chrome": "rgb(48, 50, 54)",
+          "foreground": "rgb(235, 237, 239)",
+          "card": "rgb(31, 33, 38)",
+          "card-foreground": "rgb(235, 237, 239)",
+          "popover": "rgb(50, 53, 57)",
+          "popover-foreground": "rgb(235, 237, 239)",
+          "primary": "rgb(140, 217, 190)",
+          "primary-foreground": "rgb(16, 40, 31)",
+          "secondary": "rgb(60, 63, 68)",
+          "secondary-foreground": "rgb(235, 237, 239)",
+          "muted": "rgb(47, 50, 55)",
+          "muted-foreground": "rgb(194, 197, 203)",
+          "accent": "rgb(47, 50, 55)",
+          "accent-foreground": "rgb(215, 244, 231)",
+          "border": "rgb(81, 86, 92)",
+          "input": "rgb(96, 101, 108)",
+          "ring": "rgb(143, 199, 178)"
+        },
+        "expected": {
+          "background": "rgb(32, 35, 39)",
+          "chrome": "rgb(48, 50, 54)",
+          "foreground": "rgb(235, 237, 239)",
+          "card": "rgb(31, 33, 38)",
+          "card-foreground": "rgb(235, 237, 239)",
+          "popover": "rgb(50, 53, 57)",
+          "popover-foreground": "rgb(235, 237, 239)",
+          "primary": "rgb(140, 217, 190)",
+          "primary-foreground": "rgb(16, 40, 31)",
+          "secondary": "rgb(60, 63, 68)",
+          "secondary-foreground": "rgb(235, 237, 239)",
+          "muted": "rgb(47, 50, 55)",
+          "muted-foreground": "rgb(194, 197, 203)",
+          "accent": "rgb(47, 50, 55)",
+          "accent-foreground": "rgb(215, 244, 231)",
+          "border": "rgb(81, 86, 92)",
+          "input": "rgb(96, 101, 108)",
+          "ring": "rgb(143, 199, 178)"
+        }
+      }
+    },
+    {
+      "name": "dark-classic preview glass navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgba(67, 101, 90, 0.64)",
+        "expected": "rgba(67, 101, 90, 0.64)"
+      }
+    },
+    {
+      "name": "dark-glass preview glass isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(32, 35, 39)",
+          "chrome": "rgb(48, 50, 54)",
+          "foreground": "rgb(235, 237, 239)",
+          "card": "rgb(31, 33, 38)",
+          "card-foreground": "rgb(235, 237, 239)",
+          "popover": "rgb(50, 53, 57)",
+          "popover-foreground": "rgb(235, 237, 239)",
+          "primary": "rgb(140, 217, 190)",
+          "primary-foreground": "rgb(16, 40, 31)",
+          "secondary": "rgb(60, 63, 68)",
+          "secondary-foreground": "rgb(235, 237, 239)",
+          "muted": "rgb(47, 50, 55)",
+          "muted-foreground": "rgb(194, 197, 203)",
+          "accent": "rgb(47, 50, 55)",
+          "accent-foreground": "rgb(215, 244, 231)",
+          "border": "rgb(81, 86, 92)",
+          "input": "rgb(96, 101, 108)",
+          "ring": "rgb(143, 199, 178)"
+        },
+        "expected": {
+          "background": "rgb(32, 35, 39)",
+          "chrome": "rgb(48, 50, 54)",
+          "foreground": "rgb(235, 237, 239)",
+          "card": "rgb(31, 33, 38)",
+          "card-foreground": "rgb(235, 237, 239)",
+          "popover": "rgb(50, 53, 57)",
+          "popover-foreground": "rgb(235, 237, 239)",
+          "primary": "rgb(140, 217, 190)",
+          "primary-foreground": "rgb(16, 40, 31)",
+          "secondary": "rgb(60, 63, 68)",
+          "secondary-foreground": "rgb(235, 237, 239)",
+          "muted": "rgb(47, 50, 55)",
+          "muted-foreground": "rgb(194, 197, 203)",
+          "accent": "rgb(47, 50, 55)",
+          "accent-foreground": "rgb(215, 244, 231)",
+          "border": "rgb(81, 86, 92)",
+          "input": "rgb(96, 101, 108)",
+          "ring": "rgb(143, 199, 178)"
+        }
+      }
+    },
+    {
+      "name": "dark-glass preview glass navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgba(67, 101, 90, 0.64)",
+        "expected": "rgba(67, 101, 90, 0.64)"
+      }
+    },
+    {
+      "name": "dark-glass preview classic isolated",
+      "passed": true,
+      "details": {
+        "actual": {
+          "background": "rgb(18, 26, 36)",
+          "chrome": "rgb(22, 30, 41)",
+          "foreground": "rgb(228, 231, 236)",
+          "card": "rgb(27, 36, 47)",
+          "card-foreground": "rgb(228, 231, 236)",
+          "popover": "rgb(39, 49, 60)",
+          "popover-foreground": "rgb(228, 231, 236)",
+          "primary": "rgb(119, 197, 184)",
+          "primary-foreground": "rgb(21, 29, 40)",
+          "secondary": "rgb(34, 43, 55)",
+          "secondary-foreground": "rgb(228, 231, 236)",
+          "muted": "rgb(33, 42, 54)",
+          "muted-foreground": "rgb(169, 177, 188)",
+          "accent": "rgb(39, 61, 58)",
+          "accent-foreground": "rgb(152, 205, 194)",
+          "border": "rgb(50, 57, 67)",
+          "input": "rgb(61, 70, 81)",
+          "ring": "rgb(119, 197, 184)"
+        },
+        "expected": {
+          "background": "rgb(18, 26, 36)",
+          "chrome": "rgb(22, 30, 41)",
+          "foreground": "rgb(228, 231, 236)",
+          "card": "rgb(27, 36, 47)",
+          "card-foreground": "rgb(228, 231, 236)",
+          "popover": "rgb(39, 49, 60)",
+          "popover-foreground": "rgb(228, 231, 236)",
+          "primary": "rgb(119, 197, 184)",
+          "primary-foreground": "rgb(21, 29, 40)",
+          "secondary": "rgb(34, 43, 55)",
+          "secondary-foreground": "rgb(228, 231, 236)",
+          "muted": "rgb(33, 42, 54)",
+          "muted-foreground": "rgb(169, 177, 188)",
+          "accent": "rgb(39, 61, 58)",
+          "accent-foreground": "rgb(152, 205, 194)",
+          "border": "rgb(50, 57, 67)",
+          "input": "rgb(61, 70, 81)",
+          "ring": "rgb(119, 197, 184)"
+        }
+      }
+    },
+    {
+      "name": "dark-glass preview classic navigation",
+      "passed": true,
+      "details": {
+        "actual": "rgb(119, 197, 184)",
+        "expected": "rgb(119, 197, 184)"
+      }
+    },
+    {
+      "name": "reduced transparency",
+      "passed": true
+    },
+    {
+      "name": "forced colors",
+      "passed": true
+    },
+    {
+      "name": "no page errors",
+      "passed": true,
+      "details": []
+    }
+  ],
+  "errors": [],
+  "previews": [
+    {
+      "theme": "light",
+      "material": "classic",
+      "actual": {
+        "background": "rgb(246, 249, 248)",
+        "chrome": "rgb(230, 239, 238)",
+        "foreground": "rgb(41, 49, 58)",
+        "card": "rgb(255, 255, 255)",
+        "card-foreground": "rgb(41, 49, 58)",
+        "popover": "rgb(255, 255, 255)",
+        "popover-foreground": "rgb(41, 49, 58)",
+        "primary": "rgb(36, 118, 110)",
+        "primary-foreground": "rgb(255, 255, 255)",
+        "secondary": "rgb(238, 241, 242)",
+        "secondary-foreground": "rgb(41, 49, 58)",
+        "muted": "rgb(239, 244, 243)",
+        "muted-foreground": "rgb(83, 101, 110)",
+        "accent": "rgb(232, 242, 239)",
+        "accent-foreground": "rgb(33, 104, 95)",
+        "border": "rgb(214, 225, 224)",
+        "input": "rgb(191, 207, 206)",
+        "ring": "rgb(36, 118, 110)"
+      },
+      "previews": [
+        {
+          "material": "classic",
+          "palette": {
+            "background": "rgb(246, 249, 248)",
+            "chrome": "rgb(230, 239, 238)",
+            "foreground": "rgb(41, 49, 58)",
+            "card": "rgb(255, 255, 255)",
+            "card-foreground": "rgb(41, 49, 58)",
+            "popover": "rgb(255, 255, 255)",
+            "popover-foreground": "rgb(41, 49, 58)",
+            "primary": "rgb(36, 118, 110)",
+            "primary-foreground": "rgb(255, 255, 255)",
+            "secondary": "rgb(238, 241, 242)",
+            "secondary-foreground": "rgb(41, 49, 58)",
+            "muted": "rgb(239, 244, 243)",
+            "muted-foreground": "rgb(83, 101, 110)",
+            "accent": "rgb(232, 242, 239)",
+            "accent-foreground": "rgb(33, 104, 95)",
+            "border": "rgb(214, 225, 224)",
+            "input": "rgb(191, 207, 206)",
+            "ring": "rgb(36, 118, 110)"
+          },
+          "selected": "rgb(36, 118, 110)"
+        },
+        {
+          "material": "glass",
+          "palette": {
+            "background": "rgb(246, 245, 244)",
+            "chrome": "rgb(246, 245, 244)",
+            "foreground": "rgb(42, 45, 50)",
+            "card": "rgb(253, 253, 252)",
+            "card-foreground": "rgb(42, 45, 50)",
+            "popover": "rgb(248, 248, 246)",
+            "popover-foreground": "rgb(42, 45, 50)",
+            "primary": "rgb(36, 102, 83)",
+            "primary-foreground": "rgb(255, 255, 255)",
+            "secondary": "rgb(236, 235, 233)",
+            "secondary-foreground": "rgb(42, 45, 50)",
+            "muted": "rgb(243, 242, 241)",
+            "muted-foreground": "rgb(81, 85, 93)",
+            "accent": "rgb(243, 242, 241)",
+            "accent-foreground": "rgb(22, 70, 54)",
+            "border": "rgb(217, 215, 211)",
+            "input": "rgb(200, 197, 192)",
+            "ring": "rgb(41, 117, 97)"
+          },
+          "selected": "rgba(214, 230, 225, 0.64)"
+        }
+      ],
+      "rail": "rgb(36, 118, 110)"
+    },
+    {
+      "theme": "light",
+      "material": "glass",
+      "actual": {
+        "background": "rgb(246, 245, 244)",
+        "chrome": "rgb(246, 245, 244)",
+        "foreground": "rgb(42, 45, 50)",
+        "card": "rgb(253, 253, 252)",
+        "card-foreground": "rgb(42, 45, 50)",
+        "popover": "rgb(248, 248, 246)",
+        "popover-foreground": "rgb(42, 45, 50)",
+        "primary": "rgb(36, 102, 83)",
+        "primary-foreground": "rgb(255, 255, 255)",
+        "secondary": "rgb(236, 235, 233)",
+        "secondary-foreground": "rgb(42, 45, 50)",
+        "muted": "rgb(243, 242, 241)",
+        "muted-foreground": "rgb(81, 85, 93)",
+        "accent": "rgb(243, 242, 241)",
+        "accent-foreground": "rgb(22, 70, 54)",
+        "border": "rgb(217, 215, 211)",
+        "input": "rgb(200, 197, 192)",
+        "ring": "rgb(41, 117, 97)"
+      },
+      "previews": [
+        {
+          "material": "glass",
+          "palette": {
+            "background": "rgb(246, 245, 244)",
+            "chrome": "rgb(246, 245, 244)",
+            "foreground": "rgb(42, 45, 50)",
+            "card": "rgb(253, 253, 252)",
+            "card-foreground": "rgb(42, 45, 50)",
+            "popover": "rgb(248, 248, 246)",
+            "popover-foreground": "rgb(42, 45, 50)",
+            "primary": "rgb(36, 102, 83)",
+            "primary-foreground": "rgb(255, 255, 255)",
+            "secondary": "rgb(236, 235, 233)",
+            "secondary-foreground": "rgb(42, 45, 50)",
+            "muted": "rgb(243, 242, 241)",
+            "muted-foreground": "rgb(81, 85, 93)",
+            "accent": "rgb(243, 242, 241)",
+            "accent-foreground": "rgb(22, 70, 54)",
+            "border": "rgb(217, 215, 211)",
+            "input": "rgb(200, 197, 192)",
+            "ring": "rgb(41, 117, 97)"
+          },
+          "selected": "rgba(214, 230, 225, 0.64)"
+        },
+        {
+          "material": "classic",
+          "palette": {
+            "background": "rgb(246, 249, 248)",
+            "chrome": "rgb(230, 239, 238)",
+            "foreground": "rgb(41, 49, 58)",
+            "card": "rgb(255, 255, 255)",
+            "card-foreground": "rgb(41, 49, 58)",
+            "popover": "rgb(255, 255, 255)",
+            "popover-foreground": "rgb(41, 49, 58)",
+            "primary": "rgb(36, 118, 110)",
+            "primary-foreground": "rgb(255, 255, 255)",
+            "secondary": "rgb(238, 241, 242)",
+            "secondary-foreground": "rgb(41, 49, 58)",
+            "muted": "rgb(239, 244, 243)",
+            "muted-foreground": "rgb(83, 101, 110)",
+            "accent": "rgb(232, 242, 239)",
+            "accent-foreground": "rgb(33, 104, 95)",
+            "border": "rgb(214, 225, 224)",
+            "input": "rgb(191, 207, 206)",
+            "ring": "rgb(36, 118, 110)"
+          },
+          "selected": "rgb(36, 118, 110)"
+        }
+      ],
+      "rail": "rgba(214, 230, 225, 0.64)"
+    },
+    {
+      "theme": "dark",
+      "material": "classic",
+      "actual": {
+        "background": "rgb(18, 26, 36)",
+        "chrome": "rgb(22, 30, 41)",
+        "foreground": "rgb(228, 231, 236)",
+        "card": "rgb(27, 36, 47)",
+        "card-foreground": "rgb(228, 231, 236)",
+        "popover": "rgb(39, 49, 60)",
+        "popover-foreground": "rgb(228, 231, 236)",
+        "primary": "rgb(119, 197, 184)",
+        "primary-foreground": "rgb(21, 29, 40)",
+        "secondary": "rgb(34, 43, 55)",
+        "secondary-foreground": "rgb(228, 231, 236)",
+        "muted": "rgb(33, 42, 54)",
+        "muted-foreground": "rgb(169, 177, 188)",
+        "accent": "rgb(39, 61, 58)",
+        "accent-foreground": "rgb(152, 205, 194)",
+        "border": "rgb(50, 57, 67)",
+        "input": "rgb(61, 70, 81)",
+        "ring": "rgb(119, 197, 184)"
+      },
+      "previews": [
+        {
+          "material": "classic",
+          "palette": {
+            "background": "rgb(18, 26, 36)",
+            "chrome": "rgb(22, 30, 41)",
+            "foreground": "rgb(228, 231, 236)",
+            "card": "rgb(27, 36, 47)",
+            "card-foreground": "rgb(228, 231, 236)",
+            "popover": "rgb(39, 49, 60)",
+            "popover-foreground": "rgb(228, 231, 236)",
+            "primary": "rgb(119, 197, 184)",
+            "primary-foreground": "rgb(21, 29, 40)",
+            "secondary": "rgb(34, 43, 55)",
+            "secondary-foreground": "rgb(228, 231, 236)",
+            "muted": "rgb(33, 42, 54)",
+            "muted-foreground": "rgb(169, 177, 188)",
+            "accent": "rgb(39, 61, 58)",
+            "accent-foreground": "rgb(152, 205, 194)",
+            "border": "rgb(50, 57, 67)",
+            "input": "rgb(61, 70, 81)",
+            "ring": "rgb(119, 197, 184)"
+          },
+          "selected": "rgb(119, 197, 184)"
+        },
+        {
+          "material": "glass",
+          "palette": {
+            "background": "rgb(32, 35, 39)",
+            "chrome": "rgb(48, 50, 54)",
+            "foreground": "rgb(235, 237, 239)",
+            "card": "rgb(31, 33, 38)",
+            "card-foreground": "rgb(235, 237, 239)",
+            "popover": "rgb(50, 53, 57)",
+            "popover-foreground": "rgb(235, 237, 239)",
+            "primary": "rgb(140, 217, 190)",
+            "primary-foreground": "rgb(16, 40, 31)",
+            "secondary": "rgb(60, 63, 68)",
+            "secondary-foreground": "rgb(235, 237, 239)",
+            "muted": "rgb(47, 50, 55)",
+            "muted-foreground": "rgb(194, 197, 203)",
+            "accent": "rgb(47, 50, 55)",
+            "accent-foreground": "rgb(215, 244, 231)",
+            "border": "rgb(81, 86, 92)",
+            "input": "rgb(96, 101, 108)",
+            "ring": "rgb(143, 199, 178)"
+          },
+          "selected": "rgba(67, 101, 90, 0.64)"
+        }
+      ],
+      "rail": "rgb(119, 197, 184)"
+    },
+    {
+      "theme": "dark",
+      "material": "glass",
+      "actual": {
+        "background": "rgb(32, 35, 39)",
+        "chrome": "rgb(48, 50, 54)",
+        "foreground": "rgb(235, 237, 239)",
+        "card": "rgb(31, 33, 38)",
+        "card-foreground": "rgb(235, 237, 239)",
+        "popover": "rgb(50, 53, 57)",
+        "popover-foreground": "rgb(235, 237, 239)",
+        "primary": "rgb(140, 217, 190)",
+        "primary-foreground": "rgb(16, 40, 31)",
+        "secondary": "rgb(60, 63, 68)",
+        "secondary-foreground": "rgb(235, 237, 239)",
+        "muted": "rgb(47, 50, 55)",
+        "muted-foreground": "rgb(194, 197, 203)",
+        "accent": "rgb(47, 50, 55)",
+        "accent-foreground": "rgb(215, 244, 231)",
+        "border": "rgb(81, 86, 92)",
+        "input": "rgb(96, 101, 108)",
+        "ring": "rgb(143, 199, 178)"
+      },
+      "previews": [
+        {
+          "material": "glass",
+          "palette": {
+            "background": "rgb(32, 35, 39)",
+            "chrome": "rgb(48, 50, 54)",
+            "foreground": "rgb(235, 237, 239)",
+            "card": "rgb(31, 33, 38)",
+            "card-foreground": "rgb(235, 237, 239)",
+            "popover": "rgb(50, 53, 57)",
+            "popover-foreground": "rgb(235, 237, 239)",
+            "primary": "rgb(140, 217, 190)",
+            "primary-foreground": "rgb(16, 40, 31)",
+            "secondary": "rgb(60, 63, 68)",
+            "secondary-foreground": "rgb(235, 237, 239)",
+            "muted": "rgb(47, 50, 55)",
+            "muted-foreground": "rgb(194, 197, 203)",
+            "accent": "rgb(47, 50, 55)",
+            "accent-foreground": "rgb(215, 244, 231)",
+            "border": "rgb(81, 86, 92)",
+            "input": "rgb(96, 101, 108)",
+            "ring": "rgb(143, 199, 178)"
+          },
+          "selected": "rgba(67, 101, 90, 0.64)"
+        },
+        {
+          "material": "classic",
+          "palette": {
+            "background": "rgb(18, 26, 36)",
+            "chrome": "rgb(22, 30, 41)",
+            "foreground": "rgb(228, 231, 236)",
+            "card": "rgb(27, 36, 47)",
+            "card-foreground": "rgb(228, 231, 236)",
+            "popover": "rgb(39, 49, 60)",
+            "popover-foreground": "rgb(228, 231, 236)",
+            "primary": "rgb(119, 197, 184)",
+            "primary-foreground": "rgb(21, 29, 40)",
+            "secondary": "rgb(34, 43, 55)",
+            "secondary-foreground": "rgb(228, 231, 236)",
+            "muted": "rgb(33, 42, 54)",
+            "muted-foreground": "rgb(169, 177, 188)",
+            "accent": "rgb(39, 61, 58)",
+            "accent-foreground": "rgb(152, 205, 194)",
+            "border": "rgb(50, 57, 67)",
+            "input": "rgb(61, 70, 81)",
+            "ring": "rgb(119, 197, 184)"
+          },
+          "selected": "rgb(119, 197, 184)"
+        }
+      ],
+      "rail": "rgba(67, 101, 90, 0.64)"
+    }
+  ]
+}

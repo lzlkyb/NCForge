@@ -1,0 +1,407 @@
+{
+  "results": [
+    {
+      "scene": "files",
+      "theme": "light",
+      "material": "classic",
+      "failures": [
+        {
+          "text": ".java",
+          "cls": "wb-file-ext",
+          "color": "rgb(17, 136, 124)",
+          "bg": [
+            233,
+            236,
+            235,
+            1
+          ],
+          "ratio": 3.65,
+          "font": "12.5px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            236,
+            217,
+            201,
+            1
+          ],
+          "ratio": 3.93,
+          "font": "11px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            246,
+            228,
+            212,
+            1
+          ],
+          "ratio": 4.36,
+          "font": "11px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            246,
+            228,
+            212,
+            1
+          ],
+          "ratio": 4.36,
+          "font": "11px"
+        },
+        {
+          "text": ".java",
+          "cls": "wb-file-ext",
+          "color": "rgb(17, 136, 124)",
+          "bg": [
+            255,
+            255,
+            255,
+            1
+          ],
+          "ratio": 4.34,
+          "font": "12.5px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "files",
+      "theme": "light",
+      "material": "glass",
+      "failures": [
+        {
+          "text": ".java",
+          "cls": "wb-file-ext",
+          "color": "rgb(17, 136, 124)",
+          "bg": [
+            233,
+            236,
+            235,
+            1
+          ],
+          "ratio": 3.65,
+          "font": "12.5px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            236,
+            217,
+            201,
+            1
+          ],
+          "ratio": 3.93,
+          "font": "11px"
+        },
+        {
+          "text": ".java",
+          "cls": "wb-file-ext",
+          "color": "rgb(17, 136, 124)",
+          "bg": [
+            253,
+            253,
+            252,
+            1
+          ],
+          "ratio": 4.27,
+          "font": "12.5px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "files",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(252, 166, 95)",
+          "bg": [
+            89,
+            78,
+            62,
+            1
+          ],
+          "ratio": 4.17,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "files",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(252, 166, 95)",
+          "bg": [
+            89,
+            78,
+            62,
+            1
+          ],
+          "ratio": 4.17,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "svn",
+      "theme": "light",
+      "material": "classic",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            230,
+            218,
+            200,
+            1
+          ],
+          "ratio": 3.92,
+          "font": "11px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            246,
+            228,
+            212,
+            1
+          ],
+          "ratio": 4.36,
+          "font": "11px"
+        },
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            246,
+            228,
+            212,
+            1
+          ],
+          "ratio": 4.36,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "svn",
+      "theme": "light",
+      "material": "glass",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(170, 81, 9)",
+          "bg": [
+            230,
+            218,
+            200,
+            1
+          ],
+          "ratio": 3.92,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "svn",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(252, 166, 95)",
+          "bg": [
+            79,
+            83,
+            63,
+            1
+          ],
+          "ratio": 4.08,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "svn",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [
+        {
+          "text": "修改",
+          "cls": "vc-badge vc-badge-label",
+          "color": "rgb(252, 166, 95)",
+          "bg": [
+            79,
+            83,
+            63,
+            1
+          ],
+          "ratio": 4.08,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    }
+  ],
+  "errors": [],
+  "cases": [
+    {
+      "name": "production-only",
+      "overlayCount": 0
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "files",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 32,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 32,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 36,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 36,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 40,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "svn",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 40,
+      "topbarHeight": 44
+    }
+  ]
+}

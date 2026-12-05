@@ -85,6 +85,17 @@ afterEach(async () => {
 });
 
 describe("SearchEditPanel", () => {
+  it("保存复用主题主按钮入口，未修改时禁用、修改后可保存", async () => {
+    await render([hit()]);
+    const save = [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.startsWith("保存"))!;
+    expect(save.disabled).toBe(true);
+    expect(save.classList.contains("ui-button")).toBe(true);
+    expect(save.dataset.variant).toBe("default");
+    await type("B");
+    expect(save.disabled).toBe(false);
+    expect(save.textContent).toContain("1 行");
+  });
+
   it("读磁盘整行（不是结果里的截断文本），改完按行写回", async () => {
     const { onClose } = await render([hit()]);
 

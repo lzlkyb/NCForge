@@ -131,7 +131,7 @@
      画布 97 → 窗口 92（下沉）→ 卡片 100（上浮）→ 轻压 94.7 → 浮层 100 + 阴影
    浅色有阴影可用，层级靠「白度 + 阴影 + 边框」三者叠加；深色没有阴影，
    只能靠明度严格递增（见 .dark 块），两边的判据因此不同。 */
-:root {
+:root, .settings-appearance-preview[data-material="classic"][data-theme="light"] {
   color-scheme: light;
   --surface-0: 168 23% 97%;     /* 资源面与画布使用浅青白，正文保持纸白。 */
   --surface-1: 169 24% 92%;     /* 窗口框架与导航 */
@@ -402,7 +402,7 @@ html[data-ui-density="compact"] {
 .ui-icon[data-tone="slate"] { color: hsl(var(--icon-slate)); }
 /* @tokens-icon:end */
 
-.dark {
+.dark, .settings-appearance-preview[data-material="classic"][data-theme="dark"] {
   color-scheme: dark;
   --qp-kind-i: #d97706;
   --qp-kind-e: #0d9488;
@@ -453,6 +453,7 @@ html[data-ui-density="compact"] {
   --border-subtle: 215 12% 16.5%;
   --border: 215 15% 23%;
   --input: 215 14% 28%;
+  --ring: var(--primary);
   /* P2-2 / P1-23：深色下强边框与渐变徽章文字（浅色对应见 :root）。
      48% → 30%：48% 对 surface-1 是 4.2:1，比面板边框重近三倍，表单像被框死了。 */
   --border-strong: 215 13% 30%;

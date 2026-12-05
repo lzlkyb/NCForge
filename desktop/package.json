@@ -25,6 +25,7 @@
     "test:perf": "node scripts/perf-baseline.mjs",
     "test:java-runtime": "node scripts/java-runtime-acceptance.mjs",
     "test:material-workbench": "node scripts/material-workbench-acceptance.mjs",
+    "test:theme-adaptation": "node scripts/theme-adaptation-acceptance.mjs",
     "test:page-switch": "node scripts/page-switch-acceptance.mjs",
     "test:scroll-workbench": "node scripts/scroll-workbench-acceptance.mjs",
     "test:smoothness": "node scripts/smoothness-acceptance.mjs",

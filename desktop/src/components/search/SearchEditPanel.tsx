@@ -162,9 +162,10 @@ export function SearchEditPanel({
         <span className="flex-1" />
         <button
           type="button"
+          data-variant="default"
           disabled={saving || changed.length === 0}
           onClick={() => void save()}
-          className="rounded bg-primary px-2 py-0.5 font-semibold text-primary-foreground disabled:opacity-50"
+          className="ui-button rounded bg-primary-solid px-2 py-0.5 font-semibold text-primary-solid-foreground disabled:opacity-50"
         >
           {saving ? "保存中…" : `保存 ${changed.length} 行`}
         </button>

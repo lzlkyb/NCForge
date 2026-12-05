@@ -1,0 +1,420 @@
+{
+  "fileCount": 1277,
+  "cssCount": 78,
+  "undefinedVars": [
+    {
+      "name": "--token",
+      "count": 3,
+      "locations": [
+        {
+          "file": "desktop/src/components/workspace/import-projects.css",
+          "line": 4,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/components/workspace/workspace-projects.css",
+          "line": 3,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/linked.css",
+          "line": 5,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--cmp-head-h",
+      "count": 3,
+      "locations": [
+        {
+          "file": "desktop/src/db-compare-workbench.css",
+          "line": 61,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-compare-workbench.css",
+          "line": 62,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-compare-workbench.css",
+          "line": 66,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--cmp-row-h",
+      "count": 2,
+      "locations": [
+        {
+          "file": "desktop/src/db-compare-workbench.css",
+          "line": 65,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-compare-workbench.css",
+          "line": 66,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--sql-action-body-height",
+      "count": 2,
+      "locations": [
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 152,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 204,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--sql-suggest-line-height",
+      "count": 3,
+      "locations": [
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 266,
+          "fallback": true
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 270,
+          "fallback": true
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 278,
+          "fallback": true
+        }
+      ]
+    },
+    {
+      "name": "--dbx-head-h",
+      "count": 5,
+      "locations": [
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 563,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 567,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 630,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 630,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-grid-inspector.css",
+          "line": 39,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--dbx-row-h",
+      "count": 5,
+      "locations": [
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 565,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 568,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 568,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 571,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/db-console.css",
+          "line": 647,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--x",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/db-script-run.css",
+          "line": 4,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--shadow-sm",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/debug.css",
+          "line": 1117,
+          "fallback": true
+        }
+      ]
+    },
+    {
+      "name": "--icon-x",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/index.css",
+          "line": 368,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--sql-color",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/lib/sql-highlight.css",
+          "line": 15,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--meta-resource-width",
+      "count": 2,
+      "locations": [
+        {
+          "file": "desktop/src/meta-editor.css",
+          "line": 18,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/meta-editor.css",
+          "line": 22,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--meta-inspector-width",
+      "count": 2,
+      "locations": [
+        {
+          "file": "desktop/src/meta-editor.css",
+          "line": 19,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/meta-editor.css",
+          "line": 23,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--font-ui",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/service-console-log.css",
+          "line": 5,
+          "fallback": true
+        }
+      ]
+    },
+    {
+      "name": "--sc-log-font",
+      "count": 3,
+      "locations": [
+        {
+          "file": "desktop/src/service-console-log.css",
+          "line": 24,
+          "fallback": true
+        },
+        {
+          "file": "desktop/src/service-console-log.css",
+          "line": 30,
+          "fallback": true
+        },
+        {
+          "file": "desktop/src/service-console-log.css",
+          "line": 33,
+          "fallback": true
+        }
+      ]
+    },
+    {
+      "name": "--wb-tree-row-count",
+      "count": 2,
+      "locations": [
+        {
+          "file": "desktop/src/workbench-material.css",
+          "line": 219,
+          "fallback": false
+        },
+        {
+          "file": "desktop/src/workbench-material.css",
+          "line": 220,
+          "fallback": false
+        }
+      ]
+    },
+    {
+      "name": "--wb-tree-pad",
+      "count": 1,
+      "locations": [
+        {
+          "file": "desktop/src/workspace.css",
+          "line": 128,
+          "fallback": true
+        }
+      ]
+    }
+  ],
+  "suspicious": [
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 7,
+      "text": "--glass-badge-ink: #465974;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 8,
+      "text": "--glass-badge-ink-strong: #323b70;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 9,
+      "text": "--glass-badge-ok-ink: #21695f;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 10,
+      "text": "--glass-badge-danger-ink: #a13342;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 11,
+      "text": "--glass-selection-ink: #c1c4ff;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 14,
+      "text": "--glass-badge-ink: #c5d2e6;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 15,
+      "text": "--glass-badge-ink-strong: #eeeaff;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 16,
+      "text": "--glass-badge-ok-ink: #a0e2cb;"
+    },
+    {
+      "file": "desktop/src/appearance.css",
+      "line": 17,
+      "text": "--glass-badge-danger-ink: #ffb8bf;"
+    },
+    {
+      "file": "desktop/src/components/ui/Modal.tsx",
+      "line": 96,
+      "text": "className={`ui-overlay fixed inset-0 flex items-center justify-center bg-black/45 ${overlayClassName}`}"
+    },
+    {
+      "file": "desktop/src/components/ui/switch.tsx",
+      "line": 42,
+      "text": "className=\"sw-thumb inline-block h-5 w-5 rounded-full bg-white shadow\""
+    },
+    {
+      "file": "desktop/src/lib/changelog.generated.ts",
+      "line": 958,
+      "text": "\"text\": \"- 密钥存储统一成 `svn_cred::secret`（`seal` / `open` / `forget`）：Windows 仍是 DPAPI（无前缀 base64，存量密文继续可解），macOS 改走 `/usr/bin/security` 钥匙串（`kc:<uuid>`），其它平台明确报「不支持保存口令」。调用点收口后，存不下口令一律降级成「清掉旧密文 + 一条警告」，不"
+    },
+    {
+      "file": "desktop/src/lib/monacoTheme.ts",
+      "line": 60,
+      "text": "if (!m) return \"#808080\";"
+    },
+    {
+      "file": "desktop/src/lib/monacoTheme.ts",
+      "line": 174,
+      "text": "\"widget.shadow\": \"#000000\" + (dark ? SHADOW_ALPHA.dark : SHADOW_ALPHA.light),"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 2,
+      "text": "--sql-identifier-color: #273241; --sql-keyword-color: #71379A; --sql-type-color: #20549A;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 3,
+      "text": "--sql-number-color: #984921; --sql-string-color: #2B683E; --sql-comment-color: #536570;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 4,
+      "text": "--sql-hint-color: #075C73; --sql-parameter-color: #8A4C15; --sql-operator-color: #555E70;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 5,
+      "text": "--sql-table-color: #20549A; --sql-column-color: #953368; --sql-alias-color: #52637D;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 6,
+      "text": "--sql-cte-color: #146353; --sql-function-color: #075C73;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 9,
+      "text": "--sql-identifier-color: #DCE6F2; --sql-keyword-color: #CEA5F1; --sql-type-color: #9EBCFF;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 10,
+      "text": "--sql-number-color: #F0AF86; --sql-string-color: #A8D5A1; --sql-comment-color: #A0B2BF;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 11,
+      "text": "--sql-hint-color: #80CFDC; --sql-parameter-color: #F0C18A; --sql-operator-color: #A7B3C2;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 12,
+      "text": "--sql-table-color: #9EBCFF; --sql-column-color: #ECA3C4; --sql-alias-color: #A6B6CD;"
+    },
+    {
+      "file": "desktop/src/lib/sql-highlight.css",
+      "line": 13,
+      "text": "--sql-cte-color: #90D7BD; --sql-function-color: #80CFDC;"
+    }
+  ]
+}

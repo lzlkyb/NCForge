@@ -1,0 +1,115 @@
+{
+  "results": [
+    {
+      "scene": "meta",
+      "theme": "light",
+      "material": "classic",
+      "failures": [
+        {
+          "text": "PK",
+          "cls": "meta-tag meta-tag-key",
+          "color": "rgb(36, 118, 110)",
+          "bg": [
+            220,
+            233,
+            232,
+            1
+          ],
+          "ratio": 4.33,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    }
+  ],
+  "errors": [],
+  "cases": [
+    {
+      "name": "production-only",
+      "overlayCount": 0
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    }
+  ]
+}

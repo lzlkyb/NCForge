@@ -451,7 +451,6 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   font-weight:650;
   line-height:1;
 }
-:is(.wb-row,.wb-tab)[data-active] .wb-file-ext { color:var(--wb-icon-teal); }
 .wb-row-name[data-split] { display:flex; flex:1 1 auto; }
 .wb-row-prefix,.wb-row-tail { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .wb-row[data-kind="source"] .wb-row-prefix { flex-shrink:0; max-width:62%; }

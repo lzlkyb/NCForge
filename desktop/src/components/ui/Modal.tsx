@@ -93,7 +93,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className={`ui-overlay fixed inset-0 flex items-center justify-center bg-black/45 ${overlayClassName}`}
+      className={`ui-overlay fixed inset-0 flex items-center justify-center ${overlayClassName}`}
       data-state={entered ? "open" : "closed"}
       data-exiting={!visible || undefined}
       style={{ zIndex, display: retained ? "none" : undefined }}

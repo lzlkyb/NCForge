@@ -100,16 +100,20 @@ html[data-ui-style] .app-shell .app-header { background: var(--material-chrome);
 html[data-ui-style] .app-shell .app-side { background: var(--material-chrome); box-shadow: var(--material-rail-edge); }
 /* 主导航的当前页比正文选区更明确；局部令牌同时供静态按钮与移动指示块使用。 */
 @media (forced-colors: none) {
-  html[data-ui-style="classic"] .app-side {
+  html[data-ui-style="classic"] .app-side,
+  .settings-appearance-preview[data-material="classic"] .appearance-preview-nav {
     --selection-bg: var(--primary);
     --selection-fg: var(--primary-foreground);
   }
-  html[data-ui-style="glass"] .app-side {
+  html[data-ui-style="glass"] .app-side,
+  .settings-appearance-preview[data-material="glass"] .appearance-preview-nav {
     --rail-selection-tint: 160 24% 87%;
     --selection-bg: var(--rail-selection-tint) / var(--rail-selection-opacity, .64);
   }
-  html.dark[data-ui-style="glass"] .app-side { --rail-selection-tint: 160 20% 33%; }
-  html[data-ui-style="glass"] .app-side-item[aria-current="page"]::before {
+  html.dark[data-ui-style="glass"] .app-side,
+  .settings-appearance-preview[data-material="glass"][data-theme="dark"] .appearance-preview-nav { --rail-selection-tint: 160 20% 33%; }
+  html[data-ui-style="glass"] .app-side-item[aria-current="page"]::before,
+  .settings-appearance-preview[data-material="glass"] .appearance-preview-nav .selected::before {
     content: ""; position: absolute; inset-inline-start: 4px; inset-block-start: 50%;
     inline-size: 2px; block-size: 14px; transform: translateY(-50%);
     border-radius: var(--r-control); background: hsl(var(--selection-marker)); pointer-events: none;
@@ -412,8 +416,7 @@ html[data-ui-style] .app-shell .meta-panel.is-drawer :is(.meta-side, .meta-drawe
 html[data-ui-style="glass"] .app-shell .meta-resource-panel.is-drawer { background: var(--material-drawer); }
 html[data-ui-style="glass"] .app-shell .meta-resource-panel.is-drawer .meta-drawer-head { background: transparent; }
 
-html[data-ui-style="glass"] .ui-info-popover,
-html[data-ui-style] :is(.modal-surface, .ui-surface[role="menu"], .ui-surface[role="listbox"], .dbx-dd, .wb-ctx, .qp, .toast) {
+html[data-ui-style] :is(.modal-surface, .ui-info-popover, .ui-surface[role="menu"], .ui-surface[role="listbox"], .dbx-dd, .wb-ctx, .qp, .toast) {
   background: var(--material-floating); background-image: none; border: 1px solid var(--material-edge);
   border-radius: var(--r-menu); backdrop-filter: var(--material-blur); -webkit-backdrop-filter: var(--material-blur);
   box-shadow: var(--material-depth);
@@ -421,7 +424,7 @@ html[data-ui-style] :is(.modal-surface, .ui-surface[role="menu"], .ui-surface[ro
 html[data-ui-style] .modal-surface { border-radius: var(--r-dialog); }
 /* Dense connection forms keep an opaque reading plane within their floating perimeter. */
 html[data-ui-style] .dbx-conn-dialog { background: hsl(var(--card)); backdrop-filter: none; -webkit-backdrop-filter: none; }
-html[data-ui-style] .qp-scrim { background: var(--material-scrim); backdrop-filter: none; }
+html[data-ui-style] :is(.qp-scrim, .ui-overlay) { background: var(--material-scrim); backdrop-filter: none; }
 html[data-ui-style] .qp { background: var(--material-floating); }
 html[data-ui-style] .qp-list {
   background: transparent; background-image: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;

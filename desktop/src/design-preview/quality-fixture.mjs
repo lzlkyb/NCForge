@@ -219,4 +219,4 @@ async function showSqlState(value) {
   else store.setTx(conn.id, tx());
 }
 window.addEventListener('ncforge-quality-sql-demo', event => { void showSqlState(event.detail); });
-await import("./quality-design.tsx");
+if (new URLSearchParams(location.search).get("production") !== "1") await import("./quality-design.tsx");

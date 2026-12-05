@@ -1,0 +1,101 @@
+{
+  "results": [
+    {
+      "theme": "light",
+      "material": "classic",
+      "previews": [
+        {
+          "material": "classic",
+          "primary": "174.15 53.25% 30.20%",
+          "card": "0 0% 100%",
+          "reading": "0 0% 100%",
+          "foreground": "211.76 17.17% 19.41%",
+          "selectedBg": "rgb(226, 238, 234)",
+          "selectedColor": "rgb(37, 85, 72)"
+        },
+        {
+          "material": "glass",
+          "primary": "163 48% 27%",
+          "card": "40 20% 99%",
+          "reading": "40 20% 99%",
+          "foreground": "220 9% 18%",
+          "selectedBg": "rgb(226, 238, 234)",
+          "selectedColor": "rgb(37, 85, 72)"
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "material": "glass",
+      "previews": [
+        {
+          "material": "glass",
+          "primary": "163 48% 27%",
+          "card": "40 20% 99%",
+          "reading": "40 20% 99%",
+          "foreground": "220 9% 18%",
+          "selectedBg": "rgb(226, 238, 234)",
+          "selectedColor": "rgb(37, 85, 72)"
+        },
+        {
+          "material": "classic",
+          "primary": "163 48% 27%",
+          "card": "40 20% 99%",
+          "reading": "0 0% 100%",
+          "foreground": "220 9% 18%",
+          "selectedBg": "rgb(226, 238, 234)",
+          "selectedColor": "rgb(37, 85, 72)"
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "material": "classic",
+      "previews": [
+        {
+          "material": "classic",
+          "primary": "170 40% 62%",
+          "card": "214 27% 14.6%",
+          "reading": "214 27% 14.6%",
+          "foreground": "214 18% 91%",
+          "selectedBg": "rgb(46, 71, 63)",
+          "selectedColor": "rgb(195, 223, 213)"
+        },
+        {
+          "material": "glass",
+          "primary": "159 50% 70%",
+          "card": "220 9% 13.5%",
+          "reading": "220 9% 13.5%",
+          "foreground": "220 10% 93%",
+          "selectedBg": "rgb(46, 71, 63)",
+          "selectedColor": "rgb(195, 223, 213)"
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "material": "glass",
+      "previews": [
+        {
+          "material": "glass",
+          "primary": "159 50% 70%",
+          "card": "220 9% 13.5%",
+          "reading": "220 9% 13.5%",
+          "foreground": "220 10% 93%",
+          "selectedBg": "rgb(46, 71, 63)",
+          "selectedColor": "rgb(195, 223, 213)"
+        },
+        {
+          "material": "classic",
+          "primary": "159 50% 70%",
+          "card": "220 9% 13.5%",
+          "reading": "214 27% 14.6%",
+          "foreground": "220 10% 93%",
+          "selectedBg": "rgb(46, 71, 63)",
+          "selectedColor": "rgb(195, 223, 213)"
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

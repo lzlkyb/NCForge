@@ -369,7 +369,7 @@ button.meta-attr-row.is-active {
   line-height: 15px;
   white-space: nowrap;
 }
-.meta-tag-key { background: hsl(var(--primary) / 0.16); color: hsl(var(--primary)); }
+.meta-tag-key { background: hsl(var(--primary) / 0.16); color: hsl(var(--accent-foreground)); }
 .meta-tag-strong { color: hsl(var(--foreground)); }
 .meta-tag-array { background: hsl(var(--warning) / 0.18); color: hsl(var(--warning-ink)); }
 .meta-tag-danger { background: hsl(var(--destructive) / 0.16); color: hsl(var(--destructive-ink)); }

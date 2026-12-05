@@ -1,0 +1,700 @@
+{
+  "results": [
+    {
+      "scene": "meta",
+      "theme": "light",
+      "material": "classic",
+      "failures": [
+        {
+          "text": "PK",
+          "cls": "meta-tag meta-tag-key",
+          "color": "rgb(36, 118, 110)",
+          "bg": [
+            220,
+            233,
+            232,
+            1
+          ],
+          "ratio": 4.33,
+          "font": "11px"
+        }
+      ],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "meta",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "logs",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "logs",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "logs",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "logs",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-0",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-0",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-0",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-0",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-1",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-1",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-1",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-1",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-2",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-2",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-2",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-2",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-3",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-3",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-3",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-3",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-4",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-4",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-4",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-4",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-5",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-5",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-5",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-5",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-6",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-6",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-6",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-6",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-7",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-7",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-7",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-7",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-8",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 2,
+      "overflow": false
+    },
+    {
+      "scene": "settings-8",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 2,
+      "overflow": false
+    },
+    {
+      "scene": "settings-8",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 2,
+      "overflow": false
+    },
+    {
+      "scene": "settings-8",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 2,
+      "overflow": false
+    },
+    {
+      "scene": "settings-9",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-9",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-9",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-9",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-10",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-10",
+      "theme": "light",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-10",
+      "theme": "dark",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-10",
+      "theme": "dark",
+      "material": "glass",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    },
+    {
+      "scene": "settings-11",
+      "theme": "light",
+      "material": "classic",
+      "failures": [],
+      "badControls": [],
+      "skeletons": 0,
+      "overflow": false
+    }
+  ],
+  "errors": [],
+  "cases": [
+    {
+      "name": "production-only",
+      "overlayCount": 0
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "meta",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "logs",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "compact",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "compact",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 36
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "standard",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "standard",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 40
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "comfortable",
+      "width": 1024,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    },
+    {
+      "name": "layout",
+      "scene": "settings",
+      "density": "comfortable",
+      "width": 1440,
+      "overflow": false,
+      "toolbarHeight": 0,
+      "topbarHeight": 44
+    }
+  ]
+}

@@ -51,7 +51,8 @@ for (const mode of ["light", "dark"]) {
     ...(mode === "dark" ? definitions(selection, selector => selector === ".dark") : {}),
   };
   const colors = { ...glassDefinitions(material, mode === "dark"), ...selectionColors };
-  const color = token => hsl(colors[token]);
+  const resolve = value => value.replace(/var\((--[\w-]+)\)/g, (_, token) => resolve(colors[token]));
+  const color = token => hsl(resolve(colors[token]));
   const resource = color("--material-resource");
   const reading = color("--material-reading-hsl");
   const active = color("--selection-bg");

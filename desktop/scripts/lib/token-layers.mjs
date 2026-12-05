@@ -6,6 +6,8 @@
  * 存量太大且收益低，不做硬门禁（见 DESIGN.md §2 的约定）。
  */
 
+import { list } from "postcss";
+
 /** 不属于「语义色」的令牌前缀：原语（刻度）、组件层（允许单边定义）。 */
 const NON_SEMANTIC = [
   "--r-",
@@ -80,7 +82,8 @@ export function isReference(value) {
 
 /** 同名顶层块可能不止一个（index.css 有 3 个 :root：动效 / 色彩 / 几何档位），必须合并。 */
 export function mergeBySelector(blocks, selector) {
-  return blocks.filter((b) => b.selector === selector).flatMap((b) => b.decls);
+  // 预览与正式界面共享调色板；只拆顶层逗号，不能把 :is() 的分支当根选择器。
+  return blocks.filter((b) => list.comma(b.selector).includes(selector)).flatMap((b) => b.decls);
 }
 
 /**

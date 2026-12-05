@@ -31,16 +31,13 @@ const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const BASE_DIR = join(ROOT, "visual-baseline");
 const CURRENT_DIR = join(ROOT, "src-tauri", "target", "visual-current");
 
-const SCENES = [
-  { name: "classic-standard-light", style: "classic", density: "standard", dark: false },
-  { name: "classic-compact-light", style: "classic", density: "compact", dark: false },
-  { name: "classic-comfortable-light", style: "classic", density: "comfortable", dark: false },
-  { name: "classic-standard-dark", style: "classic", density: "standard", dark: true },
-  { name: "glass-standard-light", style: "glass", density: "standard", dark: false },
-  { name: "glass-standard-dark", style: "glass", density: "standard", dark: true },
-];
+const SCENES = ["classic", "glass"].flatMap(style => [false, true].flatMap(dark =>
+  ["standard", "compact", "comfortable"].map(density => ({
+    name: style + "-" + density + "-" + (dark ? "dark" : "light"), style, density, dark,
+  })),
+));
 
-/* 外壳六张只能证明「空态长什么样」——纯 vite 没有后端，工作区永远是空壳，
+/* 外壳十二张只能证明「空态长什么样」——纯 vite 没有后端，工作区永远是空壳，
  * 真实界面里的表格、工具栏、结果区、弹层一张都进不来（2026-12-03 判据）。
  * 所以补六张 design-preview 的静态 fixture：它们有真实 DOM 与真实 CSS，
  * 不依赖 Rust 侧。深浅色各页自带，这里不强制切换。

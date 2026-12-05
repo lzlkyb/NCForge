@@ -1,0 +1,42 @@
+{
+  "results": [
+    {
+      "theme": "light",
+      "material": "classic",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(36, 118, 110)",
+      "disabled": false,
+      "primary": "174.15 53.25% 30.20%",
+      "primarySolid": "174.15 53.25% 30.20%"
+    },
+    {
+      "theme": "light",
+      "material": "glass",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(36, 102, 83)",
+      "disabled": false,
+      "primary": "163 48% 27%",
+      "primarySolid": "174.15 53.25% 30.20%"
+    },
+    {
+      "theme": "dark",
+      "material": "classic",
+      "color": "rgb(21, 29, 40)",
+      "background": "rgb(119, 197, 184)",
+      "disabled": false,
+      "primary": "170 40% 62%",
+      "primarySolid": "168 48% 33%"
+    },
+    {
+      "theme": "dark",
+      "material": "glass",
+      "color": "rgb(16, 40, 31)",
+      "background": "rgb(140, 217, 190)",
+      "disabled": false,
+      "primary": "159 50% 70%",
+      "primarySolid": "168 48% 33%"
+    }
+  ],
+  "errors": [],
+  "note": "Actual SearchEditPanel mounted in production shell; memory-only file fixture; save never invoked."
+}

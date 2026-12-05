@@ -10,8 +10,9 @@
   font-family: "Cascadia Mono", Consolas, monospace;
 }
 .vc-badge[data-st="mod"] {
-  color: hsl(var(--warning-ink));
-  background: hsl(var(--warning) / 0.16);
+  /* 先与阅读面合成淡底，避免玻璃/选中行改变小字对比；墨色保留状态色相。 */
+  color: color-mix(in srgb, hsl(var(--warning-ink)) 75%, hsl(var(--foreground)));
+  background: color-mix(in srgb, hsl(var(--warning)) 16%, hsl(var(--card)));
 }
 .vc-badge[data-st="add"] {
   color: hsl(var(--success-ink));
