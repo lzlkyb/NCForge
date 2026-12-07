@@ -20,6 +20,7 @@ vi.mock("../lib/dbConfirm", async (io) => {
 });
 
 import { useResultSetEdit } from "./useResultSetEdit";
+import { useGridUndo } from "./useGridUndo";
 import { __resetDbForTest, connect, rtOf, setConns, txAction } from "../lib/dbStore";
 import { __resetTxEpochForTest, bumpTxEpoch } from "../lib/dbTxEpoch";
 import { getOperations } from "../lib/operations";
@@ -36,10 +37,12 @@ const rows: Cell[][] = [[1, "a"]];
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let latest: ReturnType<typeof useResultSetEdit>;
+let latestUndo: ReturnType<typeof useGridUndo>;
 let tableArg: string | null = null;
 
 function Probe({ sql, rows: data = rows, columns: cols = columns, schema }: { sql: string; rows?: Cell[][]; columns?: ColumnMeta[]; schema?: string }) {
   latest = useResultSetEdit({ tabId: "s1", connId: "c", sql, columns: cols, rows: data, schema });
+  latestUndo = useGridUndo(latest.edit, latest.rows);
   return null;
 }
 
@@ -243,6 +246,10 @@ it("同一格连改两次：第二次的原值守卫用第一次写回后的值�
   await save();
   expect(latest.rows[0][1]).toBe("b");   // 写回成功的值就地覆盖显示行
   expect(latest.count).toBe(0);
+  const firstWrittenRow = latest.rows[0];
+  await act(async () => root.render(<Probe sql="select * from bd_material" rows={[...rows, [2, "next"]]} />));
+  expect(latest.rows[0]).toBe(firstWrittenRow);
+  expect(latest.rows[0][1]).toBe("b");
 
   // 同一格再改成 c：原值守卫必须拿 b（库里现在的值），拿初始快照的 a 会 0 行命中。
   latest.edit!.onEdit(0, 1, "c");
@@ -562,4 +569,34 @@ it("写回预览口径：changes 带 SQL、pk 是列名、空白草稿不进计�
   await act(async () => {});
   expect(latest.edit!.rowState!(0)).toBeUndefined();
   expect(latest.count).toBe(0);
+});
+
+it("重复投影列粘贴不同值后按最终联动值记录，整次撤销保留先前输入且不发 DML", async () => {
+  const duplicateRows: Cell[][] = [["a", 1, "a"]];
+  const duplicateColumns = [columns[1], columns[0], columns[1]];
+  await act(async () => root.render(<Probe sql="select t.code, t.* from t" columns={duplicateColumns} rows={duplicateRows} />));
+  await flush();
+  act(() => latestUndo.edit!.onEdit(0, 0, "earlier"));
+  expect(latest.edit!.changed.get("0:2")).toBe("earlier");
+  act(() => latestUndo.edit!.onEditMany!([{ row: 0, col: 0, value: "first" }, { row: 0, col: 2, value: "last" }]));
+  expect([...latest.edit!.changed]).toEqual([["0:0", "last"], ["0:2", "last"]]);
+  expect(latestUndo.canUndo).toBe(true);
+  act(() => latestUndo.undo());
+  expect([...latest.edit!.changed]).toEqual([["0:0", "earlier"], ["0:2", "earlier"]]);
+  expect(latestUndo.canUndo).toBe(true);
+  act(() => latestUndo.undo());
+  expect(latest.edit!.changed.size).toBe(0);
+  expect(mocks.invoke.mock.calls.some(([cmd]) => /^db_exec/.test(String(cmd)))).toBe(false);
+});
+
+it("复制为新增行读取当前草稿，新增和后续输入可按顺序撤销重做", async () => {
+  await act(async () => root.render(<Probe sql="select * from bd_material" />)); await flush();
+  act(() => latestUndo.edit!.onEdit(0, 1, "edited current value"));
+  act(() => latestUndo.edit!.onCloneRow!(0));
+  expect(latest.rows[1]).toEqual([null, "edited current value"]);
+  act(() => latestUndo.edit!.onEdit(1, 1, "new draft input"));
+  act(() => latestUndo.undo()); expect(latest.rows[1][1]).toBe("edited current value");
+  act(() => latestUndo.undo()); expect(latest.rows).toHaveLength(1);
+  act(() => latestUndo.redo()); expect(latest.rows[1]).toEqual([null, "edited current value"]);
+  act(() => latestUndo.redo()); expect(latest.rows[1][1]).toBe("new draft input");
 });

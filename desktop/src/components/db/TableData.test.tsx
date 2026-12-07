@@ -7,16 +7,18 @@ import type { Cell, ColumnInfo, TableInfo } from "../../lib/dbApi";
 const mocks=vi.hoisted(()=>({invoke:vi.fn(),confirm:vi.fn(),ask:vi.fn()}));
 vi.mock("../../lib/tauri",()=>({invoke:mocks.invoke}));
 vi.mock("../../lib/dbConfirm",()=>({confirmProdWrite:mocks.confirm,ask:mocks.ask}));
-vi.mock("./ResultTable",()=>({ResultTable:({edit,rows,tools,foot}:{edit?:GridEdit;rows:Cell[][];tools:ReactNode;foot:ReactNode})=><><output>{JSON.stringify(rows)}</output><output data-can-edit-memo="1">{String(edit?.canEdit?.(2,0))}</output><button onClick={()=>edit?.onEdit(0,1,"new-A")}>edit A</button><button onClick={()=>edit?.onEdit(1,1,"new-B")}>edit B</button><button onClick={()=>edit?.onEdit(2,0,"900")}>fill draft id</button><button onClick={()=>edit?.onEdit(2,1,"new-row")}>fill draft code</button><button onClick={()=>edit?.onDeleteRow?.(0)}>delete row 0</button><button onClick={()=>edit?.onEdit(0,2,"new-memo")}>edit memo</button>{tools}{foot}</>}));
+vi.mock("./ResultTable",()=>({ResultTable:({edit,rows,originalRows,tools,foot,changeReview,tableTransfer}:{edit?:GridEdit;rows:Cell[][];originalRows?:Cell[][];tools:ReactNode|((edit?:GridEdit)=>ReactNode);foot:ReactNode;tableTransfer?:TableTransfer;changeReview?:(locate:()=>void)=>ReactNode})=><>{tableTransfer && <TableTransferActions {...tableTransfer} />}<output data-query-original={JSON.stringify(originalRows)}>{JSON.stringify(rows)}</output><output data-can-edit-memo="1">{String(edit?.canEdit?.(2,0))}</output><button onClick={()=>edit?.onEdit(0,1,"new-A")}>edit A</button><button onClick={()=>edit?.onEdit(1,1,"new-B")}>edit B</button><button onClick={()=>edit?.onEdit(2,0,"900")}>fill draft id</button><button onClick={()=>edit?.onEdit(2,1,"new-row")}>fill draft code</button><button onClick={()=>edit?.onDeleteRow?.(0)}>delete row 0</button><button onClick={()=>edit?.onEdit(0,2,"new-memo")}>edit memo</button>{typeof tools==="function"?tools(edit):tools}{changeReview?.(()=>{})}{foot}</>}));
+import { TableTransferActions, type TableTransfer } from "./TableTransferActions";
 import { TableData } from "./TableData";
-import { __resetDbForTest, connect, setConns, type TableTab } from "../../lib/dbStore";
+import { __resetDbForTest, claimCursor, connect, setConns, type TableTab } from "../../lib/dbStore";
 import { DEFAULT_DB_PAGE_SIZE } from "../../lib/dbPageSize";
+import { cancelOperation, getOperations } from "../../lib/operations";
 (globalThis as unknown as {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 const cols:ColumnInfo[]=[{name:"ID",type:"NUMBER",size:0,zh:null,full:"NUMBER",pk:true,nullable:false,default:null,comment:null},{name:"CODE",type:"VARCHAR2",size:0,zh:null,full:"VARCHAR2",pk:false,nullable:true,default:null,comment:null}];
 const tab:TableTab={kind:"table",id:"t",connId:"c",table:"TEST",sub:"data"};
 const tx={autoCommit:false,statements:0,rows:0,since:0};
 let root:Root, host:HTMLDivElement;
-const button=(text:string)=>[...host.querySelectorAll<HTMLButtonElement>("button")].find(b=>b.textContent?.includes(text))!;
+const button=(text:string)=>{const buttons=[...host.querySelectorAll<HTMLButtonElement>("button")];return (buttons.find(b=>b.textContent===text) ?? buttons.find(b=>b.textContent?.includes(text)))!;};
 beforeEach(async()=>{
  localStorage.clear();sessionStorage.clear();mocks.invoke.mockReset();mocks.confirm.mockResolvedValue(true);mocks.ask.mockResolvedValue(true);__resetDbForTest();
  mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>{
@@ -33,14 +35,92 @@ beforeEach(async()=>{
  await connect("c");host=document.createElement("div");document.body.append(host);root=createRoot(host);await act(async()=>root.render(<TableData tab={tab} cols={cols} isView={false} zh={{}}/>));
 });
 afterEach(()=>{act(()=>root.unmount());host.remove();});
+it("first-read failure shows retry instead of an endless loading placeholder",async()=>{
+ const base=mocks.invoke.getMockImplementation()!;
+ mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>cmd==="db_exec_bound" ? Promise.reject(new Error("ORA-00942: missing table")) : base(cmd,args));
+ await act(async()=>{root.unmount();root=createRoot(host);root.render(<TableData tab={tab} cols={cols} isView={false} zh={{}}/>);});
+ expect(host.querySelector(".dbx-err")).not.toBeNull();
+ expect(host.querySelector(".dbq-wait")).toBeNull();
+ expect(host.textContent).not.toContain("读取中");
+ mocks.invoke.mockImplementation(base);
+ await act(async()=>button("重试").click());
+ expect(host.querySelector("output")?.textContent).toContain("old-A");
+ expect(host.querySelector(".dbx-err")).toBeNull();
+});
+it("does not cancel a primary session now owned by another view",async()=>{
+ const base=mocks.invoke.getMockImplementation()!;
+ let release!:(value:unknown)=>void;
+ mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>cmd==="db_exec_bound" ? new Promise(resolve=>{release=resolve;}) : base(cmd,args));
+ await act(async()=>button("查询").click());
+ claimCursor("c",null,"other-view");
+ await act(async()=>host.querySelector<HTMLButtonElement>(".dbq-stop")!.click());
+ expect(mocks.invoke.mock.calls.filter(([cmd])=>cmd==="db_cancel")).toHaveLength(0);
+ expect(host.querySelector(".dbx-query-status")?.getAttribute("title")).toContain("停止请求失败");
+ await act(async()=>release({kind:"rows",columns:cols,rows:[[1,"old-A"]],hasMore:false,tx,ms:1}));
+});
+it("remounting a running table assigns a distinct task and makes the old stop target harmless",async()=>{
+ const base=mocks.invoke.getMockImplementation()!;
+ const releases:((value:unknown)=>void)[]=[];
+ mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>cmd==="db_exec_bound" ? new Promise(resolve=>releases.push(resolve)) : base(cmd,args));
+ await act(async()=>button("查询").click());
+ const oldTask=getOperations().slice(-1)[0];
+ await act(async()=>{root.unmount();root=createRoot(host);root.render(<TableData tab={tab} cols={cols} isView={false} zh={{}}/>);});
+ try {
+   expect(releases).toHaveLength(2);
+   expect(host.querySelector(".dbq-stop")).not.toBeNull();
+   await act(async()=>cancelOperation(oldTask.id));
+   expect(mocks.invoke.mock.calls.filter(([cmd])=>cmd==="db_cancel")).toHaveLength(0);
+ } finally {
+   await act(async()=>releases.forEach(release=>release({kind:"rows",columns:cols,rows:[[1,"old-A"]],hasMore:false,tx,ms:1})));
+ }
+});
+it("failed refresh retains the previous rows and stops showing a loading state",async()=>{
+ const base=mocks.invoke.getMockImplementation()!;
+ mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>cmd==="db_exec_bound" ? Promise.reject(new Error("ORA-00942: missing table")) : base(cmd,args));
+ await act(async()=>button("查询").click());
+ expect(host.querySelector("output")?.textContent).toContain("old-A");
+ expect(host.querySelector(".dbx-err")?.textContent).toBeTruthy();
+ expect(host.textContent).not.toContain("读取中");
+ expect(host.querySelector(".dbq-track[data-running]")).toBeNull();
+});
+it("confirmed table-query cancellation retains rows and reports stopped instead of failed",async()=>{
+ const base=mocks.invoke.getMockImplementation()!;
+ mocks.invoke.mockImplementation((cmd:string,args:Record<string,unknown>)=>cmd==="db_exec_bound" ? Promise.reject(new Error("ORA-01013: user requested cancel")) : base(cmd,args));
+ await act(async()=>button("查询").click());
+ expect(host.querySelector("output")?.textContent).toContain("old-A");
+ expect(host.querySelector(".dbx-query-status")?.textContent).toContain("执行已停止");
+ expect(host.querySelector(".dbx-err")).toBeNull();
+});
+it("查询重建网格时保留整表条件输入和焦点，可以连续按 Enter 查询", async () => {
+ act(()=>host.querySelector<HTMLButtonElement>('[aria-label="整表条件"]')!.click());
+ act(()=>button("手写 WHERE").click());
+ const input=host.querySelector<HTMLInputElement>(".dbx-condition label input")!;
+ act(()=>{input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,"CODE = 'A'");input.dispatchEvent(new Event("input",{bubbles:true}));});
+ const calls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==="db_exec_bound").length;
+ const initial=calls();
+ for(let i=1;i<=2;i++){
+  await act(async()=>input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true})));
+  expect(calls()).toBe(initial+i);
+  expect(host.querySelector(".dbx-condition label input")).toBe(input);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe("CODE = 'A'");
+ }
+});
 it("stops on concurrent changes, shows current values and never retries already written rows",async()=>{
- act(()=>button("edit A").click());act(()=>button("edit B").click());act(()=>button("复核修改").click());
+ act(()=>button("edit A").click());act(()=>button("edit B").click());act(()=>button("复核并写回").click());
  expect(button("写回 2 行").disabled).toBe(false);
  await act(async()=>button("写回 2 行").click());
  expect(host.textContent).toContain("原值校验未通过");expect(host.textContent).toContain("changed-by-other");expect(host.textContent).toContain("new-A");
  const updates=()=>mocks.invoke.mock.calls.filter(([cmd,args])=>cmd==="db_exec_bound" && String(args.sql).startsWith("update"));
  expect(updates()).toHaveLength(2);expect((updates()[0][1].params as unknown[])).toEqual(["new-A",{number:"1"},"old-A"]);
  await act(async()=>button("写回 1 行").click());expect(updates()).toHaveLength(3);expect(updates()[2][1].params[0]).toBe("new-B");
+});
+it("部分写回更新显示基线时保留查询原值快照",async()=>{
+ act(()=>button("edit A").click());act(()=>button("edit B").click());act(()=>button("复核并写回").click());
+ await act(async()=>button("写回 2 行").click());
+ const output=host.querySelector("output")!;
+ expect(JSON.parse(output.textContent!)[0]).toEqual([1,"new-A"]);
+ expect(JSON.parse(output.getAttribute("data-query-original")!)[0]).toEqual([1,"old-A"]);
 });
 it("does not edit or write when the backend reports query-only mode",async()=>{
  await act(async()=>window.dispatchEvent(new CustomEvent("ncforge-db-readonly",{detail:{id:"c",readOnly:true}})));
@@ -103,7 +183,7 @@ it("changes page size through real query limits, preserves drafts on cancel, and
  await resize("100");
  expect(latest().maxRows).toBe(501);
  expect(select().value).toBe("500");
- expect(button("复核修改").disabled).toBe(false);
+ expect(button("复核并写回").disabled).toBe(false);
  await resize("100");
  expect(latest().maxRows).toBe(101);
  expect(latest().sql).toContain("rownum <= 101");
@@ -114,7 +194,7 @@ it("changes page size through real query limits, preserves drafts on cancel, and
  expect(latest().maxRows).toBe(101);
 });
 it("shows changed source identity beside retained table rows and blocks writing them to another account",async()=>{
- act(()=>button("edit A").click());act(()=>button("复核修改").click());
+ act(()=>button("edit A").click());act(()=>button("复核并写回").click());
  await act(async()=>setConns([{id:"c",name:"Test",env:"test",source:"manual",url:"jdbc:oracle:thin:@host:1521/test",user:"other",propDs:null,autoCommit:false,note:"",hasPassword:false,engine:"rust"}]));
  expect(host.querySelector(".dbx-result-context-note")?.textContent).toContain("连接目标已变化");
  expect(host.querySelector("output")?.textContent).toContain("old-A");
@@ -125,8 +205,8 @@ it("adds rows as insert and deletes rows as delete, running delete before insert
  act(()=>button("delete row 0").click());
  act(()=>button("新增行").click());
  act(()=>button("fill draft id").click());act(()=>button("fill draft code").click());
- act(()=>button("复核修改").click());
- expect(host.textContent).toContain("待写回");
+ act(()=>button("复核并写回").click());
+  expect(host.textContent).toContain("仅本地草稿 · 2 行");
  expect(button("写回 2 行").disabled).toBe(false);
  await act(async()=>button("写回 2 行").click());
  const writes=mocks.invoke.mock.calls.map(([,args])=>String(args?.sql ?? "")).filter(sql=>/^(delete|insert)/.test(sql));
@@ -137,7 +217,7 @@ it("adds rows as insert and deletes rows as delete, running delete before insert
 it("blocks writing a new row when a non-null column without default is empty",async()=>{
  act(()=>button("新增行").click());
  act(()=>button("fill draft code").click());
- act(()=>button("复核修改").click());
+ act(()=>button("复核并写回").click());
  await act(async()=>button("写回 1 行").click());
  expect(mocks.invoke.mock.calls.filter(([,args])=>String(args?.sql ?? "").startsWith("insert"))).toHaveLength(0);
  // 被本地必填校验拦下：一条 insert 都没发，待写回清单保持原样。

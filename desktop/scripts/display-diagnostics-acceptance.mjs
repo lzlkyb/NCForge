@@ -13,10 +13,10 @@ const server = createServer((request, response) => {
   const path = new URL(request.url, 'http://127.0.0.1').pathname;
   try {
     if (path === '/') return response.end(html);
-    if (path === '/displayDiagnostics.js' || path === '/fonts.js') {
-      const file = path === '/fonts.js' ? 'fonts.ts' : 'displayDiagnostics.ts';
+    if (['/displayDiagnostics.js', '/displayReference.js', '/fonts.js'].includes(path)) {
+      const file = path.slice(1).replace('.js', '.ts');
       let source = readFileSync(resolve(root, 'src/lib', file), 'utf8');
-      source = source.replace('from "./fonts"', 'from "/fonts.js"').replaceAll('import.meta.env.MODE', '"test"');
+      source = source.replace('from "./fonts"', 'from "/fonts.js"').replace('from "./displayReference"', 'from "/displayReference.js"').replaceAll('import.meta.env.MODE', '"test"');
       response.setHeader('Content-Type', 'text/javascript');
       return response.end(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
     }
@@ -51,6 +51,9 @@ try {
       assert.equal(snapshot.devicePixelRatio, scale);
       assert.equal(snapshot.fonts.probe.status, 'complete');
       assert.equal(snapshot.surfaces.filter(surface => surface.present).length, 4);
+      assert.equal(snapshot.referenceAfterProbe.version, 1);
+      assert.equal(snapshot.referenceAfterProbe.metrics.length, 6);
+      assert(snapshot.referenceAfterProbe.metrics.every(metric => metric.latinWidth > 0 && metric.chineseWidth > 0));
       const mono = snapshot.fonts.probe.probes.find(probe => probe.family === 'JetBrains Mono');
       assert.equal(mono.status, breakFont ? 'error' : 'loaded');
       assert.equal(snapshot.fonts.probe.probes.find(probe => probe.family === 'Noto Sans SC').status, 'loaded');

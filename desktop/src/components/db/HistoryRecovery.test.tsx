@@ -38,7 +38,7 @@ it("历史旧记录缺少执行目标时，打开复查必须显式选择连接"
   const buttons = [...host.querySelectorAll("button")];
   expect(buttons.some(button => button.textContent === "填入并执行")).toBe(false);
   expect(buttons.some(button => button.textContent === "复查")).toBe(true);
-  await act(async () => buttons.find(button => button.textContent === "填入（不执行）")!.click());
+  await act(async () => buttons.find(button => button.textContent === "插入光标")!.click());
   expect(pick).toHaveBeenCalledExactlyOnceWith("select * from test", false);
 });
 it("similar table suggestions are named native keyboard buttons", async () => {

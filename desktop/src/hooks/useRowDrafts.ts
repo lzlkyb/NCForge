@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Cell } from "../lib/dbApi";
 import { draftCells, newDraftRow, type DraftRow } from "../lib/tableRows";
+import type { RowDraftSnapshot } from "../lib/gridRowHistory";
 
 /**
  * 表页的「行级增删」草稿状态。
@@ -13,8 +14,12 @@ export function useRowDrafts(pageRows: Cell[][]|null, columnCount: number) {
   const base = pageRows?.length ?? 0;
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [deleted, setDeleted] = useState<number[]>([]);
+  const [generation, setGeneration] = useState({});
+  const scope = useMemo(() => ({ pageRows, generation }), [pageRows, generation]);
+  const snapshot = useMemo(() => ({ drafts, deleted }), [drafts, deleted]);
+  const restore = useCallback((value: RowDraftSnapshot) => { setDrafts(value.drafts); setDeleted(value.deleted); }, []);
 
-  const reset = useCallback(() => { setDrafts([]); setDeleted([]); }, []);
+  const reset = useCallback(() => { setDrafts([]); setDeleted([]); setGeneration({}); }, []);
   /** `values` 用于「复制此行」：克隆出来的新增行直接带上原行的值。 */
   const add = useCallback((values?: Map<number, Cell>) => {
     // 这个函数经常被直接当 onClick 传下去，那时第一个参数是事件对象 —— 不能当成值用。
@@ -53,6 +58,7 @@ export function useRowDrafts(pageRows: Cell[][]|null, columnCount: number) {
   return {
     /** 显示用行集（查询结果 + 新增行）。 */
     rows,
+    history: { snapshot, scope, restore, enabled: true },
     drafts,
     deleted,
     base,

@@ -1,0 +1,256 @@
+{
+  "checks": [
+    "built entry and application CSP",
+    "independent classic/glass and light/dark",
+    "text and primary contrast >=4.5",
+    "settings switches and previews",
+    "forced colors and reduced transparency"
+  ],
+  "measurements": [
+    {
+      "theme": "light",
+      "material": "classic",
+      "preview": false,
+      "shell": "none",
+      "header": "rgb(238, 241, 240)",
+      "blur": "none",
+      "text": [
+        {
+          "surface": 0,
+          "foreground": 12.902998219036537,
+          "muted": 5.4250588352765226
+        },
+        {
+          "surface": 1,
+          "foreground": 11.797413907525971,
+          "muted": 4.96021649123477
+        },
+        {
+          "surface": 2,
+          "foreground": 13.409198657071435,
+          "muted": 5.637890544013062
+        },
+        {
+          "surface": 3,
+          "foreground": 12.353984525370969,
+          "muted": 5.194226315659963
+        },
+        {
+          "surface": 4,
+          "foreground": 13.409198657071435,
+          "muted": 5.637890544013062
+        }
+      ],
+      "button": 5.980249125562602,
+      "transient": {
+        "background": "rgb(255, 255, 255)",
+        "blur": "none"
+      },
+      "violations": [],
+      "previews": [
+        {
+          "material": "classic",
+          "color": "180 12% 17%",
+          "surface": "rgb(255, 255, 255)"
+        },
+        {
+          "material": "glass",
+          "color": "220 9% 18%",
+          "surface": "rgb(253, 253, 252)"
+        }
+      ],
+      "forced": {
+        "blur": "none",
+        "image": "none"
+      },
+      "reduced": {
+        "blur": "none",
+        "background": "rgb(255, 255, 255)"
+      }
+    },
+    {
+      "theme": "light",
+      "material": "glass",
+      "preview": false,
+      "shell": "radial-gradient(82% 75% at 0% 0%, rgb(250, 240, 230), rgba(249, 245, 241, 0.52) 44%, rgba(0, 0, 0, 0) 100%)",
+      "header": "rgba(244, 243, 241, 0.38)",
+      "blur": "none",
+      "text": [
+        {
+          "surface": 0,
+          "foreground": 12.689230942216803,
+          "muted": 6.869826275896984
+        },
+        {
+          "surface": 1,
+          "foreground": 12.689230942216803,
+          "muted": 6.869826275896984
+        },
+        {
+          "surface": 2,
+          "foreground": 13.575125651503715,
+          "muted": 7.349441059428865
+        },
+        {
+          "surface": 3,
+          "foreground": 11.59747559839558,
+          "muted": 6.278760546067678
+        },
+        {
+          "surface": 4,
+          "foreground": 12.993967263287587,
+          "muted": 7.034807557681941
+        }
+      ],
+      "button": 6.773169425131925,
+      "transient": {
+        "background": "rgba(248, 248, 246, 0.93)",
+        "blur": "blur(14px)"
+      },
+      "violations": [],
+      "previews": [
+        {
+          "material": "glass",
+          "color": "220 9% 18%",
+          "surface": "rgb(253, 253, 252)"
+        },
+        {
+          "material": "classic",
+          "color": "180 12% 17%",
+          "surface": "rgb(255, 255, 255)"
+        }
+      ],
+      "forced": {
+        "blur": "none",
+        "image": "none"
+      },
+      "reduced": {
+        "blur": "none",
+        "background": "rgb(248, 248, 246)"
+      }
+    },
+    {
+      "theme": "dark",
+      "material": "classic",
+      "preview": false,
+      "shell": "none",
+      "header": "rgb(23, 28, 28)",
+      "blur": "none",
+      "text": [
+        {
+          "surface": 0,
+          "foreground": 14.196954125265156,
+          "muted": 8.19491408343869
+        },
+        {
+          "surface": 1,
+          "foreground": 13.430558937658502,
+          "muted": 7.752527451701926
+        },
+        {
+          "surface": 2,
+          "foreground": 12.154380256262549,
+          "muted": 7.015878269287202
+        },
+        {
+          "surface": 3,
+          "foreground": 10.911771898548547,
+          "muted": 6.29860689959903
+        },
+        {
+          "surface": 4,
+          "foreground": 9.815716174887157,
+          "muted": 5.665930171421002
+        }
+      ],
+      "button": 5.4589114887066374,
+      "transient": {
+        "background": "rgb(51, 56, 56)",
+        "blur": "none"
+      },
+      "violations": [],
+      "previews": [
+        {
+          "material": "classic",
+          "color": "170 9% 91%",
+          "surface": "rgb(36, 41, 41)"
+        },
+        {
+          "material": "glass",
+          "color": "220 10% 93%",
+          "surface": "rgb(31, 33, 38)"
+        }
+      ],
+      "forced": {
+        "blur": "none",
+        "image": "none"
+      },
+      "reduced": {
+        "blur": "none",
+        "background": "rgb(51, 56, 56)"
+      }
+    },
+    {
+      "theme": "dark",
+      "material": "glass",
+      "preview": false,
+      "shell": "radial-gradient(80% 78% at 0% 0%, rgb(80, 83, 88), rgba(63, 65, 70, 0.6) 46%, rgba(0, 0, 0, 0) 100%)",
+      "header": "rgba(55, 57, 62, 0.38)",
+      "blur": "none",
+      "text": [
+        {
+          "surface": 0,
+          "foreground": 13.44164707849705,
+          "muted": 9.122156561860226
+        },
+        {
+          "surface": 1,
+          "foreground": 10.942192174413842,
+          "muted": 7.4259046947188265
+        },
+        {
+          "surface": 2,
+          "foreground": 13.723437140519305,
+          "muted": 9.313393026285443
+        },
+        {
+          "surface": 3,
+          "foreground": 9.006572878737195,
+          "muted": 6.1122991405627145
+        },
+        {
+          "surface": 4,
+          "foreground": 10.500638544203781,
+          "muted": 7.126244889509576
+        }
+      ],
+      "button": 5.4589114887066374,
+      "transient": {
+        "background": "rgba(50, 53, 57, 0.93)",
+        "blur": "blur(14px)"
+      },
+      "violations": [],
+      "previews": [
+        {
+          "material": "glass",
+          "color": "220 10% 93%",
+          "surface": "rgb(31, 33, 38)"
+        },
+        {
+          "material": "classic",
+          "color": "170 9% 91%",
+          "surface": "rgb(36, 41, 41)"
+        }
+      ],
+      "forced": {
+        "blur": "none",
+        "image": "none"
+      },
+      "reduced": {
+        "blur": "none",
+        "background": "rgb(50, 53, 57)"
+      }
+    }
+  ],
+  "errors": []
+}

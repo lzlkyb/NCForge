@@ -7,7 +7,7 @@ vi.mock("../../lib/dbActions", () => ({ newConsole: mocks.newConsole }));
 import { TableMoreActions } from "./TableMoreActions";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const render = async (disabled = false, showImport = true) => {
+const render = async (disabled = false, showImport = true, compact = false) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -16,7 +16,7 @@ const render = async (disabled = false, showImport = true) => {
   const onStructDiff = vi.fn();
   const onMove = vi.fn();
   await act(async () => root.render(
-    <TableMoreActions connId="c" table="TEST" disabled={disabled}
+    <TableMoreActions connId="c" table="TEST" disabled={disabled} compact={compact}
       onExport={onExport} onImport={showImport ? onImport : undefined} onStructDiff={onStructDiff} onMove={onMove} />,
   ));
   const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes(name))!;
@@ -46,6 +46,15 @@ it("数据页自行提供导入入口时，对象动作栏仍显示导出和更�
     expect(t.button("导入")).toBeUndefined();
     expect(t.button("导出")).toBeTruthy();
     expect(t.button("更多")).toBeTruthy();
+  } finally { await t.done(); }
+});
+
+it("紧凑数据页仅保留更多，对象栏不再重复展示导入导出", async () => {
+  const t = await render(false, true, true);
+  try {
+    expect(t.button("导入")).toBeUndefined();
+    expect(t.button("导出")).toBeUndefined();
+    expect(t.host.querySelector('[aria-label="更多表操作"]')).not.toBeNull();
   } finally { await t.done(); }
 });
 

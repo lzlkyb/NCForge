@@ -410,6 +410,21 @@ const latestDiags = new Map<string, LspDiagnostic[]>();
 
 /** 键 → 真实路径。`latestDiags` 的键是小写路径（拿来比对 model），但面板要显示原样路径。 */
 const diagPaths = new Map<string, string>();
+const changedDiagPaths = new Set<string>();
+let diagPublishTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleDiags(key: string): void {
+  changedDiagPaths.add(key);
+  if (diagPublishTimer !== undefined) return;
+  // A fixed window bounds publication during continuous JDT bursts; a trailing
+  // debounce would keep the problem panel stale until the entire stream stopped.
+  diagPublishTimer = setTimeout(() => {
+    diagPublishTimer = undefined;
+    changedDiagPaths.forEach(applyMarkers);
+    changedDiagPaths.clear();
+    publishDiags();
+  }, 60);
+}
 
 /**
  * 把最新一批诊断摊平发给 `diagStore`，供「问题」面板与「跳到下一处」使用。
@@ -473,6 +488,9 @@ export function jdtDiagnosticsFor(path: string): LspDiagnostic[] {
 }
 
 function clearMarkers(): void {
+  clearTimeout(diagPublishTimer);
+  diagPublishTimer = undefined;
+  changedDiagPaths.clear();
   latestDiags.clear();
   diagPaths.clear();
   monaco.editor.removeAllMarkers(MARKER_OWNER);
@@ -487,8 +505,7 @@ function onDiagnostics(params: { uri: string; diagnostics: LspDiagnostic[] }): v
   latestDiags.set(key, params.diagnostics ?? []);
   diagPaths.set(key, path);
   if (view.settled) {
-    applyMarkers(key);
-    publishDiags();
+    scheduleDiags(key);
   }
 }
 

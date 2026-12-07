@@ -1,0 +1,235 @@
+{
+  "measurements": [
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rows": 28,
+      "rowHeight": 26,
+      "first": 994,
+      "geometryError": 0
+    },
+    {
+      "density": "compact",
+      "scroll": 22000,
+      "rows": 31,
+      "rowHeight": 22,
+      "first": 994,
+      "geometryError": 0
+    },
+    {
+      "density": "comfortable",
+      "scroll": 30000,
+      "rows": 26,
+      "rowHeight": 30,
+      "first": 994,
+      "geometryError": 0
+    },
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rows": 28,
+      "rowHeight": 26,
+      "first": 994,
+      "geometryError": 0
+    }
+  ],
+  "narrowConstraints": [
+    {
+      "density": "compact",
+      "scroll": 22000,
+      "rows": 31,
+      "rowHeight": 22,
+      "first": 994,
+      "geometryError": 0,
+      "width": 680,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "comfortable",
+      "scroll": 30000,
+      "rows": 26,
+      "rowHeight": 30,
+      "first": 994,
+      "geometryError": 0,
+      "width": 680,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rows": 28,
+      "rowHeight": 26,
+      "first": 994,
+      "geometryError": 0,
+      "width": 680,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "compact",
+      "scroll": 22000,
+      "rows": 31,
+      "rowHeight": 22,
+      "first": 994,
+      "geometryError": 0,
+      "width": 960,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "comfortable",
+      "scroll": 30000,
+      "rows": 26,
+      "rowHeight": 30,
+      "first": 994,
+      "geometryError": 0,
+      "width": 960,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rows": 28,
+      "rowHeight": 26,
+      "first": 994,
+      "geometryError": 0,
+      "width": 960,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "compact",
+      "scroll": 22000,
+      "rows": 31,
+      "rowHeight": 22,
+      "first": 994,
+      "geometryError": 0,
+      "width": 1280,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "comfortable",
+      "scroll": 30000,
+      "rows": 26,
+      "rowHeight": 30,
+      "first": 994,
+      "geometryError": 0,
+      "width": 1280,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    },
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rows": 28,
+      "rowHeight": 26,
+      "first": 994,
+      "geometryError": 0,
+      "width": 1280,
+      "title": "PK · 非空 · ARRAY",
+      "lines": 1
+    }
+  ],
+  "bottom": [
+    {
+      "density": "compact",
+      "scroll": 43565,
+      "rows": 26,
+      "rowHeight": 22,
+      "first": 1974,
+      "geometryError": 0,
+      "sameNode": true
+    },
+    {
+      "density": "comfortable",
+      "scroll": 59407,
+      "rows": 26,
+      "rowHeight": 30,
+      "first": 1974,
+      "geometryError": 0,
+      "sameNode": true
+    },
+    {
+      "density": "standard",
+      "scroll": 51486,
+      "rows": 26,
+      "rowHeight": 26,
+      "first": 1974,
+      "geometryError": 0,
+      "sameNode": true
+    }
+  ],
+  "editing": [
+    {
+      "density": "compact",
+      "same": true,
+      "value": "密度切换仍保留",
+      "focused": true,
+      "height": 26
+    },
+    {
+      "density": "comfortable",
+      "same": true,
+      "value": "密度切换仍保留",
+      "focused": true,
+      "height": 32
+    },
+    {
+      "density": "standard",
+      "same": true,
+      "value": "密度切换仍保留",
+      "focused": true,
+      "height": 32
+    }
+  ],
+  "selected": "field1999",
+  "staged": [
+    {
+      "op": "setAttr",
+      "id": "field1999",
+      "name": "displayName",
+      "value": "密度切换仍保留"
+    }
+  ],
+  "mappingMeasurements": [
+    {
+      "density": "compact",
+      "scroll": 22000,
+      "rowHeight": 22,
+      "rows": 25,
+      "first": "head/I994"
+    },
+    {
+      "density": "comfortable",
+      "scroll": 30000,
+      "rowHeight": 30,
+      "rows": 21,
+      "first": "head/I994"
+    },
+    {
+      "density": "standard",
+      "scroll": 26000,
+      "rowHeight": 26,
+      "rows": 23,
+      "first": "head/I994"
+    }
+  ],
+  "mappingBottom": [
+    {
+      "density": "compact",
+      "sameNode": true
+    },
+    {
+      "density": "comfortable",
+      "sameNode": true
+    },
+    {
+      "density": "standard",
+      "sameNode": true
+    }
+  ]
+}

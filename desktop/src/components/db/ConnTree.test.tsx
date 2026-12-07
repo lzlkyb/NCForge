@@ -27,13 +27,16 @@ it("连接栏内的查找图标仍打开对象查找器", () => {
   act(() => find.click());
   expect(showObjectFinder).toHaveBeenCalledOnce();
 });
-it("连接行明确报告展开状态并关联真实对象区域", () => {
+it("单击仅选择连接，双击展开，箭头收起且关联真实对象区域", () => {
   const row = host.querySelector<HTMLButtonElement>(".dbx-crow")!;
   expect(row.getAttribute("aria-expanded")).toBe("false");
   act(() => row.click());
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  expect(row.hasAttribute("data-active")).toBe(true);
+  act(() => row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
   expect(row.getAttribute("aria-expanded")).toBe("true");
   expect(document.getElementById(row.getAttribute("aria-controls")!)?.textContent).toContain("连接对象");
-  act(() => row.click());
+  act(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
   expect(row.getAttribute("aria-expanded")).toBe("false");
   expect(row.hasAttribute("aria-controls")).toBe(false);
 });

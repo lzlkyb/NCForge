@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
-use super::compile_cmds::{lookup_index, workspace_roots};
+use super::compile_cmds::{lookup_index, warm_index, workspace_roots};
 use crate::java_types::TypeCatalog;
 use crate::nc_home;
 use crate::nc_index::ClassIndex;
@@ -92,11 +92,11 @@ pub async fn search_types(
     let workspace = index.map_or_else(Vec::new, |i| i.search(&query_for_index, limit));
 
     let (mut jars, jars_pending) = match jar_catalog(&state).await {
-        Some((index, Some(catalog))) => {
-            (search_jars(&index, &catalog, &q, limit, &workspace), false)
-        }
-        Some((_, None)) => (Vec::new(), true),
-        None => (Vec::new(), true),
+        Ok(Some((index, catalog))) => (search_jars(&index, &catalog, &q, limit, &workspace), false),
+        Ok(None) => (Vec::new(), true),
+        // An unavailable NC home cannot become ready through polling. Workspace
+        // results remain usable instead of claiming a JAR build is in progress.
+        Err(_) => (Vec::new(), false),
     };
     // 工作区源码优先：jar 里同名的类不再重复列一遍
     jars.retain(|j| !workspace.iter().any(|w| w.name == j.name));
@@ -168,8 +168,10 @@ pub async fn search_workspace_symbols(
     })
 }
 
-/// 找一份可用于 jar 搜索的类目录。第三种返回值：目录正在后台构建。
-async fn jar_catalog(state: &Arc<AppState>) -> Option<(Arc<ClassIndex>, Option<Arc<TypeCatalog>>)> {
+/// `Ok(None)` means a build is pending; `Err` means JAR search is unavailable.
+async fn jar_catalog(
+    state: &Arc<AppState>,
+) -> Result<Option<(Arc<ClassIndex>, Arc<TypeCatalog>)>, String> {
     {
         let run = state.lang.lock().unwrap_or_else(|e| e.into_inner());
         // 焦点实例的目录（catalog 是共享 NC home 索引，与具体实例无关；
@@ -179,17 +181,24 @@ async fn jar_catalog(state: &Arc<AppState>) -> Option<(Arc<ClassIndex>, Option<A
             .and_then(|i| i.session.as_ref())
             .and_then(|s| s.completion_catalog.as_ref())
         {
-            return Some((index.clone(), Some(catalog.clone())));
+            return Ok(Some((index.clone(), catalog.clone())));
         }
     }
     let home_cfg = state.config.read().await.nc_home.clone();
-    let home = nc_home::resolve(home_cfg.as_deref()).ok()?;
-    let (index, _) = lookup_index(&PathBuf::from(home.root), "").ok()??;
+    let home = nc_home::resolve(home_cfg.as_deref())?;
+    let home = PathBuf::from(home.root);
+    let Some((index, _)) = lookup_index(&home, "")? else {
+        // Queries must also work when startup prewarming was disabled. Returning
+        // pending alone leaves every later query waiting for an unstarted build.
+        let cache = super::build_engine::index_cache_path(&state.config_dir, &home);
+        warm_index(home, cache);
+        return Ok(None);
+    };
     if let Some(catalog) = TypeCatalog::shared_existing(&index) {
-        return Some((index, Some(catalog)));
+        return Ok(Some((index, catalog)));
     }
     warm_catalog(state, index.clone());
-    Some((index, None))
+    Ok(None)
 }
 
 /// 后台把 `type-names.json` 载入进程内目录；下一次查询就能直接用上。
@@ -247,4 +256,21 @@ fn search_jars(
         })
         .take(limit)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn unavailable_nc_home_is_not_pending() {
+        let root = crate::test_support::tmp("type-search-unavailable");
+        let config = crate::config::AppConfig {
+            nc_home: Some(root.join("missing-home").to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let state = AppState::new(config, root.clone());
+        assert!(jar_catalog(&state).await.is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

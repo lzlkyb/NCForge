@@ -18,6 +18,7 @@ export function TableMoreActions({
   onImport,
   onStructDiff,
   onMove,
+  compact = false,
 }: {
   connId: string;
   table: string;
@@ -26,11 +27,12 @@ export function TableMoreActions({
   onImport?: () => void;
   onStructDiff: () => void;
   onMove: () => void;
+  compact?: boolean;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   return (
     <span className="dbx-obj-actions">
-      <button
+      {!compact && <button
         type="button"
         className="dbx-btn"
         disabled={disabled}
@@ -39,8 +41,8 @@ export function TableMoreActions({
       >
         <Icon name="download" size={16} />
         导出
-      </button>
-      {onImport && <button
+      </button>}
+      {!compact && onImport && <button
         type="button"
         className="dbx-btn"
         disabled={disabled}
@@ -76,7 +78,7 @@ export function TableMoreActions({
         }}
       >
         <Icon name="more" size={16} />
-        更多
+        {!compact && "更多"}
       </button>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </span>

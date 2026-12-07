@@ -16,6 +16,14 @@ const success={id:"r",kind:"rows",rows:[],columns:[],hasMore:false,ms:1,updateCo
 beforeEach(()=>{mocks.batch.mockReset().mockResolvedValue({results:[],outputs:[],executed:0});Object.assign(mocks.tab,{run:undefined,connId:"c",slot:"7",results:[]});mocks.ensure.mockReset().mockResolvedValue(true);mocks.exec.mockReset().mockImplementation(async(_t:string,sql:string)=>({...success,id:sql,sql}));mocks.cancel.mockReset().mockResolvedValue(undefined);mocks.patch.mockClear();clearCompletedOperations();});
 afterEach(()=>{expect(getOperations().filter(o=>!o.endedAt)).toHaveLength(0);});
 describe("数据库用户任务反馈",()=>{
+  it("查询首条失败保留旧结果及可查看的错误回执", async () => {
+    const previous = { ...success, id: "previous", rows: [[1]] };
+    mocks.tab.results = [previous];
+    mocks.exec.mockResolvedValueOnce({ ...success, kind: "error", error: "ORA-00942" });
+    await runStatements("t", [{ text: "select * from missing", startLine: 1 }]);
+    expect(mocks.tab.results).toEqual([previous, expect.objectContaining({ kind: "error", error: "ORA-00942" })]);
+    expect(latest().state).toBe("failed");
+  });
   it("脚本每 16 条预取一批，且 execOne 拿到的正是那一批里预分配的结果标识",async()=>{
     // 两边的标识必须同一个：引擎按它命名游标，`execOne` 用它注册「加载更多」。
     // 对不上不会报错，只会让分页悄悄失效——所以这里逐条比对。

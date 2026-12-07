@@ -28,7 +28,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
   connId: string;
   /** 取编辑器当前 SQL（存片段时用），由控制台提供。 */
   getSql: () => string;
-  onPick: (sql: string) => void;
+  onPick: (sql: string, replace?: boolean) => void;
   onClose: () => void;
 }) {
   const list = useSyncExternalStore(subscribeSnippets, () => snippetsSnapshot(connId));
@@ -136,7 +136,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
             <button
               type="button"
               className="dbx-snipmain"
-              title="单击填回编辑器"
+              title="插入光标位置，不执行"
               onClick={() => onPick(s.sql)}
             >
               <span className="m">
@@ -149,6 +149,7 @@ export function SnippetDrawer({ connId, getSql, onPick, onClose }: {
               </code>
             </button>
             <span className="dbx-snipacts">
+              <button type="button" className="dbx-btn ghost" onClick={() => onPick(s.sql, true)}>替换全文</button>
               {template && <button type="button" className="dbx-ibtn" title="复查查询模板" aria-label={`复查 ${s.name}`} onClick={() => setReview(s)}>
                 <Icon name="querySource" size={16} />
               </button>}

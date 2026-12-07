@@ -85,6 +85,7 @@ export function validateTransferSql(data: TransferData, options: TransferOptions
   const seen = new Set<string>();
   for (let rowIndex = 0; rowIndex < data.rows.length; rowIndex++) {
     const original = data.originalRows[rowIndex];
+    if (!original?.length) return "新增草稿行没有查询原始值，不能生成 UPDATE；请改用 INSERT";
     if (keys.some(i => i >= original.length || original[i] == null || original[i] === "")) return "UPDATE 唯一键不能缺失或为 NULL / 空字符串";
     if (keys.some(i => !validTypedValue(original[i], data.columns[i].type))) return "UPDATE 原始键值无法生成可靠 SQL 字面量";
     if (keys.some(i => typeof original[i] === "number" && (!Number.isFinite(original[i]) || Number.isInteger(original[i]) && !Number.isSafeInteger(original[i])))) return "UPDATE 原始键值已超出安全精度，请重新读取为字符串";

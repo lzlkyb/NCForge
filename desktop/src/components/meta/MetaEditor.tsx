@@ -94,13 +94,18 @@ export function MetaEditor({ detail, sourceSha = detail.sha256, state, mode, iss
     </Menu></div>;
   return <div className={`meta-editor meta-mode-${mode}`} data-editing={!!edit || undefined}>
     <div className="meta-editor-content">
-      {mode !== "fields" && <div className="meta-model-region" style={mode === "linked" ? { flexBasis: `${state.split * 100}%` } : undefined}>
+      {mode !== "fields" && <div className="meta-model-region" data-collapsed={mode === "linked" && state.modelCollapsed || undefined} style={mode === "linked" && !state.modelCollapsed ? { flexBasis: `${state.split * 100}%` } : undefined}>
         <MetaCanvas detail={detail} linked selection={state.selection} onSelect={select} initialState={state.canvas} onStateChange={rememberCanvas}
+          collapsed={mode === "linked" && !!state.modelCollapsed} onToggleCollapsed={mode === "linked" ? () => onState({ modelCollapsed: !state.modelCollapsed }) : undefined}
           locked={locked} onEdited={onEdited} onCreateRelation={(source, target) => setEdit({ kind: "relation", initial: { source, target: target ?? "" } })} />
       </div>}
-      {mode === "linked" && <MetaSplitter label="调整模型和字段区域" value={state.split} min={0.25} max={0.75} horizontal ratio onChange={(split) => onState({ split })} onReset={() => onState({ split: 0.52 })} />}
+      {mode === "linked" && !state.modelCollapsed && <MetaSplitter label="调整模型和字段区域" value={state.split} min={0.2} max={0.7} horizontal ratio onChange={(split) => onState({ split })} onReset={() => onState({ split: 0.34 })} />}
       {mode !== "model" && <div className="meta-data-region">
-        <nav className="meta-data-tabs" aria-label="元数据内容">{PANES.map(([key, title]) => <button type="button" key={key} disabled={locked} className={state.pane === key ? "is-active" : ""} aria-pressed={state.pane === key} onClick={() => pane(key)}>{title}{key === "issues" && issues.length > 0 && <span>{issues.length}</span>}</button>)}</nav>
+        <nav className="meta-data-tabs" aria-label="元数据内容">{PANES.slice(0, 4).map(([key, title]) => <button type="button" key={key} disabled={locked} className={state.pane === key ? "is-active" : ""} aria-pressed={state.pane === key} onClick={() => pane(key)}>{title}{key === "issues" && issues.length > 0 && <span>{issues.length}</span>}</button>)}
+          <Menu portal trigger={(open, toggle) => <button type="button" className={state.pane === "refs" || state.pane === "overview" ? "is-active" : ""} disabled={locked} onClick={toggle} aria-label="更多元数据内容" aria-haspopup="menu" aria-expanded={open}>{PANES.slice(4).find(([key]) => key === state.pane)?.[1] ?? "更多"}<Icon name="chevronDown" size={16} /></button>}>
+            {close => <>{PANES.slice(4).map(([key, label]) => <MenuItem key={key} label={label} active={state.pane === key} onClick={() => { close(); pane(key); }} />)}</>}
+          </Menu>
+        </nav>
         {state.pane === "fields" && <>
           {!entity && <div className="meta-fields-head">{entityControl}</div>}
           {entity ? <MetaFieldTable entity={entity} entityControl={entityControl} selectedAttrId={attrId} filter={state.filter} scroll={state.fieldScroll} locked={locked}

@@ -126,7 +126,7 @@ export function TransactionMenu({ transaction: t, compact = false }: { transacti
       const rect = event.currentTarget.getBoundingClientRect();
       setMenu({ x: rect.left, y: rect.bottom + 4 });
     }}>
-      {compact && <Icon name="database" size={16} />}<span>{compact ? t.mode ?? "状态待确认" : label}</span><Icon name="chevronDown" size={16} />
+      <span>{compact ? `${t.slot ? "独立" : "共享"}·${t.mode === "手动提交" ? "手动" : t.mode === "自动提交" ? "自动" : t.mode === "只读查询" ? "只读" : "待确认"}` : label}</span><Icon name="chevronDown" size={16} />
     </button>
     {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} items={[
       { label: transactionReason(t), disabled: true, onSelect: () => {} },
@@ -143,17 +143,18 @@ export function TransactionButtons({ transaction: t, compact = false }: { transa
     <button type="button" className={t.disabled ? "dbx-btn" : "dbx-btn ok"} title={`提交当前会话 · ${title}`} aria-label={t.active?.label === "提交事务" ? "提交中…" : "提交当前会话"}
       disabled={t.disabled} aria-busy={t.active?.label === "提交事务"} onClick={() => void t.act("commit")}>
       <Icon name={t.active?.label === "提交事务" ? "clock" : "check"} size={16} />
-      {!compact && (t.active?.label === "提交事务" ? "提交中…" : "提交")}
+      {!compact && (t.active?.label === "提交事务" ? "提交中…" : "提交当前会话")}
     </button>
     <button type="button" className="dbx-btn" title={`回滚当前会话 · ${title}`} aria-label={t.active?.label === "回滚事务" ? "回滚中…" : "回滚当前会话"}
       disabled={t.disabled} aria-busy={t.active?.label === "回滚事务"} onClick={() => void t.act("rollback")}>
       <Icon name={t.active?.label === "回滚事务" ? "clock" : "rollback"} size={16} />
-      {!compact && (t.active?.label === "回滚事务" ? "回滚中…" : "回滚")}
+      {!compact && (t.active?.label === "回滚事务" ? "回滚中…" : "回滚当前会话")}
     </button>
   </div>;
 }
 
 export function TxBar({ transaction: t, actions = false }: { transaction: Transaction; actions?: boolean }) {
+  const [details, setDetails] = useState(false);
   // 只在「有事要处理」时出现：处理中 / 未提交 / 结果待核对 / 待重连 / 失败。
   // 事务已经结束（提交、回滚、核对确认没有）就不该再挂一行——那是状态，不是待办。
   if (!t.active && !t.notice && !t.pending && !t.modeChanged) return null;
@@ -171,6 +172,8 @@ export function TxBar({ transaction: t, actions = false }: { transaction: Transa
       {!t.lost && t.modeChanged && <span>{t.pending ? "提交方式已更新 · 处理事务后可重连" : "提交方式已更新 · 重连后生效"}</span>}
     </>}
     {actions && !t.lost && (t.pending || t.active) && <TransactionButtons transaction={t} />}
+    {!t.active && <button type="button" className="dbx-btn ghost" aria-expanded={details} onClick={() => setDetails(value => !value)}>{details ? "收起详情" : "事务详情"}</button>}
+    {details && <p className="dbx-tx-detail">{transactionReason(t)}。{t.slot ? "仅作用于当前独立会话。" : "此连接的表页和共享 SQL 标签使用同一会话；提交或回滚会包含其中所有已写回的更改。"}本地未写回草稿不参与事务。</p>}
     {(t.lost || t.modeChanged) && <button type="button" className="dbx-btn" disabled={!t.canReconnect} onClick={() => void t.act("reconnect")}>{t.notice?.verify ? "核对事务" : "重新连接"}</button>}
   </div>;
 }

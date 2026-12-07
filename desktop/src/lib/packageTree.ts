@@ -1,4 +1,4 @@
-import { baseName, dirName, joinPath, listDir, readFile, type DirItem } from "./workspace";
+import { baseName, dirName, filePathKey, joinPath, listDir, readFile, type DirItem } from "./workspace";
 import { loadNcComponents } from "./ncManifest";
 import { isUnderPath } from "./treeProjects";
 import { visibleChildren, type HoistOpts, type TreeChild } from "./ncStructure";
@@ -10,14 +10,82 @@ export type PackageIndexes = ReadonlyMap<string, PackageIndex>;
 const indexedPath = (source: string, entry: PackageDir) => joinPath(source, entry.relative.replace(/\//g, "\\"));
 export const isJavaSourceRoot = (path: string) => baseName(path).toLowerCase() !== "resources";
 
+// Roots and package arrays are immutable snapshots. Weak keys let closed workspaces be collected.
+// Build once per snapshot: walking path ancestors must not rescan hundreds of roots for EVERY row.
+interface RootLookup {
+  sources: Map<string, string>;
+  owners: Map<string, readonly [string, readonly string[]]>;
+  groupSources: Map<readonly string[], Map<string, string>>;
+  containers: Map<readonly string[], Set<string>>;
+}
+const rootLookups = new WeakMap<PackageRoots, RootLookup>();
+const lookupKey = (path: string) => filePathKey(path).replace(/\/+$/, "");
+function ancestorValue<T>(values: ReadonlyMap<string, T>, path: string): T | undefined {
+  let at = lookupKey(path);
+  while (at) {
+    const value = values.get(at);
+    if (value !== undefined) return value;
+    const slash = at.lastIndexOf("/");
+    if (slash < 0) break;
+    at = at.slice(0, slash);
+  }
+  return undefined;
+}
+function rootLookup(roots: PackageRoots) {
+  let lookup = rootLookups.get(roots);
+  if (lookup) return lookup;
+  lookup = { sources: new Map(), owners: new Map(), groupSources: new Map(), containers: new Map() };
+  for (const [project, group] of roots) {
+    if (!lookup.owners.has(lookupKey(project))) lookup.owners.set(lookupKey(project), [project, group]);
+    const sources = new Map<string, string>();
+    const containers = new Set<string>();
+    for (const source of group) {
+      if (isJavaSourceRoot(source) && !lookup.sources.has(lookupKey(source))) lookup.sources.set(lookupKey(source), source);
+      if (isJavaSourceRoot(source)) sources.set(lookupKey(source), source);
+      let at = lookupKey(source);
+      while (at) {
+        containers.add(at);
+        const slash = at.lastIndexOf("/");
+        if (slash < 0) break;
+        at = at.slice(0, slash);
+      }
+    }
+    lookup.groupSources.set(group, sources);
+    lookup.containers.set(group, containers);
+  }
+  rootLookups.set(roots, lookup);
+  return lookup;
+}
+
 export function sourceForPath(roots: PackageRoots | undefined, path: string): string | undefined {
-  return roots && [...roots.values()].flat().filter(root => isJavaSourceRoot(root) && isUnderPath(path, root))
-    .sort((a, b) => b.length - a.length)[0];
+  return roots && ancestorValue(rootLookup(roots).sources, path);
+}
+
+const projections = new WeakMap<NonNullable<PackageIndex>, Map<string, { children: TreeChild[]; paths: Map<string, string>; packages: Set<string> }>>();
+function packageProjection(source: string, index: NonNullable<PackageIndex>) {
+  let bySource = projections.get(index);
+  if (!bySource) { bySource = new Map(); projections.set(index, bySource); }
+  let projection = bySource.get(source);
+  if (projection) return projection;
+  const paths = new Map<string, string>();
+  const packages = new Set<string>();
+  const children: TreeChild[] = index.map(entry => {
+    const path = indexedPath(source, entry);
+    paths.set(lookupKey(path), path);
+    if (entry.isPackage) packages.add(lookupKey(path));
+    return {
+      dir: dirName(path), item: { name: baseName(path), isDir: true, size: 0 },
+      label: entry.relative.replace(/[\\/]/g, entry.isPackage ? "." : "/"),
+      kind: entry.isPackage ? "package" : "folder",
+    };
+  });
+  projection = { children, paths, packages };
+  bySource.set(source, projection);
+  return projection;
 }
 
 export function packageLocation(source: string, index: PackageIndex, path: string): string | undefined {
-  return index?.map(entry => indexedPath(source, entry))
-    .filter(dir => isUnderPath(path, dir)).sort((a, b) => b.length - a.length)[0];
+  return index ? ancestorValue(packageProjection(source, index).paths, path) : undefined;
 }
 
 const roles = ["public", "private", "client", "test", "resources"];
@@ -94,26 +162,18 @@ export function packageChildren(dir: string, items: DirItem[], opts: HoistOpts, 
     // `null` = 扫描失败，那是另一种情况：回落真实目录，由 `TreeRows` 给错误行与重试。
     if (index === undefined) return [];
     if (index !== null && dir === source) {
-      const packages = index.map(entry => {
-        const path = indexedPath(source, entry);
-        return {
-          dir: dirName(path),
-          item: { name: baseName(path), isDir: true, size: 0 },
-          label: entry.relative.replace(/[\\/]/g, entry.isPackage ? "." : "/"),
-          kind: entry.isPackage ? "package" as const : "folder" as const,
-        };
-      });
+      const packages = packageProjection(source, index).children;
       return [...packages, ...children.filter(child => !child.item.isDir)];
     }
-    if (index && index.some(entry => entry.isPackage && key(indexedPath(source, entry)) === key(dir))) {
+    if (index && packageProjection(source, index).packages.has(lookupKey(dir))) {
       return children.filter(child => !child.item.isDir);
     }
   }
   // 归属这个目录的工程（根互相嵌套时取最长的那个）
-  const owner = [...roots].filter(([project]) => isUnderPath(dir, project)).sort(([a], [b]) => b.length - a.length)[0];
+  const owner = ancestorValue(rootLookup(roots).owners, dir);
   const group = owner?.[1] ?? [];
   if (!group.length) return children;
-  const hoisted = new Set(group.map(key));
+  const containers = rootLookup(roots).containers.get(group)!;
   /**
    * 包视图只显示「源码根 → 包」这条主线。
    *
@@ -124,7 +184,7 @@ export function packageChildren(dir: string, items: DirItem[], opts: HoistOpts, 
   const kept = children.filter(child => {
     if (!child.item.isDir) return true;
     const full = joinPath(child.dir, child.item.name);
-    return !hoisted.has(key(full)) && !group.some(root => isUnderPath(root, full));
+    return !containers.has(lookupKey(full));
   });
   if (!owner || key(owner[0]) !== key(dir)) return kept;
   const base = dir.length + 1;
@@ -146,9 +206,8 @@ export function packageChildren(dir: string, items: DirItem[], opts: HoistOpts, 
 export function packageCompact(roots: PackageRoots | undefined, path: string, indexes?: PackageIndexes): boolean {
   const source = sourceForPath(roots, path);
   if (source && indexes?.get(source)) return false;
-  const owner = roots && [...roots].filter(([project]) => isUnderPath(path, project)).sort(([a], [b]) => b.length - a.length)[0];
-  return !owner?.[1].length || owner[1].some(root => key(root) !== key(path)
-    && baseName(root).toLowerCase() !== "resources" && isUnderPath(path, root));
+  const owner = roots && ancestorValue(rootLookup(roots).owners, path);
+  return !owner?.[1].length || ancestorValue(rootLookup(roots!).groupSources.get(owner[1])!, dirName(path)) !== undefined;
 }
 
 /**

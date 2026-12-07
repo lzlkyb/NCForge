@@ -588,6 +588,25 @@ impl JarSymbolIndex {
         let needle = q.to_ascii_lowercase().into_bytes();
         let n = needle.len();
         let blob = self.terms_blob();
+        // Keep literal strings searchable, while accepting Java package dots for
+        // internal class names. This reads existing v2 caches without rebuilding.
+        let qualified = q.contains('.')
+            && q.split('.').all(|part| {
+                let mut chars = part.chars();
+                chars
+                    .next()
+                    .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+                    && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+            });
+        let matches = |text: &[u8]| {
+            text.eq_ignore_ascii_case(&needle)
+                || qualified
+                    && text.len() == n
+                    && text
+                        .iter()
+                        .zip(&needle)
+                        .all(|(a, b)| a.eq_ignore_ascii_case(b) || *b == b'.' && *a == b'/')
+        };
 
         // ── 挑扫描锚：needle 里频率最低的那个字节（含其大写形态）──
         //
@@ -602,7 +621,11 @@ impl JarSymbolIndex {
         let mut anchor: Option<(u32, usize, u8, u8)> = None; // (频率, 在 needle 里的偏移, 小写, 大写)
         for (k, &b) in needle.iter().enumerate() {
             let lo = b.to_ascii_lowercase();
-            let up = b.to_ascii_uppercase();
+            let up = if qualified && b == b'.' {
+                b'/'
+            } else {
+                b.to_ascii_uppercase()
+            };
             let f = self.byte_freq[lo as usize].saturating_add(self.byte_freq[up as usize]);
             if f == 0 {
                 return JarSymbolSearch {
@@ -636,7 +659,7 @@ impl JarSymbolIndex {
                 continue;
             }
             let hit = pos - at;
-            if hit + n > blob.len() || !blob[hit..hit + n].eq_ignore_ascii_case(&needle) {
+            if hit + n > blob.len() || !matches(&blob[hit..hit + n]) {
                 continue;
             }
             // 位置 → 词下标；命中必须完整落在一个词内部，跨词边界的是假阳性
@@ -649,9 +672,9 @@ impl JarSymbolIndex {
             let Some(term) = self.term_at(id) else {
                 continue;
             };
-            let score = if term.eq_ignore_ascii_case(&needle) {
+            let score = if matches(term) {
                 0
-            } else if term.len() >= n && term[..n].eq_ignore_ascii_case(&needle) {
+            } else if term.len() >= n && matches(&term[..n]) {
                 1
             } else {
                 2
@@ -724,6 +747,95 @@ mod tests {
         out.extend_from_slice(&((utf8s.len() + 3) as u16).to_be_bytes());
         out.extend_from_slice(&items);
         out
+    }
+
+    #[test]
+    fn 完整类名匹配内部路径且保留点分字符串() {
+        let root = crate::test_support::tmp("jar-symbols-qualified");
+        let jar = jar_with(
+            &root,
+            "uif2.jar",
+            &[(
+                "nc/ui/uif2/NCAction.class",
+                &class_with(
+                    "nc/ui/uif2/NCAction",
+                    &[
+                        "nc.ui.uif2.NCAction",
+                        "nc/ui/uif2/NCActionGroup",
+                        "getActionName",
+                        "version1.2",
+                        "version1/2",
+                        "p/Type",
+                    ],
+                ),
+            )],
+        );
+        let out = root.join("symbols.bin");
+        let index = ClassIndex::build(vec![jar]);
+        build(&index, &out, &|_, _| {}, &|| false).unwrap();
+        let loaded = JarSymbolIndex::load(&out).unwrap();
+        for query in ["nc.ui.uif2.NCAction", "NC.UI.UIF2.NCACTION"] {
+            let result = loaded.search(query, 50);
+            assert_eq!(result.total, 3);
+            assert_eq!(
+                result
+                    .hits
+                    .iter()
+                    .filter(|h| h.term == "nc/ui/uif2/NCAction")
+                    .count(),
+                1
+            );
+            assert!(result
+                .hits
+                .iter()
+                .any(|h| h.term == "nc.ui.uif2.NCAction" && h.score == 0));
+            assert!(result.hits.iter().any(|h| h.term == "nc/ui/uif2/NCAction"
+                && h.score == 0
+                && h.places[0].class == "nc.ui.uif2.NCAction"));
+        }
+        assert_eq!(loaded.search("nc/ui/uif2/NCAction", 50).total, 2);
+        assert_eq!(loaded.search("p.Type", 50).hits[0].term, "p/Type");
+        assert_eq!(loaded.search("version1.2", 50).total, 1);
+        assert_eq!(loaded.search("version1/2", 50).total, 1);
+        assert_eq!(loaded.search("getActionName", 50).hits[0].score, 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn qualified_name_works_without_literal_dots_in_cache() {
+        let root = crate::test_support::tmp("jar-symbols-no-dots");
+        let jar = jar_with(
+            &root,
+            "types.jar",
+            &[("p/Type.class", &class_with("p/Type", &[]))],
+        );
+        let out = root.join("symbols.bin");
+        build(&ClassIndex::build(vec![jar]), &out, &|_, _| {}, &|| false).unwrap();
+        let loaded = JarSymbolIndex::load(&out).unwrap();
+        assert_eq!(loaded.byte_freq[b'.' as usize], 0);
+        let result = loaded.search("p.Type", 50);
+        assert_eq!(result.total, 1);
+        assert_eq!(result.hits[0].term, "p/Type");
+        assert_eq!(result.hits[0].score, 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires NCFORGE_TEST_JAR_SYMBOLS pointing to an existing NC symbols.bin"]
+    fn existing_cache_ncaction() {
+        let path =
+            std::env::var_os("NCFORGE_TEST_JAR_SYMBOLS").expect("set NCFORGE_TEST_JAR_SYMBOLS");
+        let loaded = JarSymbolIndex::load(Path::new(&path)).expect("existing v2 index");
+        let result = loaded.search("nc.ui.uif2.NCAction", 50);
+        assert!(!result.truncated);
+        assert!(result
+            .hits
+            .iter()
+            .any(|h| h.term == "nc/ui/uif2/NCAction" && h.score == 0));
+        println!(
+            "NCAction: {} matching terms, {} ms, existing cache unchanged",
+            result.total, result.elapsed_ms
+        );
     }
 
     #[test]

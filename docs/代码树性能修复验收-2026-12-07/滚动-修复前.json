@@ -1,0 +1,34 @@
+{
+  "phase": "before",
+  "browser": "158.0.4370.61",
+  "nativeIPC": false,
+  "results": [
+    {
+      "scenario": "3000-files",
+      "p50": 10,
+      "p95": 100.19999999999982,
+      "maxFrame": 120.10000000000036,
+      "slowFrames": 37,
+      "geometryReads": 354,
+      "mutations": 1638,
+      "startHeight": 81013,
+      "minHeight": 81013,
+      "maxRows": 111,
+      "lostChildFrames": 0
+    },
+    {
+      "scenario": "expanded-child-3000-files-240-siblings",
+      "p50": 10,
+      "p95": 90.10000000000036,
+      "maxFrame": 180,
+      "slowFrames": 17,
+      "geometryReads": 195,
+      "mutations": 705,
+      "startHeight": 87493,
+      "minHeight": 6493,
+      "maxRows": 183,
+      "lostChildFrames": 110
+    }
+  ],
+  "errors": []
+}

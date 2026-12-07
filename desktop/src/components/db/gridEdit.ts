@@ -1,4 +1,5 @@
 import type { Cell } from "../../lib/dbApi";
+import type { GridRowHistory } from "../../lib/gridRowHistory";
 
 /** 单元格位置：`r` 是原始行号（rows 下标），不是排序/筛选后的显示顺序。 */
 export interface CellPos {
@@ -7,7 +8,7 @@ export interface CellPos {
 }
 
 /**
- * 网格的编辑能力。表页（可写回）提供，SQL 控制台不提供。
+ * 表页与可定位的 SQL 结果共用的草稿编辑能力。
  *
  * 行级增删只影响**显示**（行底色 + 行号标记）：`order`、`rows` 与复制/导出语义
  * 始终按真实行来，否则「看到的行」和「写回的行」会错位。
@@ -26,15 +27,23 @@ export interface GridEdit {
   /** 改过的格子：`行:列` → 新值。 */
   changed: Map<string, Cell>;
   onEdit: (row: number, col: number, value: Cell) => void;
+  /** Includes text still inside an editor in navigation/discard guards. */
+  onPendingChange?: (dirty: boolean) => void;
   /**
-   * 撤回这一格的改动，回到库里的原值（Esc / 右键「撤销本格改动」）。
+   * 显式恢复这一格原值；Esc 仅取消正在输入的内容。
    * 不传 = 这个结果不支持单格撤销。
    */
   onResetCell?: (row: number, col: number) => void;
   /** 一次改多格：粘贴一块、批量赋值。不传 = 只能逐格改。 */
   onEditMany?: (cells: { row: number; col: number; value: Cell }[]) => void;
+  /** Other projections updated by the same source column, in callback application order. */
+  relatedColumns?: (col: number) => number[];
   /** 复制这一行（克隆成新增行）。不传 = 这个结果不支持。 */
   onCloneRow?: (row: number) => void;
+  onAddRow?: () => void;
+  /** Batch row operations are captured as one local undo step. */
+  onRowsAction?: (rows: number[], action: "delete" | "restore") => void;
+  rowHistory?: GridRowHistory;
   /**
    * 行级状态：`added` 未写回的新增 / `deleted` 待删除 / `removed` 已写回删除。
    *
@@ -48,7 +57,12 @@ export interface GridEdit {
   onRestoreRow?: (row: number) => void;
   /** 新增行草稿：草稿行不能删（还没进库），只能撤销。 */
   isDraftRow?: (row: number) => boolean;
+  /** Stable identity for a new draft row whose displayed array changes on each input. */
+  rowIdentity?: (row: number) => unknown;
 }
 
 /** 网格对外暴露的命令式入口（目前只有「焦点回到活动单元格」）。 */
-export interface ResultGridApi { focusActive: () => void; goTo?: (rowIndex: number, columnIndex: number) => void }
+export interface ResultGridApi {
+  focusActive: () => void; goTo?: (rowIndex: number, columnIndex: number) => void;
+  editCell?: (pos: CellPos) => void; pasteText?: (text: string) => boolean;
+}

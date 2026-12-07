@@ -13,8 +13,8 @@ import {
   useAllFavorites,
   type FavoriteItem,
 } from "../../lib/dbFavorites";
-import { copyText } from "../../lib/utils";
-import { toast } from "../ui/toast";
+import { copyDbText } from "../../lib/resultMenuActions";
+import { DbTreeButton } from "./DbTreeButton";
 
 const OPEN_KEY = "ncforge-db-fav-open";
 
@@ -37,7 +37,7 @@ function readOpen(): boolean {
 /**
  * 侧栏顶部跨连接收藏。
  *
- * 不要求连接已展开/已连上：点击行再按需连接；连接名和状态点一直在右侧，
+ * 不要求连接已展开/已连上：双击或 Enter 打开时按需连接；连接名和状态点一直在右侧，
  * 同名表在不同库之间也能分清。对象失效只做提示，不自动删收藏。
  */
 export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate: (connId: string) => void }) {
@@ -123,12 +123,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
   };
 
   const copyName = (f: FavoriteItem) => {
-    const text = f.name.toLowerCase();
-    void copyText(
-      text,
-      () => toast(`已复制 ${text}`, "success"),
-      (e) => toast(`复制失败：${e}`, "error"),
-    );
+    void copyDbText(f.name);
   };
 
   const menuItems = (f: FavoriteItem): ContextMenuItem[] =>
@@ -191,14 +186,13 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
           const spec = favoriteSpec(f);
           const title = `${label}${f.kind === "object" && f.otype ? ` · ${f.otype}` : ""}${isStale ? "（对象不存在）" : ""} · ${conn.name}（${conn.user}@${conn.url}）`;
           return (
-            <button
+            <DbTreeButton itemKey={`favorite:${favoriteKey(f.connId, f.kind, f.name, f.otype)}`} onOpen={() => openItem(f)}
               key={favoriteKey(f.connId, f.kind, f.name, f.otype)}
               type="button"
               className="dbx-trow dbx-favrow"
               data-stale={isStale ? "" : undefined}
               title={title}
               aria-keyshortcuts="Delete"
-              onClick={() => openItem(f)}
               onContextMenu={(e) => showMenu(e, f)}
               onKeyDown={(e) => {
                 // 行本身是按钮：Delete/退格直接取消收藏，Shift+F10 打开完整菜单。
@@ -219,7 +213,7 @@ export function FavoriteSection({ filter, onLocate }: { filter: string; onLocate
                 <EnvDot env={conn.env} />
                 {conn.name}
               </span>
-            </button>
+            </DbTreeButton>
           );
         })}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

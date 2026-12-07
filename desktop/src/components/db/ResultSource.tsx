@@ -8,10 +8,14 @@ import type { QueryReviewSource } from "../../lib/dbQueryReview";
 import { canReviewQuery } from "../../lib/sqlQueryParameters";
 import { QueryReviewDialog } from "./QueryReviewDialog";
 import { SaveQueryTemplate } from "./SqlParameterDialog";
+import { useViewActive } from "../../lib/viewActivity";
 
 /** Render outside the result's scroll container so a short result pane cannot clip its provenance. */
 export function ResultSource({ snapshot, meta, review }: { snapshot: ResultSnapshot; meta: ReactNode; review?: QueryReviewSource }) {
   const [open, setOpen] = useState(false);
+  const active = useViewActive();
+  // 键盘切换文档不会触发外部指针事件，来源浮层也必须跟随所属结果隐藏。
+  useEffect(() => { if (!active) setOpen(false); }, [active]);
   const [action, setAction] = useState<{ kind: "review" | "template"; source: QueryReviewSource } | null>(null);
   const sql = review?.sql;
   const reviewable = useMemo(() => sql !== undefined && canReviewQuery(sql), [sql]);

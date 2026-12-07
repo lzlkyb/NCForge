@@ -6,8 +6,9 @@ import { dbApi, type DbObject, type TableInfo } from "../../lib/dbApi";
 import { newConsole, openTable, refreshMeta } from "../../lib/dbActions";
 import { favoriteKey, toggleFavorite, useAllFavorites, type FavoriteKind } from "../../lib/dbFavorites";
 import { connOf, openTableTab, useConnRt } from "../../lib/dbStore";
-import { toast } from "../ui/toast";
-import { copyText } from "../../lib/utils";
+import { copyDbText } from "../../lib/resultMenuActions";
+import { qualifiedDbName } from "../../lib/dbObjectNames";
+import { DbTreeButton } from "./DbTreeButton";
 import { FavStar, TableRow } from "./ConnTableRow";
 import { rankDbObjects } from "../../lib/dbObjectRanking";
 import { DB_SCHEMA, DB_TABLE, DB_VIEW, objectSpec, type IconSpec } from "../../lib/iconTone";
@@ -55,6 +56,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
   const names = rt.ncNames ?? NO_NAMES;
   /** 当前生效的 schema：表 / 视图 / 包都按它过滤（后端 SQL 里的 owner 条件）。 */
   const schema = rt.currentSchema ?? "";
+  useEffect(() => { setMenu(null); }, [connId, schema, rt.tablesAt]);
 
   // 非表对象按需读：包/过程/序列加起来可能上百条，但不像表那样一进连接就要看。
   // **依赖里必须带 schema**：切换默认 schema 后对象清单完全不同，不重读就会把上一个
@@ -100,7 +102,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
   if (rt.tablesLoading && !rt.tables) return <p className="dbx-tree-note">读取对象…</p>;
 
   const tableMenu = (t: TableInfo, x: number, y: number) => {
-    const lower = t.name.toLowerCase();
+    const qualified = qualifiedDbName(...(schema ? [schema] : []), t.name);
     const fav = isFav("table", t.name);
     setMenu({
       x,
@@ -109,22 +111,23 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
         { label: "打开数据", icon: "database", onSelect: () => void openTable(connId, t.name, "data") },
         { label: "查看结构", icon: "info", onSelect: () => void openTable(connId, t.name, "struct") },
         { label: "查看 DDL", icon: "file", onSelect: () => void openTable(connId, t.name, "ddl") },
-        { label: "新建查询", icon: "terminal", separator: true, onSelect: () => void newConsole(connId, `select * from ${lower} where rownum <= 100`) },
-        { label: "复制表名", icon: "copy", onSelect: () => void copyText(lower, () => toast(`已复制 ${lower}`, "success"), (e) => toast(`复制失败：${e}`, "error")) },
+        { label: "新建查询", icon: "terminal", separator: true, onSelect: () => void newConsole(connId, `select * from ${qualified} where rownum <= 100`) },
+        { label: t.kind === "VIEW" ? "复制视图名" : "复制表名", icon: "copy", onSelect: () => void copyDbText(t.name) },
+        { label: "复制限定名称", onSelect: () => void copyDbText(qualified) },
         { label: fav ? "取消收藏" : "收藏", icon: "star", onSelect: () => toggleFavorite(connId, "table", t.name, undefined, schema) },
       ],
     });
   };
 
   const objMenu = (o: DbObject, x: number, y: number) => {
-    const lower = o.name.toLowerCase();
     const fav = isFav("object", o.name, o.type);
     setMenu({
       x,
       y,
       items: [
         { label: "打开源码", icon: "file", onSelect: () => openTableTab(connId, o.name, "source", o.type) },
-        { label: "复制名称", icon: "copy", onSelect: () => void copyText(lower, () => toast(`已复制 ${lower}`, "success"), (e) => toast(`复制失败：${e}`, "error")) },
+        { label: "复制名称", icon: "copy", onSelect: () => void copyDbText(o.name) },
+        { label: "复制限定名称", onSelect: () => void copyDbText(qualifiedDbName(...(schema ? [schema] : []), o.name)) },
         { label: fav ? "取消收藏" : "收藏", icon: "star", separator: true, onSelect: () => toggleFavorite(connId, "object", o.name, o.type, schema) },
       ],
     });
@@ -162,7 +165,8 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
             </button>
             {isOpen && s.list.slice(0, LIMIT).map((t) => (
               <TableRow
-                key={`${s.key}:${t.name}`}
+                key={`${schema}:${s.key}:${t.name}`}
+                schema={schema}
                 connId={connId}
                 table={t}
                 zh={names[t.name.toLowerCase()]}
@@ -195,14 +199,13 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
                   const fav = isFav("object", o.name, o.type);
                   const spec = objectSpec(o.type);
                   return (
-                    <button
+                    <DbTreeButton itemKey={`object:${connId}:${schema}:${o.type}:${o.name}`} onOpen={() => openTableTab(connId, o.name, "source", o.type)}
                       key={`${o.type}:${o.name}`}
                       type="button"
                       className="dbx-trow"
                       style={{ paddingLeft: 25 }}
                       aria-label={`${o.name.toLowerCase()} · ${o.type}${o.status === "INVALID" ? "（失效：编译有错）" : ""}${fav ? "，已收藏" : ""}`}
                       title={`${o.name.toLowerCase()} · ${o.type}${o.status === "INVALID" ? "（失效：编译有错）" : ""}`}
-                      onClick={() => openTableTab(connId, o.name, "source", o.type)}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         objMenu(o, e.clientX, e.clientY);
@@ -222,7 +225,7 @@ export function ConnObjects({ connId, filter }: { connId: string; filter: string
                         name={o.name.toLowerCase()}
                         onToggle={() => toggleFavorite(connId, "object", o.name, o.type, schema)}
                       />
-                    </button>
+                    </DbTreeButton>
                   );
                 })}
                 {g.list.length > LIMIT && <p className="dbx-tree-note" style={{ paddingLeft: 25 }}>只显示前 {LIMIT} 个，继续输入关键字缩小范围</p>}

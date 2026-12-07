@@ -1,15 +1,16 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribeOperations } from "../../lib/operations";
 import { useDevelopmentFlow } from "../../hooks/useDevelopmentFlow";
-import { developmentControlsBusy } from "../../lib/developmentFlowSession";
+import { developmentControlsBusy, openDevelopmentTask } from "../../lib/developmentFlowSession";
 import type { DevelopmentOptions } from "../../lib/developmentFlow";
+import { registerCommands } from "../../lib/commandRegistry";
 import { Dialog, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Icon } from "../ui/icon";
 import "../../development-flow.css";
 
-interface Props { onChanged?: () => void; compileAll?: (root?: string | null) => Promise<boolean>; disabled?: boolean; }
-/** 底部标签行的紧凑入口；进度由 DevelopmentFlowProgress 放进控制台。 */
-export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false }: Props) {
+interface Props { onChanged?: () => void; compileAll?: (root?: string | null) => Promise<boolean>; disabled?: boolean; placement?: "panel" | "editor"; }
+/** 代码工具栏与服务标签行共用入口，执行仍由会话持有。 */
+export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false, placement = "panel" }: Props) {
   const flow = useDevelopmentFlow(onChanged, compileAll);
   // 只在入口限制变化时更新，后台下载等无关任务的进度不应重绘开发控件。
   const controlsBusy = useSyncExternalStore(subscribeOperations, developmentControlsBusy, () => false);
@@ -18,18 +19,26 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
   const [error, setError] = useState("");
   const locked = disabled || !flow.root || flow.running || controlsBusy;
   const edit = () => { setDraft({ ...flow.config }); setError(""); setOpen(true); };
+  const latest = useRef({ flow, locked, edit }); latest.current = { flow, locked, edit };
+  useEffect(() => {
+    if (placement !== "editor") return;
+    return registerCommands([
+      { id: "development.start", title: "开始开发（按配置准备并启动服务）", enabled: () => !latest.current.locked, run: () => { void latest.current.flow.start(); } },
+      { id: "development.configure", title: "配置开始开发流程", enabled: () => !!latest.current.flow.root && !latest.current.flow.running, run: () => latest.current.edit() },
+    ]);
+  }, [placement]);
   const change = (field: keyof DevelopmentOptions, checked: boolean) => setDraft((old) => ({ ...old, [field]: checked, ...(field === "debug" && !checked ? { autoAttach: false } : {}) }));
   const save = (start: boolean) => {
     try { flow.save(draft); setError(""); setOpen(false); if (start) void flow.start(draft); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const title = !flow.root ? "先打开工程" : flow.running ? flow.snapshot.phase : locked ? "等待当前操作完成" : "按配置编译、投送并启动服务；已运行的服务按当前参数复用";
-  return <div className="development-control">
-    <button type="button" className="sv-btn development-start" disabled={locked} title={title} onClick={() => void flow.start()}>
+  return <div className="development-control" data-placement={placement}>
+    <button type="button" className={"sv-btn development-start " + (placement === "editor" && !flow.running ? "sv-btn-primary" : "")} disabled={locked && !flow.running} title={title} onClick={() => { if (flow.running) openDevelopmentTask(); else void flow.start(); }}>
       <Icon name={flow.running ? "spinner" : "play"} size={16} className={flow.running ? "animate-spin" : ""} />
       {flow.running ? flow.snapshot.state === "cancelling" ? "取消中…" : "开发中…" : "开始开发"}
     </button>
-    {locked && !flow.running && <span className="text-xs text-muted-foreground">{title}</span>}
+    {locked && !flow.running && placement === "panel" && <span className="text-xs text-muted-foreground">{title}</span>}
     <button type="button" className="sv-icon-btn" aria-label="配置开始开发流程" title="配置开始开发流程" disabled={!flow.root || flow.running} onClick={edit}><Icon name="settings" size={16} /></button>
     <Dialog open={open} onClose={() => setOpen(false)} ariaLabel="开始开发流程设置">
       <DialogHeader><DialogTitle>开始开发</DialogTitle><button type="button" className="sv-icon-btn" aria-label="关闭开发流程设置" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button></DialogHeader>

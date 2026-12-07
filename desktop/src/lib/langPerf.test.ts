@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // mock 写法与 langDocSync.test.ts 一致。
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
+  publish: vi.fn(),
   handlers: new Map<string, (payload: unknown) => void>(),
   text: "class Demo {}",
   reads: 0,
@@ -31,7 +32,7 @@ vi.mock("./tauri", () => ({
 }));
 vi.mock("./appConfig", () => ({ getConfig: async () => ({ lang_enabled: true, lang_auto_start: true }) }));
 vi.mock("./workspaceSession", () => ({ getSession: () => ({ root: "C:\\ws" }) }));
-vi.mock("./diagStore", () => ({ setCodeDiags: vi.fn() }));
+vi.mock("./diagStore", () => ({ setCodeDiags: h.publish }));
 
 /** 每个类 1 MiB 正文（UTF-16 计 2 MiB），不是桩，不走反编译。 */
 const BIG = "x".repeat(1024 * 1024);
@@ -51,10 +52,41 @@ beforeEach(() => {
   h.reads = 0;
   h.changed = undefined;
   h.invoke.mockReset();
+  h.publish.mockReset();
   h.invoke.mockImplementation(defaultInvoke);
 });
 afterEach(() => {
   h.handlers.get("lang-status")?.({ state: "stopped", module: null, message: "", sourceFiles: 0, jarCount: 0 });
+  vi.useRealTimers();
+});
+
+describe("diagnostic burst publication", () => {
+  const send = (index: number) => h.handlers.get("lang-notify")?.({ method: "textDocument/publishDiagnostics", params: {
+    uri: `file:///C:/ws/gl/File${index % 10}.java`, diagnostics: [{ range: { start: { line: index, character: 0 }, end: { line: index, character: 1 } }, message: String(index), severity: 1 }],
+  } });
+  it("coalesces a burst into one panel snapshot with each file's latest diagnostics", async () => {
+    vi.useFakeTimers();
+    const lang = await import("./lang"); await lang.initLang();
+    await vi.advanceTimersByTimeAsync(8000); expect(lang.getLangView().settled).toBe(true);
+    h.publish.mockClear();
+    for (let i = 0; i < 100; i++) send(i);
+    expect(h.publish).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(h.publish).toHaveBeenCalledTimes(1);
+    expect(h.publish.mock.lastCall?.[0].map((item: { message: string }) => item.message)).toEqual(Array.from({ length: 10 }, (_, i) => String(90 + i)));
+  });
+  it("publishes during a continuous stream and drops queued work on service stop", async () => {
+    vi.useFakeTimers();
+    const lang = await import("./lang"); await lang.initLang(); await vi.advanceTimersByTimeAsync(8000);
+    h.publish.mockClear();
+    for (let i = 0; i < 6; i++) { send(i); await vi.advanceTimersByTimeAsync(20); }
+    expect(h.publish).toHaveBeenCalledTimes(2);
+    send(9);
+    h.handlers.get("lang-status")?.({ state: "stopped", module: null, message: "", sourceFiles: 0, jarCount: 0 });
+    const count = h.publish.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.publish).toHaveBeenCalledTimes(count); expect(h.publish.mock.lastCall?.[0]).toEqual([]);
+  });
 });
 
 describe("文档同步快速路径", () => {

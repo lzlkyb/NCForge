@@ -19,7 +19,8 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
   onImport?: () => void;
   /** 非空 = 禁用导入，值作为禁用原因展示（schema 错配等）。查询态不影响导入，所以不复用 `disabled`。 */
   importBlocked?: string;
-}>(function TableFilterBar({ connId, table, cols, disabled, busy = disabled, transactions, onApply, appliedQuery, filterScope = table, timeoutSec, onTimeout, onImport, importBlocked }, ref) {
+  render?: (toolbar: ReactNode, details: ReactNode) => ReactNode;
+}>(function TableFilterBar({ connId, table, cols, disabled, busy = disabled, transactions, onApply, appliedQuery, filterScope = table, timeoutSec, onTimeout, onImport, importBlocked, render }, ref) {
   // 上次编辑状态与上次查询结果成对恢复：切到「结构」再回来时，条件框和表格里的数据一致。
   const [savedView, setSavedView] = useState(() => loadFilterView(connId, filterScope) ?? loadFilterView(connId, table));
   const [filter, setFilter] = useState<TableFilter>(() => savedView?.filter ?? loadFilter(connId, table));
@@ -84,17 +85,17 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
   const summary = advanced
     ? `手写条件：${raw.where.trim() || "无 WHERE"}${raw.order.trim() ? ` · 排序 ${raw.order.trim()}` : ""}`
     : `${filter.conditions.length ? `${filter.conditions.length} 项条件 · ${filter.join === "and" ? "全部满足" : "任一满足"}` : "无筛选条件"} · ${filter.sort || "主键"}${filter.descending ? "降序" : "升序"}`;
-  return <div className="dbx-filterbar" data-expanded={expanded}>
-    <div className="dbx-filter-header dbx-table-filter-header">
-      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "spinner" : "play"} size={16} />查询整表</button>
-      <button type="button" className="dbx-btn ghost" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(v => !v)}><Icon name={expanded ? "chevronDown" : "sliders"} size={16} />{expanded ? "收起筛选" : "更多筛选"}</button>
+  const toolbar = <div className="dbx-filter-header dbx-table-filter-header">
+      <button type="button" className="dbx-btn pri" disabled={disabled || applying} aria-busy={busy} onClick={() => void apply()}><Icon name={busy ? "activity" : "play"} size={16} />查询整表</button>
+      <button type="button" className="dbx-btn ghost" aria-label={render ? "整表条件" : undefined} title="设置数据库 WHERE 与排序条件，点击查询后生效" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(v => !v)}><Icon name={expanded ? "chevronDown" : "sliders"} size={16} />{render ? "整表条件" : expanded ? "收起筛选" : "更多筛选"}</button>
       {dr && <button type="button" className="dbx-btn" aria-pressed={!!undeleted} disabled={!useQuick}
         onClick={() => undeleted && applied ? void apply({ ...applied, conditions: applied.conditions.filter(c => c !== undeleted) }) : queryValue(dr.name, "0")}>未删除</button>}
       <span className="dbx-filter-summary" title={summary}>{!advanced && applied && JSON.stringify(filter) === JSON.stringify(applied) ? "" : `待查询：${summary}`}</span>
       {onImport && <button type="button" className="dbx-btn" disabled={!!importBlocked}
         title={importBlocked || "从 CSV / JSON / XLSX 文件导入数据到这张表"} onClick={onImport}><Icon name="upload" size={16} />导入</button>}
       {transactions}
-    </div>
+    </div>;
+  const details = <>
     {!!applied?.conditions.length && <div className="dbx-applied-filters" aria-label="已生效的整表筛选">
       {applied.conditions.map((c, index) => {
         const col = cols.find(item => item.name === c.column);
@@ -146,5 +147,7 @@ export const TableFilterBar = forwardRef<{ queryValue: (column: string, value: s
     <details className="dbx-filter-sql"><summary>查看查询 SQL 与绑定参数</summary><CodePreview text={sql || "请先补全条件"} label="筛选 SQL" connId={connId}/>{params && <code>绑定参数：{params}</code>}</details>
     </div>
     {error && <p className="dbx-err" role="alert">{error}</p>}
-  </div>;
+  </>;
+  return render ? render(toolbar, <div className="dbx-filterbar dbx-table-conditions" data-expanded={expanded}>{details}</div>)
+    : <div className="dbx-filterbar" data-expanded={expanded}>{toolbar}{details}</div>;
 });

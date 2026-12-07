@@ -250,6 +250,7 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
           applyRoot,
           openPath,
           compileActive,
+          compileAll: (root) => compileAll(true, root),
           compileModulePath: (p) => void compilePath(p),
           cleanModulePath: (p, m) => void build.askClean(p, m),
           rebuildModulePath: (p, m) => void build.askRebuild(p, m),

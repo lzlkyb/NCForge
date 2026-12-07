@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../ui/icon";
 import { ConnPicker } from "./ConnPicker";
 import { ContextMenu, type ContextMenuItem } from "../workspace/ContextMenu";
@@ -79,6 +79,7 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
   const locked = !!transaction.active || transaction.lost;
   const [menu, setMenu] = useState<{ x: number; y: number; anchorTop: number; items: ContextMenuItem[] } | null>(null);
   const scopeId = useId();
+  const moreAnchor = useRef<HTMLButtonElement>(null);
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
   const currentScope = scope?.tabId === tab.id ? scope : null;
   const statements = currentScope?.statements ?? [];
@@ -104,7 +105,7 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
   const historyItem: ContextMenuItem = { label: historyOpen ? "收起执行历史" : "执行历史", icon: "history", disabled: !tab.connId, onSelect: onHistory };
   const snippetsItem: ContextMenuItem = { label: snipsOpen ? "收起 SQL 片段" : "SQL 片段", icon: "sqlSnippet", disabled: !tab.connId, onSelect: onSnips };
   const planItem: ContextMenuItem = { label: "执行计划（不真正执行）", icon: "queryPlan", disabled: executionBlocked || !statements.length, onSelect: onExplain };
-  const moreItems: ContextMenuItem[] = [
+  const toolItems: ContextMenuItem[] = [
     ...(onMemory ? [{ label: memoryOpen ? "收起补全记忆" : "补全记忆", icon: "history" as const, disabled: !tab.connId, onSelect: onMemory }] : []),
     planItem, historyItem, snippetsItem,
     { label: "回放 .sql 文件", icon: "upload", disabled: executionBlocked, onSelect: onScriptReplay },
@@ -112,11 +113,6 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
     { label: "导出 INSERT（光标处查询）", icon: "download", disabled: executionBlocked || !statements.length, onSelect: onExport },
     { label: "按值反查（只读）", icon: "search", disabled: executionBlocked, onSelect: onValueSearch },
     { label: sessionsOpen ? "收起会话与锁" : "会话与锁", icon: "lock", separator: true, disabled: !tab.connId, onSelect: onSessions },
-    ...(onFocusChange ? [
-      { label: "专注结果", icon: "database" as const, separator: true, disabled: focusMode === "results", onSelect: () => onFocusChange("results") },
-      { label: "专注编辑器", icon: "code" as const, disabled: focusMode === "editor", onSelect: () => onFocusChange("editor") },
-      { label: "还原布局", icon: "restore" as const, disabled: focusMode === "split", onSelect: () => onFocusChange("split") },
-    ] : []),
   ];
   const outlineItems: ContextMenuItem[] = (outline ?? []).slice(0, MAX_OUTLINE_ITEMS).map((stmt, index) => ({
     label: `${index + 1}. ${(statementTitle(stmt.text) ?? statementBrief(stmt.text)) || "（空语句）"}`,
@@ -135,6 +131,11 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
       onSelect: () => chooseLayout("reading") },
     { label: "排版：结构展开", hint: formatPrefs.layout === "expanded" ? "当前" : undefined,
       onSelect: () => chooseLayout("expanded") },
+  ];
+  const moreItems: ContextMenuItem[] = [
+    ...toolItems,
+    { label: "格式化选项", icon: "sqlFormat", separator: true, onSelect: () => { if (moreAnchor.current) popup(moreAnchor.current, formatItems); } },
+    ...(outline?.length ? [{ label: "语句导航（" + outline.length + " 条）", icon: "panel" as const, onSelect: () => { if (moreAnchor.current) popup(moreAnchor.current, outlineItems); } }] : []),
   ];
   return <>
     <div className="dbx-command-header dbx-execution-bar" role="toolbar" aria-label="SQL 工具栏">
@@ -158,32 +159,35 @@ export function SqlToolbar({ tab, scope, scriptCount, reviewTarget, onReviewTarg
             disabled={!running || stopping || (rt.caps ? !rt.caps.cancel : false)} onClick={onStop}
             aria-label={stopping ? "等待数据库停止确认" : "停止"} aria-busy={stopping}
             title={stopping ? "正在等待数据库停止确认" : rt.caps && !rt.caps.cancel ? "当前连接不支持中断语句" : "停止当前执行，等待数据库确认"}>
-            <Icon name={stopping ? "spinner" : "stop"} size={16} />
+            <Icon name="stop" size={16} /><span>{stopping ? "确认中" : "停止"}</span>
           </button>}</span>
         </div>
         <span id={scopeId} className="dbx-scope" aria-live="polite">{range}{disabledReason && <span className="dbx-run-reason"> · {disabledReason}</span>}</span>
       </div>
       <div className="dbx-execution-aux">
-        <button type="button" className="dbx-btn ghost" aria-label="格式化 SQL" title={`格式化${currentScope?.selected ? "选中 SQL" : "整个编辑器"} · ${formatPrefs.layout === "reading" ? "阅读优先" : "结构展开"} · ${modifier}+Shift+F`} onClick={() => onFormat()}><Icon name="sqlFormat" size={16} /></button>
-        <button type="button" className="dbx-btn ghost dbx-format-menu" aria-label="格式化选项" title="选择排版方式与格式化范围" aria-haspopup="menu" onClick={event => popup(event.currentTarget, formatItems)}><Icon name="chevronDown" size={16} /></button>
-        <button type="button" className="dbx-btn ghost" aria-label="更多数据库操作" title="SQL 工具"
+        <button type="button" className="dbx-btn ghost dbx-tool-label" aria-label="格式化 SQL" title={`格式化${currentScope?.selected ? "选中 SQL" : "整个编辑器"} · ${formatPrefs.layout === "reading" ? "阅读优先" : "结构展开"} · ${modifier}+Shift+F`} onClick={() => onFormat()}><Icon name="sqlFormat" size={16} />格式化</button>
+        <button ref={moreAnchor} type="button" className="dbx-btn ghost dbx-tool-label" aria-label="更多数据库操作" title="SQL 工具"
           aria-haspopup="menu" data-on={historyOpen || snipsOpen || memoryOpen || sessionsOpen || undefined}
-          onClick={event => popup(event.currentTarget, moreItems)}><Icon name="more" size={16} /></button>
+          onClick={event => popup(event.currentTarget, moreItems)}>更多<Icon name="more" size={16} /></button>
       </div>
-      {(reviewTarget || outline) && <div className="dbx-inline-chips">
-        {reviewTarget && <button type="button" className="dbx-inline-chip" data-tone={reviewTarget.mismatch ? "warn" : undefined}
-          title={reviewTarget.mismatch ? `复查目标与当前连接不匹配：${reviewTarget.label} · 点击核对` : `复查目标：${reviewTarget.label} · 点击更换`}
-          onClick={() => onReviewTarget?.()}><Icon name="querySource" size={16} /><span className="dbx-inline-chip-label">复查目标 · {reviewTarget.label}</span></button>}
-        {outline && <button type="button" className="dbx-inline-chip" aria-haspopup="menu"
-          title={`${outline.length} 条语句 · 点开跳到某条语句首行`} onClick={event => popup(event.currentTarget, outlineItems)}>
-          <Icon name="panel" size={16} />{outline.length} 条语句<Icon name="chevronDown" size={16} /></button>}
-      </div>}
       <DbContextBar compact connId={tab.connId} independent={!!tab.slot} transactionMode={transaction.mode}
         sessionControl={<TransactionMenu key={tab.id} compact transaction={transaction} />}
         connectionControl={<ConnPicker connId={tab.connId} compact disabled={!!transaction.active || running} onPick={id => void switchConn(tab.id, id)} />} />
+      {onFocusChange && <div className="dbx-layout-menu">
+        <button type="button" className="dbx-btn ghost" aria-label="SQL 工作区布局" title={`当前布局：${focusMode === "split" ? "分屏" : focusMode === "editor" ? "专注编辑器" : "专注结果"}`} aria-haspopup="menu" onClick={event => popup(event.currentTarget, [
+          { label: "专注编辑器", checked: focusMode === "editor", onSelect: () => onFocusChange("editor") },
+          { label: "还原布局", hint: "编辑与结果分屏", checked: focusMode === "split", onSelect: () => onFocusChange("split") },
+          { label: "专注结果", checked: focusMode === "results", onSelect: () => onFocusChange("results") },
+        ])}>布局<Icon name="chevronDown" size={16} /></button>
+      </div>}
+      {reviewTarget && <div className="dbx-inline-chips">
+        {reviewTarget && <button type="button" className="dbx-inline-chip" data-tone={reviewTarget.mismatch ? "warn" : undefined}
+          title={reviewTarget.mismatch ? `复查目标与当前连接不匹配：${reviewTarget.label} · 点击核对` : `复查目标：${reviewTarget.label} · 点击更换`}
+          onClick={() => onReviewTarget?.()}><Icon name="querySource" size={16} /><span className="dbx-inline-chip-label">复查目标 · {reviewTarget.label}</span></button>}
+      </div>}
 
     </div>
-    {menu && <ContextMenu x={menu.x} y={menu.y} anchorTop={menu.anchorTop} items={menu.items} onClose={() => setMenu(null)} />}
+    {menu && <ContextMenu key={menu.items[0]?.label} x={menu.x} y={menu.y} anchorTop={menu.anchorTop} items={menu.items} onClose={() => setMenu(null)} />}
     <TxBar transaction={transaction} actions />
   </>;
 }

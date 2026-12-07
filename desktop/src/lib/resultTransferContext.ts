@@ -37,8 +37,10 @@ export function scopedTransferData(frame: TransferFrame, scope: TransferScope, e
   const indices = scopeIndices(frame, scope);
   const original = frame.data.originalRows ?? frame.data.rows;
   return { columns: frame.data.columns, query: frame.source.sql,
-    rows: indices.map(i => (edited && scope !== "query" ? frame.data.rows : original)[i]),
-    originalRows: indices.map(i => original[i]),
+    // A draft has no query row. Keep an empty sentinel so validation blocks original/UPDATE
+    // output instead of inventing database values or passing undefined into serializers.
+    rows: indices.map(i => (edited && scope !== "query" ? frame.data.rows : original)[i] ?? []),
+    originalRows: indices.map(i => original[i] ?? []),
   };
 }
 export function transferCanRequery(source: TransferSource): boolean {

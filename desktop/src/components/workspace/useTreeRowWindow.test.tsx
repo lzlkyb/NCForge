@@ -11,11 +11,12 @@ vi.mock("../../lib/appVisibility", () => ({ useAppHidden: () => visibility.hidde
 let frames: Map<number, FrameRequestCallback>;
 let top = 0, rowHeight = 26;
 const indexOfRow = (path: string) => Number(path);
-function Probe({ count = 3000, enabled = true }: { count?: number; enabled?: boolean }) {
-  const win = useTreeRowWindow(count, enabled, indexOfRow);
-  return <div className="wb-tree-list"><div ref={win.ref} data-start={win.start} data-end={win.end} data-height={win.rowH}>
+function Probe({ count = 3000, enabled = true, wrapped = false, snapshot }: { count?: number; enabled?: boolean; wrapped?: boolean; snapshot?: unknown }) {
+  const win = useTreeRowWindow(count, enabled, indexOfRow, snapshot);
+  const branch = <div className="wb-tree-branch" ref={win.ref} data-start={win.start} data-end={win.end} data-height={win.rowH}>
     <div className="wb-row" />
-  </div></div>;
+  </div>;
+  return <div className="wb-tree-list">{wrapped ? <div className="wb-tree-branch">{branch}</div> : branch}</div>;
 }
 function frame() {
   const callbacks = [...frames.values()]; frames.clear();
@@ -43,10 +44,10 @@ it("defers initial and restored geometry, coalesces scrolling and pauses hidden 
     render(); expect(measure).not.toHaveBeenCalled(); frame(); expect(measure).not.toHaveBeenCalled(); frame();
     const branch = host.querySelector("[data-start]")!;
     expect(branch.getAttribute("data-end")).toBe("60"); measure.mockClear();
-    top = -260; host.firstElementChild!.dispatchEvent(new Event("scroll")); frame();
+    top = -260; (host.firstElementChild as HTMLElement).scrollTop = 260; host.firstElementChild!.dispatchEvent(new Event("scroll")); frame();
     expect(branch.getAttribute("data-start")).toBe("0");
     expect(branch.getAttribute("data-end")).toBe("60");
-    top = -2600;
+    top = -2600; (host.firstElementChild as HTMLElement).scrollTop = 2600;
     for (let i = 0; i < 30; i++) host.firstElementChild!.dispatchEvent(new Event("scroll"));
     expect(frames.size).toBe(1); frame();
     expect(branch.getAttribute("data-start")).toBe("60");
@@ -77,4 +78,73 @@ it("cancels both initial frames on unmount without measuring detached nodes", ()
   const measure = geometry(); const host = document.createElement("div"); const root = createRoot(host);
   act(() => root.render(<Probe />)); frame(); act(() => root.unmount()); frame();
   expect(frames.size).toBe(0); expect(measure).not.toHaveBeenCalled();
+});
+
+it("scrolling reuses measured geometry even when moving beyond the overscan buffer", () => {
+  const measure = geometry(); const host = document.createElement("div"); const root = createRoot(host);
+  try {
+    act(() => root.render(<Probe />)); frame(); frame(); measure.mockClear();
+    const list = host.firstElementChild as HTMLElement;
+    for (const offset of [52, 260, 2600, 5200]) {
+      list.scrollTop = offset; top = -offset; list.dispatchEvent(new Event("scroll")); frame();
+    }
+    expect(measure).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-start]")!.getAttribute("data-start")).toBe("160");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("far keyboard reveals keep the window bounded rather than mounting every intervening row", () => {
+  geometry(); const host = document.createElement("div"); const root = createRoot(host);
+  try {
+    act(() => root.render(<Probe />)); frame(); frame();
+    act(() => requestTreeRow("2999"));
+    const branch = host.querySelector("[data-start]")!;
+    expect(Number(branch.getAttribute("data-end")) - Number(branch.getAttribute("data-start"))).toBeLessThanOrEqual(81);
+    expect(branch.getAttribute("data-end")).toBe("3000");
+    act(() => requestTreeRow("0"));
+    expect(branch.getAttribute("data-start")).toBe("0");
+    expect(Number(branch.getAttribute("data-end"))).toBeLessThanOrEqual(81);
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("remeasures content offsets when an ancestor branch resizes above the window", () => {
+  let resize: ResizeObserverCallback | undefined; const observed: Element[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { resize = callback; }
+    observe(element: Element) { observed.push(element); }
+    disconnect() {}
+  });
+  const measure = geometry(); const host = document.createElement("div"); const root = createRoot(host);
+  try {
+    act(() => root.render(<Probe wrapped />)); frame(); frame();
+    expect(observed).toContain(host.querySelector(".wb-tree-list > .wb-tree-branch"));
+    measure.mockClear(); top = 520; resize!([], {} as ResizeObserver); frame();
+    expect(measure).toHaveBeenCalledTimes(3);
+    (host.firstElementChild as HTMLElement).scrollTop = 2600; top = -2080;
+    host.firstElementChild!.dispatchEvent(new Event("scroll")); frame();
+    expect(host.querySelector("[data-start]")!.getAttribute("data-start")).toBe("40");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("restores a bounded window after inline editing or child expansion ends without scrolling", () => {
+  geometry(); const host = document.createElement("div"); const root = createRoot(host);
+  try {
+    act(() => root.render(<Probe />)); frame(); frame();
+    act(() => root.render(<Probe enabled={false} />));
+    const branch = host.querySelector("[data-start]")!; expect(branch.getAttribute("data-end")).toBe("3000");
+    act(() => root.render(<Probe />)); frame(); frame();
+    expect(branch.getAttribute("data-end")).toBe("60");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("invalidates cached offsets when another project's expansion changes the tree snapshot", () => {
+  const measure = geometry(); const host = document.createElement("div"); const root = createRoot(host);
+  try {
+    act(() => root.render(<Probe snapshot={{}} />)); frame(); frame(); measure.mockClear();
+    top = 520; act(() => root.render(<Probe snapshot={{}} />)); frame(); frame();
+    expect(measure).toHaveBeenCalledTimes(3);
+    (host.firstElementChild as HTMLElement).scrollTop = 2600; top = -2080;
+    host.firstElementChild!.dispatchEvent(new Event("scroll")); frame();
+    expect(host.querySelector("[data-start]")!.getAttribute("data-start")).toBe("40");
+  } finally { act(() => root.unmount()); host.remove(); }
 });

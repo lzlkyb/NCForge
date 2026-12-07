@@ -6,6 +6,7 @@ import {
   subscribeSearchForm,
 } from "../../lib/searchStore";
 import { jarNeedleReady, searchJarSymbols } from "../../lib/jarSymbolSearch";
+import { pollSearchIndex } from "../../lib/pollSearchIndex";
 
 /**
  * jar 内符号结果段：一次全文搜索跑完后，用同一个查询词再搜一遍依赖 jar 的常量池。
@@ -30,6 +31,8 @@ export function JarSymbolResults({
   // 自己这段的 IPC 在飞。stale() 要对全部 jar 做一次 stat（P1 节流前是 100ms 量级），
   // 不给反馈就是「迟一点突然出现」。
   const [loading, setLoading] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [exhausted, setExhausted] = useState(false);
 
   // 触发条件是一次全文搜索**完成**：有 outcome 且不在跑。换工作区 / 换范围会把
   // outcome 清空，这一段自然跟着消失——不会拿新工作区的词显示旧 jar 的结果。
@@ -37,6 +40,7 @@ export function JarSymbolResults({
   // 依赖会让搜完后每敲一个字都重发一路全 jar 扫描，而主结果还停在旧词上。
   const done = !form.running && (form.outcome !== null || form.projectOutcome !== null);
   const query = (form.outcomeQuery ?? "").trim();
+  const resultId = form.resultId;
 
   useEffect(() => {
     // 门槛与源码注释段同一条口径（`jarNeedleReady`）：中文单字放行，单字母挡掉
@@ -48,30 +52,30 @@ export function JarSymbolResults({
     }
     // Reopening the same completed search reuses its JAR result rather than restarting IPC.
     const cached = getSearchForm().jarSymbols;
-    if (cached && !cached.building && !cached.error) return;
-    const resultId = getSearchForm().resultId;
+    if (!retry && cached && !cached.building && !cached.stale && !cached.error) return;
     const current = () => getSearchForm().resultId === resultId && getSearchForm().outcomeQuery === query;
     let alive = true;
     const mine = ++seq.current;
     setLoading(true);
-    searchJarSymbols(query, 50)
-      .then((r) => {
-        if (alive && mine === seq.current && current()) setSearchForm({ jarSymbols: r });
-      })
-      .catch(() => {
-        // jar 索引不可用（没有 NC home / 命令失败）不该让搜索页报错，
-        // 静默跳过这一段即可
-        if (alive && mine === seq.current && current()) setSearchForm({ jarSymbols: null });
-      })
-      .finally(() => {
-        // 也要判序号：旧请求回来不能把新请求的「搜索中」收掉
-        if (alive && mine === seq.current && current()) setLoading(false);
-      });
+    setExhausted(false);
+    const cancel = pollSearchIndex(() => searchJarSymbols(query, 50), r => (r.building || r.stale) && !r.error, (r, retrying) => {
+      if (alive && mine === seq.current && current()) {
+        setSearchForm({ jarSymbols: r });
+        setExhausted((r.building || r.stale) && !r.error && !retrying);
+        setLoading(false);
+      }
+    }, (error) => {
+      if (alive && mine === seq.current && current()) {
+        setSearchForm({ jarSymbols: { items: [], total: 0, truncated: false, building: false, stale: false, elapsedMs: 0, error: String(error) } });
+        setLoading(false);
+      }
+    });
     return () => {
       alive = false;
+      cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done, query]);
+  }, [done, query, resultId, retry]);
 
   const result = form.jarSymbols;
   const failed = result?.error ?? "";
@@ -81,7 +85,7 @@ export function JarSymbolResults({
   // loading 同理：请求在飞时先亮个壳，别让界面像卡住了。
   // `failed` 同理：建失败也是 0 命中，静默消失等于把「建不起来」说成「没问题」。
   if (!result && !loading) return null;
-  if (result && !result.building && !failed && result.items.length === 0 && !loading) return null;
+  if (result && !result.building && !result.stale && !failed && result.items.length === 0 && !loading) return null;
 
   return (
     <section className="flex-shrink-0 border-b border-border" aria-label="依赖 jar 内的符号">
@@ -103,6 +107,8 @@ export function JarSymbolResults({
           )
         )}
         <span className="flex-1" />
+        {!loading && (result?.building || result?.stale || failed) && <button type="button" className="text-primary underline underline-offset-2" onClick={() => setRetry(n => n + 1)}>重试</button>}
+        {!loading && exhausted && <span className="text-muted-foreground">自动补查已暂停，请点击「重试」</span>}
         {!loading && result?.stale && (
           <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning-ink">
             jar 已变动，正在后台重建，以下来自旧索引
@@ -130,14 +136,12 @@ export function JarSymbolResults({
       ) : failed ? (
         // 建失败不能继续演「正在后台建立」：那是永远等不到的假进度
         <div className="px-3 py-2 text-[11.5px] text-destructive-ink">
-          jar 符号索引建立失败：{failed}
-          。建索引要解一遍全部依赖 jar 的常量池，磁盘满或杀软占用索引文件时会这样；
-          清出空间、或把 NC home 加进杀软白名单后重启应用再试。
+          jar 符号搜索不可用：{failed}。请检查 NC home 和磁盘空间后重试。
         </div>
       ) : result?.building ? (
         <div className="px-3 py-2 text-[11.5px] text-muted-foreground">
           jar 符号索引正在后台建立（首次要解一遍全部依赖 jar 的常量池），
-          建完这段就会出现结果。
+          {!exhausted && "正在自动补查；等待较久时可点击「重试」。"}
         </div>
       ) : (
         <ul className="max-h-64 overflow-auto">

@@ -1,0 +1,68 @@
+/* 紧凑数据工作区：保留原始字体和控件尺寸，按面板宽度换行。 */
+.dbx-object-header {display:flex;align-items:center;gap:8px;min-width:0;flex:none;min-height:var(--h-toolbar);padding:4px var(--gap-control);border-bottom:1px solid var(--dbx-seam);background:var(--dbx-command);}
+.dbx-object-header>.dbx-subtabs {flex:0 1 auto;min-width:0;height:var(--h-control);padding:0;border:0;background:transparent;}
+.dbx-object-header .dbx-subtabs .title {max-width:210px;margin-right:6px;flex:0 1 auto;}
+.dbx-object-header .dbx-subtabs .title>svg {flex:none;}
+.dbx-object-header .dbx-subtabs .title>.dbx-muted {display:none;}
+.dbx-object-header .dbx-subtabs .t {height:var(--h-control);padding-inline:8px;border-radius:var(--r-control);}
+.dbx-object-header .dbx-subtabs .t[data-on] {background:hsl(var(--selection-bg));color:hsl(var(--selection-fg));}
+.dbx-object-header .dbx-subtabs .t[data-on]::after {display:none;}
+.dbx-object-header>.dbx-context {flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap;gap:6px;min-height:0;padding:0;border:0;background:transparent;}
+.dbx-object-header .dbx-context-connection {min-width:0;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dbx-object-header .dbx-context-connection strong {max-width:none;font-size:var(--dbx-fs-body);}
+.dbx-object-header .dbx-context-session {max-width:140px;}
+.dbx-object-header .dbx-schema-chip {max-width:110px;}
+.dbx-object-header .dbx-connection-readonly {margin-left:0;}
+.dbx-object-header .dbx-connection-readonly>span {display:none;}
+.dbx-object-header .dbx-connection-readonly[aria-pressed=true] {color:hsl(var(--warning-ink));background:hsl(var(--warning)/.1);}
+.dbx-object-header>.dbx-obj-actions {display:flex;align-items:center;gap:4px;flex:none;}
+.dbx-result-tools>.dbx-table-filter-header {flex:1;min-width:0;justify-content:flex-start;gap:4px;}
+.dbx-table-filter-header>.dbx-filter-summary:empty {display:none;}
+.dbx-result-primary-actions {display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;flex-wrap:wrap;margin-left:auto;}
+.dbx-result-primary-actions>.dbx-btn {white-space:nowrap;flex:none;}
+.dbx-result-primary-actions>.dbx-sp {display:none;}
+.dbx-action-rule {width:1px;height:18px;margin-inline:4px;background:var(--dbx-seam);flex:none;}
+.dbx-table-conditions[data-expanded=false]:not(:has(.dbx-applied-filters,.dbx-err)) {display:none;}
+.dbx-table-query-standalone {display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px var(--gap-control);border-bottom:1px solid var(--dbx-seam);background:var(--dbx-command);}
+.dbx-table-query-standalone>.dbx-table-filter-header {flex:1;min-width:0;justify-content:flex-start;}
+.dbx-table-data-chrome {display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;}
+.dbx-table-toolbar-host {display:flex;min-width:0;margin-left:auto;}
+.dbx-table-toolbar-host[hidden] {display:none;}
+.dbx-table-toolbar-host>.dbx-result-tools {padding:0;border:0;background:transparent;}
+.dbx-result-filter-line {display:flex;flex:none;padding:4px var(--gap-control);border-bottom:1px solid var(--dbx-seam);background:var(--dbx-command);}
+.dbx-result-filter-line>input {width:400px;max-width:100%;}
+.dbx-result-secondary-popover {position:fixed;z-index:55;display:flex;align-items:center;flex-wrap:wrap;gap:var(--gap-control);width:300px;max-width:calc(100vw - 16px);overflow:auto;padding:var(--gap-control);border:1px solid hsl(var(--border-subtle));border-radius:var(--r-menu);background:hsl(var(--popover));box-shadow:var(--sh-pop);font-size:var(--dbx-fs-body);color:hsl(var(--foreground));}
+.dbx-result-secondary-popover[hidden] {display:none;}
+.wb-ctx:has([aria-label="整表 INSERT…"]) {width:300px;max-width:calc(100vw - 16px);}
+.dbx-result-head {height:auto;min-height:var(--h-toolbar);flex-wrap:wrap;}
+.dbx-result-head>.dbx-region-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.dbx-result-head>.dbx-rtabs {height:var(--h-toolbar);min-height:var(--h-toolbar);flex:1 1 130px;}
+.dbx-result-head[data-merged]>.dbx-rtabs {max-width:260px;}
+.dbx-result-head>.dbx-query-status {flex:0 1 135px;}
+.dbx-result-toolbar-host {display:flex;align-items:center;min-width:0;margin-left:auto;}
+.dbx-result-toolbar-host>.dbx-result-tools {border:0;padding:0;background:transparent;}
+.dbx-result-view-action {width:auto;gap:4px;flex:none;}
+@container workbench-document (max-width:1050px) {
+ .dbx-object-header .dbx-subtabs .title {max-width:160px;}
+ .dbx-object-header .dbx-context-session {max-width:90px;}
+ .dbx-object-header .dbx-context-connection {max-width:95px;}
+ .dbx-object-header .dbx-schema-chip {max-width:90px;}
+ .dbx-object-header .dbx-conn-status[data-state=connected] {display:none;}
+ .dbx-result-head[data-merged]>.dbx-rtabs {max-width:none;}
+ .dbx-result-head[data-merged]>.dbx-result-toolbar-host {order:1;flex:1 1 100%;margin-left:0;border-top:1px solid var(--dbx-seam);padding-block:3px;}
+ .dbx-result-head[data-merged]>.dbx-result-view-action {order:0;align-self:center;margin-bottom:0;}
+ .dbx-result-toolbar-host>.dbx-result-tools {width:100%;}
+ .dbx-result-toolbar-host .dbx-result-primary-actions {margin-left:0;justify-content:flex-start;}
+}
+@container workbench-document (max-width:800px) {
+ .dbx-result-tools>.dbx-table-filter-header {flex-basis:100%;}
+ .dbx-table-toolbar-host {flex-basis:100%;margin-left:0;}
+ .dbx-result-primary-actions {justify-content:flex-start;margin-left:0;gap:3px;}
+ .dbx-result-tools .dbx-btn {padding-inline:6px;}
+}
+@container workbench-document (max-width:700px) {
+ .dbx-object-header {flex-wrap:wrap;gap:4px 8px;}
+ .dbx-object-header>.dbx-subtabs {flex:1;}
+ .dbx-object-header>.dbx-context {order:3;flex-basis:100%;justify-content:flex-start;}
+ .dbx-object-header .dbx-subtabs .title {max-width:140px;}
+}

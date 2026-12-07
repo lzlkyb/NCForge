@@ -1,12 +1,12 @@
 // Render the actual database workbench against a deterministic Oracle fixture.
-/* global URLSearchParams, location, document */
+/* global URLSearchParams, location, document, MouseEvent */
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 import { qualityIPC, seedQualityWorkspace } from './quality-data.mjs';
 seedQualityWorkspace();
 const params = new URLSearchParams(location.search);
 const tableId = "review-table", sqlId = "review-sql";
-const tableView = params.get("view") === "table";
+const tableView = params.get("view") === "table" || params.get("scene") === "table";
 const startTab = tableView ? tableId : sqlId;
 const density = params.get("density");
 const style = params.get("appearance") === "glass" ? "glass" : "classic";
@@ -184,7 +184,7 @@ const nav = await waitFor(() => [...document.querySelectorAll(".app-side button"
   .find(button => (button.getAttribute("aria-label") || button.textContent.trim()).startsWith("数据库")));
 nav.click();
 const treeToggle = await waitFor(() => document.querySelector("#dbx-conn-review-oracle"));
-if (treeToggle.getAttribute("aria-expanded") === "false") treeToggle.click();
+if (treeToggle.getAttribute("aria-expanded") === "false") treeToggle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 if (!tableView) {
   await waitFor(() => document.querySelector(".dbx-editor .view-line"));
   const run = await waitFor(() => document.querySelector(".dbx-run-action:enabled"));
@@ -213,10 +213,21 @@ async function showSqlState(value) {
   // React may still show the previous enabled button immediately after click. Wait for the store cycle.
   await waitFor(() => store.isRunning(store.sqlTabOf(sqlId)));
   await waitFor(() => !store.isRunning(store.sqlTabOf(sqlId)) && document.querySelector('.dbx-run-action:enabled'));
-  if (revision !== demoRevision || value !== 'pending') return;
+  if (revision !== demoRevision) return;
+  if (value === 'multiple') {
+    const first = store.sqlTabOf(sqlId).results.find(result => result.kind === 'rows');
+    if (first) store.patchTab(sqlId, { results: [first, { ...first, id: first.id + '-second', index: 2, sql: '-- 到货单复核\n' + first.sql }],
+      view: first.id, resultLayout: 'tabs', resultPair: [first.id, first.id + '-second'] });
+    return;
+  }
+  if (value !== 'pending') return;
   state.tx = { autoCommit: false, statements: 1, rows: 3, since: Date.now() };
   if (tab.slot) store.patchTab(sqlId, { tx: tx(tab.slot) });
   else store.setTx(conn.id, tx());
 }
 window.addEventListener('ncforge-quality-sql-demo', event => { void showSqlState(event.detail); });
 if (new URLSearchParams(location.search).get("production") !== "1") await import("./quality-design.tsx");
+else if (params.get("scene") === "meta") {
+  window.dispatchEvent(new CustomEvent('ncforge-navigate', { detail: 'meta' }));
+  (await waitFor(() => document.querySelector('.meta-entry'))).click();
+}

@@ -13,6 +13,7 @@ export function CompactSqlLayout({ toolbar }: { toolbar: HTMLElement }) {
     observer.observe(toolbar,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
     return()=>observer.disconnect();
   },[toolbar]);
+  if (toolbar.querySelector(".dbx-layout-menu")) return null;
   return <div className="quality-sql-layout">
     <button type="button" className="dbx-btn ghost" aria-label={`SQL 布局：${mode}`} title={`SQL 布局：${mode}`} aria-haspopup="menu" aria-expanded={!!menu} onClick={event=>{
       const r=event.currentTarget.getBoundingClientRect();setMenu({x:r.left,y:r.bottom+4,anchorTop:r.top-4});

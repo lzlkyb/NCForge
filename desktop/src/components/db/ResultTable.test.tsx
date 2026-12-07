@@ -42,14 +42,17 @@ it("比对入口保留快照、独立文档和关联，完整 SQL 可读取",asy
   const onRelated=vi.fn();
   const rows=[["a",1]],snapshot={source:"测试库 / 表 T",sql:"select * from T",at:1,complete:false,columns,rows};
   act(()=>{root=createRoot(host);root.render(<ResultTable columns={columns} rows={rows} meta="1 行" table="T" snapshot={snapshot} onRelated={onRelated} />);});
-  const tools=host.querySelector<HTMLButtonElement>('[aria-label="比对选项"]')!;
-  const openTools=()=>act(()=>tools.click());
+  const openTools=()=>act(()=>{
+    const more=host.querySelector<HTMLButtonElement>('[aria-label="更多结果操作"]')!;
+    if(more.getAttribute("aria-expanded")!=="true") more.click();
+    document.querySelector<HTMLButtonElement>('[aria-label="比对选项"]')!.click();
+  });
   const item=(name:string)=>[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b=>b.textContent===name)!;
   openTools();expect(item("关联记录").disabled).toBe(true);
   await act(async()=>item("固定为对照 A").click());
   openTools();expect(item("更新对照 A")).toBeTruthy();
   act(()=>window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})));
-  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="比对当前结果与对照 A"]')!.click());
+  await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="比对当前结果与对照 A"]')!.click());
   const compare=getDb().tabs.find(tab=>tab.kind==="compare");
   expect(compare?.kind).toBe("compare");
   if(compare?.kind==="compare") {expect(compare.before.complete).toBe(false);expect(compare.after.rows).toEqual(rows);}
@@ -57,7 +60,7 @@ it("比对入口保留快照、独立文档和关联，完整 SQL 可读取",asy
   openTools();expect(item("关联记录").disabled).toBe(false);
   await act(async()=>item("关联记录").click());
   expect(onRelated).toHaveBeenCalledWith(rows[0]);
-  const source=host.querySelector<HTMLButtonElement>('[aria-label="查看查询来源"]')!;
+  const source=document.querySelector<HTMLButtonElement>('[aria-label="查看查询来源"]')!;
   expect(source.getAttribute("aria-expanded")).toBe("false");
   act(()=>source.click());
   expect(document.querySelector('[aria-label="查询来源"]')?.textContent).toContain(snapshot.sql);
@@ -180,16 +183,17 @@ it("网格 Ctrl+F 就地筛选，Esc 清除并返回活动格", async () => {
  * 详情入口：双击只编辑，看完整值改成右键第一项 / F4 / 工具栏按钮。
  * 这里守住右键这条路——入口一旦没了，用户就只剩 F4 一个不知道的快捷键。
  */
-it("右键第一项是「查看完整值」，点它才打开详情面板", async () => {
+it("右键提供「查看完整值」与 F4，点它才打开详情面板", async () => {
   await act(async()=>{root=createRoot(host);root.render(<ResultTable columns={columns} rows={[["a",1]]} meta="1 行" table="T" />);});
   expect(host.querySelector(".dbx-detail")).toBeNull();
   const cell = host.querySelector<HTMLElement>("#dbx-cell-0-0")!;
   act(()=>{cell.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));});
   await act(async()=>{cell.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,clientX:10,clientY:10}));});
   const items=[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items[0]?.textContent).toContain("查看完整值");
-  expect(items[0]?.textContent).toContain("F4");
-  await act(async()=>{items[0].click();});
+  expect(items[0]?.textContent).toContain("复制");
+  const detail=items.find(item=>item.getAttribute("aria-label")==="查看完整值")!;
+  expect(detail.textContent).toContain("F4");
+  await act(async()=>{detail.click();});
   expect(host.querySelector(".dbx-detail")).not.toBeNull();
 });
 

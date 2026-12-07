@@ -24,10 +24,12 @@ interface FileList {
 
 type LinkedFileList = FileList & { projects?: { root: string; name: string; files: string[] }[]; errors?: string[] };
 let linkedListing: { root: string; time: number; request: Promise<LinkedFileList> } | undefined;
+let invalidating: Promise<unknown> | undefined;
 
 export function getLinkedFileIndex(root: string): Promise<LinkedFileList> {
   if (linkedListing?.root === root && Date.now() - linkedListing.time < 30_000) return linkedListing.request;
-  const request = invoke<LinkedFileList>("search_list_files", { linked: true }).catch(error => {
+  const read = () => invoke<LinkedFileList>("search_list_files", { linked: true });
+  const request = (invalidating ? invalidating.then(read) : read()).catch(error => {
     if (linkedListing?.request === request) linkedListing = undefined;
     throw error;
   });
@@ -57,6 +59,16 @@ export function toEntry(root: string, rel: string): FileEntry {
   };
 }
 
+const projected = new WeakMap<string[], { root: string; entries: FileEntry[] }>();
+/** Linked lists are immutable IPC snapshots; reprojecting every keystroke allocates thousands of objects. */
+export function fileEntriesFor(root: string, files: string[]): FileEntry[] {
+  const hit = projected.get(files);
+  if (hit?.root === root) return hit.entries;
+  const base = root.replace(/[\\/]+$/, ""), entries = files.map(rel => toEntry(base, rel));
+  projected.set(files, { root, entries });
+  return entries;
+}
+
 async function refresh(root: string): Promise<FileIndexSnapshot> {
   const base = root.replace(/[\\/]+$/, "");
   const r = await invoke<FileList>("search_list_files");
@@ -66,7 +78,7 @@ async function refresh(root: string): Promise<FileIndexSnapshot> {
 /** Only the latest root can replace the cache when workspace changes race a read. */
 function start(root: string) {
   if (inflight?.root === root) return inflight.request;
-  const request = refresh(root).then(result => {
+  const request = (invalidating ? invalidating.then(() => refresh(root)) : refresh(root)).then(result => {
     if (inflight?.request === request) { cache = result; stale = false; }
     return result;
   }).finally(() => {
@@ -85,7 +97,13 @@ function start(root: string) {
 export function invalidateFileIndex(): void {
   stale = true;
   linkedListing = undefined;
-  void invoke("search_invalidate_files").catch(() => {});
+  // Detach an older scan before clearing backend caches, otherwise its late
+  // result can be marked fresh for another five minutes after a rename/delete.
+  inflight = null;
+  const barrier = invoke("search_invalidate_files").catch(() => {}).finally(() => {
+    if (invalidating === barrier) invalidating = undefined;
+  });
+  invalidating = barrier;
   const root = cache?.root;
   if (root) {
     void start(root).catch(() => {});

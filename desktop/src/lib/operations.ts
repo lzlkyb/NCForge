@@ -70,7 +70,7 @@ export function beginOperation(spec:OperationSpec):OperationHandle|null {
   if(operationActive(spec.key)) return null;
   const id=++nextId;
   items=[...items,{id,key:spec.key,label:spec.label,scope:spec.scope,page:spec.page,path:spec.path,panel:spec.panel,root:spec.root,state:"running",phase:spec.phase??"处理中",startedAt:Date.now(),visible:false}];
-  actions.set(id,{cancel:spec.cancel,errorDetail:spec.errorDetail,reveal:spec.reveal});notify();
+  actions.set(id,{cancel:spec.cancel,retry:typeof spec.retry==="function"?spec.retry:undefined,errorDetail:spec.errorDetail,reveal:spec.reveal});notify();
   // 缓存命中/短操作不闪等待图标，业务结果不为动画额外延迟。
   const timer=setTimeout(()=>{const o=items.find(o=>o.id===id);if(o?.state==="running" || o?.state==="cancelling") patch(id,{visible:true});},WAIT_FEEDBACK.reveal);
   let finished=false;

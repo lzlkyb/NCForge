@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
 import { ResultTable } from "./ResultTable";
-import { friendlyDbError, parseDbError, qualifyTable, thousands, type DbError } from "../../lib/db";
+import { TableDataChrome } from "./TableDataChrome";
+import { friendlyDbError, qualifyTable, thousands, type DbError } from "../../lib/db";
 import { dbApi, type BoundCell, type Cell, type ColumnInfo } from "../../lib/dbApi";
 import { reconnectSession } from "../../lib/dbConfirm";
 import { askDiscardEdits } from "../../lib/tableDiscard";
 import { claimCursor, connOf, DEFAULT_TABLE_TIMEOUT, patchTab, rtOf, setTx, type TableTab } from "../../lib/dbStore";
-import { beginOperation, useOperationActive } from "../../lib/operations";
-import { dbCancelled, dbTaskSpec } from "../../lib/dbOperations";
+import { useOperationActive } from "../../lib/operations";
+import { finishTableReadFailure, useTableQueryFeedback } from "../../hooks/useTableQueryFeedback";
 import { PAGE, pageSql, tableQuerySql, stripPage } from "../../lib/tableEdit";
 import { seekPage, type PageAnchor, type TablePage as Page } from "../../lib/tablePaging";
 import { captureResultContext, resultTargetIssue } from "../../lib/dbResultContext";
@@ -36,7 +37,7 @@ import { tableLobSource } from "../../lib/tableLob";
 import { hasViewState, loadTableView, saveTableView } from "../../lib/dbTableView";
 import { tableBlockedHint, tableCellEditable, tableFootHint } from "../../lib/tableEditGuard";
 import { TableRestoreNotice } from "./TableRestoreNotice";
-import { TableChangePreview } from "./TableChangePreview";
+import { DbWritebackDialog } from "./DbWritebackDialog";
 import { resultFilterQuery } from "../../lib/dbResultFollowup";
 import { TableFollowupHost } from "./TableFollowupHost";
 import { useViewActive } from "../../lib/viewActivity";
@@ -46,7 +47,7 @@ import { useViewActive } from "../../lib/viewActivity";
  * 双击单元格编辑，改过的格子标黄；「预览 SQL」看将要执行的 update；写回走当前连接的事务模式。
  * 没有主键的表或视图不给编辑入口——定位不到唯一行。
  */
-export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { tab: TableTab; cols: ColumnInfo[] | null; isView: boolean; zh: Record<string, string>; /** 从文件导入入口；`importBlocked` 非空 = 禁用并说明原因。空表 / 未查询时筛选栏照样渲染，入口不消失。 */ onImport?: () => void; importBlocked?: string }) {
+export function TableData({ tab, cols, isView, zh, onImport, importBlocked, onExport, exportBlocked }: { tab: TableTab; cols: ColumnInfo[] | null; isView: boolean; zh: Record<string, string>; onImport?: () => void; importBlocked?: string; onExport?: () => void; exportBlocked?: string }) {
   const baseline = useCompareBaseline();
   const active = useViewActive();
   const pk = useMemo(() => (cols ?? []).filter((c) => c.pk).map((c) => c.name), [cols]);
@@ -63,13 +64,14 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
    * 只有几十行的表，而库里其实有几万行——这类「数据看起来丢了」的误会代价最高。
    */
   const [restored, setRestored] = useState(() => hasViewState(tableView.current ?? null));
-  const [ui,setUi] = useState({loading:false,conflict:"",preview:false,saving:false,followup:null as ReturnType<typeof resultFilterQuery>,relationRow:null as Cell[]|null, conflictValues:[] as {name:string;before:Cell;current:Cell;after:Cell}[]});
+  const [ui,setUi] = useState({loading:false,conflict:"",preview:false,saving:false,pendingInput:false,followup:null as ReturnType<typeof resultFilterQuery>,relationRow:null as Cell[]|null, conflictValues:[] as {name:string;before:Cell;current:Cell;after:Cell}[]});
   const {loading,conflict,preview,saving,followup}=ui;
   const setFollowup=(followup:ReturnType<typeof resultFilterQuery>)=>setUi(v=>({...v,followup}));
   const setLoading=(loading:boolean)=>setUi(v=>({...v,loading}));
   const setConflict=(conflict:string)=>setUi(v=>({...v,conflict}));
   const setPreview=(preview:boolean)=>setUi(v=>({...v,preview}));
   const setSaving=(saving:boolean)=>setUi(v=>({...v,saving}));
+  const onPendingChange=useCallback((pendingInput:boolean)=>setUi(v=>v.pendingInput===pendingInput?v:{...v,pendingInput}),[]);
   const readonly = useDbReadOnly(tab.connId);
   const writing = useOperationActive("db.table.save:" + tab.id);
   const timeoutSec = tab.timeoutSec ?? DEFAULT_TABLE_TIMEOUT;
@@ -81,7 +83,8 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
     try { setQ(tableView.current ?? {...tab.query ?? compileFilter(loadFilter(tab.connId,tab.table),cols),page:0}); }
     catch { setQ({where:"",order:"",params:[],page:0}); }
   },[cols,tab.connId,tab.table,tab.query]);
-  const [data, setData] = useState<Page | { error: string } | null>(null);
+  const [data, setData] = useState<Page | null>(null);
+  const { beginRead, setQuerySql, readError, setReadError, ...feedback } = useTableQueryFeedback(tab.id, tab.connId, tableRef, active, data?.at);
   const [connectionError, setConnectionError] = useState<DbError | null>(null);
   const [changed, setChanged] = useState<Map<string, Cell>>(new Map());
 
@@ -98,7 +101,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   const editable = !isView && pk.length > 0 && readonly === false && !saving && !loading && !connectionError && !txLocked;
   const order = q?.order || pk.map((p) => p.toLowerCase()).join(", ");
   /** 未写回的改动数：切子页 / 切文档 / 关标签前，外层据此拦一句。 */
-  const dirtyCount = changed.size + drafts.pending;
+  const dirtyCount = changed.size + drafts.pending + Number(ui.pendingInput);
 
   // 只接受最新查询的响应，避免页码与可编辑的行错位。
   const gen = useRef(0);
@@ -109,13 +112,14 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
     if (!q || reading.current===q) return;
     reading.current=q;
     const my = ++gen.current; setLoading(true);
-    const task=beginOperation({...dbTaskSpec(`table:${tab.id}:${my}`,"查询表数据",tab.connId,`${tableRef} · 第 ${q.page+1} 页`,connOf(tab.connId)?.name,tab.id),cancel:()=>dbApi.cancel(tab.connId,null),cancelled:dbCancelled});
+    const task = beginRead(my, q.page + 1, () => my === gen.current && reading.current === q);
     try {
-      claimCursor(tab.connId, null, tab.id); // 表页仍共用 primary：上限与「停止」是当前对策，根治要把表页放进独立会话槽
+      claimCursor(tab.connId, null, task?.cursorOwner ?? tab.id); // 每次读取有独立归属，旧任务不能停止重开的表页
       const size = q.pageSize ?? PAGE;
       const key = JSON.stringify([tab.connId,tableRef,q.where,q.params,order,size]);
       const seek = !isView && !q.order && cols?.filter(c=>c.pk).every(c=>c.nullable===false) ? seekPage(tableRef.toLowerCase(),q.where,pk,key,q.page,anchor.current,size) : null;
       const sql = seek?.sql ?? pageSql(tableRef.toLowerCase(), q.where, order, q.page, size);
+      setQuerySql(sql);
       const context = captureResultContext(tab.connId,connOf(tab.connId),tab.schema ?? rtOf(tab.connId).currentSchema ?? rtOf(tab.connId).info?.schema,sql);
       const r = await dbApi.execBound(tab.connId, sql, [...q.params,...(seek?.params ?? [])], size + 1, timeout.current);
       if (my !== gen.current) {task?.finish("cancelled","已被后续查询取代");return;}
@@ -124,25 +128,20 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
       const result = stripPage(r.columns, r.rows, size);
       if (seek?.reverse) { result.rows.reverse(); result.hasNext = true; }
       anchor.current = {key,page:q.page,columns:result.columns,rows:result.rows};
-      setData({ ...result, context, ms: r.ms, at:Date.now(), sql, pageNumber:q.page+1, exportSql:tableQuerySql(tableRef.toLowerCase(),q.where,order), params:q.params.map(p=>p && typeof p === "object" ? {...p} : p) });
+      setData({ ...result, originalRows: result.rows, context, ms: r.ms, at:Date.now(), sql, pageNumber:q.page+1, exportSql:tableQuerySql(tableRef.toLowerCase(),q.where,order), params:q.params.map(p=>p && typeof p === "object" ? {...p} : p) });
       tableView.current = q;
       if (!tab.trail?.length) saveTableView(tab.connId, tableRef, { ...q, filterKey: JSON.stringify(loadFilter(tab.connId, tab.table)) }); // 追查键只在当前路径中生效
       setConnectionError(null);
       setChanged(new Map());resetDrafts();
       task?.finish("success",`已读取 ${result.rows.length} 行${result.hasNext ? "，可继续翻页" : ""}`);
     } catch (e) {
-      task?.finish("failed","查询失败，返回数据库页查看详细错误");
-      if (my !== gen.current) return;
-      const error = parseDbError(e);
-      if (error.code === "session-lost" || error.code === "probe-failed") {
-        setConnectionError(error);
-        return;
-      }
-      setConnectionError(null);
-      setData({ error: friendlyDbError(e) });
-      setChanged(new Map());resetDrafts();
+      const failure = finishTableReadFailure(task, e);
+      if (my !== gen.current || !failure) return;
+      setConnectionError(failure.connectionError);
+      // Failed reads must not destroy the last readable result or its drafts.
+      setReadError(failure.readError);
     } finally { if(my===gen.current) {reading.current=null;setLoading(false);} }
-  }, [tab.id, tab.connId, tab.schema, tab.table, tab.trail, tableRef, q, order, isView, cols, pk, resetDrafts]);
+  }, [tab.id, tab.connId, tab.schema, tab.table, tab.trail, tableRef, q, order, isView, cols, pk, resetDrafts, beginRead, setQuerySql, setReadError]);
 
   // 等字段（主键）读到再查，否则默认排序会先空后有，多查一次
   useEffect(() => {
@@ -150,7 +149,7 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   }, [cols, q, load]);
 
   /** 翻页 / 改查询条件 / 重新查询前：有未写回的格子时先问一句，别静默丢（规则见 lib/tableDiscard）。 */
-  const confirmDiscard = () => askDiscardEdits(changed.size, drafts.pending);
+  const confirmDiscard = () => askDiscardEdits(changed.size + Number(ui.pendingInput), drafts.pending);
 
   // 登记改动数 + 提交/回滚后重读（含「先问一句」）；细节见 hooks/useTableTabSync。
   useTableTabSync(tab.id, tab.connId, dirtyCount, confirmDiscard, load);
@@ -196,10 +195,9 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
   const { changes, error: planError } = useTablePlan({
     tableRef, page, pk, changed, drafts: drafts.drafts, deleted: drafts.deleted,
   });
-  const sqls=changes.map(c=>c.sql);
 
   const save = useTableSave({
-    tab, page, pk, cols, changes, sqls, drafts,
+    tab, page, pk, cols, changes, sqls:changes.map(c=>c.sql), drafts,
     readonly, txLost: transaction.lost,
     onCommitted: change => {
       setChanged(current => { const next = new Map(current); change.cells.forEach(c => next.delete(`${change.row}:${c.column}`)); return next; });
@@ -213,34 +211,28 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
     setConflictValues: value => setUi(current => ({ ...current, conflictValues: value })),
     setConnectionError, load,
   });
-  // Ctrl+S = 写回（DBeaver 语义）。没有待写回内容时不接管这个键，免得挡住别处。
-  useSaveShortcut(save, active && editable && changes.length > 0, tab.id);
+  const openPreview = useSaveShortcut(() => setPreview(true), active && editable, tab.id, dirtyCount > 0);
 
-  return (
-    <>
+  const content = (query?: ReactNode, conditions?: ReactNode) => (
+    <TableDataChrome query={query} conditions={conditions} hasResult={!!page && !!q} transfer={{ onImport, importBlocked, onExport, exportBlocked }} reveal={feedback.reveal} feedback={feedback.chrome}>{toolbarTarget => <>
       {active && ui.relationRow && page && <TableRelations tab={tab} columns={page.columns} row={ui.relationRow} onClose={()=>setUi(v=>({...v,relationRow:null}))} />}
       {active && followup && page && <TableFollowupHost tab={tab} tableRef={tableRef} order={order}
         context={page.context} followup={followup} onClose={() => setFollowup(null)} />}
-      {cols && <TableFilterBar connId={tab.connId} table={tab.table} filterScope={tableRef}
-        appliedQuery={page ? tableView.current : null} cols={cols} disabled={saving || loading || txLocked} busy={loading}
-        timeoutSec={timeoutSec} onTimeout={n=>patchTab(tab.id,{timeoutSec:n})}
-        onImport={onImport} importBlocked={importBlocked}
-        onApply={apply} />}
       {restored && q && <TableRestoreNotice where={q.where} page={q.page} onClear={() => void clearRestored()} />}
-      {loading && data && <div className="dbx-read-status" role="status">正在查询，暂保留上一份结果…</div>}
       <TableDataStatus
         conflict={conflict} conflictValues={ui.conflictValues} connectionError={connectionError}
-        saving={saving} loading={loading} hasData={!!data} errorText={data && "error" in data ? data.error : null}
+        saving={saving} loading={loading} hasData={!!page} errorText={readError}
+        waiting={feedback.waiting}
         onReloadConflict={() => void (async () => { if (await confirmDiscard()) { setConflict(""); await load(); } })()}
         onReconnect={() => void reconnect()} onRetry={() => void load()}
       />
       {page && <ResultContextNotice tabId={tab.id} context={page.context} />}
       {page && q && (
-        <ResultTable editOwner={tab.id}
+        <ResultTable editOwner={tab.id} toolbarTarget={toolbarTarget} tableTransfer={{ onImport, importBlocked, onExport, exportBlocked }}
           columnKeys={columnKeys}
-          key={`${q.where}|${order}|${q.page}|${q.pageSize ?? PAGE}|${page.at}`}
+          key={page.at}
           columns={page.columns}
-          rows={viewRows}
+          rows={viewRows} originalRows={page.originalRows ?? page.rows}
           table={tableRef.toLowerCase()}
           layoutKey={`${tab.connId}:${tableRef.toLowerCase()}`}
           {...sources}
@@ -257,40 +249,49 @@ export function TableData({ tab, cols, isView, zh, onImport, importBlocked }: { 
           meta={<>第 {page.pageNumber} 页 · <b>{thousands(page.rows.length)}</b> 行 · {page.ms} ms</>}
           edit={editable ? {
             canEdit: (c, r) => tableCellEditable(page.columns, page.rows, pk, c, r),
-            changed,
+            blockedReason: c => pk.includes(page.columns[c]?.name) ? "已有行的主键不可修改" : "字段类型或预览值不可直接编辑",
+            changed, onPendingChange,
             onEdit: edits.setCell,
             onResetCell: edits.resetCell,
             onEditMany: edits.setCells,
-            onCloneRow: (r) => edits.cloneRow(r, page.columns.flatMap((c, i) => pk.includes(c.name) ? [i] : []), page.columns),
+            onAddRow: () => drafts.add(), rowHistory: drafts.history,
+            onCloneRow: (r) => edits.cloneRow(r, page.columns.flatMap((c, i) => pk.includes(c.name) ? [i] : []), page.columns, viewRows[r]?.map((value, c) => changed.has(`${r}:${c}`) ? changed.get(`${r}:${c}`)! : value)),
             rowState: drafts.status,
             isDraftRow: (r) => r >= page.rows.length,
+            rowIdentity: r => r >= page.rows.length ? drafts.drafts[r - page.rows.length]?.id : page.rows[r],
             onDeleteRow: (r) => drafts.removeRow(r),
             onRestoreRow: (r) => drafts.restoreRow(r),
           } : undefined}
           blockedHint={tableBlockedHint({ readonly, isView, pk })}
-          tools={<>
+          tools={gridEdit => <>
             {baseline && <ResultBaselineSummary />}
-            <button type="button" className="dbx-btn ghost" aria-label="新增行" title="新增行" disabled={!editable} onClick={() => drafts.add()}><Icon name="plus" size={16} aria-hidden="true" /><span className="dbx-action-label">新增行</span></button>
+            <button type="button" className="dbx-btn ghost" aria-label="新增行" title="新增行" disabled={!editable} onClick={() => gridEdit?.onAddRow?.()}><Icon name="plus" size={16} aria-hidden="true" /><span className="dbx-action-label">新增行</span></button>
           </>}
+          changeReview={locate => <DbWritebackDialog open={active && preview} changes={changes} columns={page.columns} rows={viewRows} pk={pk} zh={zh}
+            target={page.context.source + " · " + tableRef} autoCommit={transaction.tx?.autoCommit} saving={saving} error={planError || (!editable ? "当前不可写回，请核对连接和编辑权限。" : undefined)}
+            onUndo={edits.undoChange} onUndoAll={() => { setChanged(new Map()); drafts.reset(); }} onSubmit={() => void save()}
+            onClose={() => setPreview(false)} onLocate={locate} />}
           foot={
             <>
-              <TableEditTools count={changes.length} dirty={dirtyCount > 0} error={planError ? "无法写回：" + planError : undefined}
+              {!preview && <TableEditTools count={changes.length} dirty={dirtyCount > 0} error={planError ? "无法写回：" + planError : undefined}
                 editable={editable} saving={saving} preview={preview} onUndo={() => { setChanged(new Map()); drafts.reset(); }}
-                onTogglePreview={() => setPreview(!preview)} onSave={() => void save()} />
-              {preview && <TableChangePreview changes={changes} columns={page.columns} rows={page.rows} pk={pk} zh={zh}
-                target={`${page.context.source} · ${tableRef}`} autoCommit={transaction.tx?.autoCommit} disabled={saving} onUndo={edits.undoChange} />}
+                onTogglePreview={() => preview ? setPreview(false) : openPreview()} onSave={openPreview} />}
+
               <TableDataFooter rows={page.rows.length} elapsedMs={page.ms} related={!!tab.trail?.length}
                 pageNumber={page.pageNumber} complete={page.pageNumber===1 && !page.hasNext}
                 pageSize={tableView.current?.pageSize ?? PAGE} pageSizeDisabled={loading || saving || txLocked}
-                onPageSize={size=>void navTo({...q,page:0,pageSize:size})}
-                previousDisabled={saving || loading || q.page===0} nextDisabled={saving || loading || !page.hasNext}
-                onPrevious={()=>void navTo({...q,page:q.page-1})} onNext={()=>void navTo({...q,page:q.page+1})}
+                onPageSize={size=>void navTo({...tableView.current!,page:0,pageSize:size})}
+                previousDisabled={saving || loading || page.pageNumber===1} nextDisabled={saving || loading || !page.hasNext}
+                onPrevious={()=>void navTo({...tableView.current!,page:page.pageNumber-2})} onNext={()=>void navTo({...tableView.current!,page:page.pageNumber})}
                 hint={tableFootHint({ readonly, isView, pk, editable, timeoutSec })} />
             </>
           }
         />
       )}
       <TxBar transaction={transaction} actions />
-    </>
+    </>}</TableDataChrome>
   );
+  return cols ? <TableFilterBar connId={tab.connId} table={tab.table} filterScope={tableRef}
+    appliedQuery={page ? tableView.current : null} cols={cols} disabled={saving || loading || txLocked} busy={loading}
+    timeoutSec={timeoutSec} onTimeout={n=>patchTab(tab.id,{timeoutSec:n})} onApply={apply} render={content} /> : content();
 }

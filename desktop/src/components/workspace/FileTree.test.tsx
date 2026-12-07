@@ -210,6 +210,28 @@ it("滚动大目录时保留重叠行的 DOM，不因分块边界改变而重建
   } finally { height.mockRestore(); measure.mockRestore(); }
 });
 
+it("滚过展开的子目录时不卸载子树，固定高叶目录仍切片", async () => {
+  setCompactPackages(false);
+  const child = `${ROOT}\\Group000`;
+  const groups = Array.from({ length: 240 }, (_, i) => ({ name: `Group${String(i).padStart(3, "0")}`, isDir: true, size: 0 }));
+  const files = Array.from({ length: 3000 }, (_, i) => ({ name: `File${String(i).padStart(4, "0")}.txt`, isDir: false, size: 10 }));
+  setSession({ tree: { root: ROOT, expanded: new Set([ROOT, child]), marks: {}, dirs: { [ROOT]: { status: "ok", items: groups }, [child]: { status: "ok", items: files } } } });
+  const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(520);
+  const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { top: this.classList.contains("wb-tree-branch") ? -(container.querySelector(".wb-tree-list")?.scrollTop ?? 0) : 0, height: 26 } as DOMRect;
+  });
+  try {
+    await render();
+    await act(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+    const branch = container.querySelector(".wb-tree-branch .wb-tree-branch"); expect(branch).not.toBeNull();
+    const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
+    await act(async () => { list.scrollTop = 2600; list.dispatchEvent(new Event("scroll")); await new Promise(requestAnimationFrame); });
+    expect(container.querySelector(".wb-tree-branch .wb-tree-branch")).toBe(branch);
+    expect(rowByExact("File0100.txt")).not.toBeNull();
+    expect(list.querySelectorAll(".wb-row").length).toBeLessThan(400);
+  } finally { height.mockRestore(); measure.mockRestore(); }
+});
+
 it("大目录分批保留完整键盘顺序，末行仍可定位并进入重命名", async () => {
   const files = Array.from({ length: 240 }, (_, i) => ({ name: `File${String(i).padStart(3, "0")}.txt`, isDir: false, size: 10 }));
   setSession({ tree: { root: ROOT, expanded: new Set([ROOT]), marks: {}, dirs: { [ROOT]: { status: "ok", items: files } } } });

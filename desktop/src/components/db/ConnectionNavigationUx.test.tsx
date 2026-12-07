@@ -35,3 +35,26 @@ it("keyboard expansion reports failure and can retry", async () => {
  expect(row.getAttribute("aria-expanded")).toBe("false");
  await act(async () => root.unmount());
 });
+
+it("表和字段单击选择，双击或 Enter 打开；字段右键复制原名称", async () => {
+ const { openTable } = await import("../../lib/dbActions");
+ vi.mocked(openTable).mockClear();
+ mocks.columns.mockResolvedValue([{ name: "CWAREHOUSEID", full: "VARCHAR2(20)", zh: "仓库", comment: null, nullable: true, pk: false }]);
+ const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+ const writeText = vi.fn(async () => {}); Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+ try {
+  await act(async () => root.render(<TableRow connId="c" table={{ name: "TEST", kind: "TABLE" } as never} zh={undefined} fav={false} onToggleFav={() => {}} onMenu={() => {}} />));
+  const row = host.querySelector<HTMLButtonElement>(".dbx-trow")!;
+  act(() => row.click()); expect(openTable).not.toHaveBeenCalled();
+  act(() => row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))); expect(openTable).toHaveBeenLastCalledWith("c", "TEST");
+  act(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))); expect(openTable).toHaveBeenCalledTimes(2);
+  await act(async () => row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  const field = [...host.querySelectorAll<HTMLButtonElement>(".dbx-trow")].find(el => el.textContent?.includes("cwarehouseid"))!;
+  act(() => field.click()); expect(document.querySelector('[role="dialog"]')).toBeNull();
+  act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true })));
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="复制列名"]')!.click());
+  expect(writeText).toHaveBeenCalledWith("CWAREHOUSEID");
+  act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(host.textContent).toContain("允许 NULL"); expect(host.textContent).toContain("仓库");
+ } finally { await act(async () => root.unmount()); host.remove(); }
+});

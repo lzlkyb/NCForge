@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { DENSITY_ROW_H, getUiDensity, subscribeUiDensity } from "../../lib/uiDensity";
 import type { BmfDetail, BmfEntity, BmfInterfaceAttr, BmfInterfaceMapping } from "../../lib/bmf";
 import { mappingCompatible } from "../../lib/bmfTypes";
 import { fieldWindow, type MetaSelection } from "../../lib/metaEditor";
@@ -28,6 +29,8 @@ export function MetaSemanticPanel({ detail, selection, onSelect, onStage, onEdit
   const [edit, setEdit] = useState<MappingEdit | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 240 });
   const table = useRef<HTMLDivElement>(null);
+  const rowHeight = DENSITY_ROW_H[useSyncExternalStore(subscribeUiDensity, getUiDensity)];
+  const previousRowHeight = useRef(rowHeight);
   const editingCallback = useRef(onEditingChange);
   editingCallback.current = onEditingChange;
   useEffect(() => { editingCallback.current?.(!!edit); return () => editingCallback.current?.(false); }, [edit]);
@@ -49,15 +52,24 @@ export function MetaSemanticPanel({ detail, selection, onSelect, onStage, onEdit
     return () => observer.disconnect();
   }, [active?.id, rowCount]);
   useLayoutEffect(() => {
+    const node = table.current;
+    if (!node || previousRowHeight.current === rowHeight) return;
+    // The browser may already have clamped the DOM scroll to the new table height.
+    node.scrollTop = viewport.top / previousRowHeight.current * rowHeight;
+    previousRowHeight.current = rowHeight;
+    setViewport((v) => ({ ...v, top: node.scrollTop }));
+  }, [rowHeight, viewport.top]);
+  useLayoutEffect(() => {
     if (selection.kind !== "interfaceAttr" || !active || !owners.length) return;
     const index = active.attrs.findIndex((a) => a.id === selection.attrId), node = table.current;
     if (!node || index < 0) return;
-    const top = index * 32;
-    if (top < node.scrollTop || top + 64 > node.scrollTop + (node.clientHeight || 240)) {
-      node.scrollTop = Math.max(0, top - 64); setViewport((v) => ({ ...v, top: node.scrollTop }));
+    const top = (index + 1) * rowHeight;
+    if (top < node.scrollTop + rowHeight || top + rowHeight > node.scrollTop + (node.clientHeight || 240)) {
+      node.scrollTop = Math.max(0, top - rowHeight * 2); setViewport((v) => ({ ...v, top: node.scrollTop }));
     }
-  }, [selection, active, owners.length]);
-  const range = fieldWindow(rowCount, viewport.top, viewport.height);
+  }, [selection, active, owners.length, rowHeight]);
+  const densityTop = viewport.top / previousRowHeight.current * rowHeight;
+  const range = fieldWindow(rowCount, Math.max(0, densityTop - rowHeight), viewport.height, rowHeight);
   // 按可见索引取实体与接口属性，避免先构造大模型的笛卡尔积再截取。
   const rows: MappingRow[] = active ? Array.from({ length: range.end - range.start }, (_, offset) => {
     const index = range.start + offset, entity = owners[Math.floor(index / active.attrs.length)], expected = active.attrs[index % active.attrs.length];
@@ -92,7 +104,7 @@ export function MetaSemanticPanel({ detail, selection, onSelect, onStage, onEdit
         {` · ${active.attrs.length} 个属性 · ${active.external ? "外部定义只读" : "本组件定义只读"}`}
         {active.external && active.sourcePath && onOpenRefs && <> · <button type="button" className="meta-link" disabled={lockedNow} onClick={() => onOpenRefs(active.sourcePath)}>打开定义</button></>}</p>
       <p className="meta-note">接口定义保留原文。映射可修改兼容的直连字段，点击接口属性或目标字段可双向定位。</p>
-      <div className="meta-field-scroll" ref={table} style={{ height: Math.min(320, (rowCount + 1) * 32), maxHeight: 320 }}
+      <div className="meta-field-scroll" ref={table} style={{ height: Math.min(320, (rowCount + 1) * rowHeight), maxHeight: 320 }}
         onScroll={(e) => { const top = e.currentTarget.scrollTop; setViewport((v) => ({ ...v, top })); }}>
         <table className="meta-field-table" aria-label="接口字段映射" aria-rowcount={rowCount + 1}>
           <thead><tr>{["接口属性", "类型", "实体", "目标字段", "状态", "操作"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>

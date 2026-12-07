@@ -1,5 +1,5 @@
 // Render the actual database workbench against a deterministic Oracle fixture.
-/* global URLSearchParams, location, document */
+/* global URLSearchParams, location, document, MouseEvent */
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 const params = new URLSearchParams(location.search);
@@ -15,7 +15,7 @@ localStorage.setItem("ncforge-rail-expanded", "0");
 localStorage.setItem("ncforge-db-result-height", "350");
 
 const conn = { id: "review-oracle", name: "NC 测试库", env: "test", source: "manual",
-  url: "jdbc:oracle:thin:@preview.invalid:1521/nc", user: "NC_TEST", autoCommit: false, engine: "rust", hasPassword: true };
+  url: "jdbc:oracle:thin:@preview.invalid:1521/nc", user: "NC_TEST", autoCommit: params.get("commit") === "auto", engine: "rust", hasPassword: true };
 const tables = {
   po_arriveorder: "采购到货单",
   po_arriveorder_b: "采购到货单明细",
@@ -44,7 +44,7 @@ const rows = Array.from({ length: 28 }, (_, i) => [
   ["已审核", "已审核", "待审核", "已审核", "已收货"][i % 5],
   0,
 ]);
-const demoSql = [
+const demoSql = params.get("query") === "editable" ? "SELECT * FROM NC_TEST.PO_ARRIVEORDER;" : [
   "SELECT a.vbillcode, a.dbilldate, o.name AS org_name,",
   "       s.name AS supplier_name, b.nnum, b.nmoney, a.bill_status",
   "FROM po_arriveorder a",
@@ -54,11 +54,24 @@ const demoSql = [
   "WHERE a.dr = 0 AND a.dbilldate >= '2026-11-01'",
   "ORDER BY a.dbilldate DESC;",
 ].join("\n");
-const tx = () => ({ autoCommit: false, statements: 0, rows: 0, since: 0 });
+const states = new Map();
+const committed = rows.map(row => [...row]);
+const session = slot => {
+  const key = slot || "primary";
+  if (!states.has(key)) states.set(key, { rows: committed.map(row => [...row]), tx: { autoCommit: conn.autoCommit, statements: 0, rows: 0, since: 0 } });
+  return states.get(key);
+};
+const tx = slot => ({ ...session(slot).tx });
+const calls = [];
+window.__dbReview = { calls, transaction: slot => tx(slot), rows: slot => session(slot).rows.map(row => [...row]) };
+// Browser acceptance controls only: production components consume real task state.
+const heldQueries = [], queryFlights = new Map();
+window.__dbReview.query = { hold: params.get("queryHold") === "1", complete: (outcome = "success") => heldQueries.shift()?.(outcome) };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let cancelled = false, readOnly = false;
+let readOnly = false;
 mockWindows("main");
 mockIPC(async (cmd, args) => {
+  calls.push({ cmd, ...args });
   switch (cmd) {
     case "get_config": return { workspace_root: null, nc_home: null, autostart_enabled: false, lang_enabled: false, lang_auto_start: false, linked_overrides: [], auto_compile: false, deploy_on_start: false };
     case "get_app_info": return { version: "0.6.0", platform: "windows", running: false };
@@ -66,15 +79,23 @@ mockIPC(async (cmd, args) => {
     case "get_autostart": return false;
     case "server_status": case "client_status": return { state: "stopped" };
     case "db_conn_list": return [conn];
-    case "db_connect": return { url: conn.url, user: conn.user, schema: "NC_TEST", autoCommit: false };
+    case "db_connect": return { url: conn.url, user: conn.user, schema: "NC_TEST", autoCommit: conn.autoCommit };
     case "db_cached_tables": return { tables: [], fetchedAt: 0 };
     case "db_caps": return { engine: "rust", connected: true, cancel: true, stats: true };
     case "db_slot_acquire": return { slot: "review-sql-slot", tx: tx() };
     case "db_read_only":
-      if (args.enabled !== null) readOnly = args.enabled;
+      if (typeof args.enabled === "boolean") readOnly = args.enabled;
       return { readOnly, tx: tx() };
-    case "db_tx": return { tx: tx() };
-    case "db_cancel": cancelled = true; return null;
+    case "db_tx": {
+      const state = session(args.slot);
+      if (args.action === "commit" || args.action === "rollback") {
+        if (args.action === "commit") committed.splice(0, committed.length, ...state.rows.map(row => [...row]));
+        else state.rows = committed.map(row => [...row]);
+        state.tx = { ...state.tx, statements: 0, rows: 0, since: 0 };
+      }
+      return { tx: tx(args.slot), alive: true, active: state.tx.statements > 0 };
+    }
+    case "db_cancel": { const flight = queryFlights.get(args.slot || "primary"); if (flight) flight.cancelled = true; return null; }
     case "db_meta":
       if (args.kind === "schemas") return { schemas: ["NC_TEST"], current: "NC_TEST", user: "NC_TEST" };
       if (args.kind === "tables") return { tables: Object.keys(tables).map(name => ({ name: name.toUpperCase(), kind: "TABLE" })) };
@@ -87,13 +108,46 @@ mockIPC(async (cmd, args) => {
       references: { kind: "rows", columns: [], rows: [], hasMore: false }, notes: [], sharedSession: false };
     case "nc_md_dict": return { tables: [], missing: [], tableCount: 0, columnCount: 0 };
     case "db_exec": case "db_exec_bound": case "db_exec_result": {
+      const state = session(args.slot), sql = args.sql ?? "";
+      if (/^(update|delete|insert)\s/i.test(sql)) {
+        if (params.get("failWrite") === "1") throw new Error("ORA-00001: 模拟写回失败，草稿保留");
+        if (params.get("conflict") === "1") return { kind: "update", updateCount: 0, ms: 1, tx: tx(args.slot) };
+        const values = args.params ?? [];
+        const key = sql.match(/\bVBILLCODE\s*=\s*:(\d+)/i);
+        const row = key ? state.rows.find(row => row[0] === values[Number(key[1]) - 1]) : null;
+        if (/^update/i.test(sql) && row) {
+          for (const setter of sql.match(/\bset\s+(.+?)\s+where\b/i)[1].split(",")) {
+            const match = setter.match(/(\w+)\s*=\s*:(\d+)/);
+            const col = columns.findIndex(col => col.name.toUpperCase() === match?.[1].toUpperCase());
+            if (col >= 0) row[col] = values[Number(match[2]) - 1];
+          }
+        } else if (/^delete/i.test(sql) && row) state.rows.splice(state.rows.indexOf(row), 1);
+        else if (/^insert/i.test(sql)) {
+          const row = columns.map(() => null);
+          sql.match(/\(([^)]+)\)\s*values/i)[1].split(",").forEach((name, i) => {
+            const c = columns.findIndex(col => col.name.toUpperCase() === name.trim().toUpperCase());
+            if (c >= 0) row[c] = values[i];
+          });
+          state.rows.push(row);
+        } else return { kind: "update", updateCount: 0, ms: 1, tx: tx(args.slot) };
+        if (state.tx.autoCommit) committed.splice(0, committed.length, ...state.rows.map(row => [...row]));
+        else state.tx = { ...state.tx, statements: state.tx.statements + 1, rows: state.tx.rows + 1, since: Date.now() };
+        return { kind: "update", updateCount: 1, ms: 1, tx: tx(args.slot) };
+      }
       const consoleQuery = /as org_name/i.test(args.sql ?? "");
-      cancelled = false;
-      await delay(consoleQuery ? 850 : 180);
-      if (cancelled) throw new Error("查询已取消");
+      const flight = { cancelled: false }, flightKey = args.slot || "primary";
+      queryFlights.set(flightKey, flight);
+      let outcome = "success";
+      if (window.__dbReview.query.hold) outcome = await new Promise(resolve => heldQueries.push(resolve));
+      else await delay(params.has("queryDelay") ? Math.max(0, Math.min(15000, Number(params.get("queryDelay")) || 0)) : consoleQuery ? 850 : 180);
+      if (queryFlights.get(flightKey) === flight) queryFlights.delete(flightKey);
+      if (outcome === "failed") throw new Error("ORA-00942: 表或视图不存在");
+      if (outcome === "cancelled" || flight.cancelled && outcome !== "actual-success") throw new Error("ORA-01013: user requested cancel");
       const count = consoleQuery ? 7 : 8;
-      return { kind: "rows", columns: columns.slice(0, count), rows: rows.map(row => row.slice(0, count)),
-        hasMore: false, ms: 42, output: [], tx: tx() };
+      const lookup = sql.match(/\bwhere\s+VBILLCODE\s*=\s*:(\d+)/i);
+      const resultRows = lookup ? state.rows.filter(row => row[0] === args.params?.[Number(lookup[1]) - 1]) : state.rows;
+      return { kind: "rows", columns: columns.slice(0, count), rows: resultRows.map(row => row.slice(0, count)),
+        hasMore: false, ms: 42, output: [], tx: tx(args.slot) };
     }
     case "db_more_result": return { kind: "rows", columns, rows: [], hasMore: false };
     case "plugin:window|is_visible": return true;
@@ -109,26 +163,29 @@ localStorage.setItem("ncforge-db-tabs", JSON.stringify({
   ], active: startTab,
 }));
 
-async function waitFor(find) {
-  for (let attempt = 0; attempt < 240; attempt++) {
+// Share the browser QA's startup budget; a busy renderer must not exhaust an earlier fixture-only timer.
+const readyUntil = Date.now() + 45000;
+async function waitFor(find, stage) {
+  while (Date.now() < readyUntil) {
     const element = find();
     if (element) return element;
     await delay(50);
   }
-  throw new Error("设计稿未能载入数据库工作台。");
+  throw new Error("设计稿未能载入数据库工作台：" + stage);
 }
 
 await import("../main.tsx");
 const store = await import("../lib/dbStore.ts");
+window.__dbReview.snapshot = () => store.getDb();
 await store.loadConns();
 await store.connect(conn.id);
 const nav = await waitFor(() => [...document.querySelectorAll(".app-side button")]
-  .find(button => (button.getAttribute("aria-label") || button.textContent.trim()).startsWith("数据库")));
+  .find(button => (button.getAttribute("aria-label") || button.textContent.trim()).startsWith("数据库")), "数据库导航");
 nav.click();
-const treeToggle = await waitFor(() => document.querySelector("#dbx-conn-review-oracle"));
-if (treeToggle.getAttribute("aria-expanded") === "false") treeToggle.click();
+const treeToggle = await waitFor(() => document.querySelector("#dbx-conn-review-oracle"), "连接树");
+if (treeToggle.getAttribute("aria-expanded") === "false") treeToggle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 if (!tableView) {
-  await waitFor(() => document.querySelector(".dbx-editor .view-line"));
-  const run = await waitFor(() => document.querySelector(".dbx-run-action:enabled"));
+  await waitFor(() => document.querySelector(".dbx-editor .view-line"), "SQL 编辑器");
+  const run = await waitFor(() => document.querySelector(".dbx-run-action:enabled"), "执行入口");
   run.click();
 }

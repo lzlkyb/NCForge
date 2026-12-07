@@ -25,6 +25,31 @@ afterEach(() => {
 });
 
 describe("文件索引的缓存策略", () => {
+  it("linked project queries reuse projected file entries until the snapshot or root changes", () => {
+    const files = ["a/A.java"];
+    const first = mod.fileEntriesFor("C:/w", files);
+    expect(mod.fileEntriesFor("C:/w", files)).toBe(first);
+    expect(mod.fileEntriesFor("C:/other", files)).not.toBe(first);
+    expect(mod.fileEntriesFor("C:/w", [...files])).not.toBe(first);
+  });
+  it("invalidation completes before refreshing and stale reads cannot replace the new listing", async () => {
+    await mod.getFileIndex("C:/w");
+    let finishOld!: (value: unknown) => void, invalidate!: (value?: unknown) => void;
+    deps.invoke.mockImplementation(command => {
+      if (command === "search_invalidate_files") return new Promise(resolve => { invalidate = resolve; });
+      return new Promise(resolve => { finishOld = resolve; });
+    });
+    now += 6 * 60_000;
+    await mod.getFileIndex("C:/w");
+    mod.invalidateFileIndex();
+    await mod.getFileIndex("C:/w");
+    expect(deps.invoke.mock.calls.filter(([command]) => command === "search_list_files")).toHaveLength(2);
+    deps.invoke.mockResolvedValue({ files: ["fresh.java"], truncated: false });
+    invalidate(); await flush();
+    expect(mod.peekFileIndex("C:/w")?.[0].name).toBe("fresh.java");
+    finishOld({ files: ["obsolete.java"], truncated: false }); await flush();
+    expect(mod.peekFileIndex("C:/w")?.[0].name).toBe("fresh.java");
+  });
   it("文件名转条目：路径用反斜杠、目录单独拆出来", () => {
     expect(mod.toEntry("C:\\w", "bill/src/BillVO.java")).toEqual({
       path: "C:\\w\\bill\\src\\BillVO.java",

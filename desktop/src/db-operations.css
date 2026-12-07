@@ -1,0 +1,11 @@
+/* Unavailable actions must explain their limits without a hover-only tooltip. */
+.dbx-operation-menu .wb-ctx-item:disabled {
+  height: auto;
+  min-height: var(--h-control);
+  padding-block: var(--gap-control);
+}
+.dbx-operation-menu .wb-ctx-item:disabled .wb-ctx-label {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}

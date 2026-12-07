@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../ui/icon";
-import { SqlExecutionFeedback } from "./SqlExecutionFeedback";
+import { DbQueryStatus } from "./DbQueryFeedback";
+import { DbQueryTrack, DbQueryWaiting } from "./DbQueryMotion";
+import { useQueryMotion, useSqlQueryOperation } from "../../hooks/useQueryMotion";
 import { DbErrorBox } from "./DbErrorBox";
 import { PlanView } from "./PlanView";
 import { RowsEntryView } from "./RowsEntryView";
@@ -8,6 +10,8 @@ import { ResultTabList, resultTabId } from "./ResultTabList";
 import { ScriptRunView } from "./ScriptRunView";
 import { isScriptRun, pendingTabs, scriptTabResults, scriptViewId } from "../../lib/scriptRun";
 import { ResultPaneHeading } from "./ResultPaneHeading";
+import { ResultViewActions } from "./ResultViewActions";
+import type { ContextMenuItem } from "../workspace/ContextMenu";
 import { ResultBaselineSummary } from "./ResultCompare";
 import { thousands } from "../../lib/db";
 import { statsText, statsTitle } from "../../lib/dbStats";
@@ -33,8 +37,11 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
   const rowTab = useMemo(() => ({ id, connId, slot, run, maxRows, timeoutSec, review, tx }), [id, connId, slot, run, maxRows, timeoutSec, review, tx]);
   /** 看过的结果视图保活：切标签回来时本地筛选、排序、滚动与单元格选择都还在。 */
   const [kept, setKept] = useState<string[]>([]);
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   // A single replacement query has its status in the header. Keep the old result tabs fixed until it returns.
   const hasResults = tab.results.length > 0;
+  const operation = useSqlQueryOperation(tab.id, tab.run?.id);
+  const motion = useQueryMotion(operation, hasResults, active);
   /**
    * 脚本回执：语句数 > 10 时整段只占**一个**页签。
    *
@@ -45,13 +52,14 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
   const scriptId = scriptBatch ? scriptViewId(scriptBatch.id) : null;
   const pending = useMemo(() => pendingTabs(tab.batch, hasResults), [hasResults, tab.batch]);
   const options = useMemo(() => [...tab.results, ...pending], [tab.results, pending]);
-  const valid = tab.view === scriptId || tab.view === "output" || tab.view === "plan" && tab.plan || options.some(r => r.id === tab.view);
+  const valid = !!scriptId && tab.view === scriptId || tab.view === "output" || tab.view === "plan" && tab.plan || options.some(r => r.id === tab.view);
   const view = valid ? tab.view! : scriptId ?? tab.results[0]?.id ?? pending[0]?.id ?? "output";
   const layout = options.length > 1 ? tab.resultLayout ?? "tabs" : "tabs";
   const pair = useMemo(() => resultPairOf(options.map(r => r.id), tab.resultPair, view), [options, tab.resultPair, view]);
   const visible = useMemo(() => view === scriptId ? (scriptId ? [scriptId] : []) : options.some(r => r.id === view) ? layout === "dual" ? pair : [view] : [], [options, view, layout, pair, scriptId]);
   const cur = tab.results.find((r) => r.id === view);
   const selectedResult = options.find(r => r.id === view);
+  const merged = layout === "tabs" && cur?.kind === "rows" && (cur.sets?.length ?? 0) <= 1;
   const [outputVisited, setOutputVisited] = useState(view === "output");
   useEffect(() => { if (view === "output") setOutputVisited(true); }, [view]);
   const showOutput = view === "output" || view !== "plan" && view !== scriptId && !selectedResult;
@@ -79,7 +87,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
       id: scriptId,
       title: `脚本 · ${scriptBatch.statements.length} 条语句`,
       label: <>
-        <Icon name={scriptBatch.status === "running" ? "spinner" : scriptBatch.status === "done" ? "check" : scriptBatch.status === "failed" ? "alert" : "stop"} size={16} />
+        <Icon name={scriptBatch.status === "running" ? "activity" : scriptBatch.status === "done" ? "check" : scriptBatch.status === "failed" ? "alert" : "stop"} size={16} />
         <span className="dbx-result-tab-name">脚本</span>
         <span className="dbx-cnt">{thousands(scriptBatch.completed)} / {thousands(scriptBatch.statements.length)}</span>
         {(scriptBatch.script?.failed ?? 0) > 0 && <span className="bad">{thousands(scriptBatch.script!.failed)} 失败</span>}
@@ -103,7 +111,7 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
     }),
     ...pending.map(r => {
       const name = statementTitle(r.sql);
-      return { id: r.id, title: r.sql, label: <><Icon name={r.state === "running" ? "spinner" : r.state === "skipped" ? "stop" : "clock"} size={16} />{name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{`查询 ${r.index}`}</span></> : `查询 ${r.index}`}<span className="dbx-cnt">{r.state === "running" ? "执行中" : r.state === "skipped" ? "未执行" : "等待"}</span></> };
+      return { id: r.id, title: r.sql, label: <><Icon name={r.state === "running" ? "activity" : r.state === "skipped" ? "stop" : "clock"} size={16} />{name ? <><span className="dbx-result-tab-name">{name}</span><span className="dbx-cnt">{`查询 ${r.index}`}</span></> : `查询 ${r.index}`}<span className="dbx-cnt">{r.state === "running" ? "执行中" : r.state === "skipped" ? "未执行" : "等待"}</span></> };
     }),
     ...(tab.plan ? [{ id: "plan", label: <><Icon name="activity" size={16} />执行计划</> }] : []),
     { id: "output", label: <><Icon name="terminal" size={16} />输出{tab.output.length > 0 && <span className="dbx-cnt">{tab.output.length}</span>}</> },
@@ -124,47 +132,46 @@ export const ResultPanel = memo(function ResultPanel({ tab: seed, height, active
   };
   const paneHeading = (result: typeof options[number]) => layout === "dual" &&
     <ResultPaneHeading result={result} options={options.filter(o => o.id === result.id || !pair.includes(o.id))} onPick={id => pickPane(pair.indexOf(result.id), id)} onLocate={onLocate} />;
+  const viewItems: ContextMenuItem[] = [
+    ...(cur?.kind === "rows" ? [{ label: cur.pinned ? "取消固定结果" : "固定结果", icon: "pin" as const, checked: !!cur.pinned,
+      disabled: isRunning(tab) || cur.loadingMore || pendingResultEdits(tab.id, cur.id) > 0,
+      hint: pendingResultEdits(tab.id, cur.id) ? "请先写回或撤销改动" : undefined,
+      onSelect: () => patchTab<SqlTab>(tab.id, { results: tab.results.map(result => result.id === cur.id ? { ...result, pinned: !result.pinned } : result) }) }] : []),
+    ...(layout === "tabs" && selectedResult && onLocate ? [{ label: `定位 SQL 第 ${selectedResult.startLine ?? 1} 行`, icon: "locateSql" as const, onSelect: () => onLocate(selectedResult.startLine ?? 1) }] : []),
+    ...(options.length > 1 && !scriptId ? (["tabs", "dual"] as const).map(mode => ({ label: mode === "tabs" ? "标签" : "双栏", icon: mode === "tabs" ? "panel" as const : "columns" as const,
+      checked: layout === mode, onSelect: () => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] }) })) : []),
+    ...(onToggleExpanded ? [{ label: expanded ? "恢复 SQL 与结果分屏" : "放大结果区", icon: expanded ? "collapse" as const : "expand" as const, onSelect: onToggleExpanded }] : []),
+    ...(tab.results.length ? [{ label: "释放查询结果", icon: "close" as const, separator: true, disabled: isRunning(tab), onSelect: () => void release() }] : []),
+  ];
 
   return (
     <section className="dbx-res" hidden={!active} aria-labelledby={`${prefix}-region`} style={{ height }}>
-      <div className="dbx-result-head">
+      <div className="dbx-result-head" data-merged={merged || undefined}>
         <span id={`${prefix}-region`} className="dbx-region-label">结果区</span>
         <ResultTabList prefix={prefix} label="查询结果" items={items} value={view} onSelect={setView} />
-        <ResultBaselineSummary /><SqlExecutionFeedback tabId={tab.id} executionId={tab.run?.id} previousAt={cur ? cur.completedAt ?? 0 : undefined} />
+        <ResultBaselineSummary /><DbQueryStatus operation={operation} settling={motion.settling} previousAt={cur ? cur.completedAt ?? 0 : undefined} sql={tab.batch ? tab.batch.statements.find(s => s.index === (tab.batch?.activeIndex ?? (tab.batch?.statements.length === 1 ? 1 : undefined)))?.sql : cur?.sql} />
+        <DbQueryTrack operation={operation} settling={motion.settling} enabled={hasResults || !!scriptBatch} />
         {cur?.parentResultId && options.some(result => result.id === cur.parentResultId) &&
           <button type="button" className="dbx-lk" onClick={() => setView(cur.parentResultId!)}>返回来源结果</button>}
         {scriptId && view !== scriptId && <button type="button" className="dbx-lk" onClick={() => setView(scriptId)}>返回脚本回执</button>}
-        {cur?.kind === "rows" && <button type="button" className="dbx-ibtn" aria-pressed={!!cur.pinned}
-          aria-label={cur.pinned ? "取消固定结果" : "固定结果"}
-          title={pendingResultEdits(tab.id, cur.id) ? "写回或撤销改动后可固定结果" : cur.pinned ? "取消固定结果" : "固定已读取的查询结果"}
-          disabled={isRunning(tab) || cur.loadingMore || pendingResultEdits(tab.id, cur.id) > 0}
-          onClick={() => patchTab<SqlTab>(tab.id, { results: tab.results.map(result => result.id === cur.id ? { ...result, pinned: !result.pinned } : result) })}>
-          <Icon name="pin" size={16} /></button>}
-        {layout === "tabs" && selectedResult && onLocate && <button type="button" className="dbx-ibtn"
-          aria-label={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`} title={`定位 SQL 第 ${selectedResult.startLine ?? 1} 行`}
-          onClick={() => onLocate(selectedResult.startLine ?? 1)}><Icon name="locateSql" size={16} /></button>}
-        {options.length > 1 && !scriptId && <div className="dbx-result-layout" role="group" aria-label="结果布局">{(["tabs", "dual"] as const).map(mode => {
-          const label = mode === "tabs" ? "标签" : "双栏";
-          return <button key={mode} type="button" aria-label={label} title={label} aria-pressed={layout === mode} onClick={() => patchTab<SqlTab>(tab.id, { resultLayout: mode, resultPair: pair as [string, string] })}><Icon name={mode === "tabs" ? "panel" : "columns"} size={16} /></button>;
-        })}</div>}
-        {onToggleExpanded && <button type="button" className="dbx-ibtn" aria-pressed={!!expanded}
-          aria-label={expanded ? "恢复 SQL 与结果分屏" : "放大结果区"} title={expanded ? "恢复分屏" : "放大结果区"}
-          onClick={onToggleExpanded}><Icon name={expanded ? "collapse" : "expand"} size={16} /></button>}
-        {tab.results.length > 0 && <button type="button" className="dbx-ibtn" disabled={isRunning(tab)} aria-label="释放查询结果" title="释放已读取结果，保留 SQL 和事务" onClick={() => void release()}><Icon name="close" size={16}/></button>}
+        {merged && <div ref={setToolbarHost} className="dbx-result-toolbar-host" />}
+        <ResultViewActions items={viewItems} />
       </div>
       <div className="dbx-result-view" id={`${prefix}-panel`} role="tabpanel" tabIndex={0} aria-labelledby={resultTabId(prefix, view)}>
       <ViewActivityContext.Provider value={active}>
-      <div className="dbx-result-panes" data-layout={layout}>
+      <div className="dbx-result-panes" data-layout={layout} data-dbq-reveal={motion.reveal || undefined}>
       {scriptId && scriptBatch && <section className="dbx-result-keep" hidden={view !== scriptId} aria-label="脚本回执">
         <ScriptRunView tab={tab} batch={scriptBatch} onLocate={onLocate} onOpenResult={setView} />
       </section>}
       {rowViews.map(r => <section key={r.id} className="dbx-result-keep" hidden={!visible.includes(r.id)} style={{ order: visible.indexOf(r.id) }} aria-label={`查询 ${r.index} 结果`}>
         {paneHeading(r)}
-        <RowsEntryView tab={rowTab} entry={r} isLast={ownsCursor(tab.connId, tab.slot, r.id)} onLocate={onLocate} onFillSql={onFillSql} onReviewOriginal={onReviewOriginal} />
+        <ViewActivityContext.Provider value={active && visible.includes(r.id)}>
+        <RowsEntryView toolbarTarget={merged && r.id === view ? toolbarHost : null} tab={rowTab} entry={r} isLast={ownsCursor(tab.connId, tab.slot, r.id)} onLocate={onLocate} onFillSql={onFillSql} onReviewOriginal={onReviewOriginal} />
+        </ViewActivityContext.Provider>
       </section>)}
       {pending.filter(r => visible.includes(r.id)).map(r => <section key={r.id} className="dbx-result-keep" style={{ order: visible.indexOf(r.id) }} aria-label={`查询 ${r.index} 结果`}>
         {paneHeading(r)}
-        <div className="dbx-result-pending" role="status"><Icon name={r.state === "running" ? "spinner" : r.state === "skipped" ? "stop" : "clock"} size={24} /><strong>{r.state === "running" ? "正在执行查询" : r.state === "skipped" ? "未执行" : "等待执行"} {r.index}</strong><span>{r.state === "skipped" ? "本次执行已结束，完成的结果仍可查看" : "前一条完成后继续执行，返回结果不会切走其他结果"}</span></div>
+        <DbQueryWaiting operation={operation} source={operation?.scope} state={r.state === "running" ? "running" : r.state === "skipped" ? "skipped" : "queued"} index={r.index} sql={r.sql} batch={tab.batch} />
       </section>)}
       {tab.results.filter(r => r.kind !== "rows" && visible.includes(r.id)).map(r => <section key={r.id} className="dbx-result-keep" style={{ order: visible.indexOf(r.id) }} aria-label={`语句 ${r.index} 结果`}>
         {paneHeading(r)}

@@ -25,7 +25,7 @@ function Harness({ onClose, onChange = () => {} }: { onClose: () => void; onChan
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" onClick={() => setOpen(true)}>打开</button>
-    {open && <GridTextEditor column="CODE" value="abc" onChange={onChange}
+    {open && <GridTextEditor column="CODE" value="abc" onApply={value => { onChange(value); setOpen(false); onClose(); }}
       onClose={() => { setOpen(false); onClose(); }} />}
   </>;
 }
@@ -39,27 +39,17 @@ const key = async (target: Element, init: KeyboardEventInit) => {
   return event;
 };
 
-it("data-autofocus 聚焦文本框，Tab 环住且关闭后焦点归还", async () => {
+it("完整值侧栏自动聚焦，Tab 不困在侧栏，Esc 可取消", async () => {
   const onClose = vi.fn();
   await act(async () => root.render(<Harness onClose={onClose} />));
-  const opener = host.querySelector<HTMLButtonElement>("button")!;
-  act(() => opener.focus());
   const area = await open();
   expect(document.activeElement).toBe(area);
-  expect(area.selectionStart).toBe(0);
-  expect(area.selectionEnd).toBe(3);
-
-  const apply = document.querySelector<HTMLButtonElement>(".dbx-textedit-foot .pri")!;
-  act(() => apply.focus());
-  await key(apply, { key: "Tab" });
-  expect(document.activeElement).toBe(area);
-  await key(area, { key: "Tab", shiftKey: true });
-  expect(document.activeElement).toBe(apply);
-
+  expect(area.selectionStart).toBe(0); expect(area.selectionEnd).toBe(3);
+  const event = await key(area, { key: "Tab" });
+  expect(event.defaultPrevented).toBe(false);
   await key(area, { key: "Escape" });
   expect(onClose).toHaveBeenCalledOnce();
-  expect(document.querySelector(".dbx-textedit")).toBeNull();
-  expect(document.activeElement).toBe(opener);
+  expect(host.querySelector(".dbx-textedit")).toBeNull();
 });
 
 it("IME 组词中的 Ctrl+Enter 不应用，普通 Ctrl+Enter 才应用", async () => {

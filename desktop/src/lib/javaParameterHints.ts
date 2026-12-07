@@ -11,8 +11,8 @@ interface Call { open: number; arguments: number[]; }
 type HintTarget = { kind: "call"; offset: number; call: Call } | { kind: "lambda"; offset: number; parameter: JavaLambdaParameter };
 
 /** 只分析可见范围，字符串/注释不参与逗号和括号计数，限制每次最多 8 个调用。 */
-export function javaCallArguments(text: string, start: number, end: number): Call[] {
-  const code = blankLiterals(text), calls: Call[] = [];
+export function javaCallArguments(text: string, start: number, end: number, code = blankLiterals(text)): Call[] {
+  const calls: Call[] = [];
   const pattern = /([\w$]+)\s*\(/g; pattern.lastIndex = start;
   for (let match = pattern.exec(code); match && match.index < end && calls.length < 8; match = pattern.exec(code)) {
     if (/^(if|for|while|switch|catch|synchronized)$/.test(match[1])) continue;
@@ -45,19 +45,25 @@ export function signatureParameterNames(signature: Signature): string[] {
 }
 
 export function registerJavaParameterHints(): void {
-  const cache = new WeakMap<monaco.editor.ITextModel, { version: number; epoch: number; capability: number; values: Map<string, Signature | string | null> }>();
+  const cache = new WeakMap<monaco.editor.ITextModel, { version: number; epoch: number; capability: number; text: string; code: string; values: Map<string, Signature | string | null> }>();
   monaco.languages.registerInlayHintsProvider("java", {
     provideInlayHints: async (model, range, token) => {
       if (!getEditorPrefs().inlayHints || token.isCancellationRequested) return null;
       const version = model.getVersionId(), epoch = workspaceEpoch(), capability = langCapabilityEpoch(), deadline = Date.now() + 2500;
       const valid = () => !model.isDisposed() && model.getVersionId() === version && workspaceEpoch() === epoch && langCapabilityEpoch() === capability && !token.isCancellationRequested && getEditorPrefs().inlayHints;
-      const text = model.getValue(), start = model.getOffsetAt({ lineNumber: range.startLineNumber, column: 1 }), end = model.getOffsetAt({ lineNumber: range.endLineNumber, column: model.getLineMaxColumn(range.endLineNumber) });
-      const targets: HintTarget[] = [
-        ...javaCallArguments(text, start, end).map(call => ({ kind: "call" as const, offset: call.open, call })),
-        ...javaLambdaParameters(text, start, end).map(parameter => ({ kind: "lambda" as const, offset: parameter.start, parameter })),
-      ].sort((a, b) => a.offset - b.offset);
       let data = cache.get(model);
-      if (!data || data.version !== version || data.epoch !== epoch || data.capability !== capability) { data = { version, epoch, capability, values: new Map() }; cache.set(model, data); }
+      if (!data || data.version !== version || data.epoch !== epoch || data.capability !== capability) {
+        // Viewport requests change while scrolling; the source only changes on edits.
+        const text = model.getValue();
+        data = { version, epoch, capability, text, code: blankLiterals(text), values: new Map() };
+        cache.set(model, data);
+      }
+      const { text, code } = data;
+      const start = model.getOffsetAt({ lineNumber: range.startLineNumber, column: 1 }), end = model.getOffsetAt({ lineNumber: range.endLineNumber, column: model.getLineMaxColumn(range.endLineNumber) });
+      const targets: HintTarget[] = [
+        ...javaCallArguments(text, start, end, code).map(call => ({ kind: "call" as const, offset: call.open, call })),
+        ...javaLambdaParameters(text, start, end, code).map(parameter => ({ kind: "lambda" as const, offset: parameter.start, parameter })),
+      ].sort((a, b) => a.offset - b.offset);
       const hints: monaco.languages.InlayHint[] = [];
       let requests = 0;
       for (const target of targets) {

@@ -60,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.useRealTimers();
   container.remove();
 });
 
@@ -197,12 +198,13 @@ describe("JarSymbolResults", () => {
     );
   });
 
-  it("后端失败不该让搜索页挂掉：静默不显示这一段", async () => {
+  it("后端失败保留原因和重试入口", async () => {
     mocks.invoke.mockRejectedValue(new Error("no nc home"));
     setSearchForm({ query: "VoucherBillOrder", outcome: outcome(), outcomeQuery: "VoucherBillOrder" });
     await render();
     await act(async () => {});
-    expect(container.querySelector("[aria-label='依赖 jar 内的符号']")).toBeNull();
+    expect(container.querySelector("[aria-label='依赖 jar 内的符号']")?.textContent).toContain("no nc home");
+    expect(container.querySelector("[aria-label='依赖 jar 内的符号'] button")?.textContent).toBe("重试");
   });
 
   it("0 命中时不渲染这一段（有工作区结果已经够说明问题了）", async () => {
@@ -267,7 +269,7 @@ describe("JarSymbolResults", () => {
     setSearchForm({ query: "VoucherBillOrder", outcome: outcome(), outcomeQuery: "VoucherBillOrder" });
     await render();
     const section = container.querySelector("[aria-label='依赖 jar 内的符号']")!;
-    expect(section.textContent).toContain("建立失败");
+    expect(section.textContent).toContain("不可用");
     expect(section.textContent).toContain("磁盘空间不足");
     expect(section.textContent).not.toContain("正在后台建立");
     expect(section.textContent).not.toContain("个词命中");
@@ -298,5 +300,58 @@ describe("JarSymbolResults", () => {
     const section = container.querySelector("[aria-label='依赖 jar 内的符号']")!;
     // 4 处里只列前 3 个，剩下的按 placesTotal 说：39 处，不是 1 处
     expect(section.textContent).toContain("另有 39 处");
+  });
+
+  it("完整类名查询在索引就绪后自动补回，卸载后停止请求", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValueOnce(emptyResult({ building: true })).mockResolvedValue(emptyResult({ total: 1, items: [{ term: "nc/ui/uif2/NCAction", score: 0, places: [{ jar: "D:/uif2.jar", class: "nc.ui.uif2.NCAction" }] }] }));
+    setSearchForm({ query: "nc.ui.uif2.NCAction", outcome: outcome(), outcomeQuery: "nc.ui.uif2.NCAction" });
+    await render();
+    expect(container.textContent).toContain("正在后台建立");
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(container.textContent).toContain("nc.ui.uif2.NCAction");
+    expect(container.textContent).not.toContain("正在后台建立");
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(null));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("更换搜索轮次后忽略上轮在飞返回，保留新轮结果", async () => {
+    let old!: (r: JarSymbolResult) => void;
+    mocks.invoke.mockReturnValueOnce(new Promise<JarSymbolResult>(r => { old = r; })).mockResolvedValue(emptyResult({ total: 1, items: [{ term: "new", score: 0, places: [{ jar: "D:/new.jar", class: "nc.New" }] }] }));
+    setSearchForm({ outcome: outcome(), outcomeQuery: "nc.Old", resultId: 100 }); await render();
+    await act(async () => { setSearchForm({ outcome: outcome(), outcomeQuery: "nc.New", resultId: 101, jarSymbols: null }); });
+    await act(async () => { old(emptyResult({ building: true })); });
+    expect(container.textContent).toContain("nc.New");
+    expect(container.textContent).not.toContain("正在后台建立");
+  });
+
+  it("旧索引零命中仍显示重建状态，重开后自动补查", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValueOnce(emptyResult({ stale: true })).mockResolvedValue(emptyResult({ total: 1, items: [{ term: "nc/ui/uif2/NCAction", score: 0, places: [{ jar: "D:/uif2.jar", class: "nc.ui.uif2.NCAction" }] }] }));
+    setSearchForm({ outcome: outcome(), outcomeQuery: "nc.ui.uif2.NCAction", jarSymbols: emptyResult({ stale: true }) });
+    await render();
+    expect(container.textContent).toContain("来自旧索引");
+    expect(container.querySelector("button")?.textContent).toBe("重试");
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(container.textContent).toContain("nc.ui.uif2.NCAction");
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("自动补查耗尽时说明已暂停，手动重试可恢复", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValue(emptyResult({ building: true }));
+    setSearchForm({ outcome: outcome(), outcomeQuery: "nc.ui.uif2.NCAction" });
+    await render();
+    await act(async () => { await vi.advanceTimersByTimeAsync(200000); });
+    expect(mocks.invoke).toHaveBeenCalledTimes(30);
+    expect(container.textContent).toContain("自动补查已暂停");
+    expect(container.textContent).not.toContain("正在自动补查");
+    mocks.invoke.mockResolvedValue(emptyResult({ total: 1, items: [{ term: "nc/ui/uif2/NCAction", score: 0, places: [{ jar: "D:/uif2.jar", class: "nc.ui.uif2.NCAction" }] }] }));
+    await act(async () => { container.querySelector("button")!.click(); });
+    expect(mocks.invoke).toHaveBeenCalledTimes(31);
+    expect(container.textContent).toContain("nc.ui.uif2.NCAction");
+    expect(container.textContent).not.toContain("已暂停");
   });
 });

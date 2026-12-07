@@ -207,7 +207,7 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
           {/* 空页才出现的一行提示：新标签打开后最常问的三件事。不挡输入（pointer-events:none）。 */}
           {tab.sql.trim() === "" && tab.results.length === 0 && split.focus !== "results" && (
             <div className="dbx-sql-empty-hint" aria-hidden>
-              写 SQL 后 Ctrl+Enter 执行 · 直接打表名就有提示 · 按 <kbd>?</kbd> 看全部快捷键
+              写 SQL 后 Ctrl+Enter 执行 · 直接打表名就有提示 · Enter / F2 编辑结果单元格 · F4 看完整值
             </div>
           )}
           <SqlEditor tabId={tab.id} initial={tab.sql} onRun={(m) => void run(m)} apiRef={api} onScope={setScope} onOutline={setOutline} visible={active && split.focus !== "results"} />
@@ -247,8 +247,9 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
           <HistoryDrawer
             connId={tab.connId}
             onClose={() => setSide(null)}
-            onPick={(sql, runNow, target) => {
-              api.current?.setText(sql);
+            onPick={(sql, runNow, target, replace) => {
+              if (runNow || replace) api.current?.setText(sql);
+              else api.current?.insert(sql);
               // 显式选择「填入并执行」后整段执行（可能是脚本）
               if (runNow && sqlTabOf(tabId)) void run("script", false, target);
             }}
@@ -260,7 +261,7 @@ export function SqlConsole({ tab }: { tab: SqlTab }) {
             // 与执行当前语句、导出 INSERT 一样，优先使用选区或光标处的语句。
             getSql={() => (api.current?.target("current") ?? []).map((s) => s.text).join("\n\n")}
             onClose={() => setSide(null)}
-            onPick={(sql) => api.current?.setText(sql)}
+            onPick={(sql, replace) => replace ? api.current?.setText(sql) : api.current?.insert(sql)}
           />
         )}
         {side === "memory" && tab.connId && <SqlCompletionMemoryDrawer connId={tab.connId} onClose={() => setSide(null)} />}

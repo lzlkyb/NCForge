@@ -30,10 +30,14 @@ function boundaryBonus(text: string, j: number): number {
 const CONSECUTIVE = 5;
 const GAP_PENALTY = 0.1;
 const NEG = -1e9;
+type ScoreBuffer = { a: Float64Array; b: Float64Array };
 
 export function fuzzyMatch(query: string, text: string): FuzzyHit | null {
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
+  return match(query.toLowerCase(), text, text.toLowerCase(), true);
+}
+
+/** Scoring candidates does not need the backtracking matrix or highlight ranges. */
+function match(q: string, text: string, t: string, trace: boolean, buffer?: ScoreBuffer): FuzzyHit | null {
   const n = q.length;
   const m = t.length;
   if (n === 0) return { score: 0, ranges: [] };
@@ -44,24 +48,31 @@ export function fuzzyMatch(query: string, text: string): FuzzyHit | null {
   for (let j = 0; j < m && k < n; j++) if (t[j] === q[k]) k++;
   if (k < n) return null;
 
-  // best[i][j]：query[0..i] 匹配完、且 query[i] 落在 text[j] 时的最高分；from 记前一个字符的落点
-  const best: number[][] = [];
-  const from: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    best.push(new Array<number>(m).fill(NEG));
-    from.push(new Array<number>(m).fill(-1));
+  if (n === 1) {
+    let score = NEG, at = -1;
+    for (let j = 0; j < m; j++) {
+      if (t[j] !== q) continue;
+      const value = 1 + boundaryBonus(text, j) - j * GAP_PENALTY;
+      if (value > score) { score = value; at = j; }
+    }
+    return { score, ranges: trace ? [[at, at + 1]] : [] };
   }
+  if (buffer && buffer.a.length < m) { buffer.a = new Float64Array(m); buffer.b = new Float64Array(m); }
+  let previous = buffer?.a ?? new Float64Array(m), next = buffer?.b ?? new Float64Array(m);
+  previous.fill(NEG, 0, m);
+  const from = trace ? Array.from({ length: n - 1 }, () => new Int32Array(m).fill(-1)) : null;
   for (let j = 0; j < m; j++) {
-    if (t[j] === q[0]) best[0][j] = 1 + boundaryBonus(text, j) - j * GAP_PENALTY;
+    if (t[j] === q[0]) previous[j] = 1 + boundaryBonus(text, j) - j * GAP_PENALTY;
   }
   for (let i = 1; i < n; i++) {
+    next.fill(NEG, 0, m);
     // run = max(best[i-1][p] + GAP_PENALTY * p)，p ≤ j-2；从「非相邻」的 p 转移要扣跨过的字符数
     let run = NEG;
     let runAt = -1;
     for (let j = i; j < m; j++) {
       const p2 = j - 2;
-      if (p2 >= 0 && best[i - 1][p2] > NEG) {
-        const v = best[i - 1][p2] + GAP_PENALTY * p2;
+      if (p2 >= 0 && previous[p2] > NEG) {
+        const v = previous[p2] + GAP_PENALTY * p2;
         if (v > run) {
           run = v;
           runAt = p2;
@@ -71,7 +82,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyHit | null {
       const bonus = 1 + boundaryBonus(text, j);
       let top = NEG;
       let topFrom = -1;
-      const adj = best[i - 1][j - 1];
+      const adj = previous[j - 1];
       if (adj > NEG) {
         top = adj + CONSECUTIVE;
         topFrom = j - 1;
@@ -81,26 +92,28 @@ export function fuzzyMatch(query: string, text: string): FuzzyHit | null {
         topFrom = runAt;
       }
       if (topFrom >= 0) {
-        best[i][j] = top + bonus;
-        from[i][j] = topFrom;
+        next[j] = top + bonus;
+        if (from) from[i - 1][j] = topFrom;
       }
     }
+    [previous, next] = [next, previous];
   }
 
   let end = -1;
   let score = NEG;
   for (let j = 0; j < m; j++) {
-    if (best[n - 1][j] > score) {
-      score = best[n - 1][j];
+    if (previous[j] > score) {
+      score = previous[j];
       end = j;
     }
   }
   if (end < 0) return null;
+  if (!from) return { score, ranges: [] };
 
   const idx: number[] = [];
   for (let i = n - 1, j = end; i >= 0; i--) {
     idx.push(j);
-    j = from[i][j];
+    if (i > 0) j = from[i - 1][j];
   }
   idx.reverse();
   const ranges: Range[] = [];
@@ -131,13 +144,15 @@ export interface RankedFile {
   ranges: Range[];
 }
 
+const compareFiles = (a: RankedFile, b: RankedFile) => b.score - a.score || a.entry.name.length - b.entry.name.length || a.entry.rel.localeCompare(b.entry.rel);
+
 /**
  * 文件名优先的排序。文件名（不含扩展名）完全相等 / 前缀 / 子串依次加大奖励，其次才是文件名上的模糊匹配，
  * 最后才退到整条路径。查询里带 `/` 或 `\` 时用户在按路径找，直接只匹配整条路径。
  */
 export function rankFiles(files: FileEntry[], query: string, limit: number): RankedFile[] {
   const q = query.trim().replace(/\\/g, "/");
-  if (!q) return [];
+  if (!q || limit <= 0) return [];
   const byPath = q.includes("/");
   const lower = q.toLowerCase();
   const javaName = q.replace(/\.java$/i, "");
@@ -155,27 +170,30 @@ export function rankFiles(files: FileEntry[], query: string, limit: number): Ran
     if (exact.length) return exact.sort((a, b) => a.entry.rel.localeCompare(b.entry.rel)).slice(0, limit);
   }
   const out: RankedFile[] = [];
+  const buffer: ScoreBuffer = { a: new Float64Array(128), b: new Float64Array(128) };
+  const offer = (hit: RankedFile) => {
+    // Only the visible top K needs ordering; sorting every match stalls short queries.
+    if (out.length >= limit && compareFiles(hit, out[out.length - 1]) >= 0) return;
+    let lo = 0, hi = out.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (compareFiles(hit, out[mid]) < 0) hi = mid; else lo = mid + 1; }
+    out.splice(lo, 0, hit);
+    if (out.length > limit) out.pop();
+  };
   for (const entry of files) {
     if (!byPath) {
-      const hit = fuzzyMatch(q, entry.name);
+      const hit = match(lower, entry.name, entry.name.toLowerCase(), false, buffer);
       if (hit) {
         const stem = entry.name.replace(/\.[^.]*$/, "").toLowerCase();
         let bonus = 0;
         if (stem === lower) bonus = 200;
         else if (stem.startsWith(lower)) bonus = 100;
         else if (stem.includes(lower)) bonus = 60;
-        out.push({ entry, score: hit.score + bonus, on: "name", ranges: hit.ranges });
+        offer({ entry, score: hit.score + bonus, on: "name", ranges: hit.ranges });
         continue;
       }
     }
-    const hit = fuzzyMatch(q, entry.rel);
-    if (hit) out.push({ entry, score: hit.score - 20, on: "rel", ranges: hit.ranges });
+    const hit = match(lower, entry.rel, entry.rel.toLowerCase(), false, buffer);
+    if (hit) offer({ entry, score: hit.score - 20, on: "rel", ranges: hit.ranges });
   }
-  out.sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.entry.name.length - b.entry.name.length ||
-      a.entry.rel.localeCompare(b.entry.rel),
-  );
-  return out.slice(0, limit);
+  return out.map(hit => ({ ...hit, ranges: fuzzyMatch(q, hit.on === "name" ? hit.entry.name : hit.entry.rel)!.ranges }));
 }

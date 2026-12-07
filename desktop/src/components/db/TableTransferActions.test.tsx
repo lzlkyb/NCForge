@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TableTransferActions } from "./TableTransferActions";
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement, root: Root;
+const result = vi.fn(), whole = vi.fn(), imported = vi.fn();
+const trigger = () => host.querySelector<HTMLButtonElement>('[aria-label="导出数据"]')!;
+const item = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.getAttribute("aria-label") === text)!;
+beforeEach(() => { vi.clearAllMocks(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+it("当前结果、整表查询和导入始终交给各自处理器", async () => {
+  act(() => root.render(<TableTransferActions onResultExport={result} onExport={whole} onImport={imported} />));
+  await act(async () => trigger().click());
+  await act(async () => item("当前结果…").click());
+  expect(result).toHaveBeenCalledOnce(); expect(whole).not.toHaveBeenCalled();
+  await act(async () => trigger().click());
+  await act(async () => item("整表 INSERT…").click());
+  expect(whole).toHaveBeenCalledOnce();
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="导入到此表"]')!.click());
+  expect(imported).toHaveBeenCalledOnce();
+});
+it("未查询时解释不可导出当前结果，Schema 错配阻止整表与导入但允许结果输出", async () => {
+  act(() => root.render(<TableTransferActions onExport={whole} />));
+  await act(async () => trigger().click());
+  expect(item("当前结果…").disabled).toBe(true);
+  expect(item("当前结果…").textContent).toContain("请先查询");
+  await act(async () => item("整表 INSERT…").click());
+  const reason = "此表页属于 A，当前 Schema 为 B，请切回 A";
+  act(() => root.render(<TableTransferActions onResultExport={result} onExport={whole} onImport={imported} exportBlocked={reason} importBlocked={reason} />));
+  expect(trigger().title).toBe(reason);
+  const upload = host.querySelector<HTMLButtonElement>('[aria-label="导入到此表"]')!;
+  expect(upload.disabled).toBe(true); expect(upload.title).toBe(reason);
+  await act(async () => trigger().click());
+  expect(item("整表 INSERT…").disabled).toBe(true); expect(item("当前结果…").disabled).toBe(false);
+  await act(async () => item("整表 INSERT…").click());
+  act(() => upload.click());
+  expect(whole).toHaveBeenCalledOnce(); expect(imported).not.toHaveBeenCalled();
+});

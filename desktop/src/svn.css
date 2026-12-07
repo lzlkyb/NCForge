@@ -144,6 +144,7 @@
   font-size: 12px;
   color: hsl(var(--foreground));
 }
+.vc-search input::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
 .vc-chips {
   display: flex;
   gap: 4px;
@@ -173,7 +174,6 @@
 .vc-chip .n {
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-  opacity: 0.8;
 }
 
 .vc-list {

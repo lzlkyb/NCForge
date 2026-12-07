@@ -4,6 +4,7 @@
 .qp-in { display: flex; align-items: center; gap: var(--gap-control); min-height: var(--h-topbar); margin: 12px 12px 0; padding: 0 4px 0 10px; border: 1px solid hsl(var(--input)); border-radius: var(--r-control); flex-shrink: 0; color: hsl(var(--muted-foreground)); }
 .qp-in:focus-within { border-color: hsl(var(--ring)); }
 .qp-in :is(input, textarea) { flex: 1; min-width: 0; align-self: stretch; font-size: var(--fs-h2); background: transparent; border: 0; outline: none; color: hsl(var(--foreground)); }
+.qp-in :is(input, textarea)::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
 .qp-in textarea { resize: none; padding-block: 6px; }
 .qp-close { display: grid; place-items: center; flex: none; width: var(--h-icon); height: var(--h-icon); border-radius: var(--r-control); }
 .qp-scopes { display: flex; flex: none; flex-wrap: wrap; gap: 2px; padding: 4px 12px; border-bottom: 1px solid hsl(var(--border-subtle)); }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Icon } from "../ui/icon";
+import { DbQueryQueue } from "./DbQueryMotion";
 import { thousands } from "../../lib/db";
 import type { SqlBatch, SqlTab } from "../../lib/dbStore";
 import {
@@ -41,7 +42,7 @@ export function ScriptRunView({ tab, batch, onLocate, onOpenResult }: {
   return <div className="dbsr">
     <div className="dbsr-head">
       <div className="dbsr-statusline">
-        <Icon name={summary.running ? "spinner" : state === "done" ? "check" : state === "failed" ? "alert" : "stop"} size={16} />
+        <Icon name={summary.running ? "activity" : state === "done" ? "check" : state === "failed" ? "alert" : "stop"} size={16} />
         <span className="dbsr-status" role="status" aria-live="polite">{statusText}</span>
         <span className="dbsr-meta">{rateText(summary.rate)}{summary.slowest > 0 && ` · 最慢一条 ${msText(summary.slowest)}`}</span>
         <ScriptRunSettings tab={tab} running={summary.running} />
@@ -58,6 +59,7 @@ export function ScriptRunView({ tab, batch, onLocate, onOpenResult }: {
       )}
     </div>
 
+    {summary.running && <DbQueryQueue batch={batch} />}
     <div className="dbsr-cards">
       <Card label="总条数" value={thousands(summary.total)} note={`${rateText(summary.rate)}`} />
       <Card label="成功" value={thousands(summary.ok)} note={scope.ddl > 0 ? `含 ${thousands(scope.ddl)} 条 DDL` : undefined} />

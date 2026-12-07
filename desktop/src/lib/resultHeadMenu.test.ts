@@ -26,8 +26,8 @@ const deps = (patch: Partial<HeadMenuDeps> = {}): HeadMenuDeps => ({
 it("本地排序与自适应宽度总是有，点哪列就作用于哪列", () => {
   const d = deps({ col: 3 });
   const items = headMenuItems(d);
-  items[0].onSelect?.();
-  items[2].onSelect?.();
+  items.find(i => i.label.startsWith("本地升序"))!.onSelect();
+  items.find(i => i.label === "本列自适应宽度")!.onSelect();
   expect(d.setSort).toHaveBeenCalledWith({ col: 3, dir: "asc" });
   expect(d.fitOne).toHaveBeenCalledWith(3);
 });

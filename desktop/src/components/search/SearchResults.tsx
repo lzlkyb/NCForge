@@ -51,7 +51,8 @@ export function SearchResults({
   ownerName?: string;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
-  const view = useMemo(() => buildResultView(form), [form]);
+  const { scope, outcome, projectOutcome, outcomeRoot } = form;
+  const view = useMemo(() => buildResultView({ scope, outcome, projectOutcome, outcomeRoot }), [scope, outcome, projectOutcome, outcomeRoot]);
   const all = form.scope === "all";
 
   const identity = form.resultId ?? (all ? form.projectOutcome : form.outcome);

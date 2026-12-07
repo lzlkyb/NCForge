@@ -95,6 +95,7 @@ export function kindLetter(kind: number): string {
  * documentSymbol（服务端还要重算一遍 AST）。mtime 变了说明文件被保存过，这时才重新取。
  */
 const cache = new Map<string, { mtime: number; list: FlatSymbol[] }>();
+const pending = new Map<string, { mtime: number | undefined; request: Promise<FlatSymbol[]> }>();
 
 /**
  * 缓存文件数上限。
@@ -108,18 +109,24 @@ export async function symbolsFor(path: string, mtimeMs?: number): Promise<FlatSy
   const key = path.toLowerCase();
   const hit = cache.get(key);
   if (hit && mtimeMs !== undefined && hit.mtime === mtimeMs) return hit.list;
-  const list = await fetchSymbols(path);
-  if (!cache.has(key) && cache.size >= CACHE_MAX) {
-    const oldest = cache.keys().next();
-    if (!oldest.done) cache.delete(oldest.value);
-  }
-  cache.set(key, { mtime: mtimeMs ?? -1, list });
-  return list;
+  const running = pending.get(key);
+  if (running && running.mtime === mtimeMs) return running.request;
+  const request = fetchSymbols(path).then(list => {
+    // A late save or old workspace must not replace the latest snapshot.
+    if (pending.get(key)?.request === request) {
+      if (!cache.has(key) && cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+      cache.set(key, { mtime: mtimeMs ?? -1, list });
+    }
+    return list;
+  }).finally(() => { if (pending.get(key)?.request === request) pending.delete(key); });
+  pending.set(key, { mtime: mtimeMs, request });
+  return request;
 }
 
 /** 清空符号缓存（切工作区时：旧工程的符号在新工程里没有意义）。 */
 export function resetSymbolCache(): void {
   cache.clear();
+  pending.clear();
 }
 
 /** 取一个 Java 文件的符号。调用方负责确认代码智能已就绪。 */

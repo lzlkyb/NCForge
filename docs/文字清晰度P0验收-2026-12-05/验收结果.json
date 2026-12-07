@@ -1,0 +1,214 @@
+{
+  "checks": [
+    {
+      "name": "standard-light-100",
+      "dpr": 1,
+      "metrics": [
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "name": "compact-dark-125",
+      "dpr": 1.25,
+      "metrics": [
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "name": "comfortable-light-150",
+      "dpr": 1.5,
+      "metrics": [
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "name": "standard-dark-fullhd",
+      "dpr": 1,
+      "metrics": [
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "400",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "500",
+          "transform": "none"
+        },
+        {
+          "size": "13px",
+          "weight": "600",
+          "transform": "none"
+        }
+      ],
+      "result": "PASS"
+    }
+  ],
+  "errors": [],
+  "boundary": "Chromium production components; not target RDP/WebView2 validation"
+}

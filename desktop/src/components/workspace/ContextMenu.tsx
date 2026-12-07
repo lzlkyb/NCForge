@@ -37,6 +37,7 @@ export function ContextMenu({
   anchorTop = y,
   items,
   onClose,
+  className,
 }: {
   x: number;
   y: number;
@@ -44,6 +45,7 @@ export function ContextMenu({
   anchorTop?: number;
   items: ContextMenuItem[];
   onClose: () => void;
+  className?: string;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const viewActive = useViewActive();
@@ -141,7 +143,7 @@ export function ContextMenu({
     <div
       ref={boxRef}
       role="menu"
-      className="wb-ctx"
+      className={className ? `wb-ctx ${className}` : "wb-ctx"}
       style={{
         ...pos,
         visibility: pos ? undefined : "hidden",

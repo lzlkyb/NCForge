@@ -22,7 +22,7 @@ const type=async(input:HTMLInputElement,value:string)=>act(async()=>{Object.getO
 it("历史跨连接只填入，清空必须经过显示目标和数量的确认",async()=>{
  h.map.a[0].fingerprint=reviewFingerprint(connectionKey(h.conn as DbConn),h.conn.env);
  const pick=vi.fn();await act(async()=>root.render(<HistoryDrawer connId="a" onPick={pick} onClose={()=>{}}/>));
- await act(async()=>button("填入（不执行）").click());expect(pick).toHaveBeenCalledWith("delete from B",false);
+ await act(async()=>button("插入光标").click());expect(pick).toHaveBeenCalledWith("delete from B",false);
  await act(async()=>button("填入并执行").click());expect(pick).toHaveBeenLastCalledWith("select 1",true,expect.objectContaining({connId:"a",fingerprint:h.map.a[0].fingerprint}));
  await act(async()=>button("清空当前连接历史").click());expect(h.clear).not.toHaveBeenCalled();expect(host.textContent).toContain("开发库");expect(host.textContent).toContain("1 条执行历史");
  await act(async()=>button("取消清空").click());expect(h.clear).not.toHaveBeenCalled();

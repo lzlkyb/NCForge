@@ -4,8 +4,8 @@ import { contentsToMarkdown } from "./langConvert";
 export interface JavaLambdaParameter { name: string; start: number; }
 
 /** Java 8 has implicit lambda parameters but no local `var`: only request their semantic types. */
-export function javaLambdaParameters(text: string, start: number, end: number): JavaLambdaParameter[] {
-  const code = blankLiterals(text), parameters: JavaLambdaParameter[] = [];
+export function javaLambdaParameters(text: string, start: number, end: number, code = blankLiterals(text)): JavaLambdaParameter[] {
+  const parameters: JavaLambdaParameter[] = [];
   const pattern = /(?:\(([\s\w$,]*)\)|(?<![\w$])([A-Za-z_$][\w$]*))\s*->/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(code)) && match.index < end && parameters.length < 8) {

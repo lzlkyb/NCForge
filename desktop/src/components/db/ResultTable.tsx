@@ -1,20 +1,29 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import "../../db-data-chrome.css";
+import { ResultDisplayOptions } from "./ResultDisplayOptions";
+import { ResultSecondaryActions } from "./ResultSecondaryActions";
+import type { TableTransfer } from "./TableTransferActions";
 import { useResultOrder } from "../../hooks/useResultOrder";
+import { useResultReviewLocation } from "../../hooks/useResultReviewLocation";
+import { useGridUndo } from "../../hooks/useGridUndo";
+import { GridFillDialog } from "./GridFillDialog";
 import { selectionBounds } from "../../lib/gridViewport";
 import { reconcileGridSelection } from "../../lib/gridSelection";
 import { Icon } from "../ui/icon";
-import { toast } from "../ui/toast";
 import { ContextMenu } from "../workspace/ContextMenu";
 import { ResultGrid, type GridEdit, type ResultGridApi } from "./ResultGrid";
 import { CellDetail } from "./CellDetail";
-import { binaryColumn, decodeCell } from "../../lib/cellCodec";
+import { binaryColumn } from "../../lib/cellCodec";
 import type { Cell, ColumnMeta } from "../../lib/dbApi";
 import { lobLoaderFor } from "../../lib/lobLoader";
-import { ResultTransfer } from "./ResultTransfer";
+import { ResultTransfer, type ResultTransferApi } from "./ResultTransfer";
 import type { TransferSource } from "../../lib/resultTransferContext";
 import { quickCopyTransfer } from "../../lib/resultTransferQuick";
 import { nextSort, type SortState, type ValueFilter } from "../../lib/resultView";
-import { headMenuItems } from "../../lib/resultHeadMenu";
+import { useResultMenus } from "../../hooks/useResultMenus";
+import "../../db-operations.css";
+import { ResultColumnFilter } from "./ResultColumnFilter";
 import { ResultViewState } from "./ResultViewState";
 import { ResultFooter } from "./ResultFooter";
 import { ResultJumpDialog } from "./ResultJumpDialog";
@@ -33,16 +42,16 @@ import { resultKeyLabel, type ResultColumnKeys } from "../../lib/resultColumnKey
 import { GridColumns } from "./GridColumns";
 import { ResultCompare } from "./ResultCompare";
 import { ResultSource } from "./ResultSource";
-import { saveLayout, gridColumns, buildResultFrame, type Selection, type GridLayout, type ResultSnapshot } from "../../lib/dbResultTools";
+import { gridColumns, buildResultFrame, type Selection, type GridLayout, type ResultSnapshot } from "../../lib/dbResultTools";
 import { thousands } from "../../lib/db"; import { isImeComposing } from "../../lib/utils";
-import { cellMenuItems } from "../../lib/resultCellMenu";
 import { useResultTableUi } from "../../hooks/useResultTableUi";
 import { useResultGridLayout } from "../../hooks/useResultGridLayout";
 import type { ResultFilterMatch } from "../../lib/dbResultFollowup";
 import type { QueryReviewSource } from "../../lib/dbQueryReview";
 import type { LobSource } from "../../lib/resultLobSource";
 export type { LobSource };
-export function ResultTable({ columns, columnKeys, rows, meta, table, edit, blockedHint, zh, tools, foot, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange, snapshot, review, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery }: {
+export function ResultTable({ columns, columnKeys, rows, originalRows, meta, table, edit: sourceEdit, blockedHint, zh, tools, foot, changeReview, tabs, subbar, settings, running, onServerSort, transferSource, layoutKey, templateLayoutKey, legacyLayoutKey, initialLayout, onLayoutChange, snapshot, review, onRelated, lob, hasMore, loadingMore, onLoadMore, editOwner, requery, toolbarTarget, tableTransfer }: {
+  toolbarTarget?: HTMLElement | null; tableTransfer?: TableTransfer;
   columns: ColumnMeta[];
   columnKeys?: readonly (ResultColumnKeys | undefined)[];
   layoutKey?:string; snapshot?:ResultSnapshot; connId?:string|null; onRelated?:(row:Cell[])=>void; editOwner?:string;
@@ -55,6 +64,7 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
   /** 大文本「加载完整值」的上下文；不传 = 这个结果不支持（表页 / 非查询结果）。 */
   lob?: LobSource;
   rows: Cell[][];
+  originalRows?: Cell[][];
   /** 结果条左侧的说明：行数 / 耗时。 */
   meta: ReactNode;
   /** 复制为 INSERT 时用的表名。 */
@@ -64,8 +74,9 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
   blockedHint?: string;
   zh?: Record<string, string>;
   /** 结果条右侧额外的按钮（表页的保存 / 预览 SQL）。 */
-  tools?: ReactNode;
+  tools?: ReactNode | ((edit: GridEdit | undefined) => ReactNode);
   foot?: ReactNode;
+  changeReview?: (locate: (row: number, column: number) => void) => ReactNode;
   /** 结果标签（SQL 控制台传；表页没有），放在结果条最左边。 */
   tabs?: ReactNode;
   /** 条件出现的副条：多结果集 / 导出进度。 */
@@ -83,12 +94,10 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
   onLoadMore?: () => void;
 }) {
   const [filter, setFilter] = useState("");
+  const { edit, undo, canUndo, redo, canRedo } = useGridUndo(sourceEdit, rows);
   const gridApi = useRef<ResultGridApi | null>(null);
+  const transferApi = useRef<ResultTransferApi | null>(null);
   const filterInput = useRef<HTMLInputElement>(null);
-  const [jump, setJump] = useState<{ row: string; column: string } | null>(null);
-  const [keyDetail, setKeyDetail] = useState<number | null>(null);
-  const selectedKeys = keyDetail === null ? undefined : columnKeys?.[keyDetail];
-
   const [sort, setSort] = useState<SortState | null>(null);
   /** 「以此值筛选」：只在一列里做整值相等，和关键字筛选可以叠加。 */
   const [valueFilter, setValueFilter] = useState<(ValueFilter & { original?: Cell }) | null>(null);
@@ -105,8 +114,8 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
   const visible=useMemo(() => gridColumns(columns,layout), [columns,layout]);
   const setColumns=(value:GridLayout)=>{setLayoutOnly(value);setSelection(null);};
   const select=(p:{r:number;c:number},extend=false)=>{ setSelectionAdjusted(false); setSelection(current=>({anchor:extend && current ? current.anchor : p,end:p})); };
-  // 筛选框 / 列布局 / 详情 / 两个右键菜单：一组「界面开关」收在一个状态袋里（联动时不容易漏）。
-  const { filterOpen, columnOpen, detail, menu, head, setFilterOpen, setColumnOpen, setDetail, setMenu, setHead } = useResultTableUi();
+  const ui = useResultTableUi();
+  const { filterOpen, columnOpen, detail, menu, columnFilter, fillOpen, jump, keyDetail, setFilterOpen, setColumnOpen, setDetail, setMenu, setFillOpen, setJump, setKeyDetail } = ui;
   const { order, pending, error: orderError, retry } = useResultOrder(rows, columns, filter, sort, valueFilter);
   const selectionView = useRef({ order, visible, rows });
   useLayoutEffect(() => {
@@ -124,19 +133,17 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
     }
   }, [order, visible, rows, selection, setDetail, setMenu]);
   const bounds = selectionBounds(order,visible,selection);
+  const selectedKeys = keyDetail === null ? undefined : columnKeys?.[keyDetail];
+  const locateChange = useResultReviewLocation({ order, visible, columns, layout, pending, clearView, setLayoutOnly, gridApi });
   const openJump = () => {
     if (!order.length || !visible.length) return;
     setJump({ row: String(sel ? Math.max(0, order.indexOf(sel.r)) + 1 : 1), column: String(sel ? Math.max(0, visible.indexOf(sel.c)) + 1 : 1) });
   };
   const valueAt=(r:number,c:number)=>edit?.changed.has(`${r}:${c}`) ? edit.changed.get(`${r}:${c}`)! : rows[r][c];
   // 复制 / 导出 / 右键菜单共用的取数帧：数据、显示顺序、列名标签、来源说明。
-  const frame = buildResultFrame({ columns, rows, order, visible, selection, zh, transferSource, layoutKey, snapshot, table });
-  const cellMenu = (r:number,c:number,x:number,y:number) => setMenu({x,y,items: cellMenuItems({
-    r, c, frame, bounds, order, visible, rows, columns, edit, valueAt, requery,
-    select, setDetail, setValueFilter,
-    // 点在选区外时先把选区落到这一格：菜单动作作用于「即将选中」的格。
-    onFocusCell: () => select({ r, c }),
-  })});
+  const frame = buildResultFrame({ columns, rows, originalRows, order, visible, selection, zh, transferSource, layoutKey, snapshot, table });
+  const { cellMenu, rowMenu, headMenu } = useResultMenus({ frame, edit, valueAt, ui, layout, setLayout: setLayoutOnly, gridApi, transferApi,
+    select, setSort, fitOne, fitAll, valueFilter, setValueFilter, requery, onServerSort, undo, canUndo, blockedHint });
 
   const selValue = sel ? valueAt(sel.r,sel.c) : undefined;
   // 详情面板要显示网格里那个「第 N 行」（排序/筛选后的显示序号）。
@@ -145,74 +152,47 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
   // 详情面板的「加载完整值」：行号用 `sel.r`（`rows` 下标，不是显示顺序），
   // 列名用原始列名——后端要靠它在定位 SQL 里取这一格。
   const lobLoader = lobLoaderFor(lob, sel?.r ?? null, sel ? columns[sel.c]?.name ?? "" : "", sel && binaryColumn(columns[sel.c]?.type) ? sel.c : undefined);
-  // 解码开关按列名存进布局：下次查同一张表同一列还是这个状态。
-  const toggleDecode=(c:number)=>{
-    const name=columns[c]?.name; if(!name) return;
-    const decoded=layout.decoded.includes(name)?layout.decoded.filter(n=>n!==name):[...layout.decoded,name];
-    setLayoutOnly({...layout,decoded});
-  };
-  // 右键菜单要提前知道「这列能不能解」，否则点了没反应。只抽前 50 行，够判断也不拖慢渲染。
-  const headName = head ? columns[head.col]?.name ?? "" : "";
-  const headDecoded = layout.decoded.includes(headName);
-  const binaryMode = layout.raw?.includes(headName) ? "raw" : headDecoded ? "text" : "auto";
-  const setBinaryMode = (mode: "auto" | "text" | "raw") => setLayoutOnly({
-    ...layout,
-    decoded: [...layout.decoded.filter(name => name !== headName), ...(mode === "text" ? [headName] : [])],
-    raw: [...(layout.raw ?? []).filter(name => name !== headName), ...(mode === "raw" ? [headName] : [])],
-  });
-  const headDecodable = useMemo(() => head ? rows.slice(0,50).some(r=>decodeCell(r[head.col],{auto:true})) : false, [head, rows]);
-  return (
-    <div className="dbx-result-table" data-result-edit-owner={editOwner} onKeyDown={event=>{
-      if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')
-        || event.target.closest('input,textarea,[contenteditable="true"]')) return;
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey) return;
-      const key = event.key.toLowerCase();
-      if (key === "f") { event.preventDefault(); setFilterOpen(true); requestAnimationFrame(()=>filterInput.current?.focus()); }
-      else if (key === "g" && order.length) { event.preventDefault(); openJump(); }
-    }}>
-      {tabs && <div className="dbx-result-head">{tabs}</div>}
-      <div className="dbx-rbar dbx-result-tools">
+  const toolbar = (transfer: ReactNode) => {
+    const controls = <div className="dbx-rbar dbx-result-tools" data-merged={!!toolbarTarget || undefined} role="toolbar" aria-label="结果操作">
+        <div className="dbx-result-primary-actions">
         <button type="button" className="dbx-btn ghost dbx-filter-trigger" data-on={filterOpen || !!filter || !!valueFilter || undefined}
-          title="筛选已加载行 · 网格中 Ctrl+F" aria-label="筛选已加载行" aria-expanded={filterOpen || !!filter}
-          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选</span></button>
-        {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
-        {(filterOpen || filter) && <input ref={filterInput} className="dbx-inp sm dbx-result-filter" value={filter}
-          placeholder="输入关键字" aria-label="在结果中筛选" onChange={e=>{setFilter(e.target.value);setValueFilter(null);}} autoFocus={filterOpen}
-          onKeyDown={e=>{if(e.key==="Escape"&&!isImeComposing(e.nativeEvent)){e.preventDefault();setFilter("");setFilterOpen(false);gridApi.current?.focusActive();}}} />}
-        <button type="button" className="dbx-btn ghost" aria-label="显示选项" aria-haspopup="menu" onClick={event => {
-          const box = event.currentTarget.getBoundingClientRect();
-          setMenu({ x: box.left, y: box.bottom + 4, items: [
-            { label: "结果列布局", icon: "visibleColumns", hint: `${visible.length} / ${columns.length} 列`, onSelect: () => setColumnOpen(true) },
-            ...(templateLayoutKey ? [{ label: "保存布局到查询模板", icon: "pin" as const, onSelect: () => {
-              try { saveLayout(templateLayoutKey, layout); toast("列布局已保存到查询模板", "success"); }
-              catch { toast("列布局未能保存，当前布局仍可使用", "error"); }
-            } }] : []),
-            { label: "长文本自动换行", icon: "wrapText", checked: layout.wrap, onSelect: () => setLayoutOnly({...layout,wrap:!layout.wrap}) },
-            { label: "自适应列宽", icon: "fitColumns", onSelect: fitAll },
-          ] });
-        }}><Icon name="visibleColumns" size={16} /><span className="dbx-action-label">列</span><Icon name="chevronDown" size={16} /></button>
-        <span className="dbx-sp" />
-        {tools}
-        {onRelated && (requery || !snapshot) && sel && !edit?.isDraftRow?.(sel.r) &&
-          <button type="button" className="dbx-btn ghost" aria-label="关联记录" title="追查选中行的关联记录"
-            onClick={() => onRelated(rows[sel.r])}><Icon name="relation" size={16} /><span className="dbx-action-label">关联记录</span></button>}
-        <ResultTransfer frame={frame} edits={edit?.changed} />
-        <button type="button" className="dbx-btn ghost" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /><span className="dbx-action-label">详情</span></button>
-        <details className="dbx-result-secondary" onKeyDown={event => {
-          if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.open) return;
-          event.preventDefault();
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-        }}>
-          <summary className="dbx-ibtn" aria-label="更多结果操作" title="更多结果操作"><Icon name="more" size={16} /></summary>
-          <div className="dbx-result-secondary-actions">
+          title="仅筛选已加载的数据，不改变数据库查询条件 · 网格中 Ctrl+F" aria-label="筛选已加载行" aria-expanded={filterOpen || !!filter}
+          onClick={()=>setFilterOpen(v=>!v)}><Icon name="search" size={16} /><span>筛选已加载行</span></button>
+        <ResultDisplayOptions visible={visible.length} total={columns.length} templateLayoutKey={templateLayoutKey} layout={layout} onChange={setLayoutOnly} onColumns={() => setColumnOpen(true)} onFit={fitAll} />
+        {typeof tools === "function" ? tools(edit) : tools}
+        <span className="dbx-action-rule" />{transfer}
+        <button type="button" className="dbx-btn ghost" data-on={detail || undefined} title="单元格详情 · F4" aria-label="单元格详情" aria-pressed={detail} onClick={()=>setDetail(!detail)}><Icon name="cellInspect" size={16} /></button>
+        <ResultSecondaryActions>
+            {requery && currentMatch && <button type="button" className="dbx-btn ghost" onClick={() => requery(currentMatch)}>数据库重查</button>}
+            {onRelated && (requery || !snapshot) && sel && !edit?.isDraftRow?.(sel.r) && <button type="button" className="dbx-btn ghost" aria-label="关联记录" onClick={() => onRelated(rows[sel.r])}><Icon name="relation" size={16} />关联记录</button>}
+            {edit?.onEditMany && <button type="button" className="dbx-btn ghost" disabled={!bounds} onClick={() => setFillOpen(true)}>填充选区…</button>}
+            {edit?.onEditMany && <button type="button" className="dbx-btn ghost" disabled={!canUndo} onClick={undo} title="Ctrl+Z，仅撤销本地操作">撤销上次本地操作</button>}
+            {edit?.onEditMany && <button type="button" className="dbx-btn ghost" disabled={!canRedo} onClick={redo} title="Ctrl+Y，仅重做本地操作">重做上次本地操作</button>}
             {snapshot && <ResultCompare snapshot={snapshot} related={onRelated && !requery ? {label:"关联记录",icon:"relation",disabled:!sel,onSelect:()=>sel && onRelated(rows[sel.r])} : undefined} />}
             <button type="button" className="dbx-btn ghost" title="跳转到行列 · Ctrl+G" aria-label="跳转到行列" disabled={!order.length || !visible.length} onClick={openJump}><Icon name="target" size={16} />跳转</button>
             {snapshot && <ResultSource snapshot={snapshot} meta={meta} review={review && { ...review, layout }} />}
             {settings}
-          </div>
-        </details>
-      </div>
+        </ResultSecondaryActions>
+        </div>
+      </div>;
+    return toolbarTarget ? createPortal(controls, toolbarTarget) : controls;
+  };
+  return (
+    <div className="dbx-result-table" data-result-edit-owner={editOwner} onKeyDown={event=>{
+      if (!(event.target instanceof HTMLElement) || !event.target.closest('[role="grid"]')
+        || event.target.closest('input,textarea,[contenteditable="true"]')) return;
+      if (isImeComposing(event.nativeEvent) || !(event.ctrlKey || event.metaKey) || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && canUndo) { event.preventDefault(); undo(); }
+      else if (key === "y" && canRedo) { event.preventDefault(); redo(); }
+      else if (key === "f") { event.preventDefault(); setFilterOpen(true); requestAnimationFrame(()=>filterInput.current?.focus()); }
+      else if (key === "g" && order.length) { event.preventDefault(); openJump(); }
+    }}>
+      {tabs && <div className="dbx-result-head">{tabs}</div>}
+      <ResultTransfer apiRef={transferApi} frame={frame} edits={edit?.changed} tableTransfer={tableTransfer} renderControls={toolbar} />
+      {(filterOpen || filter) && <div className="dbx-result-filter-line"><input ref={filterInput} className="dbx-inp sm dbx-result-filter" value={filter}
+        placeholder="仅筛选已加载行" aria-label="在结果中筛选" onChange={e=>{setFilter(e.target.value);setValueFilter(null);}} autoFocus={filterOpen}
+        onKeyDown={e=>{if(e.key==="Escape"&&!isImeComposing(e.nativeEvent)){e.preventDefault();setFilter("");setFilterOpen(false);gridApi.current?.focusActive();}}} /></div>}
       <ResultViewState filter={filter} sort={sort} valueFilter={valueFilter} columns={columns}
         visibleCount={order.length} loadedCount={rows.length} pending={pending}
         serverSort={!!onServerSort} onClear={clearView} />
@@ -228,12 +208,13 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
           order={order}
           sort={sort}
           onSort={(c) => setSort(nextSort(sort, c))}
-          onHeaderMenu={(c, x, y) => setHead({ x, y, col: c })}
+          onHeaderMenu={headMenu}
           sel={sel}
           onSel={select}
           selection={selection}
           onCopy={() => void quickCopyTransfer(frame,"tsv",false,edit?.changed)}
           onCellMenu={cellMenu}
+          onRowMenu={rowMenu}
           visible={visible}
           frozen={layout.frozen}
           widthOverrides={layout.widths}
@@ -263,31 +244,22 @@ export function ResultTable({ columns, columnKeys, rows, meta, table, edit, bloc
           />
         )}
       </div>
+      {changeReview?.(locateChange)}
+      {fillOpen && <GridFillDialog rows={rows} columns={columns} order={order} visible={visible} bounds={bounds} edit={edit} onClose={() => setFillOpen(false)} />}
       <ResultFooter foot={foot} meta={meta} selectionAdjusted={selectionAdjusted} bounds={bounds} running={running} pending={pending} />
       {jump && <ResultJumpDialog value={jump} rowCount={order.length} columnCount={visible.length} onChange={setJump} onClose={() => setJump(null)} onJump={(row, column) => { setJump(null); requestAnimationFrame(() => gridApi.current?.goTo?.(row - 1, column - 1)); }} />}
       {columnOpen && <GridColumns columns={columns} zh={zh} layout={layout} onChange={setColumns} onClose={()=>setColumnOpen(false)} />}
-      {keyDetail !== null && selectedKeys && <Dialog open ariaLabel="列约束详情" onClose={() => setKeyDetail(null)}>
+      {columnFilter !== null && columns[columnFilter] && <ResultColumnFilter column={columns[columnFilter]} onClose={() => ui.setColumnFilter(null)} onApply={value => { setValueFilter({ col: columnFilter, value }); ui.setColumnFilter(null); }} />}
+      {keyDetail !== null && <Dialog open ariaLabel="列约束详情" onClose={() => setKeyDetail(null)}>
         <DialogHeader><DialogTitle>{columns[keyDetail]?.name}</DialogTitle></DialogHeader>
-        <p className="dbx-key-source">{selectedKeys.source}</p>
-        <ul className="dbx-key-details">{selectedKeys.keys.map((key, index) =>
+        <p className="dbx-key-source">{columns[keyDetail]?.type} · {zh?.[columns[keyDetail]?.name.toLowerCase()] || "无中文说明"}</p>
+        {selectedKeys && <p className="dbx-key-source">{selectedKeys.source}</p>}
+        <ul className="dbx-key-details">{selectedKeys?.keys.map((key, index) =>
           <li key={index}>{resultKeyLabel(key)}</li>)}</ul>
         <p className="dbx-muted">约束来自源表。查询结果中同一个键值可能出现多次。</p>
         <div className="dbx-filter-actions"><button type="button" className="dbx-btn" onClick={() => setKeyDetail(null)}>关闭</button></div>
       </Dialog>}
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
-      {head && (
-        <ContextMenu
-          x={head.x}
-          y={head.y}
-          onClose={() => setHead(null)}
-          items={[
-            ...(columnKeys?.[head.col] ? [{ label: "列约束详情", icon: "key" as const, onSelect: () => setKeyDetail(head.col) }] : []),
-            ...headMenuItems({
-            col: head.col, columns, binaryMode, decoded: headDecoded, decodable: headDecodable,
-            onServerSort, setSort, fitOne, fitAll, setBinaryMode, toggleDecode,
-          })]}
-        />
-      )}
+      {menu && <ContextMenu className="dbx-operation-menu" x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { buildItems, type PaletteCtx, type PaletteResult } from "../lib/paletteS
 import type { PaletteMode } from "../lib/keymap";
 import { cancelLibrarySearch } from "../lib/libraryFiles";
 import { startUnifiedPalette } from "../lib/unifiedPalette";
+import { pollSearchIndex } from "../lib/pollSearchIndex";
 
 export type PaletteLoadState = "loading" | "ready" | "error";
 
@@ -36,30 +37,33 @@ export function usePaletteSearch({ mode, query, ctx }: { mode: PaletteMode; quer
       });
     }
     let alive = true;
+    let cancelQuery: (() => void) | undefined;
     // 类型搜索要问语言服务：输入时稍等一下再发，
     // 免得每个字符一个请求（`:行号` 是本地解析，不延迟）
     const slow = mode === "type";
     const t = setTimeout(() => {
-      buildItems(mode, query, ctxRef.current)
-        .then((r) => {
-          if (!alive) return;
-          setResult(r);
-          setResultKey(queryKey);
-          setSel(0);
-          setLoadState("ready");
-        })
-        .catch((e) => {
-          // 不能吞：工程根读不到、语言服务挂了都会走到这里，静默空列表会被当成「没有这个类」
-          if (!alive) return;
-          setResult({ items: [], note: failureText("查询", e) });
-          setResultKey(queryKey);
-          setSel(0);
-          setLoadState("error");
-        });
+      cancelQuery = pollSearchIndex(() => buildItems(mode, query, ctxRef.current), r => !!r.indexing, (r, retrying) => {
+        if (!alive) return;
+        const exhausted = r.indexing && !retrying;
+        setResult(exhausted ? { ...r, retryable: true, note: `${r.note} · 索引仍在准备，请重试` } : r);
+        setResultKey(queryKey);
+        const index = selection.current ? r.items.findIndex(item => item.key === selection.current) : -1;
+        if (index < 0) selection.current = null;
+        setSel(Math.max(0, index));
+        setLoadState(retrying ? "loading" : exhausted ? "error" : "ready");
+      }, (e) => {
+        // 不能吞：工程根读不到、语言服务挂了都会走到这里，静默空列表会被当成「没有这个类」
+        if (!alive) return;
+        setResult({ items: [], note: failureText("查询", e) });
+        setResultKey(queryKey);
+        setSel(0);
+        setLoadState("error");
+      });
     }, slow && query ? 200 : 0);
     return () => {
       alive = false;
       clearTimeout(t);
+      cancelQuery?.();
       if (slow) void cancelLibrarySearch(`library-names:${query.trim()}`);
     };
   }, [mode, query, queryKey, ctx.documentSymbols, ctx.methodsOnly]);
@@ -78,5 +82,5 @@ export function usePaletteSearch({ mode, query, ctx }: { mode: PaletteMode; quer
     selection.current = result.items[next]?.key ?? null;
     setSel(next);
   };
-  return { result, sel, setSel: select, loadState, retry, listRef, canExecute: current && (mode === "file" || loadState === "ready") };
+  return { result, sel, setSel: select, loadState, retry, listRef, canExecute: current && (mode === "file" || loadState === "ready" || result.items.length > 0) };
 }

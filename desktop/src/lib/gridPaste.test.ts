@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid, pasteTargets } from "./gridPaste";
+import { parseClipboardGrid, planGridPaste } from "./gridPaste";
 
 describe("parseClipboardGrid", () => {
   it("按制表符分列、换行分行", () => {
@@ -25,14 +25,14 @@ describe("parseClipboardGrid", () => {
   });
 });
 
-describe("pasteTargets", () => {
+describe("planGridPaste", () => {
   const order = [0, 1, 2];
   const visible = [0, 1];
   const all = () => true;
 
   it("单个值铺满整个选区", () => {
-    const cells = pasteTargets([["x"]], { r: 0, c: 0 }, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, order, visible, all);
-    expect(cells).toEqual([
+    const plan = planGridPaste([["x"]], { r: 0, c: 0 }, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, order, visible, all);
+    expect(plan.cells).toEqual([
       { row: 0, col: 0, value: "x" },
       { row: 0, col: 1, value: "x" },
       { row: 1, col: 0, value: "x" },
@@ -40,9 +40,9 @@ describe("pasteTargets", () => {
     ]);
   });
 
-  it("多格从活动格按块铺开，超出范围的部分丢弃", () => {
-    const cells = pasteTargets([["a", "b"], ["c", "d"]], { r: 1, c: 0 }, null, order, visible, all);
-    expect(cells).toEqual([
+  it("多格从活动格按块铺开，每格保持原坐标", () => {
+    const plan = planGridPaste([["a", "b"], ["c", "d"]], { r: 1, c: 0 }, null, order, visible, all);
+    expect(plan.cells).toEqual([
       { row: 1, col: 0, value: "a" },
       { row: 1, col: 1, value: "b" },
       { row: 2, col: 0, value: "c" },
@@ -50,8 +50,8 @@ describe("pasteTargets", () => {
     ]);
   });
 
-  it("不可编辑的格子跳过，不打断整块", () => {
-    const cells = pasteTargets([["a", "b"]], { r: 0, c: 0 }, null, order, visible, (c) => c !== 1);
-    expect(cells).toEqual([{ row: 0, col: 0, value: "a" }]);
+  it("不可编辑的格子进入阻止清单", () => {
+    const plan = planGridPaste([["a", "b"]], { r: 0, c: 0 }, null, order, visible, (c) => c !== 1);
+    expect(plan.cells).toEqual([{ row: 0, col: 0, value: "a" }]);
   });
 });

@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ invoke: vi.fn(), invokeOrToast: vi.fn(), toast: vi.fn() }));
 vi.mock("../../lib/tauri", () => ({ invoke: h.invoke, invokeOrToast: h.invokeOrToast }));
 vi.mock("../ui/toast", () => ({ toast: h.toast }));
+vi.mock("../../lib/displayDiagnostics", () => ({ collectDisplayDiagnostics: () => Promise.resolve({ captureStatus: "unavailable" }) }));
 vi.mock("../ui/Modal", () => ({
-  Modal: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div role="dialog" aria-label="错误记录">{children}</div> : null,
+  Modal: ({ open, children, ariaLabel }: { open: boolean; children: ReactNode; ariaLabel: string }) =>
+    open ? <div role="dialog" aria-label={ariaLabel}>{children}</div> : null,
 }));
 
 import { DiagnosticsSettings } from "./DiagnosticsSettings";
@@ -66,4 +67,15 @@ it("🔴 读失败不打开空弹窗（错误已 toast，别再给个空面板�
   render();
   await click("查看");
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("文字对照可进入原有诊断导出，关闭后不会留下两个活动弹层", async () => {
+  h.invoke.mockImplementation((command: string) => Promise.resolve(command === "diagnostics_preview"
+    ? [{ path: "display.json", label: "显示环境", bytes: 0, present: true }] : ""));
+  render(); await click("打开对照");
+  expect(host.querySelector('[aria-label="文字清晰度对照"]')).not.toBeNull();
+  await click("导出诊断包");
+  expect(host.querySelector('[aria-label="文字清晰度对照"]')).toBeNull();
+  expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(host.querySelector('[aria-label="导出诊断包"]')?.textContent).toContain("显示环境");
 });

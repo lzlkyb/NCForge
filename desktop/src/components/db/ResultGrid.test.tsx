@@ -322,7 +322,8 @@ it("双击不可编辑的格子只说明原因、不打开详情；F4 才是详�
   act(() => { host.querySelector('#dbx-cell-0-0')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
   expect(detail).not.toHaveBeenCalled();
   // 提示要指路，否则「双击没反应」和「双击开个窗」一样让人摸不着头脑
-  expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.stringContaining("F4"));
+  expect(host.querySelector(".dbx-grid-edit-hint")?.textContent).toContain("F4");
+  expect(vi.mocked(toast)).not.toHaveBeenCalled();
   act(() => host.querySelector<HTMLElement>('[role="grid"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "F4", bubbles: true })));
   expect(detail).toHaveBeenCalledTimes(1);
 });
@@ -339,86 +340,45 @@ it("双击可编辑的格子进入编辑，既不弹提示也不开详情", () =
   expect(vi.mocked(toast)).not.toHaveBeenCalled();
 });
 
-/**
- * 选区批量赋值（DBeaver / Excel 的肌肉记忆）。关键在「先填满选区、再停在活动格」：
- * 直接逐个 onEdit 会让每格都进入编辑态，只有最后一格留下输入框，用户无法接着打。
- */
-it("选区里直接打字：先填满整个选区，再停在活动格继续输入", () => {
-  const edited = vi.fn();
-  function MultiSelect() {
-    const [selection, setSelection] = useState<Selection>({ anchor: { r: 0, c: 1 }, end: { r: 2, c: 1 } });
-    return <ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={() => {}}
-      sel={selection.end} onSel={(p, extend) => setSelection(s => ({ anchor: extend && s ? s.anchor : p, end: p }))}
-      selection={selection} visible={[0, 1]} frozen={[]} widthOverrides={{}} onWidths={() => {}}
-      edit={{ canEdit: c => c === 1, changed: new Map(), onEdit: edited, onEditMany: edited }} />;
-  }
-  act(() => root.render(<MultiSelect />));
+it("选区打字只编辑活动格，不向其他格广播首字符", () => {
+  const edited = vi.fn(), many = vi.fn();
+  act(() => root.render(<ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={() => {}}
+    sel={{ r: 2, c: 1 }} onSel={() => {}} selection={{ anchor: { r: 0, c: 1 }, end: { r: 2, c: 1 } }}
+    visible={[0, 1]} frozen={[]} widthOverrides={{}} onWidths={() => {}}
+    edit={{ canEdit: c => c === 1, changed: new Map(), onEdit: edited, onEditMany: many }} />));
   key(host.querySelector<HTMLElement>('[role="grid"]')!, "x");
-  expect(edited).toHaveBeenCalledTimes(1);
-  expect(edited.mock.calls[0][0]).toEqual([
-    { row: 0, col: 1, value: "x" },
-    { row: 1, col: 1, value: "x" },
-    { row: 2, col: 1, value: "x" },
-  ]);
-  // 活动格进入编辑且值就是键入的字符：接着打不会把刚才那字冲掉
+  expect(many).not.toHaveBeenCalled(); expect(edited).not.toHaveBeenCalled();
   const input = host.querySelector<HTMLInputElement>(".dbx-gedit")!;
   expect(input.value).toBe("x");
+  key(input, "Enter");
+  expect(edited).toHaveBeenCalledExactlyOnceWith(2, 1, "x");
 });
 
-/**
- * Shift+Enter 大文本编辑框。「应用」只把值写回单元格编辑框、不直接提交：
- * 多一层确认是故意的——长文本改错一次的代价比多按一次 Enter 大得多。
- */
-it("Shift+Enter 打开大文本编辑框：带上原值，Ctrl+Enter 应用不进提交，Esc 取消", () => {
+it("完整值一次应用到草稿，保留换行；取消不改草稿，F2 不打开侧栏", () => {
   const edited = vi.fn();
-  function TextGrid() {
-    const [selection, setSelection] = useState<Selection>({ anchor: { r: 0, c: 1 }, end: { r: 0, c: 1 } });
-    return <ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={() => {}}
-      sel={selection.end} onSel={p => setSelection({ anchor: p, end: p })}
-      selection={selection} visible={[0, 1]} frozen={[]} widthOverrides={{}} onWidths={() => {}}
-      edit={{ canEdit: c => c === 1, changed: new Map(), onEdit: edited }} />;
-  }
-  act(() => root.render(<TextGrid />));
+  act(() => root.render(<ResultGrid columns={columns} rows={rows} order={order} sort={null} onSort={() => {}}
+    sel={{ r: 0, c: 1 }} onSel={() => {}} selection={{ anchor: { r: 0, c: 1 }, end: { r: 0, c: 1 } }}
+    visible={[0, 1]} frozen={[]} widthOverrides={{}} onWidths={() => {}}
+    edit={{ canEdit: c => c === 1, changed: new Map(), onEdit: edited }} />));
   const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
-  key(grid, "Enter", { shiftKey: true });
-  // 大文本编辑框用 createPortal 挂到 body：查它要从 document 根找，不在 host 里。
-  const area = document.querySelector<HTMLTextAreaElement>(".dbx-textedit-area")!;
-  expect(area.value).toBe("名称 0");   // 非编辑态打开也带上原值
+  key(grid, "F2"); key(host.querySelector<HTMLInputElement>(".dbx-gedit")!, "F2");
+  expect(host.querySelector(".dbx-textedit")).toBeNull();
+  key(host.querySelector<HTMLInputElement>(".dbx-gedit")!, "Enter", { shiftKey: true });
+  const area = host.querySelector<HTMLTextAreaElement>(".dbx-textedit-area")!;
+  expect(area.value).toBe("名称 0");
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "第一行\n第二行");
     area.dispatchEvent(new Event("input", { bubbles: true }));
   });
   key(area, "Enter", { ctrlKey: true });
-  expect(document.querySelector(".dbx-textedit")).toBeNull();
-  // 网格里那个 input 是单行控件，DOM 会把换行洗掉；但编辑态里的值是完整的——
-  // 提交时交出去的必须还是两行，这一步才是「应用」的意义。
-  expect(host.querySelector<HTMLInputElement>(".dbx-gedit")!.value).toBe("第一行第二行");
-  key(host.querySelector<HTMLInputElement>(".dbx-gedit")!, "Enter");
-  expect(edited).toHaveBeenCalledTimes(1);
-  expect(edited).toHaveBeenCalledWith(0, 1, "第一行\n第二行");
-
-  // Esc 取消：文本框里的改动被丢弃，也绝不多提交一次
-  key(host.querySelector<HTMLElement>('[role="grid"]')!, "Enter", { shiftKey: true });
-  const area2 = document.querySelector<HTMLTextAreaElement>(".dbx-textedit-area")!;
-  expect(area2.value).toBe("名称 1");   // Enter 提交后焦点下移了一行，这回编辑的是第 2 行
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area2, "作废的改动");
-    area2.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  key(area2, "Escape");
-  expect(document.querySelector(".dbx-textedit")).toBeNull();
-  expect(edited).toHaveBeenCalledTimes(1);
-
-  // Esc 收起单元格编辑态（不提交），选区还在第 2 行；Alt+Enter 与 Shift+Enter 同效——
-  // 网格层也要认这条备路（Shift+Enter 被输入法占了的键盘）。
-  key(host.querySelector<HTMLInputElement>(".dbx-gedit")!, "Escape");
-  expect(edited).toHaveBeenCalledTimes(1);
-  key(host.querySelector<HTMLElement>('[role="grid"]')!, "Enter", { altKey: true });
-  const area3 = document.querySelector<HTMLTextAreaElement>(".dbx-textedit-area")!;
-  expect(area3.value).toBe("名称 1");
-  key(area3, "Escape");
-  expect(document.querySelector(".dbx-textedit")).toBeNull();
-  expect(edited).toHaveBeenCalledTimes(1);
+  expect(host.querySelector(".dbx-textedit")).toBeNull();
+  expect(host.querySelector(".dbx-gedit")).toBeNull();
+  expect(edited).toHaveBeenCalledExactlyOnceWith(0, 1, "第一行\n第二行");
+  key(grid, "Enter", { altKey: true });
+  const again = host.querySelector<HTMLTextAreaElement>(".dbx-textedit-area")!;
+  key(again, "Escape");
+  expect(edited).toHaveBeenCalledOnce();
+  expect(host.querySelector(".dbx-textedit")).toBeNull();
 });
 
 it("Ctrl+V：从活动格铺开，接住后阻止浏览器默认粘贴",()=>{
@@ -429,10 +389,10 @@ it("Ctrl+V：从活动格铺开，接住后阻止浏览器默认粘贴",()=>{
     edit={{canEdit:()=>true,changed:new Map(),onEdit:vi.fn(),onEditMany:many}} />));
   const grid=host.querySelector<HTMLDivElement>('[role="grid"]')!;
   const ev=new Event("paste",{bubbles:true,cancelable:true}) as ClipboardEvent;
-  Object.defineProperty(ev,"clipboardData",{value:{getData:()=>"x\ty"}});
+  Object.defineProperty(ev,"clipboardData",{value:{getData:()=>"50\ty"}});
   act(()=>{grid.dispatchEvent(ev);});
   expect(ev.defaultPrevented).toBe(true);
-  expect(many).toHaveBeenCalledWith([{row:5,col:0,value:"x"},{row:5,col:1,value:"y"}]);
+  expect(many).toHaveBeenCalledWith([{row:5,col:0,value:"50"},{row:5,col:1,value:"y"}]);
 
   // 单元格输入框里的粘贴属于原生编辑：网格不能拦截，也不能再批量填一遍选区。
   many.mockClear();

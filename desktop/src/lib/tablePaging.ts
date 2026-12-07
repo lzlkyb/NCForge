@@ -12,6 +12,8 @@ export interface PageAnchor { key: string; page: number; columns: ColumnMeta[]; 
 export interface TablePage {
   columns: ColumnMeta[];
   rows: Cell[][];
+  /** Query snapshot stays separate when a partial write advances the editable baseline. */
+  originalRows?: Cell[][];
   hasNext: boolean;
   ms: number;
   at: number;

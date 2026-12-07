@@ -60,7 +60,7 @@ export async function copyTransfer(data: TransferData, options: TransferOptions,
     } else await navigator.clipboard.writeText(text);
     const count = options.columnIndices.length || data.columns.length;
     const note = previews > 0 ? ` · ${previews} 行含 8K 预览` : "";
-    toast(`已复制 ${data.rows.length} 行 × ${count} 列 · ${raw ? "原始值" : options.format.toUpperCase()}${note}`, previews > 0 ? "warning" : "success");
+    toast(`已复制 ${data.rows.length} 行 × ${count} 列 · ${raw ? "单格文本" : options.format.toUpperCase()}${note}`, previews > 0 ? "warning" : "success", { key: "db-copy" });
     task.finish("success", `已复制 ${data.rows.length} 行 × ${count} 列`);
     return true;
   } catch (error) {

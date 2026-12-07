@@ -1,0 +1,40 @@
+{
+  "browser": "158.0.4370.61",
+  "nativeIPC": false,
+  "fixture": {
+    "root": "D:\\NCForge-demo\\nc-purchase",
+    "path": "D:\\NCForge-demo\\nc-purchase\\PerfLarge.java",
+    "sourceChars": 63520
+  },
+  "firstParses": 1,
+  "editedParses": 2,
+  "checks": {
+    "editPreserved": true,
+    "dirty": true,
+    "fileListReads": 2,
+    "outlineParses": 2
+  },
+  "matrix": [
+    {
+      "appearance": "classic",
+      "dark": false,
+      "outlineUpdated": true
+    },
+    {
+      "appearance": "classic",
+      "dark": true,
+      "outlineUpdated": true
+    },
+    {
+      "appearance": "glass",
+      "dark": false,
+      "outlineUpdated": true
+    },
+    {
+      "appearance": "glass",
+      "dark": true,
+      "outlineUpdated": true
+    }
+  ],
+  "errors": []
+}

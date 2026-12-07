@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { freezeTransferFrame, scopedTransferData, scopeIndices, selectionIndices, transferCanRequery, type TransferFrame, type TransferSource } from "./resultTransferContext";
+import { defaultTransferOptions, validateTransfer } from "./resultTransfer";
 
 const source = (sql = "select * from T"): TransferSource => ({ connId: "conn-a", resultId: "result-a", source: "测试连接", sql, complete: false });
 function frame(): TransferFrame {
@@ -12,6 +13,19 @@ function frame(): TransferFrame {
 }
 
 describe("输出范围与数据快照", () => {
+  it("新增草稿没有数据库原值，原值输出和 UPDATE 明确阻止，当前值仍可复制", () => {
+    const value = frame();
+    value.data.rows.push(["4", "new-draft", "draft-note"]);
+    value.order = [3, 0]; value.selection = null;
+    const frozen = freezeTransferFrame(value);
+    const original = scopedTransferData(frozen, "filtered", false);
+    expect(original.rows).toEqual([[], ["1", "old-a", "note-a"]]);
+    expect(validateTransfer(original, defaultTransferOptions())).toContain("原始值");
+    const current = scopedTransferData(frozen, "filtered", true);
+    expect(current.rows[0]).toEqual(["4", "new-draft", "draft-note"]);
+    expect(validateTransfer(current, defaultTransferOptions())).toBeNull();
+    expect(validateTransfer(current, { ...defaultTransferOptions("update"), table: "T", keys: [0], keysConfirmed: true })).toContain("查询原始值");
+  });
   it("筛选排序后的矩形选区保持原始行列索引，已加载范围仍包括被筛掉的行", () => {
     const value = frame();
     expect(selectionIndices(value)).toEqual([2, 0]);

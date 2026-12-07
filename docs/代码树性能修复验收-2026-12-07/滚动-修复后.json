@@ -1,0 +1,156 @@
+{
+  "phase": "after",
+  "browser": "158.0.4370.61",
+  "nativeIPC": false,
+  "results": [
+    {
+      "scenario": "3000-files",
+      "p50": 10.099999999999909,
+      "p95": 40,
+      "maxFrame": 110,
+      "slowFrames": 39,
+      "geometryReads": 0,
+      "mutations": 1638,
+      "startHeight": 81013,
+      "minHeight": 81013,
+      "maxRows": 111,
+      "lostChildFrames": 0
+    },
+    {
+      "scenario": "expanded-child-3000-files-240-siblings",
+      "p50": 10,
+      "p95": 40.100000000000364,
+      "maxFrame": 49.900000000000546,
+      "slowFrames": 37,
+      "geometryReads": 0,
+      "mutations": 1636,
+      "startHeight": 87493,
+      "minHeight": 87493,
+      "maxRows": 351,
+      "lostChildFrames": 0
+    }
+  ],
+  "matrix": [
+    {
+      "appearance": "classic",
+      "dark": false,
+      "density": "compact",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 69,
+      "lastVisible": true
+    },
+    {
+      "appearance": "classic",
+      "dark": false,
+      "density": "standard",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 68,
+      "lastVisible": true
+    },
+    {
+      "appearance": "classic",
+      "dark": false,
+      "density": "comfortable",
+      "rowHeight": 30,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 65,
+      "lastVisible": true
+    },
+    {
+      "appearance": "classic",
+      "dark": true,
+      "density": "compact",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 69,
+      "lastVisible": true
+    },
+    {
+      "appearance": "classic",
+      "dark": true,
+      "density": "standard",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 68,
+      "lastVisible": true
+    },
+    {
+      "appearance": "classic",
+      "dark": true,
+      "density": "comfortable",
+      "rowHeight": 30,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 65,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": false,
+      "density": "compact",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 69,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": false,
+      "density": "standard",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 68,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": false,
+      "density": "comfortable",
+      "rowHeight": 30,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 65,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": true,
+      "density": "compact",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 69,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": true,
+      "density": "standard",
+      "rowHeight": 27,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 68,
+      "lastVisible": true
+    },
+    {
+      "appearance": "glass",
+      "dark": true,
+      "density": "comfortable",
+      "rowHeight": 30,
+      "firstVisible": true,
+      "horizontalOverflow": true,
+      "rows": 65,
+      "lastVisible": true
+    }
+  ],
+  "errors": []
+}

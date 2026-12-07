@@ -22,7 +22,7 @@ it("shows pending writeback in rows", async () => {
  expect(host.textContent).toContain("1 行待写回"); expect(host.textContent).toContain("写回 1 行");
  await act(async () => root.unmount());
 });
-it("写回按钮不需要先展开复核", async () => {
+it("有草稿时提供复核入口", async () => {
  const host = document.createElement("div"); const root = createRoot(host);
  await act(async () => root.render(<TableEditTools count={1} dirty editable saving={false} preview={false} onUndo={() => {}} onTogglePreview={() => {}} onSave={() => {}} />));
  const save = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("写回"))!;
@@ -48,7 +48,7 @@ it("Tab / Enter 提交时按方向移动，Shift+Tab 反向；Shift+Enter 打开
  expect(expand).toHaveBeenCalledTimes(2);
  expect(move).toHaveBeenLastCalledWith(0, -1);
  await press("F2");
- expect(expand).toHaveBeenCalledTimes(3);
+ expect(expand).toHaveBeenCalledTimes(2);
  expect(move).toHaveBeenLastCalledWith(0, -1);
  await act(async () => root.unmount());
 });

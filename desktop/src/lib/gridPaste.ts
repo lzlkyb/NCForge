@@ -41,41 +41,39 @@ export function parseClipboardGrid(text: string): Cell[][] {
   return rows;
 }
 
-/**
- * 粘贴落点：从 `start` 起按行列铺开，返回要改的格子。
- *
- * 三种来源混在一起时按 Excel 直觉处理：
- * - 只粘了一格 → 铺满整个选区（DataGrip 的「选中一列，粘一个值」）；
- * - 粘了多格 → 从活动格开始按块铺开，超出行/列范围的部分静默丢弃；
- * - 目标格不可编辑（主键列、只读类型）→ 跳过那一格，不打断整块。
- */
-export function pasteTargets(
+export type PasteCell = { row: number; col: number; value: Cell };
+export type GridPastePlan = {
+  total: number;
+  cells: PasteCell[];
+  blocked: { row: number; col: number; reason: string }[];
+};
+
+/** Plan every source coordinate before applying anything; blocked cells never shift later values. */
+export function planGridPaste(
   grid: Cell[][],
   start: { r: number; c: number },
   bounds: { rowStart: number; rowEnd: number; colStart: number; colEnd: number } | null,
-  order: number[],
-  visible: number[],
+  order: number[], visible: number[],
   canEdit: (col: number, row: number) => boolean,
-): { row: number; col: number; value: Cell }[] {
-  if (!grid.length) return [];
-  const out: { row: number; col: number; value: Cell }[] = [];
-  const single = grid.length === 1 && grid[0].length === 1;
-  if (single && bounds) {
-    for (let i = bounds.rowStart; i <= bounds.rowEnd; i++) {
-      for (let j = bounds.colStart; j <= bounds.colEnd; j++) {
-        const row = order[i], col = visible[j];
-        if (row === undefined || col === undefined || !canEdit(col, row)) continue;
-        out.push({ row, col, value: grid[0][0] });
-      }
+  blockedReason?: (col: number, row: number) => string | undefined,
+  valueIssue?: (col: number, value: Cell) => string | undefined,
+): GridPastePlan {
+  const plan: GridPastePlan = { total: 0, cells: [], blocked: [] };
+  const add = (ri: number, ci: number, value: Cell) => {
+    plan.total++;
+    const row = order[ri], col = visible[ci];
+    const reason = row === undefined || col === undefined ? "超出已加载的行或可见列"
+      : !canEdit(col, row) ? blockedReason?.(col, row) || "此单元格不可编辑" : valueIssue?.(col, value);
+    if (reason) plan.blocked.push({ row: ri + 1, col: ci + 1, reason });
+    else plan.cells.push({ row, col, value });
+  };
+  if (grid.length === 1 && grid[0].length === 1 && bounds) {
+    for (let r = bounds.rowStart; r <= bounds.rowEnd; r++) {
+      for (let c = bounds.colStart; c <= bounds.colEnd; c++) add(r, c, grid[0][0]);
     }
-    return out;
+  } else {
+    const ri = order.indexOf(start.r), ci = visible.indexOf(start.c);
+    grid.forEach((line, r) => line.forEach((value, c) => add(ri < 0 ? -1 : ri + r, ci < 0 ? -1 : ci + c, value)));
   }
-  const r0 = order.indexOf(start.r), c0 = visible.indexOf(start.c);
-  if (r0 < 0 || c0 < 0) return [];
-  grid.forEach((line, dr) => line.forEach((value, dc) => {
-    const row = order[r0 + dr], col = visible[c0 + dc];
-    if (row === undefined || col === undefined || !canEdit(col, row)) return;
-    out.push({ row, col, value });
-  }));
-  return out;
+  return plan;
 }

@@ -17,6 +17,8 @@ import { libraryUri, searchLibraryFiles, type LibraryHit, type LibraryOutcome } 
 export interface PaletteItem {
   key: string;
   title: string;
+  /** Exact navigation names, including the fully qualified Java type name. */
+  searchNames?: string[];
   /** 标题上要高亮的区间。 */
   ranges?: Range[];
   /** 右侧灰字（目录 / 包名 / 行号）。 */
@@ -55,6 +57,8 @@ export interface PaletteResult {
   /** 列表上方的一句说明（分组标题 / 为什么空）。 */
   note: string;
   retryable?: boolean;
+  /** An index source is incomplete; the caller may retry this source with backoff. */
+  indexing?: boolean;
 }
 
 const LIMIT = 50;
@@ -108,6 +112,7 @@ async function libraryNames(query: string, include = ""): Promise<LibraryOutcome
 }
 export function libraryItem(hit: LibraryHit, ctx: PaletteCtx): PaletteItem {
   return { key: libraryUri(hit), title: hit.entry.split("/").pop() ?? hit.entry,
+    searchNames: hit.class ? [hit.entry.replace(/\.class$/, "").replace(/\//g, "."), (hit.entry.split("/").pop() ?? "").replace(/\.class$/, "")] : undefined,
     detail: `${hit.source}${hit.archive ? " ! " : "/"}${hit.entry}`, badge: hit.class ? "已编译" : "库文件", kind: hit.class ? "C" : undefined,
     run: () => ctx.run.jdt(libraryUri(hit), hit.line, 1) };
 }
@@ -288,6 +293,7 @@ function typeHitItem(hit: TypeHit, ctx: PaletteCtx, query: string): PaletteItem 
     return {
       key: `type:ws:${hit.file}:${hit.line}:${hit.name}`,
       title: hit.simple,
+      searchNames: [hit.name],
       ranges,
       detail: [hit.package, hit.module].filter(Boolean).join(" · "),
       badge: "工作区",
@@ -299,6 +305,7 @@ function typeHitItem(hit: TypeHit, ctx: PaletteCtx, query: string): PaletteItem 
   return {
     key: `type:jar:${hit.jar}:${hit.name}`,
     title: hit.simple,
+    searchNames: [hit.name],
     ranges,
     detail: [hit.package, jarName].filter(Boolean).join(" · "),
     badge: "依赖",
@@ -321,6 +328,9 @@ async function typesMode(query: string, ctx: PaletteCtx): Promise<PaletteResult>
   const loose = library?.items.filter(h => h.class && !h.archive).map(hit => libraryItem(hit, ctx)) ?? [];
   const extraJars = library?.items.filter(h => h.class && h.archive && !local?.jars.some(j => j.jar === h.source && j.name.replace(/\./g, "/") + ".class" === h.entry))
     .map(hit => libraryItem(hit, ctx)) ?? [];
+  const indexing = !!(local?.indexing || local?.jarsPending || library?.building);
+  const finish = (result: PaletteResult): PaletteResult => ({ ...result, indexing,
+    note: indexing && !result.note.includes("准备中") ? `${result.note} · 类目录准备中，结果将自动补齐` : result.note });
   if (local && (local.workspace.length || local.jars.length) || loose.length || extraJars.length) {
     const items = (local?.workspace ?? []).map(h => typeHitItem(h, ctx, q)).concat(loose, (local?.jars ?? []).map(h => typeHitItem(h, ctx, q)), extraJars);
     const parts = [
@@ -331,31 +341,31 @@ async function typesMode(query: string, ctx: PaletteCtx): Promise<PaletteResult>
       library?.building ? "扩展类目录准备中" : "",
       local ? `${local.elapsedMs}ms` : "",
     ].filter(Boolean);
-    return { items, note: `类型 · ${parts.join(" · ")}` };
+    return finish({ items, note: `类型 · ${parts.join(" · ")}` });
   }
   const { getLangView, langReady } = await import("./lang");
   if (local?.indexing && !langReady()) {
     // 首次建索引要读完整个源码树（这台机器上近百秒），不能把用户扣在输入框前
     const items = await typeFileItems(q, ctx);
-    return { items, note: items.length ? "正在建类索引，先按文件名匹配" : "正在建类索引，稍后再搜" };
+    return finish({ items, note: items.length ? "正在建类索引，先按文件名匹配" : "正在建类索引" });
   }
   const langState = getLangView().state;
   if (langState === "starting" || langState === "indexing") {
     // 本地没有结果、语言服务又在建索引：先给文件名结果，别让输入框空等。
     const items = await typeFileItems(q, ctx);
     const what = langState === "indexing" ? "索引中" : "启动中";
-    return { items, note: `${what}，先按文件名匹配，结果可能不全` };
+    return finish({ items, note: `${what}，先按文件名匹配，结果可能不全` });
   }
   const hits = await langHits(q, ctx, (k) => TYPE_KINDS.has(k), true);
   if (hits) {
     const items = dedupeTypes(hits);
-    return { items, note: `工作区与依赖 jar 中的类型 · ${items.length} 项` };
+    return finish({ items, note: `工作区与依赖 jar 中的类型 · ${items.length} 项` });
   }
   // 退回：只在工作区里找「文件名 = 类名」的 .java（代码智能未就绪、或它没给结果）
-  if (!ctx.root) return { items: [], note: "尚未打开工程" };
+  if (!ctx.root) return finish({ items: [], note: "尚未打开工程" });
   const items = await typeFileItems(q, ctx);
   const note = langReady() ? "语言服务没有结果，已退回工作区文件名搜索" : "代码智能未就绪，只搜工作区里的类";
-  return { items, note: items.length ? note : "没有匹配的类" };
+  return finish({ items, note: items.length ? note : "没有匹配的类" });
 }
 
 async function symbolsMode(query: string, ctx: PaletteCtx): Promise<PaletteResult> {
@@ -413,17 +423,17 @@ async function workspaceSymbolsMode(query: string, ctx: PaletteCtx): Promise<Pal
   if (local && local.items.length) {
     const items = local.items.map((h) => symbolHitItem(h, ctx, q));
     const scope = local.total >= 200_000 ? "工作区" : `工作区 ${local.total} 个成员`;
-    return { items, note: `方法与字段 · ${scope} · ${local.elapsedMs}ms` };
+    return { items, indexing: local.indexing, note: `方法与字段 · ${scope} · ${local.elapsedMs}ms` };
   }
   const { langReady } = await import("./lang");
   if (local?.indexing) {
-    if (!langReady()) return { items: [], note: "正在建工作区符号索引，稍后再搜" };
+    if (!langReady()) return { items: [], indexing: true, note: "正在建工作区符号索引，稍后再搜" };
   } else if (!langReady()) {
     return { items: [], note: local ? "工作区里没有匹配的方法或字段（依赖 jar 需要代码智能）" : "代码智能未就绪，暂时列不出符号" };
   }
   const items = await langSymbols(q, ctx, (k) => MEMBER_KINDS.has(k));
-  if (!items) return { items: [], note: "没有匹配的方法或字段" };
-  return { items, note: `方法与字段 · ${items.length} 项（含依赖 jar）` };
+  if (!items) return { items: [], indexing: local?.indexing, note: "没有匹配的方法或字段" };
+  return { items, indexing: local?.indexing, note: `方法与字段 · ${items.length} 项（含依赖 jar）` };
 }
 
 function symbolHitItem(hit: SymbolHit, ctx: PaletteCtx, query: string): PaletteItem {

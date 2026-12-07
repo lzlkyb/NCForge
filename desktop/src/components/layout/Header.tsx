@@ -10,6 +10,7 @@ import { ResourceDownloadEntry } from "../resource/ResourceDownloadEntry";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 import { ServiceStatusButton } from "../workspace/ServiceStatusButton";
 import { ToolReturnEntry } from "./ToolReturnEntry";
+import { DevelopmentTaskEntry } from "../services/DevelopmentTaskEntry";
 import { useWorkspaceSelector } from "../../lib/workspaceSession";
 import { hasWorkbenchSidebar } from "../../lib/pages";
 import { toggleSide, useSideOpen } from "../../lib/layoutStore";
@@ -79,6 +80,7 @@ function HeaderImpl({
 
       {/* 右侧：搜索 / 主题 / 窗口控件 */}
       <div data-tauri-drag-region="false" className="flex shrink-0 items-center gap-1">
+        <DevelopmentTaskEntry />
         <ToolReturnEntry />
         <ServiceStatusButton header />
         <ResourceDownloadEntry />

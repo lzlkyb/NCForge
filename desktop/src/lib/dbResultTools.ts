@@ -49,11 +49,11 @@ export interface ResultSnapshot { source: string; schema?: string; originTabId?:
  * 没有快照，但菜单 / 复制仍要能说出自己拿的是哪份数据。
  * 从 `ResultTable` 抽出来只为守 300 行体量红线，口径原样搬走。
  */
-export function buildResultFrame({ columns, rows, order, visible, selection, zh, transferSource, layoutKey, snapshot, table }: {
-  columns: ColumnMeta[]; rows: Cell[][]; order: number[]; visible: number[]; selection: Selection | null;
+export function buildResultFrame({ columns, rows, originalRows, order, visible, selection, zh, transferSource, layoutKey, snapshot, table }: {
+  columns: ColumnMeta[]; rows: Cell[][]; originalRows?: Cell[][]; order: number[]; visible: number[]; selection: Selection | null;
   zh?: Record<string, string>; transferSource?: TransferSource; layoutKey?: string; snapshot?: ResultSnapshot; table: string;
 }): TransferFrame {
-  return { data: { columns, rows }, order, visible, selection,
+  return { data: { columns, rows, originalRows }, order, visible, selection,
     labels: columns.map(c => zh?.[c.name.toLowerCase()] || c.name),
     source: transferSource ?? { connId: null, resultId: layoutKey || "result", sql: snapshot?.sql ?? "", source: snapshot?.source ?? "当前结果", complete: snapshot?.complete ?? true, table, canRequery: false } };
 }

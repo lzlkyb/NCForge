@@ -15,6 +15,26 @@ const args = () => mocks.copy.mock.calls[0] as unknown as [TransferData, Transfe
 beforeEach(() => mocks.copy.mockClear());
 
 describe("快捷复制范围", () => {
+  it("复制新增行当前值保留草稿，但不伪造其数据库原值", async () => {
+    const value = frame(); value.data.originalRows = value.data.originalRows!.slice(0, 2);
+    await quickCopyTransfer(value);
+    expect(args()[0].rows[0][2]).toBe("edited-c");
+    expect(args()[0].originalRows![0]).toEqual([]);
+  });
+  it("带列名复制是显式选项，单格也不会绕过表头", async () => {
+    const value = frame(); value.selection = { anchor: { r: 0, c: 2 }, end: { r: 0, c: 2 } };
+    await quickCopyTransfer(value, "tsv", false, undefined, { header: true });
+    expect(args()[1].header).toBe("name"); expect(args()[3]).toBe(false);
+    expect(serializeTransfer(args()[0], args()[1])).toContain("TEXT");
+  });
+  it("数据库原值读查询快照，普通复制包含本地草稿", async () => {
+    const value = frame(), edits = new Map([["0:2", "draft"]]);
+    await quickCopyTransfer(value, "tsv", false, edits, { original: true });
+    expect(args()[0].rows[1][2]).toBe("original-a");
+    mocks.copy.mockClear(); await quickCopyTransfer(value, "tsv", false, edits);
+    expect(args()[0].rows[1][2]).toBe("draft");
+    expect(value.data.rows[0][2]).toBe("edited-a");
+  });
   it.each(["tsv", "csv", "json", "markdown", "html", "insert"] as const)("切换%s时保持选区、列顺序和编辑值", async format => {
     await quickCopyTransfer(frame(), format);
     const [data, options, source, raw] = args();
@@ -24,12 +44,12 @@ describe("快捷复制范围", () => {
     expect(source.connId).toBe("conn-a"); expect(source.resultId).toBe("result-a"); expect(raw).toBe(false);
     if (format === "json") expect(JSON.parse(serializeTransfer(data, options))).toEqual([{ TEXT: "edited-c", ID: "3" }, { TEXT: "edited-a", ID: "1" }]);
   });
-  it("无选区时使用筛选后的可见列并带表头", async () => {
+  it("无选区时普通复制也不自动增加表头", async () => {
     const value = frame(); value.selection = null;
     await quickCopyTransfer(value, "csv");
     const [data, options] = args();
-    expect(options.columnIndices).toEqual([2, 0]); expect(options.header).toBe("name");
-    expect(serializeTransfer(data, { ...options, bom: false })).toBe("TEXT,ID\r\nedited-c,3\r\nedited-a,1");
+    expect(options.columnIndices).toEqual([2, 0]); expect(options.header).toBe("none");
+    expect(serializeTransfer(data, { ...options, bom: false })).toBe("edited-c,3\r\nedited-a,1");
   });
   it("单格TSV使用原始完整文本，其他格式仍序列化", async () => {
     const value = frame(); value.selection = { anchor: { r: 0, c: 2 }, end: { r: 0, c: 2 } };

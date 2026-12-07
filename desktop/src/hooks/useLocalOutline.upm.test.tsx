@@ -18,7 +18,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("../lib/upm", () => ({ upmFile: h.upmFile }));
 vi.mock("../lib/editorStore", () => ({ getModel: () => h.model }));
-vi.mock("../lib/documentOutlineModel", () => ({ currentDocumentOutline: () => [] }));
+vi.mock("../lib/documentOutlineModel", () => ({ currentDocumentOutline: () => [], OUTLINE_READY: "ncforge:outline-ready" }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const upmText = '<module name="m">\n<component><interface>nc.itf.I</interface><implementation>nc.impl.C</implementation></component>\n</module>';

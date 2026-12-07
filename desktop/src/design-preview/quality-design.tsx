@@ -12,6 +12,7 @@ import { setSession } from '../lib/workspaceSession';
 import { FlowPanel, PatchPanel, useDesignFlow } from './quality-flow';
 import { previewScopedCopy } from './quality-copy';
 import { CompactSqlLayout } from './quality-sql-toolbar';
+import { CompactDataWorkbench } from './quality-data-chrome';
 import './quality-design.css';
 import './quality-sql-toolbar.css';
 
@@ -21,7 +22,8 @@ const notes=[
   ['文字与显示','沿用内置 Noto Sans SC / JetBrains Mono。字体采样展示当前浏览器数据，不能代替目标机 RDP 诊断。'],
   ['间距与控件','沿用真实 32px 控件、36px 工具栏、三档密度。组内紧、组间松，统一对齐。'],
   ['层级与布局','恢复 0.7.0 的单行工具栏骨架；历史和片段收进更多，布局合并为一个入口。窄面板按需切两行，事务待办仍明确展示。'],
-  ['名称与操作范围','结果导出与表数据导出明确区分；长对象名保留完整提示，关键环境与事务状态常驻。'],
+  ['表数据与结果区','表数据默认四层合为两条；整表条件与本页筛选明确分开。SQL 单结果在宽面板合并页签和操作，双栏与窄窗保留必要分层。'],
+  ['导入与导出','表数据的导出菜单区分当前结果与整表 INSERT；导入明确写入此表。复制保留格式可见，导出范围在真实窗口复核。'],
   ['等待与后台任务','查询沿用真实任务反馈；开发流程可演示成功、失败、重试、取消和收起后继续。'],
   ['开发与排错','开发入口放在代码上下文；日志可定位到示例源码，保留返回入口。'],
   ['审查与出包','复用真实数据编辑与变更复核；补丁方案演示选择、校验、生成、取消和清单下载。'],
@@ -77,7 +79,7 @@ function Design() {
     <div className="quality-review-bar" aria-label="设计稿控制栏"><div className="quality-review-brand"><strong>NCForge</strong><span>1:1 交互设计稿</span><i/> <small>示例数据</small></div>
       <label className="quality-scene"><span className="sr-only">设计场景</span><select aria-label="设计场景" value={scene} onChange={e=>choose(e.target.value as Scene)}>{scenes.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       <div className="quality-segment" aria-label="方案对比"><button aria-pressed={!proposed} onClick={()=>setProposed(false)}>当前真实 UI</button><button aria-pressed={proposed} onClick={()=>setProposed(true)}>优化方案</button></div><span className="quality-spacer"/>
-      {scene==='db'&&<select aria-label="SQL 状态演示" defaultValue="" onChange={e=>{window.dispatchEvent(new CustomEvent('ncforge-quality-sql-demo',{detail:e.target.value}));e.target.value='';}}><option value="" disabled>SQL 状态演示</option><option value="normal">正常</option><option value="running">执行中（可停止）</option><option value="pending">待提交（3 行）</option></select>}
+      {scene==='db'&&<select aria-label="SQL 状态演示" defaultValue="" onChange={e=>{window.dispatchEvent(new CustomEvent('ncforge-quality-sql-demo',{detail:e.target.value}));e.target.value='';}}><option value="" disabled>SQL 状态演示</option><option value="normal">正常</option><option value="running">执行中（可停止）</option><option value="pending">待提交（3 行）</option><option value="multiple">双结果（可切双栏）</option></select>}
       <select aria-label="界面密度" value={density} onChange={e=>applyDensity(e.target.value as UiDensity)}><option value="compact">紧凑</option><option value="standard">标准</option><option value="comfortable">舒适</option></select>
       <select aria-label="界面材质" value={material} onChange={e=>{applyAppearance(e.target.value as 'classic'|'glass');setMaterial(e.target.value);}}><option value="classic">经典</option><option value="glass">柔光玻璃</option></select>
       <button className="quality-icon" onClick={()=>{toggleTheme();setDark(!dark);}} aria-label={dark?'切换浅色':'切换深色'} title={dark?'切换浅色':'切换深色'}><Icon name={dark?'sun':'moon'} size={16}/></button>
@@ -85,6 +87,7 @@ function Design() {
       <button className="quality-text-button" onClick={()=>setFonts(true)}>字体采样</button><button className="quality-text-button" onClick={()=>setHelp(true)}>查看改动</button>
     </div>
     {proposed&&hosts.toolbar&&scene==='db'&&createPortal(<CompactSqlLayout toolbar={hosts.toolbar}/>,hosts.toolbar)}
+    {proposed&&(scene==='db'||scene==='table')&&<CompactDataWorkbench/>}
     {proposed&&hosts.tools&&scene==='files'&&createPortal(<div className="quality-code-actions">{sourceReturn&&<Button size="sm" variant="ghost" onClick={()=>{setSourceReturn(false);choose('logs');}}><Icon name="arrowLeft" size={16}/>返回原日志</Button>}<Button size="sm" variant="outline" onClick={()=>{setFlowOpen(true);if(flow.state==='idle')begin();}}><Icon name={active?'spinner':'play'} size={16}/>{active?'开发进行中':'开始开发'}</Button></div>,hosts.tools)}
     {proposed&&hosts.main&&flowOpen&&scene==='files'&&createPortal(<FlowPanel flow={flow} onClose={()=>setFlowOpen(false)} onLogs={()=>choose('logs')} onPatch={()=>choose('patch')}/>,hosts.main)}
     {proposed&&hosts.document&&scene==='patch'&&createPortal(<PatchPanel onCode={()=>choose('files')}/>,hosts.document)}

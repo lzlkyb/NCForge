@@ -31,6 +31,7 @@ import { VoTableDialog } from "./VoTableDialog";
 import { setSearchForm } from "../../lib/searchStore";
 import { RefactorWorkbenchHost } from "./RefactorWorkbenchHost";
 import { ProjectWorkbenchHost } from "./ProjectWorkbenchHost";
+import { DevelopmentFlowSummary } from "../services/DevelopmentFlowSummary";
 
 /**
  * 文件页四个槽位（树 / 标签条 / 编辑器 / 状态栏）的实际渲染。
@@ -84,6 +85,7 @@ export interface FilePaneActions {
    */
   openPath: (path: string, pos?: { line?: number; column?: number }) => void;
   compileActive: () => void;
+  compileAll?: (root?: string | null) => Promise<boolean>;
   /** 编译指定路径所属的模块：不依赖活动标签，供文件树右键使用。 */
   compileModulePath: (path: string) => void;
   cleanModulePath: (path: string, module: string) => void;
@@ -177,7 +179,7 @@ export function FilePaneSlots({
   );
 
   const tabStrip = (
-    <EditorGroupTools root={root} session={session} compiling={compiling} canCompile={active !== null && !active.virtual} onCompile={() => void compileActive()}
+    <EditorGroupTools root={root} session={session} compiling={compiling} canCompile={active !== null && !active.virtual} onCompile={() => void compileActive()} compileAll={actions.compileAll}
       reading={{ pinned: panels.outline && panels.outlinePinned, heavy: model.heavyFile, onTogglePinned: () => setPanels(p => ({ ...p, outline: !(p.outline && p.outlinePinned), outlinePinned: true })) }} />
   );
 
@@ -201,6 +203,7 @@ export function FilePaneSlots({
         nav={navigation}>
         <EditorGroupsPane root={root} tabs={tabs} session={session} reveal={reveal} tools={tabStrip} nav={navigation} />
       </EditorReadingLayout>
+      <DevelopmentFlowSummary />
       <ExtractSqlDialog />
     </>
   );

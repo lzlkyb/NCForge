@@ -31,13 +31,14 @@ export interface MetaEditorState {
   fieldScroll: { left: number; top: number };
   canvas: MetaCanvasState;
   split: number;
+  modelCollapsed?: boolean;
 }
 
 export function newMetaEditorState(): MetaEditorState {
   return {
     selection: { kind: "component" }, mode: "linked", modeChosen: false, pane: "fields", view: "detail",
     filter: "", selectedFields: [], fieldScroll: { left: 0, top: 0 },
-    canvas: { moved: {}, zoom: 1, left: 0, top: 0 }, split: 0.52,
+    canvas: { moved: {}, zoom: 1, left: 0, top: 0 }, split: 0.34, modelCollapsed: false,
   };
 }
 

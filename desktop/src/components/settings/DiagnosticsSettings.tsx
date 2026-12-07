@@ -5,6 +5,7 @@ import { Card } from "../ui/card";
 import { SettingsRow } from "../ui/SettingsRow";
 import { Modal } from "../ui/Modal";
 import { DiagnosticsExportDialog } from "./DiagnosticsExportDialog";
+import { DisplayReferenceDialog } from "./DisplayReferenceDialog";
 import "./settings-maintenance.css";
 
 /**
@@ -23,6 +24,7 @@ export function DiagnosticsSettings() {
   const [text, setText] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
 
   const view = async () => {
     setReading(true);
@@ -68,6 +70,13 @@ export function DiagnosticsSettings() {
       }
     />
     <SettingsRow
+      id="diagnostics-display"
+      label="文字清晰度对照"
+      keywords={["字体", "显示", "清晰度", "模糊", "远程桌面", "DPI", "RDP", "font"]}
+      sub="固定字号与字重，对比内置字体和系统字体；不修改显示设置"
+      control={<Button variant="outline" size="sm" onClick={() => setDisplayOpen(true)}>打开对照</Button>}
+    />
+    <SettingsRow
       id="diagnostics-reveal"
       label="日志文件位置"
       keywords={["目录", "文件夹", "打开", "资源管理器", "log"]}
@@ -87,5 +96,6 @@ export function DiagnosticsSettings() {
         : <p className="text-sm text-muted-foreground">暂无错误记录。</p>}
     </Modal>
     <DiagnosticsExportDialog open={exportOpen} onClose={() => setExportOpen(false)} />
+    <DisplayReferenceDialog open={displayOpen} onClose={() => setDisplayOpen(false)} onExport={() => { setDisplayOpen(false); setExportOpen(true); }} />
   </Card>;
 }

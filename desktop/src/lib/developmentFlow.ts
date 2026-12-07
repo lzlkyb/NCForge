@@ -1,4 +1,5 @@
 import { projectLabelOf, type ClientOverrides, type MiddlewareOverrides } from "./launchConfigs";
+import type { DevelopmentStepId, DevelopmentStepListener } from "./developmentFlowSteps";
 
 export type DevelopmentTarget = "middleware" | "client";
 /**
@@ -84,6 +85,7 @@ export function executeDevelopmentFlow(
   rt: DevelopmentRuntime,
   onPhase: (phase: string) => void,
   onChanged: () => void = () => {},
+  onStep: DevelopmentStepListener = () => {},
 ): DevelopmentExecution {
   const controller = new AbortController(), signal = controller.signal;
   const now = rt.now ?? Date.now, sleep = rt.sleep ?? pause;
@@ -158,37 +160,50 @@ export function executeDevelopmentFlow(
     onChanged(); await waitReady(target, runId); guard();
     expectedRuns.set(target, runId); started.push(target); active = null; onChanged();
   };
+  const step = async (id: DevelopmentStepId, work: () => Promise<void>) => {
+    onStep(id, "running");
+    try { guard(); await work(); guard(); onStep(id, "success"); }
+    catch (error) { onStep(id, isDevelopmentCancelled(error) ? "cancelled" : "failed"); throw error; }
+  };
   const execute = async (): Promise<DevelopmentResult> => {
     try {
-      guard(); onPhase("检查服务与当前工作区");
-      const server = await read("middleware"); validateReuse("middleware", server);
-      if (options.client) validateReuse("client", await read("client"));
+      await step("check", async () => {
+        onPhase("检查服务与当前工作区");
+        const server = await read("middleware"); validateReuse("middleware", server);
+        if (options.client) validateReuse("client", await read("client"));
+      });
       if (options.compile) {
-        onPhase("编译工程"); active = { kind: "compile" };
-        const ok = await rt.compile(); guard(); active = null;
-        if (!ok) throw new Error("编译未通过，元数据投送与服务启动未执行");
+        await step("compile", async () => {
+          onPhase("编译工程"); active = { kind: "compile" };
+          const ok = await rt.compile(); guard(); active = null;
+          if (!ok) throw new Error("编译未通过，元数据投送与服务启动未执行");
+        });
       }
-      if (options.deploy) { onPhase("投送元数据"); await rt.deploy(); guard(); onChanged(); }
-      await ensureStarted("middleware"); guard();
+      if (options.deploy) await step("deploy", async () => { onPhase("投送元数据"); await rt.deploy(); guard(); onChanged(); });
+      await step("middleware", () => ensureStarted("middleware"));
       if (options.client) {
-        const start = now();
-        for (;;) {
-          const server = await read("middleware"), client = await read("client");
-          checkIdentity("middleware", server);
-          if (server.state !== "running") throw new Error("中间件已停止，客户端启动未执行");
-          if (client.serverReachable) break;
-          if (now() - start >= timeout) throw new Error(`客户端连接目标 ${client.host ?? "未知地址"}:${client.port ?? "?"} 尚未可达，请检查配置和日志；客户端启动未执行`);
-          onPhase(`等待客户端连接目标 ${client.host ?? "未知地址"}:${client.port ?? "?"} 可达`);
-          await sleep(1000, signal);
-        }
-        await ensureStarted("client"); guard();
+        await step("connection", async () => {
+          const start = now();
+          for (;;) {
+            const server = await read("middleware"), client = await read("client");
+            checkIdentity("middleware", server);
+            if (server.state !== "running") throw new Error("中间件已停止，客户端启动未执行");
+            if (client.serverReachable) break;
+            if (now() - start >= timeout) throw new Error(`客户端连接目标 ${client.host ?? "未知地址"}:${client.port ?? "?"} 尚未可达，请检查配置和日志；客户端启动未执行`);
+            onPhase(`等待客户端连接目标 ${client.host ?? "未知地址"}:${client.port ?? "?"} 可达`);
+            await sleep(1000, signal);
+          }
+        });
+        await step("client", () => ensureStarted("client"));
       }
       if (options.autoAttach) {
         for (const target of options.client ? ["middleware", "client"] as const : ["middleware"] as const) {
-          const s = await read(target);
-          checkIdentity(target, s);
-          if (!s.debugPort) throw new Error(`${label(target)}未开启 JDWP，无法自动附加调试`);
-          onPhase(`附加${label(target)}调试器`); await rt.attach(target); guard();
+          await step(target === "middleware" ? "debugMiddleware" : "debugClient", async () => {
+            const s = await read(target);
+            checkIdentity(target, s);
+            if (!s.debugPort) throw new Error(`${label(target)}未开启 JDWP，无法自动附加调试`);
+            onPhase(`附加${label(target)}调试器`); await rt.attach(target); guard();
+          });
         }
       }
       return { started, reused };

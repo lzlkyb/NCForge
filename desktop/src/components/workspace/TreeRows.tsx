@@ -7,7 +7,7 @@
 import { useJavaTreeKinds } from "../../hooks/useJavaTreeKinds";
 import type { ProblemMark } from "../../lib/problemMarks";
 import { diagnosticPathKey } from "../../lib/diagnosticScope";
-import { memo, useCallback, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useMemo, type MouseEvent as ReactMouseEvent } from "react";
 import { javaKindOfSymbol } from "../../lib/treeFileKind";
 import { hasJavaMembers, type TreeMembers, type JavaTreeMember } from "../../lib/javaTreeMembers";
 import { JavaMemberRows } from "./JavaMemberRows";
@@ -134,15 +134,28 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
   // 窗口 hook 必须在所有早退分支之前：loading→ok 之间 hooks 数量不能变（否则 React #310）。
   // kids 在非 ok 态是共享空数组，useCallback 的依赖引用才稳定。
   const kids = state?.status === "ok" ? cachedKids(dir, state, ctx) : NO_KIDS;
-  // 只对「单层大目录 + 行高固定」切片。两点容易搞错：
-  //  ① `ctx.members` 在包视图下恒存在（包视图默认就是开的），要看里面真有没有展开的成员；
-  //  ② SVN 最后提交人是**行内**渲染的（`wb-tree-commit`），不改行高，不该因此禁止切片。
-  const windowable = treeWindowable(kids.length, !!ctx.members?.size);
+  const source = sourceForPath(ctx.packageRoots, dir);
+  const variableHeight = useMemo(() => {
+    if (source === dir && ctx.packageIndexes?.get(dir) == null) return true;
+    if (ctx.editing?.parent === dir) return true;
+    return kids.some(({ dir: from, item, label }) => {
+      const full = joinPath(from, item.name);
+      if (!item.isDir) return !!ctx.members?.has(full) || !!(ctx.editing?.mode === "rename" && ctx.editing.target &&
+        filePathKey(ctx.editing.target) === filePathKey(full));
+      const chain = dirChain(ctx.compact && packageCompact(ctx.packageRoots, full, ctx.packageIndexes), full, label ?? item.name, ctx.dirs);
+      return chainOpen(chain, ctx.expanded) || !!(ctx.editing?.mode === "rename" && ctx.editing.target &&
+        filePathKey(ctx.editing.target) === filePathKey(ctx.packageView ? chain.tail : full));
+    });
+  }, [kids, dir, source, ctx.editing, ctx.members, ctx.compact, ctx.packageRoots, ctx.packageIndexes, ctx.dirs, ctx.expanded, ctx.packageView]);
+  // 展开的子树不是一行高：只让这一层回退到自然布局，叶目录继续窗口化。
+  // 成员行也只影响所属目录；行内 SVN 作者信息不改变高度。
+  const windowable = treeWindowable(kids.length, variableHeight);
   const indexOfRow = useCallback(
     (path: string) => kids.findIndex(({ dir: from, item }) => joinPath(from, item.name) === path),
     [kids],
   );
-  const win = useTreeRowWindow(kids.length, windowable, indexOfRow);
+  // 关联工程在上方展开也会移动本层，整树快照改变时使缓存坐标失效。
+  const win = useTreeRowWindow(kids.length, windowable, indexOfRow, ctx);
   const visibleKids = win.end - win.start >= kids.length ? kids : kids.slice(win.start, win.end);
 
   const rows: JSX.Element[] = [];
@@ -168,7 +181,6 @@ export const TreeRows = memo(function TreeRows({ dir, depth, ctx }: { dir: strin
     return <>{rows}</>;
   }
 
-  const source = sourceForPath(ctx.packageRoots, dir);
   if (source === dir && ctx.packageIndexes?.get(dir) === undefined) {
     rows.push(<TreeRowNote key={`${dir}#index`} padLeft={notePad}>正在整理包列表…</TreeRowNote>);
   } else if (source === dir && ctx.packageIndexes?.get(dir) === null) {

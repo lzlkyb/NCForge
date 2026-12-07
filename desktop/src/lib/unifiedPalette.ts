@@ -2,10 +2,11 @@ import { buildItems, libraryItem, type PaletteCtx, type PaletteItem, type Palett
 import { cancelSearch, searchProjectsStream, type ProjectSearchBatch } from "./search";
 import { cancelLibrarySearch, searchLibraryFiles } from "./libraryFiles";
 import { getRecent } from "./recentFiles";
-import { getLinkedFileIndex, toEntry } from "./fileIndex";
+import { getLinkedFileIndex, fileEntriesFor } from "./fileIndex";
 import { rankFiles } from "./fuzzy";
 import { isLineQuery } from "./gotoAnything";
 import { buildSearchPreview } from "./searchPreview";
+import { pollSearchIndex } from "./pollSearchIndex";
 
 const LIMIT = 9;
 let nextQuery = 0;
@@ -33,22 +34,25 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
   const waiting = new Set<Source>();
   const warnings = new Map<Source, string>();
   const failures = new Set<Source>();
+  const exhausted = new Set<Source>();
+  const cancelQueries: (() => void)[] = [];
   const localContext = { ...ctx, skipLibraryNames: true };
+  const exactItem = (item: PaletteItem) => [item.title, ...(item.searchNames ?? [])].some(name => name.toLowerCase() === q.toLowerCase());
   const update = () => {
     if (!active) return;
     const items: GroupedItem[] = [];
     const seen = new Set<string>();
     const order: PaletteGroup[] = ["正文", "文件", "类型与符号", "命令"];
     // Exact names outrank prose. A fuzzy file result cannot hide a literal text match.
-    const exact = (source: Source) => results.get(source)?.some(item => item.title.toLowerCase() === q.toLowerCase());
-    if (exact("files") || exact("linked") || exact("libraryNames")) order.splice(0, 3, "文件", "正文", "类型与符号");
-    else if (exact("types") || exact("document") || exact("symbols")) order.splice(0, 3, "类型与符号", "正文", "文件");
+    const exact = (source: Source) => results.get(source)?.some(exactItem);
+    if (exact("types") || exact("document") || exact("symbols")) order.splice(0, 3, "类型与符号", "正文", "文件");
+    else if (exact("files") || exact("linked") || exact("libraryNames")) order.splice(0, 3, "文件", "正文", "类型与符号");
     else if (exact("commands")) order.unshift(...order.splice(order.indexOf("命令"), 1));
     for (const group of order) {
       let count = 0;
       const candidates = (Object.keys(groups) as Source[]).filter(source => groups[source] === group)
         .flatMap(source => results.get(source) ?? []);
-      if (group !== "正文") candidates.sort((a, b) => Number(b.title.toLowerCase() === q.toLowerCase()) - Number(a.title.toLowerCase() === q.toLowerCase()));
+      if (group !== "正文") candidates.sort((a, b) => Number(exactItem(b)) - Number(exactItem(a)));
       for (const item of candidates) {
         const key = `${group}:${item.key}`;
         if (seen.has(key)) continue;
@@ -59,25 +63,32 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
     }
     const note = [...new Set(warnings.values())].join(" · ") || (!items.length && !waiting.size ?
       query.trim() ? "没有匹配的结果" : ctx.root ? "输入关键词以搜索当前与关联工程" : "尚未打开工程" : "");
-    publish({ items, note, retryable: !items.length && failures.size > 0 }, waiting.size > 0);
+    publish({ items, note, retryable: exhausted.size > 0 || !items.length && failures.size > 0 }, waiting.size > 0);
   };
   const execute = (source: Source, read: () => Promise<PaletteResult>) => {
     waiting.add(source);
     return () => {
       if (!active) return;
-      void Promise.resolve().then(read).then(result => {
-        if (!active) return;
+      cancelQueries.push(pollSearchIndex(read, result => !!result.indexing, (result, retrying) => {
         results.set(source, result.items);
+        warnings.delete(source);
         if (result.note.includes("失败")) failures.add(source);
-        if (lineQuery || /准备中|未就绪|建.*索引|截断|未查全|失败/.test(result.note)) {
+        if (result.indexing && !retrying) {
+          exhausted.add(source);
+          warnings.set(source, `${labels[source]}索引仍在准备，请重试`);
+        } else if (lineQuery || /准备中|未就绪|建.*索引|截断|未查全|失败/.test(result.note)) {
           warnings.set(source, groups[source] === "类型与符号" ? "部分类型与符号暂不可用" : result.note);
         }
+        if (!retrying) waiting.delete(source);
+        update();
       }, () => {
         if (active) {
           failures.add(source);
           warnings.set(source, `${labels[source]}查询失败`);
+          waiting.delete(source);
+          update();
         }
-      }).finally(() => { waiting.delete(source); update(); });
+      }));
     };
   };
   const immediate = [
@@ -98,7 +109,7 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
     const options = { text: q, maxResults: 32, priority };
     if (!q.includes("\n")) deferred.push(execute("linked", async () => {
       const outcome = await getLinkedFileIndex(ctx.root!);
-      const items = (outcome.projects ?? []).flatMap(project => rankFiles(project.files.map(rel => toEntry(project.root.replace(/[\\/]+$/, ""), rel)), q, LIMIT).map(({ entry, ranges, on }) => ({
+      const items = (outcome.projects ?? []).flatMap(project => rankFiles(fileEntriesFor(project.root, project.files), q, LIMIT).map(({ entry, ranges, on }) => ({
         key: entry.path, title: entry.name, detail: `${project.name} · ${on === "name" ? entry.dir : entry.rel}`,
         ranges: on === "name" ? ranges : undefined,
         run: () => (ctx.run.projectFile ?? ctx.run.file)(entry.path, 1, 1),
@@ -106,7 +117,7 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
       return { items, note: outcome.errors?.length || outcome.truncated ? "显示工程文件未查全" : "" };
     }), execute("libraryNames", async () => {
       const outcome = await searchLibraryFiles(options, true, `${id}:names`);
-      return { items: outcome.items.map(hit => libraryItem(hit, ctx)), note: outcome.error ? "依赖库名称查询失败" : outcome.building ? "依赖库目录准备中" : "" };
+      return { items: outcome.items.map(hit => libraryItem(hit, ctx)), indexing: outcome.building && !outcome.error, note: outcome.error ? "依赖库名称查询失败" : outcome.building ? "依赖库目录准备中" : "" };
     }));
     deferred.push(execute("body", async () => {
       const batches = new Map<string, PaletteItem>();
@@ -140,7 +151,7 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
         return { key: JSON.stringify([hit.source, hit.entry, hit.line]), title: preview.text || hit.entry,
           detail: `依赖库 · ${hit.entry}:${hit.line}`, ranges: preview.ranges.map(range => [range.start, range.end]),
           run: () => ctx.run.library?.(hit) };
-      }), note: outcome.error ? "依赖库正文查询失败" : outcome.building ? "依赖库目录准备中"
+      }), indexing: outcome.building && !outcome.error, note: outcome.error ? "依赖库正文查询失败" : outcome.building ? "依赖库目录准备中"
         : outcome.stale || outcome.truncated || outcome.skipped ? "依赖库正文未查全" : "" };
     }));
   }
@@ -152,7 +163,8 @@ export function startUnifiedPalette(query: string, ctx: PaletteCtx, publish: (re
   update();
   return () => {
     active = false;
-    if (timer) { clearTimeout(timer); return; }
+    cancelQueries.forEach(cancel => cancel());
+    if (timer) clearTimeout(timer);
     if (waiting.has("body")) void cancelSearch(id);
     if (waiting.has("library")) void cancelLibrarySearch(id);
     if (waiting.has("libraryNames")) void cancelLibrarySearch(`${id}:names`);

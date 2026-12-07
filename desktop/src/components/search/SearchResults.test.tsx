@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { SearchResults } from "./SearchResults";
+import * as resultModel from "../../lib/searchResults";
 import { getSearchForm, resetSearchForm, type SearchForm } from "../../lib/searchStore";
 import type { SearchOutcome } from "../../lib/search";
 const mocks = vi.hoisted(() => ({ text: vi.fn(), read: vi.fn() }));
@@ -14,6 +15,20 @@ const open = vi.fn();
 const hits = [{ path: "gl/A.java", line: 1, text: "match first", ranges: [{ start: 0, end: 5 }] }, { path: "gl/A.java", line: 3, text: "match second", ranges: [{ start: 0, end: 5 }] }, { path: "ar/B.java", line: 2, text: "match third", ranges: [{ start: 0, end: 5 }] }];
 const outcome = (): SearchOutcome => ({ hits, filesMatched: 2, filesScanned: 2, elapsedMs: 2, truncated: false, scopeDirs: [], missingDirs: [], scopeFallback: false });
 const render = () => root.render(<SearchResults form={form} update={patch => { form = { ...form, ...patch }; render(); }} loading={false} onOpen={open} resolvePath={hit => `${hit.root ?? form.outcomeRoot}/${hit.path}`} />);
+it("editing the next query or folding a file does not regroup unchanged search hits", async () => {
+  const build = vi.spyOn(resultModel, "buildResultView");
+  try {
+    form = { ...form, outcome: outcome() };
+    await act(async () => render());
+    const count = build.mock.calls.length;
+    form = { ...form, query: "next", replacement: "replacement", collapsed: [hits[0].path] };
+    await act(async () => render());
+    expect(build).toHaveBeenCalledTimes(count);
+    form = { ...form, outcome: outcome() };
+    await act(async () => render());
+    expect(build).toHaveBeenCalledTimes(count + 1);
+  } finally { build.mockRestore(); }
+});
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === label)!;
 const press = (element: HTMLElement, key: string, composing = false) => act(async () => element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, isComposing: composing })));
 beforeEach(async () => {

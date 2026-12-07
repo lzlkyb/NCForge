@@ -1,0 +1,54 @@
+{
+  "project": "C:\\work\\aier\\newar",
+  "sourceRoots": 223,
+  "indexedSourceRoots": 190,
+  "packages": 2541,
+  "largestSource": "C:\\work\\aier\\newar\\uapbd\\src\\client",
+  "largestPackages": 240,
+  "scannedDirectories": 4866,
+  "scanMs": 523.4,
+  "samples": {
+    "openSource": {
+      "minMs": 181.95,
+      "medianMs": 190.14,
+      "maxMs": 219.94,
+      "samplesMs": [
+        219.94,
+        218.55,
+        186.77,
+        205.4,
+        190.14,
+        181.95,
+        181.98
+      ]
+    },
+    "openPackage": {
+      "minMs": 175.18,
+      "medianMs": 185.66,
+      "maxMs": 225.7,
+      "samplesMs": [
+        179.54,
+        188.27,
+        175.18,
+        182.29,
+        225.7,
+        211.14,
+        185.66
+      ]
+    },
+    "eightSources": {
+      "minMs": 513.3,
+      "medianMs": 544.7,
+      "maxMs": 582.98,
+      "samplesMs": [
+        555.62,
+        561.16,
+        525.63,
+        582.98,
+        513.3,
+        536.35,
+        544.7
+      ]
+    }
+  }
+}

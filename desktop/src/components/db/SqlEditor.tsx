@@ -207,7 +207,7 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
       }),
     ];
     apiRef.current = {
-      insert:(text)=>{const range=editor.getSelection();if(range) editor.executeEdits("ncforge-object-name",[{range,text,forceMoveMarkers:true}]);if (visibleRef.current) editor.focus();},
+      insert:(text)=>{const range=editor.getSelection();if(range) {editor.pushUndoStop();editor.executeEdits("ncforge-object-name",[{range,text,forceMoveMarkers:true}]);editor.pushUndoStop();}if (visibleRef.current) editor.focus();},
       target,
       markRun: (stmts) => {
         const model = editor.getModel(), id = model && tabIdOfModel(model);
@@ -229,8 +229,7 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
         if (!model || model.getValue() !== editorSql) return false;
         const from = model.getPositionAt(start), to = model.getPositionAt(end);
         const range = new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column);
-        editor.pushUndoStop();
-        editor.executeEdits("ncforge-sql-fix", [{ range, text }]);
+        editor.pushUndoStop(); editor.executeEdits("ncforge-sql-fix", [{ range, text }]);
         editor.pushUndoStop();
         editor.revealLineInCenter(range.startLineNumber);
         if (visibleRef.current) editor.focus();
@@ -239,7 +238,8 @@ export function SqlEditor({ tabId, initial, onRun, apiRef, onScope, onOutline, v
       setText: (text) => {
         const model = editor.getModel();
         if (!model) return;
-        editor.executeEdits("ncforge-history", [{ range: model.getFullModelRange(), text }]);
+        editor.pushUndoStop(); editor.executeEdits("ncforge-history", [{ range: model.getFullModelRange(), text }]);
+        editor.pushUndoStop();
         if (visibleRef.current) editor.focus();
       },
     };

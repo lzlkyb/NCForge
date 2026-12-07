@@ -21,7 +21,7 @@ import { QueryReviewDialog } from "./QueryReviewDialog";
 /** 阅读或填回历史不会执行；执行必须选择独立操作。 */
 export function HistoryDrawer({ connId, onPick, onClose }: {
   connId: string;
-  onPick: (sql: string, run: boolean, target?: QueryReviewTarget) => void;
+  onPick: (sql: string, run: boolean, target?: QueryReviewTarget, replace?: boolean) => void;
   onClose: () => void;
 }) {
   const map = useSyncExternalStore(subscribeHistory, getHistoryMap);
@@ -108,7 +108,7 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
         {shown.map(hit => {
           if (hit.kind !== "history") return (
             <div key={hit.entry.id} className="dbx-hitem">
-              <button type="button" className="dbx-history-content" title="填回编辑器，不执行" onClick={() => onPick(hit.sql, false)}>
+              <button type="button" className="dbx-history-content" title="插入光标位置，不执行" onClick={() => onPick(hit.sql, false)}>
                 <span className="m">{hit.kind === "template" ? "查询模板" : "SQL 片段"} · <Highlight text={hit.entry.name} query={q} />{hit.entry.schema && <span>{hit.entry.schema}</span>}</span>
                 <code><Highlight text={hit.sql} query={q} /></code>
               </button>
@@ -129,7 +129,7 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
           };
           return (
           <div key={JSON.stringify([id, entry.fingerprint, entry.schema, entry.at, entry.sql])} className="dbx-hitem">
-            <button type="button" className="dbx-history-content" title="填回编辑器，不执行" onClick={() => onPick(entry.sql, false)}>
+            <button type="button" className="dbx-history-content" title="插入光标位置，不执行" onClick={() => onPick(entry.sql, false)}>
             <span className="m">
               {all && <span className="dbx-hconn">来源：{entry.source ?? conns.find((c) => c.id === id)?.name ?? "已删除的连接"}</span>}
               {historyTime(entry.at)} · {entry.ms} ms
@@ -144,6 +144,7 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
             </code>
             </button>
             <div className="dbx-filter-actions">
+            <button type="button" className="dbx-btn ghost" onClick={() => onPick(entry.sql, false, undefined, true)}>替换全文</button>
             {canReview && <button type="button" className="dbx-btn ghost" onClick={() => setReview(reviewSource())}>复查</button>}
             {id === connId && canReview && <button type="button" className="dbx-btn ghost" onClick={() => setTemplate(reviewSource())}>保存为模板</button>}
             <button type="button" className="dbx-btn ghost" onClick={() => changeHistoryEntry(id, entry, "pin")}>{entry.pinned ? "取消固定" : "固定"}</button>
@@ -151,7 +152,7 @@ export function HistoryDrawer({ connId, onPick, onClose }: {
             <button type="button" className="dbx-btn ghost" title={canRun ? `在当前连接 ${targetName} 中执行` : "执行前需要确认目标"} onClick={() => {
               if (canRun) onPick(entry.sql, true, { connId: id, fingerprint, schema: schema ?? "", source: entry.source ?? targetName });
               else onPick(entry.sql, false);
-            }}>{canRun ? "填入并执行" : "填入（不执行）"}</button>
+            }}>{canRun ? "填入并执行" : "插入光标"}</button>
             </div>
           </div>
           );

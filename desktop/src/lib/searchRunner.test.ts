@@ -21,6 +21,22 @@ beforeEach(() => {
 afterEach(() => { resetSearchForm(); setOverlayProvider(null); vi.useRealTimers(); });
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 
+it.each(["component", "all"] as const)("%s batches inspect each incoming path once", async scope => {
+  setSearchForm({ scope });
+  const run = runWorkspaceSearch("D:/primary"); await flush();
+  let reads = 0;
+  const batch = handlers.get(scope === "all" ? "search:projects-batch" : "search:batch")!;
+  for (let i = 0; i < 100; i++) batch({ stream: pending[0].args.stream, root: "D:/primary", project: "primary",
+    hits: [{ ...hit, get path() { reads++; return `F${i % 10}.java`; } }] });
+  expect(reads).toBe(100);
+  await vi.advanceTimersByTimeAsync(60);
+  const preview = scope === "all" ? getSearchForm().projectOutcome?.projects[0].outcome : getSearchForm().outcome;
+  expect(preview).toMatchObject({ filesMatched: 10, hits: expect.any(Array) });
+  expect(preview?.hits).toHaveLength(100);
+  pending[0].resolve(scope === "all" ? { projects: [], errors: [], elapsedMs: 1, truncated: false } : outcome());
+  await run;
+});
+
 it("publishes current batches, replaces previews with final results and ignores delayed batches", async () => {
   const run = runWorkspaceSearch("D:/primary"); await flush();
   const request = pending[0];

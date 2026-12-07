@@ -142,6 +142,11 @@ const click = async (label: string) => {
 };
 
 describe("ResultPanel 多结果集", () => {
+  it("首次查询未指定视图时显示实际等待区域", async () => {
+    const tab: SqlTab = { ...tabWith(entry()), results: [], view: null, batch: { id: 987654, status: "running", completed: 0, activeIndex: 1, statements: [{ index: 1, sql: "select * from t", startLine: 1 }] } };
+    await act(async () => root.render(<ResultPanel tab={tab} height={300} />));
+    expect(host.querySelector(".dbq-wait")?.textContent).toContain("正在执行查询");
+  });
   it("点击输出切到日志，再点查询返回数据", async () => {
     const result = entry({ sql: "select * from bd_material" });
     const id = openSqlTab(null, result.sql);
@@ -181,7 +186,8 @@ describe("ResultPanel 多结果集", () => {
     expect(head.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("bd_material");
     expect(head.querySelector('[aria-label="结果布局"]')).toBeNull();
     expect(host.querySelector(".dbx-result-pane-heading")).toBeNull();
-    const locate = head.querySelector<HTMLButtonElement>('[aria-label="定位 SQL 第 7 行"]')!;
+    await act(async () => head.querySelector<HTMLButtonElement>('[aria-label="结果视图设置"]')!.click());
+    const locate = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes("定位 SQL 第 7 行"))!;
     act(() => locate.click());
     expect(onLocate).toHaveBeenCalledWith(7);
   });
@@ -439,21 +445,24 @@ describe("结果页写回预览与新增行", () => {
     expect(writeBtn).toBeTruthy();
     await act(async () => writeBtn.click());
     await flush();
-    // 弹窗走 portal 挂在 body 上；执行前必须能看见 diff 与生成的语句
-    expect(document.body.textContent).toContain("预览待写回的更改");
+    // 就地复核先显示字段变化；SQL tab 展示实际计划，未确认不能写回。
+    expect(document.body.textContent).toContain("变更复核");
+    await act(async () => { buttonIn(document.body, "SQL 预览")!.click(); });
     expect(document.body.textContent).toContain("update bd_material set CODE = :1");
     expect(save).not.toHaveBeenCalled();
 
-    await act(async () => { buttonIn(document.body, "提交写回")!.click(); });
+    await act(async () => { buttonIn(document.body, "写回 1 行")!.click(); });
     await flush();
     expect(save).toHaveBeenCalledTimes(1);
-    // 弹窗进入关闭态（Modal 有退场动画，内容延迟卸载；看状态不看文案）
-    expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
+    // 只有宿主确认草稿已清空才自动收起；此处 mock 仍有待写回，允许手动关闭。
+    expect(host.querySelector(".dbx-writeback-review")).not.toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="关闭复核，保留草稿"]')!.click());
+    expect(host.querySelector(".dbx-writeback-review")).toBeNull();
   });
 
   it("「新增行」只在可编辑时出现，点了交给 hook 造草稿行", async () => {
     const addRow = vi.fn();
-    editMock.useResultSetEdit.mockReturnValue({ ...idleEdit([[1, "a"]]), edit: editable(), addRow });
+    editMock.useResultSetEdit.mockReturnValue({ ...idleEdit([[1, "a"]]), edit: { ...editable(), onAddRow: addRow }, addRow });
     const result = entry({ sql: "select * from bd_material", columns: cols, rows: [[1, "a"]] });
     await act(async () => root.render(<ResultPanel tab={tabWith(result)} height={300} />));
     await flush();

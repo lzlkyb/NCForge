@@ -20,7 +20,8 @@ import { connOf, isRunning, loadMore, patchTab, rtOf, sqlTabOf, useConnRt, useCo
 import { resultPairOf } from "../../lib/dbResultLayout";
 import { resultTargetIssue } from "../../lib/dbResultContext";
 import { useTxEpoch } from "../../lib/dbTxEpoch";
-import { reportEditCount, resultEditKey } from "../../lib/dbDirtyEdits";
+import { resultEditKey } from "../../lib/dbDirtyEdits";
+import { useResultEditCount } from "../../hooks/useResultEditCount";
 import { useResultDeepDive } from "../../hooks/useResultDeepDive";
 import { analyzeSql } from "../../lib/sqlSource";
 import { insertTargetIssue } from "../../lib/resultTransferQuick";
@@ -39,7 +40,7 @@ import { useResultColumnKeys } from "../../hooks/useResultColumnKeys";
  *
  * 复制导出绑定本次结果来源；隐式结果集只允许导出已读取数据。
  */
-type RowsEntryProps = { tab: Pick<SqlTab, "id" | "connId" | "slot" | "run" | "maxRows" | "timeoutSec" | "review" | "tx">; entry: ResultEntry; isLast: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; onReviewOriginal?:(sql:string)=>void };
+type RowsEntryProps = { tab: Pick<SqlTab, "id" | "connId" | "slot" | "run" | "maxRows" | "timeoutSec" | "review" | "tx">; entry: ResultEntry; isLast: boolean; onLocate?:(line:number)=>void; onFillSql?:(sql:string)=>void; onReviewOriginal?:(sql:string)=>void; toolbarTarget?: HTMLElement | null };
 
 export const RowsEntryView = memo(function RowsEntryView(props: RowsEntryProps) {
   const [{ pick, visited }, setSets] = useState({ pick: 0, visited: [0] });
@@ -60,7 +61,7 @@ export const RowsEntryView = memo(function RowsEntryView(props: RowsEntryProps) 
   </div>;
 });
 
-function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOriginal, at, active }: RowsEntryProps & { at: number; active: boolean }) {
+function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOriginal, at, active, toolbarTarget }: RowsEntryProps & { at: number; active: boolean }) {
   const viewActive = useViewActive();
   const [editDialog, setEditDialog] = useState<"diagnostics" | "target" | "preview" | null>(null);
   const [followup, setFollowup] = useState<ResultFollowup | null>(null);
@@ -78,7 +79,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
       ? resultPairOf(live.results.map(result => result.id), live.resultPair, view).includes(entry.id)
       : view === entry.id;
   });
-  const openPreview = useCallback(() => setEditDialog("preview"), []);
+  const showPreview = useCallback(() => setEditDialog("preview"), []);
   const sets = entry.sets ?? [];
   const editOwner = resultEditKey(tab.id, sets.length > 1 ? `${entry.id}:set:${at}` : entry.id);
   const set = sets.length > 0 ? sets[at] : null;
@@ -96,11 +97,8 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   const rows = entry.disconnected ? baseRows : editData.rows;
   // 切结果标签 / 关文档会卸载这个视图，本地改动就没了：把「还有几处没写回」登记出去，
   // 供标签条画圆点、切换与关闭流程先问一句。
-  const dirtyCount = editData.dirty ? Math.max(1, editData.count) : 0;
-  useEffect(() => {
-    reportEditCount(editOwner, dirtyCount);
-  }, [editOwner, dirtyCount]);
-  useEffect(() => () => reportEditCount(editOwner, 0), [editOwner]);
+  const { dirtyCount, onPendingChange } = useResultEditCount(editOwner,
+    editData.dirty ? Math.max(1, editData.count) : 0, editData.saving, editDialog === "preview", () => setEditDialog(null));
   // 同一会话刚回滚过：网格里那些「已写回」的值在库里已经被撤掉，必须提醒重新执行。
   const txEpoch = useTxEpoch(tab.connId, tab.slot);
   const seenTxEpoch = useRef(txEpoch.seq);
@@ -111,7 +109,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
     if (txEpoch.action === "rollback") setStaleAfterRollback(true);
   }, [txEpoch.seq, txEpoch.action]);
   // Ctrl+S = 打开写回预览（执行前先给人看，与表页同一道闸）；没有待写回内容时不接管这个键。
-  useSaveShortcut(openPreview, !snapshotOnly && !!editData.edit && editData.count > 0, editOwner);
+  const openPreview = useSaveShortcut(showPreview, active && viewActive && !snapshotOnly && !!editData.edit, editOwner, editData.dirty);
   /** 隐式结果集取到上限还有剩：不能续取，只能调大行数重跑。 */
   const truncated = !!set?.hasMore;
   /** 列名 → NC 中文名。查不到（非 NC 库 / 算出来的列）时表头照旧显示类型。 */
@@ -151,12 +149,14 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
   return (
     <>
       <ResultContextNotice tabId={tab.id} context={entry.context} />
-      <ResultTable
+      {editData.writeError && <details className="dbx-write-error" open><summary>写回未完成 · 本地草稿已保留</summary><p role="alert">{editData.writeError}</p></details>}
+      <ResultTable toolbarTarget={toolbarTarget}
         columnKeys={columnKeys}
         editOwner={editOwner}
         settings={<QuerySettings tab={tab} />}
         columns={columns}
         rows={rows}
+        originalRows={baseRows}
         table={table}
         layoutKey={entry.context ? queryGridLayoutKey(entry.context, projection) : `${tab.connId}:${projection}`}
         legacyLayoutKey={`${tab.connId}:${projection}`}
@@ -201,24 +201,24 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
         onServerSort={sets.length || entry.boundQuery || entry.archived ? undefined : (col, dir) => void reSortOnServer(tab.id, entry.sql, columns[col]?.name ?? "", dir, entry.context)}
         transferSource={{connId:entry.context?.connId ?? tab.connId,resultId:`${entry.id}:${at}`,tabId:tab.id,sql:entry.sql,source:entry.context?.source ?? "执行来源未记录",schema:entry.context?.schema,connectionKey:entry.context?.connectionKey,complete,canRequery:!sets.length && !entry.boundQuery && !entry.archived,timeoutSec:tab.timeoutSec,table,tableIssue:insertTargetIssue(source),sheets:sets.length>1 ? sets.map((s,i)=>({name:`结果集 ${i+1}${s.hasMore ? "-部分" : ""}`,data:{columns:s.columns,rows:s.rows,query:entry.sql}})) : undefined}}
         zh={zh}
-        edit={snapshotOnly ? undefined : editData.edit}
+        edit={snapshotOnly || !editData.edit ? undefined : { ...editData.edit, onPendingChange }}
         // 滚到底自动续取：与底栏「加载下 N 行」同一个入口，条件也一致（隐式结果集 / 失效游标不能续）。
         // 出错时不自动重试——每次滚动都打一次接口只会连环报错，留给底部按钮手动重试。
         // 有未写回改动时不自动续取：追加虽然保得住行号，但仍在编辑时突然插入新行会打断操作，
         // 需要续取请点底栏按钮（同样保留改动）。
-        hasMore={entry.hasMore && !sets.length && !expired && !entry.moreError && !editData.dirty}
+        hasMore={entry.hasMore && !sets.length && !expired && !entry.moreError && !dirtyCount}
         loadingMore={entry.loadingMore || isRunning(tab)}
         onLoadMore={() => void loadMore(tab.id, entry.id)}
         // 加载中不提示（「正在确认…」弹出来只是噪音），确定不能改时才说明原因。
         blockedHint={snapshotOnly ? "当前结果是只读快照" : !editData.edit && !editData.blocked.startsWith("正在") ? editData.blockedHint : undefined}
-        tools={snapshotOnly ? <span className="dbx-muted">{entry.disconnected ? "连接中断 · 只读快照" : "只读快照"}</span> : editData.edit ? (
+        tools={gridEdit => snapshotOnly ? <span className="dbx-muted">{entry.disconnected ? "连接中断 · 只读快照" : "只读快照"}</span> : editData.edit ? (
           <>
             {editData.forced && (
               <button type="button" className="dbx-lk" onClick={editData.clearTarget} title="回到按 SQL 自动判定">
                 手动指定 {editData.diagnostics.table ?? ""} · 取消
               </button>
             )}
-            <button type="button" className="dbx-btn ghost" disabled={editData.saving} onClick={editData.addRow} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）"><Icon name="plus" size={16} aria-hidden="true" />新增行</button>
+            <button type="button" className="dbx-btn ghost" disabled={editData.saving} onClick={() => gridEdit?.onAddRow?.()} title="新增一行空白草稿，写回时插入（没填的列走数据库默认值）"><Icon name="plus" size={16} aria-hidden="true" />新增行</button>
             {diveButton}
 
           </>
@@ -230,9 +230,18 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
             {diveButton}
           </>
         )}
+        changeReview={locate => <DbWritebackDialog
+        open={dialogVisible && !snapshotOnly && editDialog === "preview"}
+        changes={editData.changes} columns={columns} rows={rows} pk={editData.pk} zh={zh}
+        target={entry.context && [entry.context.source, entry.context.schema, editData.diagnostics.table].filter(Boolean).join(" · ")}
+        autoCommit={(tab.slot ? tab.tx : runtime.tx)?.autoCommit}
+        saving={editData.saving} onUndo={editData.undoChange} onUndoAll={editData.reset} onSubmit={editData.save}
+        error={editData.planError || (!editData.edit ? "当前不可写回，请核对连接和编辑权限。" : undefined)}
+        onLocate={locate} onClose={() => setEditDialog(null)}
+      />}
         foot={<>
-          <DbWritebackBar count={editData.count} dirty={editData.dirty} error={editData.planError || undefined}
-            disabled={!editData.edit} saving={editData.saving} onUndo={editData.reset} onSave={openPreview} />
+          {editDialog !== "preview" && <DbWritebackBar count={editData.count} dirty={editData.dirty} error={editData.planError || undefined}
+            disabled={!editData.edit} saving={editData.saving} onUndo={editData.reset} onSave={openPreview} />}
           <div className="dbx-rfoot">
             <ResultSetStatus rows={rows.length} ms={entry.ms} complete={complete} expired={expired} snapshotOnly={snapshotOnly}
               disconnected={entry.disconnected} moreError={entry.moreError} stale={staleAfterRollback} size={tab.maxRows}
@@ -279,21 +288,7 @@ function RowsEntrySet({ tab, entry, isLast, onLocate, onFillSql, onReviewOrigina
         onClose={() => setEditDialog(null)}
         onApply={editData.applyTarget}
       />
-      <DbWritebackDialog
-        open={dialogVisible && !snapshotOnly && editDialog === "preview"}
-        changes={editData.changes}
-        columns={columns}
-        rows={rows}
-        pk={editData.pk}
-        zh={zh}
-        target={entry.context && [entry.context.source, entry.context.schema, editData.diagnostics.table].filter(Boolean).join(" · ")}
-        autoCommit={(tab.slot ? tab.tx : runtime.tx)?.autoCommit}
-        saving={editData.saving}
-        onUndo={editData.undoChange}
-        onUndoAll={editData.reset}
-        onSubmit={() => { setEditDialog(null); editData.save(); }}
-        onClose={() => setEditDialog(null)}
-      />
+
     </>
   );
 }

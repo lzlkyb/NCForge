@@ -1,0 +1,44 @@
+/* Review controls live outside the 1:1 application canvas. */
+html.material-preview { --material-review-height: 48px; }
+.material-preview body { margin: 0; overflow: hidden; }
+.material-preview #root { position: absolute; inset: var(--material-review-height) 0 0; height: auto; }
+.material-preview #root > .app-shell { height: 100%; min-height: 0; }
+.material-review-bar { position: fixed; inset: 0 0 auto; z-index: 80; height: var(--material-review-height); display: flex; align-items: center; gap: 12px; padding: 0 16px; overflow-x: auto; background: hsl(var(--card)); border-bottom: 1px solid hsl(var(--border)); color: hsl(var(--foreground)); font: 12px/1.5 var(--font-sans); }
+.material-review-bar > * { flex-shrink: 0; }
+.material-review-brand { display: flex; gap: 9px; align-items: baseline; white-space: nowrap; }
+.material-review-brand strong { font-weight: 600; font-size: 13px; }
+.material-review-brand span { font-weight: 500; }
+.material-review-brand small { color: hsl(var(--muted-foreground)); font-size: 11px; padding-left: 3px; }
+.material-review-bar select, .material-review-setting select { min-height: 30px; padding: 0 8px; border: 1px solid hsl(var(--border)); border-radius: var(--r-control); background: hsl(var(--card)); color: inherit; font: inherit; }
+.material-review-compare { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-control); background: hsl(var(--muted)); }
+.material-review-compare button { padding: 3px 10px; border-radius: var(--r-control); color: hsl(var(--muted-foreground)); white-space: nowrap; }
+.material-review-compare button[aria-pressed=true] { color: hsl(var(--foreground)); background: hsl(var(--card)); box-shadow: 0 1px 3px hsl(0 0% 0% / .1); font-weight: 600; }
+.material-review-spacer { flex: 1 1 auto; min-width: 0; }
+.material-review-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-control); flex: none; color: hsl(var(--muted-foreground)); }
+.material-review-icon:hover, .material-review-notes:hover { color: hsl(var(--foreground)); background: hsl(var(--muted)); }
+.material-review-notes { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r-control); white-space: nowrap; }
+.material-preview :is(.material-review-bar, .material-review-dialog) button { cursor: pointer; }
+.material-preview :is(.material-review-bar, .material-review-dialog) :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.material-review-dialog { display: flex; flex-direction: column; width: var(--w-modal-md); max-height: calc(100dvh - 48px); overflow: hidden; border-radius: var(--r-dialog); font: 13px/1.65 var(--font-sans); color: hsl(var(--foreground)); }
+.material-review-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 22px 24px 18px; border-bottom: 1px solid hsl(var(--border-subtle)); }
+.material-review-dialog h2 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+.material-review-dialog header p { font-size: 12px; color: hsl(var(--muted-foreground)); }
+.material-review-body { padding: 20px 24px; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+.material-review-changes { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px 18px; }
+.material-review-changes dt { font-weight: 600; }
+.material-review-changes dd { color: hsl(var(--muted-foreground)); }
+.material-review-setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 12px; }
+.material-elevation-samples { display: flex; gap: 14px; padding: 18px 8px; background: hsl(var(--background)); }
+.material-elevation-samples span { flex: 1; padding: 12px 4px; background: hsl(var(--card)); border-radius: var(--r-control); text-align: center; font-size: 11px; }
+.material-elevation-samples span:nth-child(2) { box-shadow: 0 1px 2px hsl(0 0% 0% / .12); }
+.material-elevation-samples span:nth-child(3) { box-shadow: var(--forge-menu-depth); }
+.material-elevation-samples span:nth-child(4) { box-shadow: var(--workbench-e3, var(--forge-float-depth)); }
+.material-review-boundary { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.material-review-sample { color: hsl(var(--primary)); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; align-self: flex-start; }
+.material-review-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-top: 1px solid hsl(var(--border-subtle)); }
+.material-review-dialog footer > span { color: hsl(var(--muted-foreground)); font-size: 11px; }
+/* The technical-only option is a review aid; production uses readable object details. */
+html.material-preview[data-material-preview="proposed"][data-resource-labels="technical"] .app-shell button.dbx-trow:has(> .zh) { display: flex; height: var(--row-h); min-height: var(--row-h); padding-block: 0; }
+html.material-preview[data-material-preview="proposed"][data-resource-labels="technical"] .app-shell .dbx-trow > .zh { display: none; }
+html.material-preview[data-material-preview="proposed"][data-resource-labels="technical"] .app-shell .dbx-trow > .nm { max-width: none; flex: 1; }
+@media (max-width: 1000px) { .material-review-brand > span { display: none; } .material-review-bar { gap: 8px; padding-inline: 12px; } }

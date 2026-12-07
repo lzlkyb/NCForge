@@ -12,10 +12,11 @@ import { MetaCanvasNode } from "./MetaCanvasNode";
 import { MetaRelationDialog } from "./MetaRelationDialog";
 
 /** 联动画布和独立画布共用真实 BMF；坐标、缩放与滚动从不进入写回操作。 */
-export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState, onStateChange, linked = false, locked = false, onCreateRelation }: {
+export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState, onStateChange, linked = false, locked = false, onCreateRelation, collapsed = false, onToggleCollapsed }: {
   detail: BmfDetail; onEdited?: () => void; selection?: MetaSelection; onSelect?: (selection: MetaSelection) => void;
   initialState?: MetaCanvasState; onStateChange?: (state: MetaCanvasState) => void; linked?: boolean; locked?: boolean;
   onCreateRelation?: (source: string, target?: string) => void;
+  collapsed?: boolean; onToggleCollapsed?: () => void;
 }) {
   const [view, setView] = useState(() => initialState ?? newMetaEditorState().canvas);
   const [localSelection, setLocalSelection] = useState<MetaSelection>({ kind: "component" });
@@ -106,6 +107,12 @@ export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState
     const observer = new ResizeObserver(measure); observer.observe(node);
     return () => observer.disconnect();
   }, [detail.path]);
+  // 收起仅隐藏画布；恢复滚动位置，避免浏览器在隐藏元素时的滚动回报覆盖文档视图。
+  useLayoutEffect(() => {
+    if (collapsed || !wrapRef.current) return;
+    wrapRef.current.scrollLeft = stateRef.current.left;
+    wrapRef.current.scrollTop = stateRef.current.top;
+  }, [collapsed]);
   useEffect(() => {
     const pending = pendingEdge.current;
     if (!pending) return;
@@ -119,7 +126,8 @@ export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState
   if (selectedId && indexOf[selectedId] !== undefined) visible.add(indexOf[selectedId]);
   const visibleEdges = edgeIndex(bounds);
   if (activeRel) visibleEdges.add(detail.relations.indexOf(activeRel));
-  if (!objects.length) return <p className="meta-note meta-canvas-empty">这个组件没有可绘制的实体、接口或参照；可以在下方查看枚举。</p>;
+  const collapseControl = onToggleCollapsed && <button type="button" className="meta-link meta-model-toggle" aria-label={collapsed ? "展开联动模型" : "收起联动模型"} aria-expanded={!collapsed} aria-controls={`meta-canvas-${markerId}`} onClick={onToggleCollapsed}><Icon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />模型</button>;
+  if (!objects.length) return <div className="meta-canvas-view is-linked"><div className="meta-canvas-bar">{collapseControl}</div><p id={`meta-canvas-${markerId}`} hidden={collapsed} className="meta-note meta-canvas-empty">这个组件没有可绘制的实体、接口或参照；可以在下方查看枚举。</p></div>;
   const { width, height } = extent;
   const zoomTo = (zoom: number) => remember({ zoom: Math.max(0.4, Math.min(1.8, Math.round(zoom * 100) / 100)) });
   const locate = () => {
@@ -133,8 +141,8 @@ export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState
   const linkIndex = pointer?.mode === "link" ? indexOf[pointer.from] : undefined;
   const linkStart = linkIndex === undefined ? null : { x: positions[linkIndex].x + NODE_W, y: positions[linkIndex].y + HEAD_H / 2 };
   return <div className={`meta-canvas-view ${linked ? "is-linked" : ""}`}>
-    <div className="meta-canvas-bar"><span className="meta-note m-0">{detail.entities.length} 实体 · {detail.relations.length} 关系</span>
-      <div className="meta-canvas-tools">
+    <div className="meta-canvas-bar">{collapseControl}<span className="meta-note m-0">{detail.entities.length} 实体 · {detail.relations.length} 关系</span>
+      <div className="meta-canvas-tools" hidden={collapsed}>
         <button type="button" className="meta-link" disabled={locked || !detail.entities.length} onClick={() => { const source = current?.id ?? detail.entities[0]?.id; if (source) link(source); }}><Icon name="plus" size={16} />关系</button>
         <button type="button" className="meta-icon-button" aria-label="缩小模型" onClick={() => zoomTo(view.zoom - 0.1)}><Icon name="minimize" size={16} /></button>
         <button type="button" className="meta-link meta-zoom-value" onClick={() => zoomTo(1)} aria-label="恢复 100% 缩放">{Math.round(view.zoom * 100)}%</button>
@@ -147,7 +155,7 @@ export function MetaCanvas({ detail, onEdited, selection, onSelect, initialState
         <button type="button" className="meta-link" onClick={() => remember({ moved: {} })} disabled={!Object.keys(view.moved).length}><Icon name="refresh" size={16} />重排</button>
       </div>
     </div>
-    <div className="meta-canvas-wrap" ref={wrapRef} onScroll={(e) => remember({ left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }, objects.length > 100)}>
+    <div id={`meta-canvas-${markerId}`} className="meta-canvas-wrap" hidden={collapsed} ref={wrapRef} onScroll={(e) => { if (!collapsed) remember({ left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }, objects.length > 100); }}>
       <svg className="meta-canvas" width={width * view.zoom} height={height * view.zoom} viewBox={`0 0 ${width} ${height}`} role="group" aria-label="实体关系画布">
         <defs><marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" className="meta-canvas-arrow" /></marker></defs>
         {[...visibleEdges].map((edgeId) => {

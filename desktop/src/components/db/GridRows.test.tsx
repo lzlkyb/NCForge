@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GridRows } from "./GridRows";
 
 let host: HTMLDivElement, root: Root, props: ComponentProps<typeof GridRows>;
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 beforeEach(() => {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   const rows = Array.from({ length: 20 }, (_, i) => ["value-" + i]);
@@ -17,7 +18,7 @@ beforeEach(() => {
     valueAt: (r, c) => rows[r][c], cellStyle: () => ({ width: 100, position: "absolute", left: 40 }),
     codec: { encoded: () => false, active: () => false, value: () => null, title: () => undefined, text: vi.fn(v => String(v)) },
     onSel: vi.fn(), startEdit: vi.fn(), boxRef: { current: host },
-    onCellEditor: { onChange: vi.fn(), onCommit: vi.fn(), onCancel: vi.fn(), onCommitMove: vi.fn(), onExpand: vi.fn() },
+    onCellEditor: { onChange: vi.fn(), onCommit: vi.fn(), onCancel: vi.fn(), onCommitMove: vi.fn(), onExpand: vi.fn(), onTab: vi.fn() },
   };
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
@@ -55,4 +56,29 @@ it("new data and selection refresh retained cells without losing absolute row in
   expect(cell.textContent).toBe("value-2-new");
   expect(cell.hasAttribute("data-active-cell")).toBe(true);
   expect(cell.closest('[role="row"]')?.getAttribute("aria-rowindex")).toBe("4");
+});
+
+it("右键行号不先清掉选区，鼠标和菜单键共用行菜单", () => {
+  const menu = vi.fn(); props.onRowMenu = menu;
+  act(() => root.render(<GridRows {...props} />));
+  const row = host.querySelector<HTMLElement>('[role="rowheader"]')!;
+  act(() => row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 })));
+  expect(props.onSel).not.toHaveBeenCalled();
+  act(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 12, clientY: 20 })));
+  expect(menu).toHaveBeenCalledWith(0, 12, 20);
+  act(() => row.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "F10", shiftKey: true })));
+  expect(menu).toHaveBeenCalledTimes(2); expect(document.activeElement).toBe(row);
+});
+it("Shift 点击行号延伸整行选区，固定初始锚点", () => {
+  act(() => root.render(<GridRows {...props} />));
+  const heads = host.querySelectorAll('[role="rowheader"]');
+  act(() => heads[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+  act(() => heads[3].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, shiftKey: true })));
+  expect(props.onSel).toHaveBeenNthCalledWith(3, { r: 1, c: 0 });
+  expect(props.onSel).toHaveBeenLastCalledWith({ r: 3, c: 0 }, true);
+});
+it("中文组词确认时行号不处理 Enter", () => {
+  render();
+  act(() => host.querySelector('[role="rowheader"]')!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", isComposing: true })));
+  expect(props.onSel).not.toHaveBeenCalled();
 });

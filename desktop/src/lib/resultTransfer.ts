@@ -55,6 +55,7 @@ export function validateTransfer(data: TransferData, options: TransferOptions): 
   const indices = transferColumnIndices(data, options);
   if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= data.columns.length)) return "选择的列索引无效";
   if (new Set(indices).size !== indices.length) return "选择的列不能重复";
+  if (data.rows.some(row => !row.length)) return "选中行缺少查询原始值（可能为新增草稿），请将值来源改为「包含未保存修改」";
   if (data.rows.some(row => indices.some(i => i >= row.length))) return "结果行缺少选中列的原始值";
   if (data.rows.some(row => indices.some(i => typeof row[i] === "number" && (!Number.isFinite(row[i]) || (Number.isInteger(row[i]) && !Number.isSafeInteger(row[i])))))) {
     return "存在已超出 JavaScript 安全精度的数值，请重新读取为字符串后输出";

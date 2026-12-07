@@ -9,10 +9,12 @@ import { swapGroupMru } from "../../lib/tabMru";
 import { moduleOfOwned } from "../../lib/ncModule";
 import { dirName } from "../../lib/workspace";
 import { setEditorPrefs, useEditorPrefs } from "../../lib/editorPrefs";
+import { DevelopmentFlowControl } from "../services/DevelopmentFlowControl";
 
-export function EditorGroupTools({ root, session, compiling, canCompile, onCompile, reading }: {
+export function EditorGroupTools({ root, session, compiling, canCompile, onCompile, compileAll, reading }: {
   root: string; session: { openSplit: (path: string) => Promise<void>; closeSplit: () => void; selectTab: (path: string) => void };
   compiling: boolean; canCompile: boolean; onCompile: () => void;
+  compileAll?: (root?: string | null) => Promise<boolean>;
   reading?: { pinned: boolean; heavy?: boolean; onTogglePinned: () => void };
 }) {
   const groups = useWorkspaceSelector(s => s.editorGroups), split = !!groups?.right.length;
@@ -27,6 +29,7 @@ export function EditorGroupTools({ root, session, compiling, canCompile, onCompi
       {([['left', '左组'], ['right', '右组']] as const).map(([id, name]) => <button key={id} type="button" disabled={!groups?.[id].length} aria-pressed={groups?.focused === id} title={`聚焦${name} · ${tabKeyLabel(id)}`} onClick={() => focus(id)}>{name}</button>)}
     </div> : <span className="wb-editor-tools-label">代码</span>}
     <span className="wb-editor-tools-spacer" />
+    <DevelopmentFlowControl placement="editor" compileAll={compileAll} disabled={compiling} />
     <TaskMenu root={root} compiling={compiling} compile={{ module, reason, run: onCompile }} />
     <LayoutMenu editorActions={close => <>
         {split && <>

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BmfDetail, BmfDraftPreview, BmfEditOp } from "../../lib/bmf";
 import { metaDetail, metaEntry } from "../../test/metaFixtures";
+import { applyUiDensity } from "../../lib/uiDensity";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("../../lib/tauri", () => ({ invoke: mocks.invoke }));
@@ -25,6 +26,7 @@ function project(ops: BmfEditOp[], expectedSha: string): BmfDraftPreview {
   return { detail: projected, diff: ops.length ? "-旧显示名\n+新显示名" : "", baseSha: disk.sha256, ops, blockingIssues: [] };
 }
 beforeEach(async () => {
+  applyUiDensity("standard");
   disk = metaDetail("demo", { issues: [] }); saveError = null;
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("prefers-reduced-motion"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   mocks.invoke.mockReset();
@@ -43,7 +45,7 @@ beforeEach(async () => {
   await act(async () => root.render(<MetaTab />));
   await act(async () => host.querySelector<HTMLButtonElement>(".meta-entry")!.click());
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); applyUiDensity("standard"); vi.unstubAllGlobals(); });
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name)!;
 const currentLabel = () => host.querySelector('.meta-field-table [data-attr="billcode"] td:nth-child(3)')?.textContent;
 function value(input: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -58,6 +60,24 @@ async function quickEdit() {
   await act(async () => value(input, "新单据编码"));
   await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
 }
+
+it("切换密度保留快改输入与焦点，应用后只进入草稿", async () => {
+  await act(async () => host.querySelector<HTMLElement>('.meta-field-table [data-attr="billcode"]')!.click());
+  await act(async () => host.querySelector<HTMLElement>(".meta-field-scroll")!.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true })));
+  const input = host.querySelector<HTMLInputElement>('[aria-label="快速编辑显示名"]')!;
+  await act(async () => value(input, "密度切换中的输入"));
+  input.focus();
+  for (const density of ["compact", "comfortable", "standard"] as const) {
+    await act(async () => applyUiDensity(density));
+    expect(host.querySelector('[aria-label="快速编辑显示名"]')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("密度切换中的输入");
+  }
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(currentLabel()).toBe("密度切换中的输入");
+  expect(disk.entities[0].attrs[0].displayName).toBe("字段 billcode");
+  expect(mocks.invoke.mock.calls.some(([command]) => command === "bmf_edit_save")).toBe(false);
+});
 
 it("专注模式收起侧栏且保留草稿、选中字段和同一个表格滚动容器", async () => {
   await quickEdit();

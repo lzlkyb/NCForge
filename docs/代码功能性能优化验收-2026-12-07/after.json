@@ -1,0 +1,36 @@
+{
+  "fixture": {
+    "files": 30000,
+    "sourceChars": 306400,
+    "sourceLines": 1601,
+    "viewportRequests": 20
+  },
+  "rankings": {
+    "a": {
+      "medianMs": 18.14,
+      "maxMs": 38.26
+    },
+    "java": {
+      "medianMs": 38.8,
+      "maxMs": 55.07
+    },
+    "VoucherAction29999": {
+      "medianMs": 9.47,
+      "maxMs": 17.32
+    }
+  },
+  "hints": {
+    "medianMs": 33.57,
+    "maxMs": 46.52,
+    "fullTextCopies": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "parityCases": 1528
+}

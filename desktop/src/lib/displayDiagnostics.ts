@@ -1,7 +1,7 @@
 import { CODE_FONT_FAMILY, UI_FONT_FAMILY } from "./fonts";
+import { DISPLAY_SAMPLES as SAMPLES, measureDisplayReference } from "./displayReference";
 
 // Fixed samples keep customer SQL, source code and connection names out of the package.
-const SAMPLES = { latin: "NCForge SQL 0123456789 Il1 O0 SELECT", chinese: "数据库连接查询结果中文" };
 const SURFACES = [
   ["interface", "body"],
   ["editor", ".monaco-editor .view-lines"],
@@ -75,9 +75,10 @@ export async function collectDisplayDiagnostics(timeoutMs = 1200) {
         script.src.split(/[/?#]/).find(part => /^index-[a-zA-Z0-9_-]+\.js$/.test(part))).find(Boolean) ?? null },
       defaults: { uiFamily: UI_FONT_FAMILY, codeFamily: CODE_FONT_FAMILY },
       surfaces: capturedSurfaces,
+      referenceBeforeProbe: measureDisplayReference(),
     };
     const probe = fonts ? await probeFonts(fonts, timeoutMs) : { status: "unsupported", probes: [] };
-    return { ...snapshot, fonts: { apiSupported: !!fonts, initialStatus, initialFaces, probe,
+    return { ...snapshot, referenceAfterProbe: measureDisplayReference(), fonts: { apiSupported: !!fonts, initialStatus, initialFaces, probe,
       finalStatus: fonts?.status ?? null, finalFaces: fonts ? loadedFaces(fonts) : null } };
   } catch { return { captureStatus: "unavailable" }; }
 }

@@ -79,6 +79,19 @@ fn surface_snapshot(s: &Value) -> Value {
     })
 }
 
+fn reference_snapshot(value: &Value) -> Value {
+    json!({
+        "version": number(&value["version"], 1024.0),
+        "metrics": list(&value["metrics"], 6, |metric| json!({
+            "role": choice(&metric["role"], &["interface", "code"]),
+            "weight": number(&metric["weight"], 1000.0),
+            "fontSize": number(&metric["fontSize"], 256.0),
+            "latinWidth": number(&metric["latinWidth"], 16384.0),
+            "chineseWidth": number(&metric["chineseWidth"], 16384.0),
+        })),
+    })
+}
+
 /// Reconstruct every nested field; accepting an arbitrary frontend JSON object would bypass state redaction.
 pub fn sanitize_browser(raw: &Value) -> Value {
     let viewport = &raw["viewport"];
@@ -110,6 +123,8 @@ pub fn sanitize_browser(raw: &Value) -> Value {
         },
         "fonts": font_snapshot(&raw["fonts"]),
         "surfaces": list(&raw["surfaces"], 4, surface_snapshot),
+        "referenceBeforeProbe": reference_snapshot(&raw["referenceBeforeProbe"]),
+        "referenceAfterProbe": reference_snapshot(&raw["referenceAfterProbe"]),
     })
 }
 
@@ -251,5 +266,20 @@ mod tests {
             hash_reader(&b"abc"[..]).unwrap(),
             hash_reader(&b"abd"[..]).unwrap()
         );
+    }
+
+    #[test]
+    fn fixed_reference_is_allowlisted_bounded_and_optional() {
+        let raw = json!({ "referenceAfterProbe": { "version": 1, "secret": "private text",
+            "metrics": vec![json!({ "role": "code", "weight": 600, "fontSize": 13,
+                "latinWidth": 220.5, "chineseWidth": -1, "text": "private text" }); 100] } });
+        let clean = sanitize_browser(&raw);
+        let reference = &clean["referenceAfterProbe"];
+        assert_eq!(reference["version"], 1.0);
+        assert_eq!(reference["metrics"].as_array().unwrap().len(), 6);
+        assert_eq!(reference["metrics"][0]["latinWidth"], 220.5);
+        assert!(reference["metrics"][0]["chineseWidth"].is_null());
+        assert!(!clean.to_string().contains("private text"));
+        assert!(clean["referenceBeforeProbe"]["version"].is_null());
     }
 }

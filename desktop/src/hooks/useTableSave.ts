@@ -71,7 +71,6 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
       setConflict(text);
       setTxNotice(tab.connId, null, undefined, { kind: "lost", text, verify: true });
       task.finish("failed", "写回中断：事务状态变化，结果待核对");
-      toast(text, "error");
     };
     let done = 0;
     try {
@@ -126,7 +125,6 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
         catch (e) {
           const text = `写回成功，但刷新失败：${friendlyDbError(e)}。请手动重新读取核对。`;
           setConflict(text);
-          toast(text, "warning");
         }
       }
     } catch (e) {
@@ -142,10 +140,9 @@ export function useTableSave({ tab, page, pk, cols, changes, sqls, drafts, reado
           : `第 ${done + 1} 条写回失败：${friendlyDbError(e)}（前 ${done} 条仍在未提交事务里，可回滚）`
         : `写回失败：${friendlyDbError(e)}`;
       task.finish("failed", `写回失败；前 ${done} 行${auto ? "已自动提交" : "仍在未提交事务中"}，返回表页核对`);
-      toast(prefix, "error");
       // 部分写回后绝不自动回读：成功项可能已自动提交，失败项与未执行项仍是草稿，
       // load() 会清空它们。交给状态条提供「重新读取并处理冲突」，由用户确认后再刷新。
-      if (done > 0) setConflict(`${prefix}。已写回项已从待写回列表移除，失败及未执行项仍保留为草稿；可继续重试，或确认后重新读取。`);
+      setConflict(prefix + (done > 0 ? "。已写回项已从待写回列表移除，失败及未执行项仍保留为草稿；可继续重试，或确认后重新读取。" : "。草稿已保留，可继续编辑或重试。"));
     } finally {
       setSaving(false);
     }

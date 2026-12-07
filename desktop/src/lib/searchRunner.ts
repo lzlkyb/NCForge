@@ -21,22 +21,24 @@ export async function runWorkspaceSearch(root: string | null): Promise<void> {
     projectOutcome: null, outcomeRoot: root, outcomeOptions: null, outcomeQuery: null,
     collapsed: [], jarSymbols: null, srcNotes: null, libraryFiles: null, libraryOptions: options });
   const workspace = emptyOutcome();
-  const projects = new Map<string, { project: string; root: string; outcome: SearchOutcome }>();
+  const matched = new Set<string>();
+  const projects = new Map<string, { project: string; root: string; outcome: SearchOutcome; matched: Set<string> }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Coalesce bursts into bounded UI updates; do not rebuild the list for every scanned file.
   const publish = () => {
     timer = undefined;
     if (!current()) return;
     if (form.scope === "all") setSearchForm({ projectOutcome: { projects: [...projects.values()].map(p =>
-      ({ ...p, outcome: { ...p.outcome, hits: [...p.outcome.hits] } })), errors: [], truncated: false, elapsedMs: 0 } });
+      ({ project: p.project, root: p.root, outcome: { ...p.outcome, hits: [...p.outcome.hits] } })), errors: [], truncated: false, elapsedMs: 0 } });
     else setSearchForm({ outcome: { ...workspace, hits: [...workspace.hits] } });
   };
   const schedule = () => { if (!timer) timer = setTimeout(publish, 60); };
   const projectBatch = (batch: ProjectSearchBatch) => {
     if (!current()) return;
-    const item = projects.get(batch.root) ?? { project: batch.project, root: batch.root, outcome: emptyOutcome() };
+    const item = projects.get(batch.root) ?? { project: batch.project, root: batch.root, outcome: emptyOutcome(), matched: new Set<string>() };
     item.outcome.hits.push(...batch.hits);
-    item.outcome.filesMatched = new Set(item.outcome.hits.map(hit => hit.path)).size;
+    for (const hit of batch.hits) item.matched.add(hit.path);
+    item.outcome.filesMatched = item.matched.size;
     projects.set(batch.root, item); schedule();
   };
   try {
@@ -56,7 +58,8 @@ export async function runWorkspaceSearch(root: string | null): Promise<void> {
       const outcome = await searchWorkspaceStream(options, hits => {
         if (!current()) return;
         workspace.hits.push(...hits);
-        workspace.filesMatched = new Set(workspace.hits.map(hit => hit.path)).size;
+        for (const hit of hits) matched.add(hit.path);
+        workspace.filesMatched = matched.size;
         schedule();
       }, source, current);
       if (!current()) return;

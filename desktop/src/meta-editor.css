@@ -59,13 +59,18 @@
 .meta-mode-switch button.is-active { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); font-weight:600; }
 .meta-active-tool { color: hsl(var(--muted-foreground)); font-size: 11px; }
 .meta-edit-status { color: hsl(var(--warning-ink)); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.meta-workbench .meta-link { white-space: nowrap; gap: 4px; }
+.meta-workbench .meta-link { white-space: nowrap; gap: 4px; border-radius: var(--r-control); }
 .meta-main-editor { display: flex; flex-direction: column; position: relative; padding: 0; overflow: hidden; }
 .meta-loading-note { padding: 6px 12px; margin: 0; flex: none; font-size: 11px; color: hsl(var(--muted-foreground)); background: hsl(var(--secondary)); }
 .meta-main-editor > .meta-error-box { margin: 12px; }
 .meta-editor { display: flex; min-height: 0; min-width: 0; flex: 1; overflow: hidden; }
 .meta-editor-content { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
-.meta-model-region { min-height: 110px; min-width: 0; flex: 0 1 52%; display: flex; }
+.meta-model-region { min-height: 110px; min-width: 0; flex: 0 1 34%; display: flex; }
+.meta-model-region[data-collapsed] { min-height: 0; flex: none; }
+.meta-model-region[data-collapsed] .meta-canvas-view { flex: 1; }
+.meta-canvas-wrap[hidden], .meta-canvas-tools[hidden] { display: none; }
+.meta-model-toggle { min-height: var(--h-control); }
+.meta-canvas-bar > .meta-note { flex: 1; }
 .meta-mode-model .meta-model-region { flex: 1; }
 .meta-data-region { display: flex; flex-direction: column; flex: 1; min-height: 120px; min-width: 0; overflow: hidden; }
 .meta-mode-fields .meta-data-region { min-height: 0; }
@@ -86,17 +91,20 @@
 .meta-fields-head .meta-attr-search { width: 150px; flex: none; margin: 0; }
 .meta-fields-head .meta-attr-search input { width: 100%; height: 26px; border: 0; background: transparent; font-size: 12px; padding: 2px 4px; }
 .meta-filter-note { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 12px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-size: 11px; }
-.meta-field-scroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid hsl(var(--border)); }
+.meta-field-scroll { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; border-top: 1px solid hsl(var(--border)); }
 .meta-field-table { width: 100%; min-width: min(680px, calc(100vw - 32px)); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
-.meta-field-table th { position: sticky; top: 0; height: 32px; z-index: 1; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 550; text-align: left; background: hsl(var(--chrome)); border-bottom: 1px solid hsl(var(--border)); padding: 0 12px; }
+.meta-field-table th { position: sticky; top: 0; height: var(--row-h); z-index: 1; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 550; text-align: left; background: hsl(var(--chrome)); border-bottom: 1px solid hsl(var(--border)); padding: 0 12px; }
 .meta-field-table th:nth-child(1) { width: 22%; }
 .meta-field-table th:nth-child(2) { width: 20%; }
 .meta-field-table th:nth-child(3) { width: 16%; }
 .meta-field-table th:nth-child(4) { width: 20%; }
 .meta-field-table th:nth-child(5) { width: 8%; }
 .meta-field-table th:nth-child(6) { width: 14%; }
-.meta-field-table td { height: 32px; padding: 0 12px; border-bottom: 1px solid hsl(var(--border) / .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meta-field-table td { height: var(--row-h); padding: 0 12px; border-bottom: 1px solid hsl(var(--border) / .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .meta-field-table td > svg { display: inline-block; margin-right: 4px; color: hsl(var(--primary)); vertical-align: middle; }
+/* Virtual rows require one physical line even when a narrow cell has several constraints. */
+.meta-field-table .meta-constraints { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-field-table .meta-tag + .meta-tag { margin-left: 3px; }
 .meta-field-table tbody tr:not(.meta-field-spacer) { cursor: pointer; }
 .meta-field-table tbody tr:hover { background: hsl(var(--secondary)); }
 .meta-field-table tbody tr.is-active { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }

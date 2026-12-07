@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "../components/ui/toast";
-import { friendlyDbError, isLobPreview } from "../lib/db";
+import { friendlyDbError } from "../lib/db";
+import { cloneDraftValues } from "../lib/cloneDraftRow";
 import { canEditCell, blockedCellReason, writeCellWithTwins, type CellRuleContext } from "../lib/resultEditRules";
 import { dbApi, type Cell, type ColumnMeta } from "../lib/dbApi";
 import { rowsWithDrafts } from "../lib/tableRows";
@@ -9,6 +10,7 @@ import { beginOperation } from "../lib/operations";
 import type { ResultExecutionContext } from "../lib/dbResultContext";
 import { confirmWriteTarget, currentWriteTargetIssue } from "../lib/dbWriteTarget";
 import { dbTaskSpec, dbTxKey } from "../lib/dbOperations";
+import { useResultSetBaseline } from "./useResultSetBaseline";
 import { useResultSetDrafts } from "./useResultSetDrafts";
 import { useResultSetPlan } from "./useResultSetPlan";
 import { txEpochOf, useTxEpoch } from "../lib/dbTxEpoch";
@@ -54,6 +56,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     if (txEpoch.action === "rollback") setApplied(new Map());
   }, [txEpoch.seq, txEpoch.action]);
   const [saving, setSaving] = useState(false);
+  const [writeError, setWriteError] = useState("");
   /** 每格编辑代数：旧保存快照只能清理它自己见过的值，不能误删之后的新编辑。 */
   const editVersions = useRef(new Map<string, number>());
   const bumpVersion = (row: number, col: number) => {
@@ -78,13 +81,10 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     setRemoved(new Set());
     resetDrafts();
   }, [sql, rows, resetDrafts]);
-  /** 写回后的数据库基准 = 初始快照 + 已落库值；原值守卫与改回原值判定都以此为准。 */
-  const baseline = useMemo(() => {
-    if (!applied.size) return rows;
-    return rows.map((r, i) => r.map((cell, c) => (applied.has(`${i}:${c}`) ? applied.get(`${i}:${c}`)! : cell)));
-  }, [rows, applied]);
+  const baseline = useResultSetBaseline(rows, applied);
   /** 显示行 = 上面那份 + 新增草稿行。 */
   const displayRows = useMemo(() => rowsWithDrafts(baseline, drafts.drafts, columns.length), [baseline, drafts.drafts, columns.length]);
+  const rowHistoryScope = useMemo(() => ({ scope: drafts.history.scope, baseline, removed }), [drafts.history.scope, baseline, removed]);
   const edit = useMemo<GridEdit | undefined>(() => {
     if (!usable) return undefined;
     const update = (fn: (next: Map<string, Cell>) => void) =>
@@ -101,6 +101,9 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
       canEdit: (col, row) => !saving && canEditCell(rules, col, row),
       blockedReason: (col, row) => blockedCellReason(rules, col, row),
       changed,
+      rowHistory: { ...drafts.history, scope: rowHistoryScope, enabled: !saving },
+      onAddRow: () => { if (!saving) addRow(); },
+      relatedColumns: twinsOf,
       onEdit: (row, col, value) => {
         if (saving) return;
         // 虚拟行号：填的是草稿，不进 `changed`（写回时按 INSERT 生成）。
@@ -138,27 +141,20 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
           }
         });
       },
-      // 复制这一行（新增）：主键列留空——同一主键插不进去，
-      // 用户要的就是「照着抄一行再改」。
+      // Copy displayed drafts, excluding locators and incomplete LOB previews.
       onCloneRow: (row) => {
         if (saving) return;
-        const values = new Map<number, Cell>();
-        const skipped: string[] = [];
         const locator = new Set([...locked, ...(rowidCol >= 0 ? [rowidCol] : [])]);
-        baseline[row]?.forEach((cell, c) => {
-          if (cell === null || locator.has(c)) return;
-          if (isLobPreview(cell)) { skipped.push(columns[c]?.name ?? String(c + 1)); return; }
-          values.set(c, cell);
-        });
-        if (skipped.length) toast(`复制行时跳过了大文本列 ${skipped.join("、")}：网格里只有前 8K，请重新填写或改用 SQL`, "warning");
-        drafts.add(values);
+        const values = (displayRows[row] ?? []).map((original, c) => changed.has(`${row}:${c}`) ? changed.get(`${row}:${c}`)! : original);
+        drafts.add(cloneDraftValues(values, locator, columns));
       },
       rowState: (row) => drafts.status(row) ?? (removed.has(row) ? "removed" : undefined),
       isDraftRow: (row) => row >= base,
+      rowIdentity: row => row >= base ? drafts.drafts[row - base]?.id : baseline[row],
       onDeleteRow: (row) => { if (!saving) drafts.removeRow(row); },
       onRestoreRow: (row) => { if (!saving) drafts.restoreRow(row); },
     };
-  }, [usable, columns, baseline, keyInfo.keyCols, keyInfo.lockedCols, rowidCol, sourceName, twinsOf, changed, drafts, removed, saving]);
+  }, [usable, columns, baseline, displayRows, keyInfo.keyCols, keyInfo.lockedCols, rowidCol, sourceName, twinsOf, changed, drafts, removed, saving, rowHistoryScope, addRow]);
 
   // 计划在 render 期算，但异常不会穿到 React：出错时保留原因交给工具条显示，
   // 别像以前那样静默变成「0 条」把按钮藏掉。
@@ -173,10 +169,11 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
   const dirty = changed.size > 0 || drafts.pending > 0;
   const save = useCallback(() => {
     if (!connId || !usable) return;
+    setWriteError("");
     const targetIssue = () => currentWriteTargetIssue(connId, context, { tabId, slot });
     const issue = targetIssue();
-    if (issue) { toast(issue, "warning"); return; }
-    if (planned.error) { toast(planned.error, "error"); return; }
+    if (issue) { setWriteError(issue); return; }
+    if (planned.error) { setWriteError(planned.error); return; }
     if (!changes.length) return;
     const saveVersions = new Map(editVersions.current);
     const task = beginOperation(
@@ -194,7 +191,6 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
         const text = "写回期间会话事务已提交或回滚，已停止后续写入；本次结果请重新读取核对。";
         setTxNotice(connId, slot ?? null, tabId, { kind: "lost", text, verify: true });
         task.finish("failed", "写回中断：事务状态变化，结果待核对");
-        toast(text, "error");
       };
       const writeProgress = () => done === 0 ? "" : auto
         ? ` 前 ${done} 行已自动提交。`
@@ -220,7 +216,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
               : change.kind === "delete"
                 ? `第 ${change.row + 1} 行在写回前已被其他人删除，删除没有命中，已停止写回。`
                 : `第 ${done + 1} 条没命中记录：原值已被别人改过或记录已删除。已停止写回。`;
-            toast(reason + writeProgress(), "error");
+            setWriteError(reason + writeProgress());
             break;
           }
           done += 1;
@@ -257,7 +253,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
         }
       } catch (e) {
         task.finish("failed", `写回失败；前 ${done} 行${auto ? "已自动提交" : "仍在未提交事务中"}`);
-        toast(friendlyDbError(e) + writeProgress(), "error");
+        setWriteError(friendlyDbError(e) + writeProgress());
       } finally {
         setSaving(false);
       }
@@ -267,7 +263,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
   return {
     edit,
     blocked,
-    /** 双击不可编辑时的一次性提示：原因 + 下一步 + 查询摘要。 */
+    /** 原因与下一步显示在网格内，可关闭后重新查看。 */
     blockedHint: blocked ? `${blocked}。${model.diagnostics.next}（查询：${model.diagnostics.sql}）` : "",
     /** 诊断面板要的全部信息（基表、定位方式、缺的主键列、不可编辑列）。 */
     diagnostics: model.diagnostics,
@@ -277,7 +273,7 @@ export function useResultSetEdit({ tabId, connId, slot, sql, columns, rows, sche
     forced: model.forced,
     count,
     /** 计划生成失败 / 有大文本预览被改：工具条显示原因，不要静默归零。 */
-    planError,
+    planError, writeError,
     /** 待写回计划（含生成的 SQL 与参数）：预览弹窗直接展示，不再另算。 */
     changes,
     /** 定位列名：预览 diff 表按它显示「哪一行」。ROWID 定位时是 ["ROWID"]。 */

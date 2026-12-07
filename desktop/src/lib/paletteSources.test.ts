@@ -50,6 +50,18 @@ const ctx = (over: Partial<PaletteCtx> = {}): PaletteCtx => ({ root: "C:\\w", ac
 const localSymbol = (name: string, kind: number): FlatSymbol => ({ name, kind, container: "A", line: 7, column: 4, startLine: 7, endLine: 8, depth: 1 });
 
 describe("符号模式的本地结构", () => {
+  it.each([false, true])("工作区成员的冷索引状态透传，已有部分结果=%s", async partial => {
+    const hit = { name: "save", file: "A.java", line: 7, column: 4, kind: 6, container: "A", module: "demo" };
+    types.symbols.mockResolvedValue({ items: partial ? [hit] : [], indexing: true, total: 1, elapsedMs: 1 });
+    const result = await buildItems("sym", "save", ctx());
+    expect(result.indexing).toBe(true); expect(result.items).toHaveLength(partial ? 1 : 0);
+  });
+  it.each([[], null])("语言服务兜底也保留本地索引待补状态，结果=%s", async items => {
+    lang.ready = true;
+    types.symbols.mockResolvedValue({ items: [], indexing: true, total: 0, elapsedMs: 1 });
+    lang.request.mockResolvedValue(items);
+    expect((await buildItems("sym", "save", ctx())).indexing).toBe(true);
+  });
   it("代码智能未就绪时使用当前编辑模型，方法筛选与定位保留", async () => {
     const result = await buildItems("symbol", "", ctx({ documentSymbols: [localSymbol("A", 5), localSymbol("editedMethod", 6)], methodsOnly: true }));
     expect(result.items.map(item => item.title)).toEqual(["editedMethod"]);
@@ -122,6 +134,16 @@ describe("文件模式", () => {
 });
 
 describe("类型模式", () => {
+  it("NCAction 完整类名保留精确匹配信息，目录等待状态不会被空结果覆盖", async () => {
+    types.search.mockResolvedValueOnce({ workspace: [], jars: [], jarsPending: true, indexing: false, elapsedMs: 1 });
+    const pending = await buildItems("type", "nc.ui.uif2.NCAction", ctx({ skipLibraryNames: true }));
+    expect(pending.indexing).toBe(true);
+    expect(pending.note).toContain("准备中");
+    types.search.mockResolvedValueOnce({ workspace: [], jars: [{ name: "nc.ui.uif2.NCAction", simple: "NCAction", package: "nc.ui.uif2", kind: 5, file: "", module: "", jar: "D:/NC/uif2.jar", line: 1, column: 1 }], jarsPending: false, indexing: false, elapsedMs: 1 });
+    const ready = await buildItems("type", "nc.ui.uif2.NCAction", ctx({ skipLibraryNames: true }));
+    expect(ready.indexing).toBe(false);
+    expect(ready.items[0].searchNames).toContain("nc.ui.uif2.NCAction");
+  });
   it("完整类名传给本地类型索引，结果标题只高亮类名", async () => {
     const query = "nc.ui.pp.m28.editor.card.afteredit.CardBodyAfterEditEventHandler";
     const simple = "CardBodyAfterEditEventHandler";

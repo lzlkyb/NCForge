@@ -82,4 +82,23 @@ it("missing FontFaceSet and canvas keep unknown values instead of blocking expor
   const snapshot = await collectDisplayDiagnostics();
   expect("fonts" in snapshot && snapshot.fonts.probe.status).toBe("unsupported");
   expect("surfaces" in snapshot && snapshot.surfaces[0]).toMatchObject({ latinWidth: null, chineseWidth: null });
+  expect("referenceAfterProbe" in snapshot && snapshot.referenceAfterProbe.metrics.every(metric => metric.latinWidth === null)).toBe(true);
+});
+
+it("fixed references use six explicit font/weight combinations before and after font loading", async () => {
+  let loaded = false;
+  const requests: string[] = [];
+  const context = { font: "", measureText: (text: string) => { requests.push(context.font); return { width: text.length * (loaded ? 8 : 7) }; } };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  Object.defineProperty(document, "fonts", { configurable: true, value: fontSet(vi.fn(async () => { loaded = true; return [{}]; })) });
+  const snapshot = await collectDisplayDiagnostics();
+  expect("referenceBeforeProbe" in snapshot && snapshot.referenceBeforeProbe.version).toBe(1);
+  if (!("referenceAfterProbe" in snapshot)) throw new Error("missing references");
+  expect(snapshot.referenceAfterProbe.metrics.map(metric => [metric.role, metric.weight, metric.fontSize])).toEqual([
+    ["interface", 400, 13], ["interface", 500, 13], ["interface", 600, 13],
+    ["code", 400, 13], ["code", 500, 13], ["code", 600, 13],
+  ]);
+  expect(snapshot.referenceBeforeProbe.metrics[0].latinWidth).toBe(252);
+  expect(snapshot.referenceAfterProbe.metrics[0].latinWidth).toBe(288);
+  expect(requests).toContain('600 13px "JetBrains Mono", "Noto Sans SC", Consolas, monospace');
 });

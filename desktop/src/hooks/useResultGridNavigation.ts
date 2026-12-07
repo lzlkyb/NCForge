@@ -5,11 +5,12 @@ import { allResultSelection } from "../lib/gridSelection";
 type GridFocus={kind:"header";c:number;menu?:boolean}|{kind:"cell";pos:CellPos;menu?:boolean};
 
 /** Grid/header navigation shares one focus owner; reveal a virtual target before focusing or opening its menu. */
-export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,onSort,onHeaderMenu,onCellMenu,editing,onOpen,onCopy,apiRef}: {
+export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,onSort,onHeaderMenu,onCellMenu,editing,onOpen,onCopy,onPasteText,apiRef}: {
   boxRef:RefObject<HTMLDivElement>;sel:CellPos|null;visible:number[];order:number[];
   reveal:(c:number,rowIndex?:number)=>void;onSel:(pos:CellPos,extend?:boolean)=>void;onSort:(c:number)=>void;
   onHeaderMenu?:(c:number,x:number,y:number)=>void;onCellMenu?:(r:number,c:number,x:number,y:number)=>void;
   editing:boolean;onOpen:(pos:CellPos)=>void;onCopy:()=>void;apiRef?:Ref<ResultGridApi>;
+  onPasteText?: (text: string) => boolean;
 }) {
   const headerRefs=useRef(new Map<number,HTMLButtonElement>());
   const [headerCol,setHeaderCol]=useState(sel?.c ?? visible[0]);
@@ -33,7 +34,7 @@ export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,o
     if(c===undefined || !visible.includes(c)) return;
     reveal(c);setHeaderCol(c);setPendingFocus({kind:"header",c,menu});
   };
-  useImperativeHandle(apiRef,()=>({focusActive, goTo: (rowIndex, columnIndex) => {
+  useImperativeHandle(apiRef,()=>({focusActive, editCell: onOpen, pasteText: onPasteText, goTo: (rowIndex, columnIndex) => {
     const r = order[rowIndex], c = visible[columnIndex];
     if (r === undefined || c === undefined) return;
     const pos = { r, c }; onSel(pos); focusCell(pos);
@@ -66,6 +67,8 @@ export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,o
     return rowH>0 && h>0 ? Math.max(1,Math.floor(h/rowH)-1) : 20;
   };
   const onKey=(e:KeyboardEvent)=>{
+    const copyTarget = e.target === e.currentTarget || e.target instanceof HTMLElement && e.target.getAttribute("role") === "rowheader";
+    if (!editing && copyTarget && sel && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) { e.preventDefault(); onCopy(); return; }
     // 输入框仍保留原生全选文本，网格和表头的 Ctrl+A 只选择这份结果。
     if (!editing && !e.altKey && !e.shiftKey && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" &&
       !(e.target instanceof HTMLElement && e.target.closest('input,textarea,[contenteditable="true"]'))) {
@@ -94,7 +97,6 @@ export function useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,o
     else if((e.key==="ContextMenu" || e.key==="F10" && e.shiftKey) && sel && onCellMenu) {e.preventDefault();focusCell(sel,true);}
     else if(step[e.key]) {e.preventDefault();move(...step[e.key],e.shiftKey);}
     else if(sel && (e.key==="Enter" || e.key==="F2")) {e.preventDefault();onOpen(sel);}
-    else if(sel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="c" && !window.getSelection()?.toString()) {e.preventDefault();onCopy();}
   };
   const onHeaderKey=(e:KeyboardEvent,c:number)=>{
     const index=visible.indexOf(c);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { TransferFrame, TransferSource, TransferRetry } from "../../lib/resultTransferContext";
@@ -39,6 +40,11 @@ function originalFrame(): TransferFrame {
     source: { connId: "conn-a", resultId: "result-a", tabId: "tab-a", sql: "select * from T where ID = ?", params: [{ number: "12345678901234567890" }], source: "来源A", complete: false, table: "T" } };
 }
 function render() { root.render(<ResultTransfer frame={frame} edits={new Map(frame.data.rows.map((_, r) => [`${r}:1`, `edited-${r}`]))} />); }
+it("结果变化关闭旧格式菜单", async () => {
+  await click("复制为"); expect(host.querySelector('[role="menu"]')).not.toBeNull();
+  frame = { ...frame, data: { ...frame.data, rows: [["9", "fresh", "C"]] }, order: [0] };
+  act(render); expect(host.querySelector('[role="menu"]')).toBeNull();
+});
 function dialog(label = "导出查询结果"): HTMLElement {
   const node = host.querySelector<HTMLElement>(`[role="dialog"][aria-label="${label}"]`); expect(node).not.toBeNull(); return node!;
 }
@@ -74,8 +80,7 @@ function item(label: string): HTMLButtonElement {
 }
 const primary = () => host.querySelector<HTMLButtonElement>(".dbx-transfer-split > button")!;
 const chip = () => primary().querySelector<HTMLElement>(".dbx-transfer-format")!;
-const exportButton = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.getAttribute("aria-label") === "导出")!;
-const exportChip = () => exportButton().querySelector<HTMLElement>(".dbx-transfer-format")!;
+const exportButton = () => button("导出当前结果");
 const checkedLabel = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-current="true"]')][0]?.textContent ?? null;
 
 beforeEach(() => {
@@ -91,6 +96,23 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe("复制与导出独立快照", () => {
+  it("工具栏切换挂载位置时，导出窗口保留格式、选列和冻结的数据", async () => {
+    const target = document.createElement("div"); document.body.append(target);
+    try {
+      act(() => root.render(<ResultTransfer frame={frame} renderControls={controls => createPortal(controls, target)} />));
+      await click("导出当前结果", target);
+      const modal = dialog();
+      choose("输出格式", "csv", modal);
+      toggleColumn("VALUE", modal);
+      frame = { ...frame, data: { ...frame.data, rows: [["new", "new", "new"]] }, selection: null, order: [0] };
+      act(() => root.render(<ResultTransfer frame={frame} />));
+      expect(dialog()).toBe(modal);
+      expect(modal.querySelector<HTMLSelectElement>('[aria-label="输出格式"]')!.value).toBe("csv");
+      expect([...modal.querySelectorAll<HTMLElement>(".dbx-transfer-col")].find(row => row.querySelector("code")?.textContent === "VALUE")!.querySelector<HTMLInputElement>("input")!.checked).toBe(false);
+      expect(modal.textContent).toContain("0001");
+      expect(modal.textContent).not.toContain("new,new,new");
+    } finally { target.remove(); }
+  });
   it("单格复制仅读取选中行，保留 NULL 草稿", async () => {
     frame.selection = { anchor: { r: 0, c: 0 }, end: { r: 0, c: 0 } };
     Object.defineProperty(frame.data.rows, 1, { get: () => { throw new Error("unselected row read"); } });
@@ -117,7 +139,7 @@ describe("复制与导出独立快照", () => {
     }
   });
   it.each(["cancelling", "finalizing"] as const)("后台文件任务处于 %s 时仍能独立复制", async phase => {
-    await click("导出"); await click("保存文件", dialog());
+    await click("导出当前结果"); await click("保存文件", dialog());
     const job = mocks.jobs.get(key)!;
     act(() => {
       mocks.jobs.set(key, { ...job, state: phase === "cancelling" ? "cancelling" : "running", progress: { ...job.progress, phase: phase === "finalizing" ? "finalizing" : "writing" } });
@@ -131,7 +153,7 @@ describe("复制与导出独立快照", () => {
     expect(mocks.copy).toHaveBeenCalledTimes(1);
   });
   it("结果组件卸载再返回时从全局任务恢复原SQL、选区和保存位置，不拿新页面冒充重试",async()=>{
-    await click("导出");choose("输出格式","csv",dialog());delimiter(";",dialog());nullText("\\N",dialog());
+    await click("导出当前结果");choose("输出格式","csv",dialog());delimiter(";",dialog());nullText("\\N",dialog());
     await click("选择位置",dialog());await click("保存文件",dialog());const [source,request]=mocks.start.mock.calls[0];
     act(()=>root.unmount());
     frame.data.rows[1][2]="新页面值";frame.source.sql="select * from NEW_PAGE";frame.source.params=["later"];
@@ -142,7 +164,7 @@ describe("复制与导出独立快照", () => {
     expect(retrySource).toEqual(source);expect(retryRequest).toEqual(request);expect(retrySource.sql).toBe("select * from T where ID = ?");
   });
   it("文件后台运行后打开复制，再查看失败任务并重试，仍使用原快照、选列、参数和保存授权", async () => {
-    await click("导出");
+    await click("导出当前结果");
     choose("输出格式", "csv", dialog()); delimiter(";", dialog()); nullText("\\N", dialog());
     choose("输出值来源", "edited", dialog());
     toggleColumn("ID", dialog());
@@ -189,8 +211,8 @@ describe("复制与导出独立快照", () => {
   });
 });
 
-describe("快捷复制记住上次格式", () => {
-  it("下拉里选了 JSON 就打勾，主按钮之后直接按 JSON 复制", async () => {
+describe("格式偏好只作用于高级格式入口", () => {
+  it("下拉选 JSON 后仍打勾，主按钮固定文本 TSV", async () => {
     mocks.copy.mockResolvedValue(true);
     await click("复制为");
     expect(checkedLabel()).toBe("TSV · 贴到 Excel / WPS");
@@ -199,44 +221,45 @@ describe("快捷复制记住上次格式", () => {
     expect(mocks.copy.mock.calls[0][1].format).toBe("json");
     mocks.copy.mockClear();
     await click("复制选区 2 行 × 2 列");
-    expect(mocks.copy.mock.calls[0][1].format).toBe("json");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
     await click("复制为");
     expect(checkedLabel()).toBe("JSON"); expect(item("JSON").disabled).toBe(false);
-    expect(primary().title).toContain("复制选区 2 行 × 2 列 · JSON");
+    expect(primary().title).toContain("文本 / TSV");
   });
   it("主按钮上的格式标记显示实际动作，按钮文字压到「复制」", async () => {
     mocks.copy.mockResolvedValue(true);
     expect(chip().textContent).toBe("TSV");
     expect(primary().querySelector(".dbx-transfer-action-label")?.textContent).toBe("复制");
     await click("复制为"); await click("SQL · INSERT");
-    expect(chip().textContent).toBe("INSERT");
-    expect(chip().title).toBe("主按钮按 SQL · INSERT 复制");
+    expect(chip().textContent).toBe("TSV");
+    expect(primary().title).toContain("不带列名");
     await click("复制为");
-    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("主按钮 INSERT");
+    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("普通复制固定 TSV");
   });
-  it("临时回退用虚线标记和 ↩ 说明，不让人误以为偏好被改了", async () => {
+  it("即使高级格式无效，普通复制也不增加临时回退状态", async () => {
     localStorage.setItem(QUICK_KEY, "insert"); frame.source.table = "表名"; remount();
-    expect(chip().textContent).toBe("TSV ↩");
-    expect(chip().getAttribute("data-fallback")).toBe("true");
-    expect(chip().title).toContain("偏好仍是 SQL · INSERT");
+    expect(chip().textContent).toBe("TSV");
+    expect(chip().hasAttribute("data-fallback")).toBe(false);
+    expect(localStorage.getItem(QUICK_KEY)).toBe("insert");
     await click("复制为");
-    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("主按钮 TSV ↩");
+    expect(host.querySelector('[role="menuitem"]')?.textContent).toContain("普通复制固定 TSV");
   });
   it("格式标记不嵌在窄窗会隐藏的文字标签里", () => {
     expect(chip()).not.toBeNull();
     expect(primary().querySelector(".dbx-transfer-action-label .dbx-transfer-format")).toBeNull();
   });
-  it("重开面板仍按记住的格式，不回到 TSV", async () => {
+  it("重开面板仍保留格式菜单偏好，普通复制依旧 TSV", async () => {
     localStorage.setItem(QUICK_KEY, "markdown"); mocks.copy.mockResolvedValue(true);
     remount();
-    expect(primary().title).toContain("Markdown");
+    expect(primary().title).toContain("文本 / TSV");
     await click("复制选区 2 行 × 2 列");
-    expect(mocks.copy.mock.calls[0][1].format).toBe("markdown");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
+    await click("复制为"); expect(checkedLabel()).toBe("Markdown 表格");
   });
   it("多列选区让记住的单列 IN 条件临时回退 TSV，但不改写偏好", async () => {
     localStorage.setItem(QUICK_KEY, "where"); mocks.copy.mockResolvedValue(true);
     remount();
-    expect(primary().title).toContain("· TSV");
+    expect(primary().title).toContain("文本 / TSV");
     await click("复制为");
     expect(item("SQL · IN 条件（单列）").disabled).toBe(true);
     expect(item("SQL · IN 条件（单列）").title).toBe("需选 1 列");
@@ -244,10 +267,10 @@ describe("快捷复制记住上次格式", () => {
     expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
     expect(localStorage.getItem(QUICK_KEY)).toBe("where");
     frame.selection = { anchor: { r: 0, c: 2 }, end: { r: 1, c: 2 } }; act(render);
-    expect(primary().title).toContain("SQL · IN 条件");
+    expect(primary().title).toContain("文本 / TSV");
     mocks.copy.mockClear();
     await click("复制选区 2 行 × 1 列");
-    expect(mocks.copy.mock.calls[0][1].format).toBe("where");
+    expect(mocks.copy.mock.calls[0][1].format).toBe("tsv");
   });
   it("猜不出目标表时 INSERT 置灰并说明原因，主按钮回退 TSV", async () => {
     frame.source.table = "表名"; localStorage.setItem(QUICK_KEY, "insert"); mocks.copy.mockResolvedValue(true);
@@ -279,7 +302,7 @@ describe("快捷复制记住上次格式", () => {
     mocks.copy.mockResolvedValue(false);
     await click("复制为"); await click("JSON");
     expect(localStorage.getItem(QUICK_KEY)).toBeNull();
-    expect(primary().title).toContain("· TSV");
+    expect(primary().title).toContain("文本 / TSV");
   });
   it("多个结果页签同时挂载时，一处改格式其它工具条同步更新", async () => {
     mocks.copy.mockResolvedValue(true);
@@ -288,18 +311,19 @@ describe("快捷复制记住上次格式", () => {
     expect(bars()).toHaveLength(2);
     await click("复制为"); await click("JSON");
     expect(bars().map(bar => bar.title)).toEqual([
-      "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）", "复制选区 2 行 × 2 列 · JSON（主按钮按 JSON 复制）",
+      "复制选区 2 行 × 2 列 · 当前值，文本 / TSV，不带列名，与 Ctrl+C 一致", "复制选区 2 行 × 2 列 · 当前值，文本 / TSV，不带列名，与 Ctrl+C 一致",
     ]);
   });
-  it("导出按钮标出上次记住的格式，多个页签同步更新", async () => {
-    expect(exportChip().textContent).toBe("XLSX");
+  it("导出入口简化为一个动作，上次格式在提示中同步更新", async () => {
+    expect(exportButton().title).toContain("上次格式 XLSX");
     localStorage.setItem(FILE_KEY, '{"format":"jsonl","header":"name"}');
     act(() => root.render(<><ResultTransfer frame={frame} /><ResultTransfer frame={frame} /></>));
-    const chips = [...host.querySelectorAll<HTMLElement>(".dbx-transfer-format")].filter(el => el.closest("button[aria-label='导出']"));
-    expect(chips.map(el => el.textContent)).toEqual(["JSONL", "JSONL"]);
-    expect(exportButton().title).toContain("上次按 JSONL 导出");
-    expect(exportChip()).not.toBeNull();
-    expect(exportButton().querySelector(".dbx-transfer-action-label .dbx-transfer-format")).toBeNull();
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button[aria-label='导出当前结果']")];
+    expect(buttons).toHaveLength(2);
+    expect(buttons.every(button => button.title.includes("上次格式 JSONL"))).toBe(true);
+    expect(exportButton().title).toContain("上次格式 JSONL");
+    expect(exportButton().textContent).toBe("导出结果…");
+    expect(exportButton().querySelector(".dbx-transfer-format")).toBeNull();
   });
   it("对话框标题区显示上次记住的格式，不改本次选择", async () => {
     localStorage.setItem(COPY_KEY, '{"format":"csv","header":"name"}');
@@ -307,7 +331,7 @@ describe("快捷复制记住上次格式", () => {
     await advancedCopy();
     expect(dialog("高级复制").querySelector(".dbx-transfer-head")?.textContent).toContain("上次：CSV");
     await click("关闭", dialog("高级复制"));
-    await click("导出");
+    await click("导出当前结果");
     expect(dialog().querySelector(".dbx-transfer-head")?.textContent).toContain("上次：JSONL");
   });
   it("快捷菜单、高级复制、导出各存各的格式，选择不会互相覆盖", async () => {
@@ -321,7 +345,7 @@ describe("快捷复制记住上次格式", () => {
     await advancedCopy();
     expect(dialog("高级复制").querySelector<HTMLSelectElement>('[aria-label="输出格式"]')!.value).toBe("csv");
     await click("关闭", dialog("高级复制"));
-    await click("导出");
+    await click("导出当前结果");
     expect(dialog().querySelector<HTMLSelectElement>('[aria-label="输出格式"]')!.value).toBe("jsonl");
   });
 });

@@ -1,0 +1,75 @@
+/* Isolated proposal chrome: native controls remain mounted for their real handlers and dialogs. */
+.quality-data-chrome { font:var(--dbx-fs-body)/1.5 var(--font-sans);color:hsl(var(--foreground));min-width:0; }
+.quality-table-chrome { order:-1;flex:none;background:var(--dbx-command); }
+.quality-object-line,.quality-command-line {display:flex;align-items:center;gap:8px;min-width:0;min-height:var(--h-toolbar);padding:4px var(--gap-control);border-bottom:1px solid var(--dbx-seam);}
+.quality-object-name {display:flex;align-items:center;gap:6px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--dbx-fs-body)/1.5 var(--font-mono);}
+.quality-object-name>svg {flex:none;}
+.quality-object-name>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.quality-object-tabs {display:flex;gap:2px;flex:none;}
+.quality-object-tabs>button {height:var(--h-control);padding:0 8px;border-radius:var(--r-control);color:hsl(var(--muted-foreground));white-space:nowrap;}
+.quality-object-tabs>button[aria-selected=true] {background:hsl(var(--selection-bg));color:hsl(var(--selection-fg));font-weight:600;}
+.quality-object-line>.dbx-context {flex:1;min-width:0;justify-content:flex-end;flex-wrap:nowrap!important;padding:0!important;min-height:0!important;border:0;background:transparent!important;gap:6px!important;}
+.quality-object-line .dbx-context-connection {min-width:0;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.quality-object-line .dbx-context-connection strong {max-width:none;font-size:var(--dbx-fs-body);}
+.quality-object-line .dbx-context-session {max-width:145px;font-size:var(--dbx-fs-meta);}
+.quality-object-line .dbx-schema-chip {max-width:110px;}
+.quality-object-line .dbx-connection-readonly {margin-left:0;}
+.quality-object-line .dbx-connection-readonly>span {display:none;}
+.quality-object-line .dbx-connection-readonly[aria-pressed=true] {color:hsl(var(--warning-ink));background:hsl(var(--warning)/.1);}
+.quality-command-line {justify-content:space-between;flex-wrap:wrap;gap:4px 12px;background:var(--dbx-command);}
+.quality-query-actions,.quality-grid-actions,.quality-copy-group,.quality-result-chrome {display:flex;align-items:center;gap:4px;min-width:0;}
+.quality-query-actions,.quality-copy-group {flex:none;}
+.quality-grid-actions {flex-wrap:wrap;justify-content:flex-end;}
+.quality-copy-group {border:1px solid var(--dbx-seam);border-radius:var(--r-control);}
+.quality-copy-group>.dbx-btn:last-child {border-left:1px solid var(--dbx-seam);border-radius:0 var(--r-control) var(--r-control) 0;padding-inline:4px;}
+.quality-action-rule {height:18px;width:1px;background:var(--dbx-seam);margin:0 4px;}
+.quality-data-chrome .dbx-btn {flex:none;width:auto;gap:4px;white-space:nowrap;}
+.quality-data-chrome button:focus-visible {outline:2px solid hsl(var(--ring));outline-offset:2px;}
+html.quality-preview[data-quality=proposed] .wb-ctx:has([aria-label="整表 INSERT…"]) {width:300px;max-width:calc(100vw - 16px);}
+html[data-quality=proposed] .quality-table-active>:is(.dbx-context,.dbx-subtabs) {display:none;}
+html[data-quality=proposed] .quality-table-active .dbx-table-filter-header {display:none;}
+html[data-quality=proposed] .quality-table-active .dbx-filterbar[data-expanded=false]:not(:has(.dbx-applied-filters)) {display:none;}
+html[data-quality=proposed] .quality-table-active .dbx-filterbar {padding:4px var(--gap-control);}
+/* Only the optional live local-filter input and secondary popover retain their own line. */
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools {min-height:0;padding:0;border:0;height:0;position:relative;overflow:visible;}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools>* {display:none;}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools:has(.dbx-result-filter) {height:auto;min-height:var(--h-toolbar);padding:4px var(--gap-control);border-bottom:1px solid var(--dbx-seam);}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools>.dbx-result-filter {display:block;max-width:min(400px,90%);}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools>.dbx-result-secondary[open] {display:block;position:absolute;right:8px;top:0;z-index:50;}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools>.dbx-result-secondary[open]>summary {display:none;}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-transfer-job-link {display:flex;position:relative;height:var(--h-control);z-index:1;}
+html[data-quality=proposed] :is(.quality-table-active,.quality-results-active) .dbx-result-tools:has(.dbx-transfer-job-link) {height:auto;min-height:var(--h-toolbar);}
+html[data-quality=proposed] .quality-results-active>.dbx-result-head {height:auto;min-height:var(--h-toolbar);gap:4px;flex-wrap:wrap;}
+html[data-quality=proposed] .quality-results-active>.dbx-result-head>:is(button,.dbx-result-layout,.dbx-region-label) {display:none;}
+html[data-quality=proposed] .quality-results-active>.dbx-result-head>.dbx-rtabs {flex:1 1 130px;max-width:260px;height:var(--h-toolbar);min-height:var(--h-toolbar);}
+html[data-quality=proposed] .quality-results-active>.dbx-result-head>.dbx-query-status {flex:0 1 135px;}
+.quality-result-chrome {margin-left:auto;flex-wrap:wrap;gap:4px;}
+@container workbench-document (max-width:1050px) {
+ .quality-object-name {max-width:160px;}
+ .quality-object-line .dbx-context-session {max-width:90px;}
+ .quality-object-line .dbx-conn-status[data-state=connected] {display:none;}
+ .quality-object-line .dbx-context-connection {max-width:95px;}
+ .quality-object-line .dbx-schema-chip {max-width:90px;}
+ html[data-quality=proposed] .quality-results-active>.dbx-result-head>.dbx-rtabs {max-width:none;}
+ html[data-quality=proposed] .quality-results-active>.dbx-result-head>.dbx-query-status {flex:0 1 170px;}
+ .quality-result-chrome {flex:1 1 100%;justify-content:flex-end;border-top:1px solid var(--dbx-seam);padding-block:3px;}
+ .quality-result-chrome>.quality-grid-actions {flex:1;justify-content:flex-start;}
+}
+@container workbench-document (max-width:800px) {
+ .quality-grid-actions {justify-content:flex-start;gap:3px;}
+ .quality-command-line {gap:4px;}
+ .quality-command-line>.quality-grid-actions {flex-basis:100%;}
+ .quality-data-chrome .dbx-btn {padding-inline:6px;}
+}
+@container workbench-document (max-width:700px) {
+ .quality-object-line {flex-wrap:wrap;gap:4px 8px;}
+ .quality-object-line>.dbx-context {order:3;flex-basis:100%;justify-content:flex-start;}
+ .quality-object-line>.dbx-btn {margin-left:auto;}
+}
+@container workbench-document (max-width:520px) {
+ .quality-object-name {max-width:140px;}
+ .quality-object-tabs>button {padding-inline:5px;}
+ .quality-object-line .dbx-context-session {max-width:125px;}
+ .quality-grid-actions {row-gap:4px;}
+ .quality-action-rule {margin-inline:1px;}
+}

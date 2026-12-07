@@ -26,16 +26,18 @@ export interface TreeRowWindow {
  *
  * 为什么不引入滚动库：树是递归 + 可变高行（成员行、SVN 作者行）混杂，通用虚拟列表
  * 要重写展平/定位/键盘三套逻辑。这里只对「单层 ≥200 项的纯文件目录」切片，
- * 其余层原样，代价仅限于一个 scroll 监听。
+ * 其余层保留递归布局；滚动只读 scrollTop，尺寸变化时才重新测量。
  */
 export function useTreeRowWindow(
   count: number,
   enabled: boolean,
   indexOfRow: (path: string) => number,
+  layoutSnapshot?: unknown,
 ): TreeRowWindow {
   const hidden = useAppHidden();
   const elRef = useRef<HTMLDivElement | null>(null);
   const rowHRef = useRef(TREE_ROW_H);
+  const geometry = useRef<{ host: HTMLElement; contentTop: number; height: number }>();
   const firstRowTopRef = useRef(0);
   const measuredWindow = useRef<{ top: number; height: number; rowH: number; count: number }>();
   const [state, setState] = useState(() => ({
@@ -45,22 +47,24 @@ export function useTreeRowWindow(
     rowH: TREE_ROW_H,
   }));
 
-  const compute = useCallback(() => {
+  const compute = useCallback((remeasure = false) => {
     const el = elRef.current;
     if (!el) return;
-    const host = el.closest<HTMLElement>(".wb-tree-list");
+    const host = geometry.current?.host ?? el.closest<HTMLElement>(".wb-tree-list");
     if (!host) return;
-    // 行高从真实行量：密度切到 comfortable 是 30px，写死会算错一屏的行数
-    const row = el.querySelector<HTMLElement>(".wb-row");
-    const measured = row?.getBoundingClientRect().height ?? 0;
-    if (measured > 1) rowHRef.current = measured;
+    if (remeasure || !geometry.current) {
+      // 内容坐标不随滚动改变。避免每个 scroll 帧查询行高、强制结算整棵树的布局。
+      const measured = el.querySelector<HTMLElement>(".wb-row")?.getBoundingClientRect().height ?? 0;
+      if (measured > 1) rowHRef.current = measured;
+      geometry.current = { host, contentTop: el.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop, height: host.clientHeight };
+    }
     const rowH = rowHRef.current;
     // 该层容器（`.wb-tree-branch`）的盒子顶部就是「本层第 0 项」在内容里的位置——
-    // 窗口外的项由 spacer 顶替，但它们的**位置**不变。所以不要额外加 start*rowH：
+    // 窗口外的项由占位替代，但各行的内容位置不变。不要额外加 start*rowH：
     // 加了会让公式变成不动点振荡（滚到底算出中间某段）。
-    const firstRowTop = el.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    const firstRowTop = geometry.current.contentTop - host.scrollTop;
     firstRowTopRef.current = firstRowTop;
-    const height = host.clientHeight;
+    const height = geometry.current.height;
     const previous = measuredWindow.current;
     const want = peekTreeRow();
     // 已挂载的缓冲区仍覆盖视口时沿用窗口；原生滚动不必每移一行就重排整组文件行。
@@ -74,8 +78,11 @@ export function useTreeRowWindow(
     if (want) {
       const index = indexOfRow(want);
       if (index >= 0) {
-        lo = Math.max(0, Math.min(lo, index - TREE_WINDOW_OVERSCAN));
-        hi = Math.min(count, Math.max(hi, index + TREE_WINDOW_OVERSCAN + 1));
+        // 跳到远处只挂载目标附近，不能把原窗口到目标之间的几千行全部补出来。
+        if (index < lo || index >= hi) {
+          lo = Math.max(0, index - TREE_WINDOW_OVERSCAN);
+          hi = Math.min(count, index + TREE_WINDOW_OVERSCAN + 1);
+        }
         clearTreeRow(want);
       }
     }
@@ -91,30 +98,41 @@ export function useTreeRowWindow(
     const el = elRef.current;
     const host = el?.closest<HTMLElement>(".wb-tree-list");
     if (!host) return;
+    geometry.current = undefined;
+    // 从编辑 / 展开态返回时，state 可能仍是全量，旧的缓冲命中不能跳过首次重算。
+    measuredWindow.current = undefined;
     let frame = 0;
     let initialFrame = 0;
-    const schedule = () => {
+    let needsMeasure = true;
+    const schedule = (remeasure = false) => {
+      needsMeasure ||= remeasure;
       if (frame || initialFrame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        compute();
+        compute(needsMeasure);
+        needsMeasure = false;
       });
     };
     // 恢复页面时 DOM 刚解除隐藏；留一次布局机会再测量，避免在 commit 内强制整页布局。
     initialFrame = requestAnimationFrame(() => { initialFrame = 0; schedule(); });
-    host.addEventListener("scroll", schedule, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    const onScroll = () => schedule();
+    const invalidate = () => schedule(true);
+    host.addEventListener("scroll", onScroll, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(invalidate);
     observer?.observe(host);
-    if (el) observer?.observe(el);
-    const unsubscribeDensity = subscribeUiDensity(schedule);
+    // 上方兄弟展开会移动本层但不改变它自身高度；祖先分支尺寸负责使内容坐标失效。
+    for (let branch: HTMLElement | null = el; branch && branch !== host; branch = branch.parentElement) {
+      if (branch.classList.contains("wb-tree-branch") || branch === el) observer?.observe(branch);
+    }
+    const unsubscribeDensity = subscribeUiDensity(invalidate);
     return () => {
-      host.removeEventListener("scroll", schedule);
+      host.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
       if (initialFrame) cancelAnimationFrame(initialFrame);
       observer?.disconnect();
       unsubscribeDensity();
     };
-  }, [enabled, hidden, count, compute]);
+  }, [enabled, hidden, count, compute, layoutSnapshot]);
 
   // 有行被点名（键盘 End / 自动定位）而它不在窗口里：立刻重算一次
   useEffect(() => {

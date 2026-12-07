@@ -1,0 +1,202 @@
+{
+  "checks": [
+    "正式入口无设计稿适配，标准工具栏高度不超过44px",
+    "紧凑布局菜单连接真实分屏操作",
+    "历史与片段从更多菜单可打开和关闭",
+    "更多内格式化选项与14条语句导航可用，导航不再常驻占行",
+    "执行演示使用真实运行反馈且可停止",
+    "待提交事务保留处理条，提交后自动收起",
+    "只读状态切换及方案对比不会恢复陈旧文案",
+    "6种有效视口、3档密度无溢出，宽窗口一行、窄窗口最多两行",
+    "断开连接紧凑显示未知会话和不可用只读，仍可格式化",
+    "长连接与Schema名称保留完整提示，生产环境仍可见",
+    "无页面运行异常"
+  ],
+  "measurements": [
+    {
+      "label": "1920 标准 正式组件",
+      "height": 41,
+      "width": 1609,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1920 14条语句无额外导航行",
+      "height": 41,
+      "width": 1609,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1920 compact",
+      "height": 33,
+      "width": 1609,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "1920 standard",
+      "height": 41,
+      "width": 1609,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1920 comfortable",
+      "height": 41,
+      "width": 1609,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1536 compact",
+      "height": 33,
+      "width": 1225,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "1536 standard",
+      "height": 41,
+      "width": 1225,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1536 comfortable",
+      "height": 41,
+      "width": 1225,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1280 compact",
+      "height": 33,
+      "width": 969,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "1280 standard",
+      "height": 41,
+      "width": 969,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1280 comfortable",
+      "height": 41,
+      "width": 969,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1366 compact",
+      "height": 33,
+      "width": 1055,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "1366 standard",
+      "height": 41,
+      "width": 1055,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1366 comfortable",
+      "height": 41,
+      "width": 1055,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1093 compact",
+      "height": 63,
+      "width": 782,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "1093 standard",
+      "height": 77,
+      "width": 782,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1093 comfortable",
+      "height": 77,
+      "width": 782,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "911 compact",
+      "height": 63,
+      "width": 600,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "26px"
+    },
+    {
+      "label": "911 standard",
+      "height": 77,
+      "width": 600,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "911 comfortable",
+      "height": 77,
+      "width": 600,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "911 深色玻璃 生产 长名称",
+      "height": 77,
+      "width": 600,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1366 深色玻璃 生产 长名称",
+      "height": 41,
+      "width": 1055,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    },
+    {
+      "label": "1366 断开连接",
+      "height": 41,
+      "width": 1055,
+      "overflow": [],
+      "pageOverflow": false,
+      "controlHeight": "32px"
+    }
+  ],
+  "errors": []
+}

@@ -1,8 +1,46 @@
-import { describe, expect, it, vi } from "vitest";
-import { chainAt, flattenSymbols, kindLetter } from "./symbols";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { chainAt, flattenSymbols, kindLetter, resetSymbolCache, symbolsFor } from "./symbols";
+const h = vi.hoisted(() => ({ langRequest: vi.fn() }));
+const langRequest = h.langRequest;
 
 // symbols 依赖 lang（间接拉起 Monaco，jsdom / node 里都起不来），本测试只测纯函数部分
-vi.mock("./lang", () => ({ flushDoc: vi.fn(), langRequest: vi.fn() }));
+vi.mock("./lang", () => ({ flushDoc: vi.fn(), langRequest: h.langRequest }));
+
+describe("symbol request sharing", () => {
+  beforeEach(() => { resetSymbolCache(); vi.mocked(langRequest).mockReset(); });
+  it("shares simultaneous readers of the same saved version", async () => {
+    vi.mocked(langRequest).mockResolvedValue([]);
+    await Promise.all([symbolsFor("C:/w/A.java", 1), symbolsFor("c:/w/a.java", 1)]);
+    expect(langRequest).toHaveBeenCalledTimes(1);
+  });
+  it("an older completion cannot replace the newer saved version", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(langRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const old = symbolsFor("C:/w/A.java", 1);
+    await vi.waitFor(() => expect(langRequest).toHaveBeenCalledTimes(1));
+    vi.mocked(langRequest).mockResolvedValue([]);
+    const fresh = await symbolsFor("C:/w/A.java", 2);
+    finish([]); await old;
+    expect(await symbolsFor("C:/w/A.java", 2)).toBe(fresh);
+    expect(langRequest).toHaveBeenCalledTimes(2);
+  });
+  it("reset prevents an old workspace request from warming the new cache", async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(langRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const old = symbolsFor("C:/w/A.java", 1);
+    await vi.waitFor(() => expect(langRequest).toHaveBeenCalledTimes(1));
+    resetSymbolCache(); finish([]); await old;
+    vi.mocked(langRequest).mockResolvedValue([]);
+    await symbolsFor("C:/w/A.java", 1);
+    expect(langRequest).toHaveBeenCalledTimes(2);
+  });
+  it("failed requests can be retried", async () => {
+    vi.mocked(langRequest).mockRejectedValueOnce(new Error("offline")).mockResolvedValue([]);
+    await expect(symbolsFor("C:/w/A.java", 1)).rejects.toThrow("offline");
+    await symbolsFor("C:/w/A.java", 1);
+    expect(langRequest).toHaveBeenCalledTimes(2);
+  });
+});
 
 const r = (a: number, b: number) => ({ start: { line: a, character: 2 }, end: { line: b, character: 0 } });
 

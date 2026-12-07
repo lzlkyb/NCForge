@@ -1,0 +1,173 @@
+{
+  "checks": [
+    {
+      "name": "表页 Ctrl+S 收拢最新输入且不直接发 DML",
+      "detail": true
+    },
+    {
+      "name": "复核展开时没有第二组重复写回按钮",
+      "detail": true
+    },
+    {
+      "name": "复核展示真实参数化 SQL 和绑定参数",
+      "detail": true
+    },
+    {
+      "name": "字段定位返回真实活动格",
+      "detail": true
+    },
+    {
+      "name": "关闭复核恢复所属网格的键盘焦点",
+      "detail": true
+    },
+    {
+      "name": "关闭后重新打开复核保留草稿",
+      "detail": true
+    },
+    {
+      "name": "1440×900 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "1366×768 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "1920×1080 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "手动会话写回后保持待提交",
+      "detail": true
+    },
+    {
+      "name": "事务详情可收起且真实待提交状态保留",
+      "detail": true
+    },
+    {
+      "name": "提交操作只在明确点击提交当前会话后发出",
+      "detail": true
+    },
+    {
+      "name": "完整值编辑目标固定，跨格双击不串格或丢掉未应用文本",
+      "detail": true
+    },
+    {
+      "name": "完整值一次应用到草稿且换行无损",
+      "detail": true
+    },
+    {
+      "name": "边界 Tab 离开网格；完整值取消恢复原格输入与焦点",
+      "detail": true
+    },
+    {
+      "name": "主键与越界粘贴在确认前零修改且计数准确",
+      "detail": true
+    },
+    {
+      "name": "取消粘贴保留全部原值",
+      "detail": true
+    },
+    {
+      "name": "仅显式部分应用；原坐标不挪位且主键不变",
+      "detail": true
+    },
+    {
+      "name": "一次 Ctrl+Z 撤销整次部分粘贴",
+      "detail": true
+    },
+    {
+      "name": "非法数字粘贴先检查，取消后没有任何草稿修改",
+      "detail": true
+    },
+    {
+      "name": "填充选区先输入完整值、取消零修改、确认后一次撤销且不落库",
+      "detail": true
+    },
+    {
+      "name": "SQL 执行范围与会话方式可见",
+      "detail": true
+    },
+    {
+      "name": "布局菜单切换编辑、分屏、结果并保留同一工作区",
+      "detail": true
+    },
+    {
+      "name": "历史默认插入保留当前草稿；替换全文显式操作且两者均可一次撤销",
+      "detail": true
+    },
+    {
+      "name": "SQL 结果 Ctrl+S 与表页一致先复核",
+      "detail": true
+    },
+    {
+      "name": "SQL 结果写回保留手动事务边界，成功后收起空复核",
+      "detail": true
+    },
+    {
+      "name": "自动提交模式明确说明且不显示虚假的待提交事务",
+      "detail": true
+    },
+    {
+      "name": "写回失败原位呈现、可收起详情、保留草稿且可重试",
+      "detail": true
+    },
+    {
+      "name": "表页普通失败仅原位提示、可收起、重新复核保留草稿且未产生事务",
+      "detail": true
+    },
+    {
+      "name": "表页原值冲突仅原位提示、可收起、重新复核保留草稿且未产生事务",
+      "detail": true
+    },
+    {
+      "name": "深色 compact 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "深色 standard 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "深色 comfortable 布局与主按钮可达",
+      "detail": true
+    },
+    {
+      "name": "table / light / classic 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "table / light / glass 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "table / dark / classic 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "table / dark / glass 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "sql / light / classic 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "sql / light / glass 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "sql / dark / classic 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "sql / dark / glass 未应用输入受守卫保护；写回前同步计划并再次确认",
+      "detail": true
+    },
+    {
+      "name": "浏览器无未处理脚本异常",
+      "detail": true
+    }
+  ],
+  "errors": []
+}

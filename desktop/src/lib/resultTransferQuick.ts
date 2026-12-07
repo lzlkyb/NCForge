@@ -22,7 +22,7 @@ export function insertTargetIssue(source: QuerySource): string | undefined {
 /**
  * 这个格式在当前选区上能不能一键跑通。判据和 `quickCopyTransfer` 里的兜底必须一致：
  * `where` 只认单列，`insert` 要有能猜出来的目标表，其余格式对任何选区都成立。
- * 用于「记住的格式此刻不可用就回退 TSV」，不看数据内容，所以代价是 O(列数)。
+ * 用于格式菜单的灰态判断；普通复制不读取格式偏好。代价是 O(列数)。
  */
 export function quickCopyUsable(frame: TransferFrame, format: TransferFormat): boolean {
   const columns = selectionIndices(frame).length;
@@ -32,16 +32,17 @@ export function quickCopyUsable(frame: TransferFrame, format: TransferFormat): b
   return true;
 }
 
-export async function quickCopyTransfer(frame: TransferFrame, format: TransferFormat = "tsv", raw = false, edits?: ReadonlyMap<string, Cell>): Promise<boolean> {
+export async function quickCopyTransfer(frame: TransferFrame, format: TransferFormat = "tsv", raw = false, edits?: ReadonlyMap<string, Cell>, flags: { header?: boolean; original?: boolean } = {}): Promise<boolean> {
   const options = defaultTransferOptions(format);
   options.columnIndices = [...selectionIndices(frame)]; options.columnLabels = frame.labels;
   if (!options.columnIndices.length) return false;
   options.table = frame.source.tableIssue || frame.source.table === "表名" ? "" : frame.source.table ?? "";
-  options.header = frame.selection ? "none" : "name";
+  options.header = flags.header ? "name" : "none";
   if (format === "where") options.keys = [options.columnIndices[0]];
   const indices = scopeIndices(frame, frame.selection ? "selection" : "filtered");
-  const rows = indices.map(r => frame.data.rows[r]);
-  if (edits?.size) {
+  const base = flags.original ? frame.data.originalRows ?? frame.data.rows : frame.data.rows;
+  const rows = indices.map(r => base[r] ?? []);
+  if (!flags.original && edits?.size) {
     const positions = new Map(indices.map((r, i) => [r, i]));
     for (const [key, value] of edits) {
       const separator = key.indexOf(":");
@@ -54,6 +55,6 @@ export async function quickCopyTransfer(frame: TransferFrame, format: TransferFo
   }
   const original = frame.data.originalRows ?? frame.data.rows;
   const data = { columns: frame.data.columns, rows, query: frame.source.sql,
-    originalRows: frame.data.originalRows || format === "update" ? indices.map(r => original[r]) : undefined };
-  return copyTransfer(data, options, frame.source, raw || (format === "tsv" && !!frame.selection && data.rows.length === 1 && options.columnIndices.length === 1));
+    originalRows: frame.data.originalRows || format === "update" ? indices.map(r => original[r] ?? []) : undefined };
+  return copyTransfer(data, options, frame.source, !flags.header && (raw || (format === "tsv" && !!frame.selection && data.rows.length === 1 && options.columnIndices.length === 1)));
 }

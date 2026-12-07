@@ -7,6 +7,7 @@ import { getSession, setSession, type TabMeta } from "../../lib/workspaceSession
 import { emptyEditorGroups } from "../../lib/editorGroups";
 
 vi.mock("./TaskMenu", () => ({ TaskMenu: () => <span>任务</span> }));
+vi.mock("../services/DevelopmentFlowControl", () => ({ DevelopmentFlowControl: () => <button>开始开发</button> }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
 const a = "C:/w/A.java", b = "C:/w/B.java";

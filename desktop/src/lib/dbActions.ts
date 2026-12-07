@@ -730,7 +730,7 @@ export async function runStatements(
       if (r.kind !== "error" && stmtKind(s.text) === "dml") dmlDone += 1;
       if (r.kind !== "error" && stmtKind(s.text) === "ddl") ddl = true;
       if (r.kind !== "update" || stmts.length === 1) {
-        const restoredPrevious = kept.length === 0 && (connectionInterrupted || r.cancelled);
+        const restoredPrevious = kept.length === 0 && (connectionInterrupted || r.cancelled || r.kind === "error" && stmts.length === 1);
         if (restoredPrevious) {
           kept.push(...previousResults.filter((result) => result.kind !== "error"));
         }

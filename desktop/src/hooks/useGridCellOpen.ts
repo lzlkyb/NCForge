@@ -1,5 +1,3 @@
-import { useRef } from "react";
-import { toast } from "../components/ui/toast";
 import { isWideText } from "../lib/wideText";
 import type { Cell } from "../lib/dbApi";
 import type { CellPos, GridEdit } from "../components/db/gridEdit";
@@ -18,7 +16,7 @@ import type { CellPos, GridEdit } from "../components/db/gridEdit";
  *
  * 键盘路径（Enter / F2 / 直接打字）传 `fromMouse = false`，语义一个字没变。
  */
-export function useGridCellOpen({ valueAt, beginEdit, edit, onSel, onDetail, blockedHint, onExpand }: {
+export function useGridCellOpen({ valueAt, beginEdit, edit, onSel, onDetail, blockedHint, onExpand, onBlocked }: {
   valueAt: (r: number, c: number) => Cell;
   beginEdit: (pos: CellPos) => boolean;
   edit?: GridEdit;
@@ -27,9 +25,8 @@ export function useGridCellOpen({ valueAt, beginEdit, edit, onSel, onDetail, blo
   blockedHint?: string;
   /** 打开大文本编辑框。 */
   onExpand: () => void;
+  onBlocked: (hint: string) => void;
 }) {
-  /** 提示节流：同一句话 4 秒内不重复刷（双击不可编辑格时会连点）。 */
-  const tipAt = useRef(0);
   return (pos: CellPos, fromMouse = false) => {
     const wide = fromMouse && isWideText(valueAt(pos.r, pos.c));
     if (beginEdit(pos)) {
@@ -42,9 +39,8 @@ export function useGridCellOpen({ valueAt, beginEdit, edit, onSel, onDetail, blo
       return;
     }
     const hint = edit?.blockedReason?.(pos.c, pos.r) || blockedHint;
-    if (hint && Date.now() - tipAt.current > 4000) {
-      tipAt.current = Date.now();
-      toast(onDetail ? `${hint}；完整值按 F4 或格内「…」查看` : hint);
+    if (hint) {
+      onBlocked(onDetail ? `${hint}；完整值按 F4 或格内「…」查看` : hint);
     }
   };
 }

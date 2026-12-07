@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import "../../db-console.css";
 import "../../db-workbench.css";
+import "../../db-editing.css";
 import "../../db-result-workbench.css";
 import { DbObjectFinder } from "../db/DbObjectFinder";
 import { DockRegion } from "../workspace/WorkbenchDock";

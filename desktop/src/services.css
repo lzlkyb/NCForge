@@ -73,13 +73,13 @@
   cursor: not-allowed;
 }
 .sv-btn-primary {
-  background: hsl(var(--primary));
+  background: hsl(var(--primary-solid));
   border-color: transparent;
-  color: hsl(var(--primary-foreground));
+  color: hsl(var(--primary-solid-foreground));
 }
 .sv-btn-primary:hover:not(:disabled) {
-  /* P2-4：与 ui/button.tsx 的 hover:bg-primary/90 统一口径（原 brightness(1.06)） */
-  background: hsl(var(--primary) / 0.9);
+  /* 强调文字色在深色下较亮；实底与 hover 必须配套使用实底色令牌。 */
+  background: hsl(var(--primary-solid) / 0.9);
 }
 .sv-btn-danger {
   color: hsl(var(--destructive-ink));

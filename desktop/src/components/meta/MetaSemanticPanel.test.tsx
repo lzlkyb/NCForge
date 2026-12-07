@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BmfBusinessInterface, BmfInterfaceMapping } from "../../lib/bmf";
 import { metaAttr, metaDetail, metaEntity } from "../../test/metaFixtures";
+import { applyUiDensity, DENSITY_ROW_H } from "../../lib/uiDensity";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("../../lib/tauri", () => ({ invoke: mocks.invoke }));
@@ -31,9 +32,10 @@ function choose(select: HTMLSelectElement, value: string) {
   select.value = value; select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 beforeEach(() => {
+  applyUiDensity("standard");
   mocks.invoke.mockReset(); host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ""; });
+afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ""; applyUiDensity("standard"); });
 
 it("接口属性与目标字段双向定位，外部定义保持只读", async () => {
   const onSelect = vi.fn(), onStage = vi.fn();
@@ -158,7 +160,13 @@ it("1000 个映射属性只挂载可见行，选中远端属性自动定位", as
     onSelect={() => {}} onEdited={() => {}} locked={false} />));
   expect(host.querySelectorAll('tr[data-mapping]').length).toBeLessThan(32);
   expect(host.querySelector('tr[data-mapping="head/I999"]')!.classList.contains("is-active")).toBe(true);
-  expect(host.querySelector<HTMLElement>('.meta-field-scroll')!.scrollTop).toBeGreaterThan(30000);
+  expect(host.querySelector<HTMLElement>('.meta-field-scroll')!.scrollTop).toBeGreaterThan(25000);
+  const selected = host.querySelector('tr[data-mapping="head/I999"]');
+  for (const density of ["compact", "comfortable", "standard"] as const) {
+    await act(async () => { applyUiDensity(density); });
+    expect(host.querySelector('tr[data-mapping="head/I999"]')).toBe(selected);
+    expect(host.querySelectorAll('tr[data-mapping]').length).toBeLessThan(32);
+  }
 });
 
 it("500 实体乘以 1000 接口属性的映射表按可见索引取行", async () => {
@@ -168,7 +176,7 @@ it("500 实体乘以 1000 接口属性的映射表按可见索引取行", async 
   await act(async () => root.render(<MetaSemanticPanel detail={value} selection={{ kind: "interface", interfaceId: itf.id }} onSelect={() => {}} onEdited={() => {}} locked={false} />));
   expect(host.querySelector('table')!.getAttribute("aria-rowcount")).toBe("500001");
   const scroll = host.querySelector<HTMLElement>('.meta-field-scroll')!;
-  await act(async () => { scroll.scrollTop = 499996 * 32; scroll.dispatchEvent(new Event("scroll", { bubbles: true })); });
+  await act(async () => { scroll.scrollTop = 499996 * DENSITY_ROW_H.standard; scroll.dispatchEvent(new Event("scroll", { bubbles: true })); });
   expect(host.querySelectorAll('tr[data-mapping]').length).toBeLessThan(32);
   expect(host.querySelector('tr[data-mapping="e499/I999"]')).not.toBeNull();
 });

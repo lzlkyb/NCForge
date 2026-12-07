@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { BmfDetail, BmfEditOp, BmfEntity } from "../../lib/bmf";
 import { BMF_BASE_TYPES, baseTypeById, fieldTypeOps } from "../../lib/bmfTypes";
 import type { MetaStage } from "../../lib/metaDraft";
 import { fieldWindow } from "../../lib/metaEditor";
+import { DENSITY_ROW_H, getUiDensity, subscribeUiDensity } from "../../lib/uiDensity";
 import { Icon } from "../ui/icon";
 import { Input } from "../ui/input";
 import { Menu, MenuItem } from "../ui/Menu";
@@ -19,9 +20,12 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
   onBulk?: (kind: "paste" | "batch" | "template", ids: string[], text?: string) => void; onEditingChange?: (editing: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const rowHeight = DENSITY_ROW_H[useSyncExternalStore(subscribeUiDensity, getUiDensity)];
+  const previousRowHeight = useRef(rowHeight);
   const initial = useRef(scroll);
   initial.current = scroll;
   const [viewport, setViewport] = useState({ top: scroll.top, height: 240 });
+  const densityTop = viewport.top / previousRowHeight.current * rowHeight;
   const [cell, setCell] = useState<{ id: string; column: CellColumn; value: string; busy: boolean; error: string | null } | null>(null);
   const editingCallback = useRef(onEditingChange); editingCallback.current = onEditingChange;
   const editing = !!cell;
@@ -44,7 +48,17 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
     observer.observe(node);
     return () => observer.disconnect();
   }, [entity.id, filter]);
-  const range = fieldWindow(attrs.length, viewport.top, viewport.height);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || previousRowHeight.current === rowHeight) return;
+    // Use the captured viewport: layout can clamp/anchor the DOM scroll before this effect.
+    node.scrollTop = densityTop;
+    previousRowHeight.current = rowHeight;
+    setViewport((v) => ({ ...v, top: node.scrollTop }));
+    onScroll({ left: node.scrollLeft, top: node.scrollTop });
+  }, [rowHeight, onScroll, densityTop]);
+  // Compute the new window before the layout effect so its editing row stays mounted.
+  const range = fieldWindow(attrs.length, Math.max(0, densityTop - rowHeight), viewport.height, rowHeight);
   const selectedIndex = attrs.findIndex((a) => a.id === selectedAttrId);
   const selectionRef = useRef({ attrId: selectedAttrId, filter });
   useLayoutEffect(() => {
@@ -54,13 +68,14 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
     if (previous.attrId === selectedAttrId && !(previous.filter && !filter)) return;
     const node = ref.current;
     if (!node || selectedIndex < 0) return;
-    const top = selectedIndex * 32;
-    if (top < node.scrollTop || top + 64 > node.scrollTop + node.clientHeight) {
-      node.scrollTop = Math.max(0, top - Math.max(0, node.clientHeight - 64) / 2);
+    const top = (selectedIndex + 1) * rowHeight;
+    const height = node.clientHeight || viewport.height;
+    if (top < node.scrollTop + rowHeight || top + rowHeight > node.scrollTop + height) {
+      node.scrollTop = Math.max(0, top - Math.max(0, height - rowHeight * 2) / 2);
       setViewport((v) => ({ ...v, top: node.scrollTop }));
       onScroll({ left: node.scrollLeft, top: node.scrollTop });
     }
-  }, [selectedAttrId, selectedIndex, filter, onScroll]);
+  }, [selectedAttrId, selectedIndex, filter, onScroll, rowHeight, viewport.height]);
   const moveSelection = (index: number) => {
     if (!attrs.length) return;
     const next = Math.max(0, Math.min(attrs.length - 1, index));
@@ -157,7 +172,7 @@ export function MetaFieldTable({ entity, selectedAttrId, filter, scroll, locked,
             <td title={attr.typeName}>{editable(attr.id, "type", attr.typeName || attr.dataType || "—")}</td>
             <td className="meta-mono" title={attr.field}>{editable(attr.id, "fieldName", attr.field || "—")}</td>
             <td className="meta-mono">{editable(attr.id, "length", attr.length ?? "—")}</td>
-            <td><span className="meta-constraints">{attr.isKey && <span className="meta-tag meta-tag-key">PK</span>}
+            <td title={[attr.isKey ? "PK" : null, attr.nullable ? "空" : "非空", attr.style === "ARRAY" ? "ARRAY" : null].filter(Boolean).join(" · ")}><span className="meta-constraints">{attr.isKey && <span className="meta-tag meta-tag-key">PK</span>}
               <span className={`meta-tag ${attr.nullable ? "" : "meta-tag-strong"}`}>{attr.nullable ? "空" : "非空"}</span>
               {attr.style === "ARRAY" && <span className="meta-tag meta-tag-array">ARRAY</span>}</span></td>
           </tr>)}

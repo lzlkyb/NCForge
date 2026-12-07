@@ -3,6 +3,7 @@ import type { ColumnMeta } from "./dbApi";
 import { binaryColumn } from "./cellCodec";
 import { serverSortLabel } from "./serverSort";
 import type { SortState } from "./resultView";
+import { columnMetadataItems } from "./resultMenuActions";
 
 /**
  * 表头右键菜单项。从 `ResultTable` 抽出来守 300 行红线，口径原样搬走。
@@ -26,6 +27,8 @@ export interface HeadMenuDeps {
   fitAll: () => void;
   setBinaryMode: (mode: "auto" | "text" | "raw") => void;
   toggleDecode: (col: number) => void;
+  description?: string;
+  actions?: ContextMenuItem[];
 }
 
 export function headMenuItems(d: HeadMenuDeps): ContextMenuItem[] {
@@ -34,6 +37,8 @@ export function headMenuItems(d: HeadMenuDeps): ContextMenuItem[] {
     auto: "自动识别", text: "文本", raw: "原始 Hex",
   };
   return [
+    ...columnMetadataItems(name, d.description),
+    ...(d.actions ?? []),
     { label: "本地升序（只排已取的行）", onSelect: () => d.setSort({ col: d.col, dir: "asc" }) },
     { label: "本地降序（只排已取的行）", onSelect: () => d.setSort({ col: d.col, dir: "desc" }) },
     { label: "本列自适应宽度", onSelect: () => d.fitOne(d.col) },

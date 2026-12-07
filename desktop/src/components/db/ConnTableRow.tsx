@@ -4,9 +4,12 @@ import type { ColumnInfo, TableInfo } from "../../lib/dbApi";
 import { openTable } from "../../lib/dbActions";
 import { columnsOf, useDbSelector } from "../../lib/dbStore";
 import { tableSpec } from "../../lib/iconTone";
+import { DbTreeButton } from "./DbTreeButton";
+import { ConnColumnRow } from "./ConnColumnRow";
 
-/** 表/视图一行：点开数据，箭头展开字段。 */
-export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
+/** 表/视图一行：单击选择，双击或 Enter 打开，箭头展开字段。 */
+export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu, schema }: {
+  schema?: string;
   connId: string;
   table: TableInfo;
   zh: string | undefined;
@@ -33,14 +36,13 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
   };
   return (
     <>
-      <button
+      <DbTreeButton itemKey={`table:${connId}:${schema}:${table.name}`} onOpen={() => void openTable(connId, table.name)}
         type="button"
         className="dbx-trow"
         data-active={active || undefined}
         aria-expanded={cols !== null}
         aria-label={`${table.name.toLowerCase()}${zh ? ` ${zh}` : ""}${fav ? "，已收藏" : ""}`}
         title={zh ? `${table.name.toLowerCase()} · ${zh}` : table.name.toLowerCase()}
-        onClick={() => void openTable(connId, table.name)}
         onContextMenu={(e) => {
           e.preventDefault();
           onMenu(table, e.clientX, e.clientY);
@@ -59,6 +61,7 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
       >
         <span
           aria-hidden="true"
+          onDoubleClick={event => event.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             expand();
@@ -71,17 +74,12 @@ export function TableRow({ connId, table, zh, fav, onToggleFav, onMenu }: {
         <span className="nm">{table.name.toLowerCase()}</span>
         {zh && <span className="zh">{zh}</span>}
         <FavStar fav={fav} name={table.name.toLowerCase()} onToggle={onToggleFav} />
-      </button>
+      </DbTreeButton>
       {error && <p className="dbx-tree-note" role="alert">读取字段失败 <button type="button" onClick={expand}>重试</button></p>}
       {cols === "loading" && <p className="dbx-tree-note" style={{ paddingLeft: 28 }}>读取字段…</p>}
       {Array.isArray(cols) &&
         cols.map((c) => (
-          <div key={c.name} className="dbx-trow" style={{ paddingLeft: 28 }} title={c.comment ?? c.zh ?? ""}>
-            {c.pk ? <Icon name="key" className="dbx-tree-primary-key" size={16} /> : <span style={{ width: 16 }} />}
-            <span className="nm">{c.name.toLowerCase()}</span>
-            {c.zh && <span className="zh">{c.zh}</span>}
-            <span className="ty">{c.full}</span>
-          </div>
+          <ConnColumnRow key={c.name} column={c} table={table.name} connId={connId} schema={schema} />
         ))}
     </>
   );
@@ -97,6 +95,7 @@ export function FavStar({ fav, name, onToggle }: { fav: boolean; name: string; o
       className="dbx-favbtn"
       data-on={fav || undefined}
       aria-hidden="true"
+      onDoubleClick={event => event.stopPropagation()}
       title={fav ? `取消收藏 ${name}` : `收藏 ${name}`}
       onClick={(e) => {
         e.stopPropagation();

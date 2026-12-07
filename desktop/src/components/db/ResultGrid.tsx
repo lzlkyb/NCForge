@@ -10,13 +10,13 @@ import { copyText, isEditableTarget, isImeComposing } from "../../lib/utils";
 import { toast } from "../ui/toast";
 import { ResultGridHeader } from "./ResultGridHeader";
 import type { ResultColumnKeys } from "../../lib/resultColumnKeys";
+import { Icon } from "../ui/icon";
+import { GridPasteReview } from "./GridPasteReview";
 import { GridTextEditor } from "./GridTextEditor";
+import { useGridEditor } from "../../hooks/useGridEditor";
 import { GridRows } from "./GridRows";
 import { useResultGridNavigation } from "../../hooks/useResultGridNavigation";
-import { useGridEditing } from "../../hooks/useGridEditing";
 import { useGridRowLayout } from "../../hooks/useGridRowLayout";
-import { useGridTyping } from "../../hooks/useGridTyping";
-import { useGridCellOpen } from "../../hooks/useGridCellOpen";
 import { useGridDensityScroll } from "../../hooks/useGridDensityScroll";
 import { shouldLoadMore } from "../../lib/gridLoadMore";
 import { DENSITY_HEAD_H, DENSITY_ROW_H, getUiDensity, subscribeUiDensity } from "../../lib/uiDensity";
@@ -27,6 +27,7 @@ import { useGridColumnResize } from "../../hooks/useGridColumnResize";
 import { retainViewport } from "../../lib/scrollViewport";
 import { selectionText, type Selection } from "../../lib/dbResultTools";
 import "../../db-grid-inspector.css";
+import "../../db-editing.css";
 
 const OVERSCAN = 12; // 可视区上下多渲染的行数，滚得快时不露白
 const NO_DECODE_COLUMNS: string[] = [];
@@ -42,7 +43,7 @@ import type { CellPos, GridEdit, ResultGridApi } from "./gridEdit";
  * 排序 / 筛选的结果由父组件以 `order` 传入（复制 / 导出要用同一个顺序）。
  * NULL 斜体灰字与空串区分；数字右对齐。
  */
-export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onHeaderMenu, sel, onSel, onDetail, edit, blockedHint, zh, visible, frozen, widthOverrides, onWidths, selection, empty, onCopy, onCellMenu, apiRef, decoded = NO_DECODE_COLUMNS, raw = NO_DECODE_COLUMNS, wrap: wrapProp, hasMore, loadingMore, onLoadMore, idPrefix = "dbx-cell" }: {
+export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onHeaderMenu, sel, onSel, onDetail, edit, blockedHint, zh, visible, frozen, widthOverrides, onWidths, selection, empty, onCopy, onCellMenu, onRowMenu, apiRef, decoded = NO_DECODE_COLUMNS, raw = NO_DECODE_COLUMNS, wrap: wrapProp, hasMore, loadingMore, onLoadMore, idPrefix = "dbx-cell" }: {
   columnKeys?: readonly (ResultColumnKeys | undefined)[];
   apiRef?: Ref<ResultGridApi>;
   columns: ColumnMeta[];
@@ -53,6 +54,7 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
   onSort: (col: number) => void;
   /** 表头右键（A3：让数据库重排整表）。不传就没有这个入口。 */
   onHeaderMenu?: (col: number, x: number, y: number) => void;
+  onRowMenu?: (row: number, x: number, y: number) => void;
   sel: CellPos | null;
   onSel: (p: CellPos, extend?:boolean) => void;
   visible: number[]; frozen: string[]; widthOverrides: Record<string,number>; onWidths: (col:number,width:number)=>void; selection:Selection|null;
@@ -162,19 +164,8 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
     scrollFrame.flush();
   };
 
-  // 编辑态（进入 / 提交并移动 / 取消）抽到 hook：表页与 SQL 结果页共用同一套键盘语义。
-  const { editing, valueAt, startEdit: beginEdit, setValue, commit: commitEdit, cancel: cancelEdit } =
-    useGridEditing({ rows, order, visible, edit, onSel, reveal, boxRef });
-  /**
-   * 选区批量赋值与 Shift+Enter 大文本编辑框（口径说明见 `useGridTyping`）。
-   * 弹层开着的时候不再渲染网格里的编辑 input（`GridRows`），autoFocus 不会互相抢。
-   */
-  const [textOpen, setTextOpen] = useState(false);
-  // 双击分流（鼠标专用）：普通格编辑；显示不全的长文本进大文本框 / 详情。口径见 hook。
-  const startEdit = useGridCellOpen({ valueAt, beginEdit, edit, onSel, onDetail, blockedHint,
-    onExpand: () => setTextOpen(true) });
-  const { typeInto, openTextEditor, paste } = useGridTyping({ sel, edit, bounds, order, visible, beginEdit, startEdit });
-  const openText = () => { if (openTextEditor()) setTextOpen(true); };
+  const { editing, valueAt, setValue, restoreValue, commitEdit, cancelEdit, tabEdit, textOpen, setTextOpen, editHint, setEditHint, startEdit, typeInto, openText, paste, pastePlan, pasteStale, applyPaste, cancelPaste } =
+    useGridEditor({ rows, columns, order, visible, edit, onSel, reveal, boxRef, sel, bounds, onDetail, blockedHint });
   /** 格内「…」按钮：先把选区落到这一格，再开详情（详情面板按 `sel` 取值）。 */
   const openCellDetail = (r: number, c: number) => { onSel({ r, c }); onDetail?.(); };
 
@@ -185,15 +176,15 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
     void copyText(text, () => toast("已复制选区", "success"), (e) => toast(`复制失败：${e}`, "error"));
   };
   const navigation=useResultGridNavigation({boxRef,sel,visible,order,reveal,onSel,onSort,onHeaderMenu,onCellMenu,
-    editing:!!editing,onOpen:startEdit,onCopy:copySelection,apiRef});
+    editing:!!editing,onOpen:startEdit,onCopy:copySelection,onPasteText:paste,apiRef});
   /**
-   * 非编辑态的网格快捷键：Esc 撤回本格原值（DBeaver 的语义），F4 看完整值。
+   * F4 看完整值；Esc 只由当前输入框或最内层弹层处理。
    * F4 而不是 Enter/F2：那两个是「进入编辑」，两者不该混在一起。
    */
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!editing && e.target === e.currentTarget && sel && edit?.onResetCell && e.key === "Escape") { e.preventDefault(); edit.onResetCell(sel.r, sel.c); return; }
+    if (isImeComposing(e.nativeEvent)) return;
     if (e.key === "F4" && onDetail) { e.preventDefault(); onDetail(); return; }
-    // 可打印字符（长度 1、不带修饰键）直接进入编辑：有选区先批量赋值。
+    // 可打印字符（长度 1、不带修饰键）直接进入编辑：仅修改活动格。
     // 放在 navigation 之前：方向键、Home/End 这些 length>1，天然不会撞上。
     // `Enter` 也要排除——它 length 也是 1，但语义是「进入 / 提交」，
     // Shift+Enter 还要打开大文本编辑框，被这里捕获就再也到不了那一分支。
@@ -221,6 +212,7 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colKey, widthOverrides, fontRevision]);
   return (
+    <>
     <div
       ref={boxRef}
       className="dbx-grid"
@@ -236,7 +228,7 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
       aria-activedescendant={activeCell}
       onKeyDown={onGridKey}
       // WebView 菜单或系统复制命令可能只发 copy 事件，不发 Ctrl+C 的 keydown。
-      onCopy={e=>{if (!editing && sel && e.target===e.currentTarget && !window.getSelection()?.toString()) {e.preventDefault();copySelection();}}}
+      onCopy={e=>{if (!editing && sel && (e.target===e.currentTarget || e.target instanceof HTMLElement && e.target.getAttribute("role")==="rowheader") && !window.getSelection()?.toString()) {e.preventDefault();copySelection();}}}
       onPaste={onPaste}
       onPointerDown={startSelectionDrag}
       onScroll={event => {
@@ -253,7 +245,7 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
         }
       }}
     >
-      <span id={helpId} className="dbx-grid-instructions">方向键移动，Shift 扩选，Ctrl+A 全选已加载数据，Ctrl+C 复制，F4 查看完整值；Enter 或 Tab 进入编辑，Shift+Enter 打开大文本编辑框。Alt+上箭头进入表头；表头左右键换列，Enter 排序，{onHeaderMenu && "Shift+F10 或菜单键打开菜单，"}下箭头返回数据，Esc 返回原活动格。</span>
+      <span id={helpId} className="dbx-grid-instructions">方向键移动，Shift 扩选，Ctrl+A 全选已加载数据，Ctrl+C 复制，F4 查看完整值；Enter 或 F2 进入编辑，Tab 移动或离开网格，Shift+Enter 打开大文本编辑框。Alt+上箭头进入表头；表头左右键换列，Enter 排序，{onHeaderMenu && "Shift+F10 或菜单键打开菜单，"}下箭头返回数据，Esc 返回原活动格。</span>
       <div className="dbx-grid-inner" style={{ width: total, height: HEAD_H + layout.total }}>
         <ResultGridHeader columns={columns} columnKeys={columnKeys} sort={sort} zh={zh} order={order} visible={visible} viewport={viewport}
           bounds={bounds} total={total} rnW={rnW} cellStyle={cellStyle} navigation={navigation}
@@ -281,14 +273,19 @@ export function ResultGrid({ columns, columnKeys, rows, order, sort, onSort, onH
           codec={codec}
           onSel={onSel}
           onCellMenu={onCellMenu}
+          onRowMenu={onRowMenu}
           startEdit={startEdit}
           onOpenDetail={onDetail ? openCellDetail : undefined}
           boxRef={boxRef}
-          onCellEditor={{ onChange: setValue, onCommit: () => commitEdit(), onCancel: cancelEdit, onCommitMove: (dr, dc) => commitEdit([dr, dc]), onExpand: () => setTextOpen(true) }}
+          onCellEditor={{ onTab: tabEdit, onChange: setValue, onCommit: () => commitEdit(), onCancel: cancelEdit, onCommitMove: (dr, dc) => commitEdit([dr, dc]), onExpand: () => setTextOpen(true) }}
         />
       </div>
       {order.length === 0 && <div className="dbx-grid-empty" role="status" style={{top:HEAD_H}}>{empty ?? "没有匹配的行"}</div>}
-      {textOpen && editing && <GridTextEditor column={columns[editing.pos.c]?.name ?? ""} value={editing.value} onChange={setValue} onClose={() => { setTextOpen(false); boxRef.current?.focus({ preventScroll: true }); }} />}
+
     </div>
+      {textOpen && editing && <GridTextEditor key={editing.pos.r + ":" + editing.pos.c} column={columns[editing.pos.c]?.name ?? ""} row={order.indexOf(editing.pos.r) + 1} original={String(rows[editing.pos.r]?.[editing.pos.c] ?? "NULL")} value={editing.value} onChange={setValue} onApply={value => { if (commitEdit(undefined, value)) { onSel(editing.pos); setTextOpen(false); } else setEditHint("编辑目标已变化，请先取消当前输入再重新复核"); }} onClose={initial => { if (restoreValue(initial)) onSel(editing.pos); setTextOpen(false); }} />}
+    {editHint && <div className="dbx-grid-edit-hint" role="status"><span>{editHint}</span><button type="button" className="dbx-btn ghost" aria-label="关闭编辑说明" onClick={() => setEditHint("")}><Icon name="close" size={16} /></button></div>}
+    <GridPasteReview plan={pastePlan} stale={pasteStale} onApply={applyPaste} onClose={cancelPaste} />
+    </>
   );
 }

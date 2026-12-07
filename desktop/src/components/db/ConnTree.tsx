@@ -15,11 +15,12 @@ import { deleteConn, disconnectConn, duplicateConn, moveConn, newConsole, openDi
 import { defaultConnId, loadConns, openConnDialog, rtOf, showObjectFinder, useDbConns, useDbRt, useDbSelector } from "../../lib/dbStore";
 import { rankDbObjects } from "../../lib/dbObjectRanking";
 import { DB_CONN } from "../../lib/iconTone";
+import { DbTreeButton, DbTreeSelection } from "./DbTreeButton";
 
 /**
  * 侧栏：连接列表 + 已连上连接下的对象（收藏 / 表 / 视图）。
  *
- * 单击连接 = 展开并连上；双击 = 在这个连接上新开 SQL 控制台；右键管理；拖动排序。
+ * 单击选择，箭头展开，双击 / Enter 连接并展开；新控制台有独立命令。
  * 筛选框同时筛连接名与表名（含 NC 中文名）。连接按「分组」折成一类，组头可收起。
  */
 export const ConnTree = memo(function ConnTree() {
@@ -95,8 +96,8 @@ export const ConnTree = memo(function ConnTree() {
           onSelect: () => void ensureConnected(c.id).then((ok) => ok && setResetConn(c.id)),
         },
         { label: "编辑…", icon: "edit", separator: true, onSelect: () => openConnDialog(c.id) },
-        { label: "复制", icon: "copy", onSelect: () => void duplicateConn(c.id) },
-        { label: "删除", icon: "trash", danger: true, onSelect: () => void deleteConn(c.id) },
+        { label: "创建连接副本…", icon: "copy", onSelect: () => void duplicateConn(c.id) },
+        { label: "删除连接配置…", icon: "trash", danger: true, onSelect: () => void deleteConn(c.id) },
       ],
     });
   };
@@ -113,7 +114,7 @@ export const ConnTree = memo(function ConnTree() {
   const noFilterHits = !!q && shown.length === 0;
 
   return (
-    <div className="dbx-side">
+    <DbTreeSelection><div className="dbx-side">
       <div className="dbx-side-head">
         <span className="min-w-0 truncate" title="数据库连接">数据库连接</span>
         <span className="dbx-sp" />
@@ -208,7 +209,7 @@ export const ConnTree = memo(function ConnTree() {
                 const color = connColor(c);
                 return (
                   <div key={c.id}>
-                    <button
+                    <DbTreeButton itemKey={`connection:${c.id}`} onOpen={() => { setOpen(prev => ({ ...prev, [c.id]: true })); if (rt.status !== "connected") void ensureConnected(c.id); }}
                       id={`dbx-conn-${c.id}`}
                       type="button"
                       className="dbx-crow"
@@ -229,19 +230,21 @@ export const ConnTree = memo(function ConnTree() {
                         setDrag(null);
                       }}
                       onDragEnd={() => setDrag(null)}
-                      onClick={() => toggle(c)}
-                      onDoubleClick={() => void newConsole(c.id)}
+                      onKeyDown={event => {
+                        if (event.key === "ArrowRight" && !expanded || event.key === "ArrowLeft" && expanded) { event.preventDefault(); toggle(c); }
+                        if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); connMenu(c, rect.left, rect.bottom); }
+                      }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         connMenu(c, e.clientX, e.clientY);
                       }}
                     >
-                      <Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} />
+                      <span aria-hidden="true" onDoubleClick={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); toggle(c); }}><Icon name={expanded ? "chevronDown" : "chevronRight"} size={16} /></span>
                       <Icon name={DB_CONN.icon} tone={DB_CONN.tone} size={16} />
                       <span className="dbx-conn-label"><b>{c.name}</b><span className="u">{c.user}@{dbNameOf(c.url)}</span></span>
                       <span className="dbx-conn-env" data-prod={c.env === "prod" || undefined}>{ENV_LABEL[c.env]}</span>
                       <ConnectionStatus status={rt.status} />
-                    </button>
+                    </DbTreeButton>
                     {expanded && <div id={`dbx-objects-${c.id}`}>
                       {rt.status === "connected" && <ConnObjects connId={c.id} filter={q} />}
                     </div>}
@@ -254,6 +257,6 @@ export const ConnTree = memo(function ConnTree() {
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {resetConn && <PasswordResetDialog connId={resetConn} onClose={() => setResetConn(null)} />}
-    </div>
+    </div></DbTreeSelection>
   );
 });

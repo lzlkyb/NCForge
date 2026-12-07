@@ -134,7 +134,6 @@ export function TablePage({ tab }: { tab: TableTab }) {
 
   return (
     <div className="dbx-page">
-      <DbContextBar connId={tab.connId} transactionMode={rt.tx ? rt.tx.autoCommit ? "自动提交" : "手动提交" : undefined} />
       {schemaMismatch && (
         <div className="dbx-read-status" role="status">
           此表页属于 {tab.schema}，当前默认 schema 已是 {currentSchema}：数据、结构/索引/DDL 都按 {tab.schema} 读写（不会串到 {currentSchema}），导入/导出等按当前 schema 取结构的入口已停用。
@@ -151,6 +150,7 @@ export function TablePage({ tab }: { tab: TableTab }) {
         <strong aria-current="page">{tab.table}</strong>
         <button type="button" className="dbx-btn ghost" onClick={() => returnTo(tab.trail![tab.trail!.length - 1])}>返回上一表</button>
       </nav> : null}
+      <div className="dbx-object-header">
       <div className="dbx-subtabs" role="tablist" aria-label="数据库对象视图">
         <span className="title">
           <Icon name={objectIcon.icon} tone={objectIcon.tone} size={16} />
@@ -168,13 +168,16 @@ export function TablePage({ tab }: { tab: TableTab }) {
             {s.label}
           </button>
         ))}
-        <span className="dbx-sp" />
+      </div>
+      <DbContextBar compact connId={tab.connId} transactionMode={rt.tx ? rt.tx.autoCommit ? "自动提交" : "手动提交" : undefined}
+        sessionControl={<span title={`共享会话 · ${rt.tx ? rt.tx.autoCommit ? "自动提交" : "手动提交" : "状态待确认"}`}>共享 · {rt.tx ? rt.tx.autoCommit ? "自动" : "手动" : "待确认"}</span>} />
         {!isObj && (schemaMismatch
           ? <span className="dbx-muted" style={{ fontSize: 11 }}>切回 {tab.schema} 后可导出 / 导入 / 搬运</span>
           : <TableMoreActions
               connId={tab.connId}
               table={lower}
               disabled={rt.status !== "connected"}
+              compact={tab.sub === "data"}
               onExport={() => setDlg("exp")}
               onImport={tab.sub === "data" && rt.status === "connected" ? undefined : openImport}
               onStructDiff={() => setDlg("diff")}
@@ -208,7 +211,8 @@ export function TablePage({ tab }: { tab: TableTab }) {
       {rt.status !== "connected" && <TableConnectionPrompt connId={tab.connId} runtime={rt} />}
       {err && <div className="dbx-err">{err}</div>}
       {rt.status === "connected" && !isObj && tab.sub === "data" && (
-        <TableData tab={tab} cols={cols} isView={isView} zh={zh} onImport={openImport} importBlocked={importBlocked} />
+        <TableData tab={tab} cols={cols} isView={isView} zh={zh} onImport={openImport} importBlocked={importBlocked}
+          onExport={() => setDlg("exp")} exportBlocked={schemaMismatch ? `此表页属于 ${tab.schema}，切回此 Schema 后可导出整表` : undefined} />
       )}
       {rt.status === "connected" && !isObj && tab.sub === "struct" && <StructView cols={cols} />}
       {rt.status === "connected" && isObj && tab.sub === "source" && <SourceView tab={tab} />}

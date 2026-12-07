@@ -42,7 +42,7 @@ export interface SearchResultView {
 }
 
 /** 把两种范围的结果整理成同一份展示模型。没有结果（还没搜 / 报错）返回 null。 */
-export function buildResultView(form: SearchForm): SearchResultView | null {
+export function buildResultView(form: Pick<SearchForm, "scope" | "outcome" | "projectOutcome" | "outcomeRoot">): SearchResultView | null {
   // 「组件」是单工程结果：只差搜索时传的 `dirs`，展示模型与更早的单工程范围一样
   if (form.scope !== "all") {
     const o = form.outcome;

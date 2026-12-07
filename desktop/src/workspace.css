@@ -128,6 +128,9 @@
   --wb-row-indent: min(var(--wb-tree-pad, 6px), 43cqi, max(6px, 100cqi - 136px));
 }
 .wb-row {
+  /* Window changes should not repeatedly resolve each row's intrinsic child layout.
+     Keep natural inline size and overflow for long package-view filenames. */
+  contain: layout style;
   --wb-branch: color-mix(in srgb, hsl(var(--muted-foreground)) 30%, transparent);
   position: relative;
   display: flex;
@@ -542,7 +545,7 @@ html[data-ui-density="comfortable"] .wb-tree-list .wb-row { height:30px; }
   height: 18px;
   flex-shrink: 0;
   border-radius: 5px;
-  opacity: 0.55;
+  opacity: 0.8;
 }
 .wb-tab-x:hover { opacity: 1; background: hsl(var(--secondary)); }
 .wb-dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--primary)); }

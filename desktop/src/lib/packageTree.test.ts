@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { DirItem } from "./workspace";
 import type { TreeDirState } from "./workspaceSession";
-import { packageChildren, packageDepthOffset, sourceForPath, type PackageRoots } from "./packageTree";
+import { packageChildren, packageCompact, packageDepthOffset, packageLocation, sourceForPath, type PackageRoots } from "./packageTree";
 
 const dir = (name: string): DirItem => ({ name, isDir: true, size: 0 });
 const file = (name: string): DirItem => ({ name, isDir: false, size: 1 });
@@ -85,6 +85,74 @@ describe("packageChildren", () => {
     expect(sourceForPath(roots, `${SRC}\\a\\A.java`)).toBe(SRC);
     // resources 不是 Java 源码根
     expect(sourceForPath(roots, `${MODULE}\\resources\\a.properties`)).toBeUndefined();
+  });
+});
+
+describe("package projection performance", () => {
+  it("按 Windows 路径取最长源码根，排除 resources 和同名前缀", () => {
+    const nested = SRC + "\\nested";
+    const roots: PackageRoots = new Map([[ROOT, [SRC, nested, MODULE + "\\resources"]]]);
+    expect(sourceForPath(roots, nested.toUpperCase() + "/p/A.java")).toBe(nested);
+    expect(sourceForPath(roots, SRC + "Extra\\A.java")).toBeUndefined();
+    expect(sourceForPath(roots, MODULE + "\\resources\\p")).toBeUndefined();
+    expect(sourceForPath(roots, SRC)).toBe(SRC);
+  });
+
+  it("大工程的后续行查询复用源码根索引，不再逐行遍历根清单", () => {
+    const source = ROOT + "\\m249\\src";
+    const roots = new Map([[ROOT, Array.from({ length: 250 }, (_, i) => ROOT + "\\m" + i + "\\src")]]);
+    sourceForPath(roots, source);
+    const values = vi.spyOn(roots, "values");
+    const entries = vi.spyOn(roots, Symbol.iterator);
+    for (let i = 0; i < 1000; i++) {
+      const path = source + "\\p" + i;
+      expect(sourceForPath(roots, path)).toBe(source);
+      expect(packageCompact(roots, path, new Map([[source, []]]))).toBe(false);
+    }
+    expect(values).not.toHaveBeenCalled();
+    expect(entries).not.toHaveBeenCalled();
+  });
+
+  it("包投影跨渲染复用，新的不可变索引快照才重建", () => {
+    const roots: PackageRoots = new Map([[ROOT, [SRC]]]);
+    const index = [{ relative: "a/b", isPackage: true }];
+    const indexes = new Map([[SRC, index]]);
+    const opts = { hoist: false, dirs: {} };
+    const first = packageChildren(SRC, [dir("a"), file("C.java")], opts, roots, indexes);
+    const next = packageChildren(SRC, [dir("a"), file("D.java")], opts, roots, indexes);
+    expect(next[0]).toBe(first[0]);
+    expect(names(next)).toEqual(["a.b", "D.java"]);
+    const updated = new Map([[SRC, [...index, { relative: "a/c", isPackage: true }]]]);
+    expect(names(packageChildren(SRC, [], opts, roots, updated))).toEqual(["a.b", "a.c"]);
+    const pkg = SRC + "\\a\\b";
+    expect(names(packageChildren(pkg, [dir("sub"), file("A.java")], opts, roots, indexes))).toEqual(["A.java"]);
+  });
+
+  it("源码根变更后按新快照重建归属和容器，不保留旧投影", () => {
+    const before: PackageRoots = new Map([[ROOT, [SRC]]]);
+    expect(sourceForPath(before, SRC)).toBe(SRC);
+    const after: PackageRoots = new Map([[ROOT, [ROOT + "\\other"]]]);
+    expect(sourceForPath(after, SRC)).toBeUndefined();
+    expect(names(packageChildren(ROOT, [dir("pu")], { hoist: false, dirs: {} }, after))).toEqual(["other", "pu"]);
+  });
+
+  it("压缩只取所属工程声明的 Java 根，resources 与源码根自身不压缩", () => {
+    const nestedProject = SRC + "\\linked";
+    const roots: PackageRoots = new Map([[ROOT, [SRC, MODULE + "\\resources"]], [nestedProject, []]]);
+    expect(packageCompact(roots, SRC)).toBe(false);
+    expect(packageCompact(roots, SRC + "\\a")).toBe(true);
+    expect(packageCompact(roots, MODULE + "\\resources\\a")).toBe(false);
+    expect(packageCompact(roots, nestedProject + "\\p")).toBe(true);
+    expect(packageCompact(undefined, SRC)).toBe(true);
+  });
+
+  it("定位取最长完整包路径，非包分支仍可浏览真实子目录", () => {
+    const index = [{ relative: "a", isPackage: true }, { relative: "a/b", isPackage: true }, { relative: "raw-assets", isPackage: false }];
+    expect(packageLocation(SRC, index, SRC.toUpperCase() + "/a/b/C.java")).toBe(SRC + "\\a\\b");
+    expect(packageLocation(SRC, index, SRC + "\\ab\\C.java")).toBeUndefined();
+    const roots: PackageRoots = new Map([[ROOT, [SRC]]]);
+    const indexes = new Map([[SRC, index]]);
+    expect(names(packageChildren(SRC + "\\raw-assets", [dir("images"), file("x.txt")], { hoist: false, dirs: {} }, roots, indexes))).toEqual(["images", "x.txt"]);
   });
 });
 

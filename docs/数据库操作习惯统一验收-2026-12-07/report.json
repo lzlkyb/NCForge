@@ -1,0 +1,27 @@
+{
+  "checks": [
+    "classic/light/compact 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "classic/light/standard 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "classic/light/comfortable 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "classic/dark/compact 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "classic/dark/standard 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "classic/dark/comfortable 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/light/compact 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/light/standard 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/light/comfortable 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/dark/compact 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/dark/standard 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "glass/dark/comfortable 列头复制、键盘菜单、Esc 焦点、边界、禁用原因不截断",
+    "草稿 Esc 保留，Ctrl+Z/Y 撤销重做",
+    "当前值与数据库读取快照分开复制",
+    "IN 只使用所选两格，不扩张整列",
+    "使用 JSON 后普通复制仍是无列名 TSV",
+    "含主键的 NULL 批量操作显示原因且整批阻止",
+    "行号保有焦点时 Ctrl+C 复制两行",
+    "多行右键保留选区，批量删除一次撤销重做",
+    "草稿行操作和 Ctrl+S 复核前均无 DML；写回、事务保护保留",
+    "对象树单击选择、双击打开、字段菜单、Enter 列信息",
+    "SQL 结果与表页共享列菜单和撤销重做契约"
+  ],
+  "errors": []
+}

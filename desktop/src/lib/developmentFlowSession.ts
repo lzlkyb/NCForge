@@ -6,6 +6,7 @@ import { knownProjectRoots, targetProjectRoot } from "./projectRoots";
 import { createSessionStore } from "./sessionStore";
 import { developmentRuntime } from "./developmentFlowRuntime";
 import { executeDevelopmentFlow, isDevelopmentCancelled, sameDevelopmentRoot, type DevelopmentExecution, type DevelopmentOptions, type DevelopmentOverrides } from "./developmentFlow";
+import { developmentSteps, type DevelopmentStep } from "./developmentFlowSteps";
 
 export interface DevelopmentSnapshot {
   state: "idle" | "running" | "cancelling" | "success" | "failed" | "cancelled";
@@ -15,14 +16,20 @@ export interface DevelopmentSnapshot {
   startedAt: number | null;
   operationId: number | null;
   prefsVersion: number;
+  steps: DevelopmentStep[];
+  endedAt: number | null;
+  projects: { middleware: string; client: string | null } | null;
 }
 export const developmentFlowStore = createSessionStore<DevelopmentSnapshot>({
   state: "idle", root: null, phase: "", detail: "", startedAt: null, operationId: null, prefsVersion: 0,
+  steps: [], endedAt: null, projects: null,
 });
 const changedListeners = new Set<() => void>();
 export const subscribeDevelopmentChanged = (listener: () => void) => { changedListeners.add(listener); return () => { changedListeners.delete(listener); }; };
 const notifyChanged = () => changedListeners.forEach((listener) => listener());
 let flight: { execution: DevelopmentExecution; operation: OperationHandle } | null = null;
+let retry: { id: number; root: string; run: () => Promise<void> } | null = null;
+export const openDevelopmentTask = () => window.dispatchEvent(new Event("ncforge-development-open"));
 export const isDevelopmentFlowRunning = () => flight !== null;
 export const developmentControlsBusy = () => getSession().compiling || isNcTaskRunning() || ["service.start", "service.stop", "client.start", "client.stop", "service.kill"].some(operationActive);
 export async function cancelDevelopmentFlow(reason?: string): Promise<void> {
@@ -36,7 +43,14 @@ export async function cancelDevelopmentFlow(reason?: string): Promise<void> {
   }
 }
 export function dismissDevelopmentResult(): void {
-  if (!flight) developmentFlowStore.set({ state: "idle", phase: "", detail: "", operationId: null });
+  if (!flight) { retry = null; developmentFlowStore.set({ state: "idle", phase: "", detail: "", operationId: null, steps: [], endedAt: null, projects: null }); }
+}
+export async function retryDevelopmentFlow(id: number): Promise<void> {
+  const previous = retry;
+  if (!previous || previous.id !== id || developmentFlowStore.get().state !== "failed") { toast("此任务已由后续流程替代，请查看当前开发任务", "info"); return; }
+  if (!sameDevelopmentRoot(getSession().root, previous.root)) { toast("请先返回任务所属工作区再重试", "warning"); return; }
+  // 重跑准备阶段而非盲信旧编译；已运行服务仍由执行器逐个核验身份后复用。
+  await previous.run();
 }
 export async function runDevelopmentFlow(options: DevelopmentOptions, compileAll?: () => Promise<boolean>, overrides?: DevelopmentOverrides): Promise<void> {
   const session = getSession();
@@ -51,13 +65,17 @@ export async function runDevelopmentFlow(options: DevelopmentOptions, compileAll
     return;
   }
   if (flight || developmentControlsBusy()) { toast("已有编译、服务操作或开发流程在运行，请等待完成", "info"); return; }
-  const operation = beginOperation({ key: "nc.development", label: "开始开发", scope: root, root, page: "files", panel: "svc", phase: "检查环境", cancel: () => cancelDevelopmentFlow() });
+  const frozenOptions = { ...options }, frozenOverrides = overrides ? structuredClone(overrides) : undefined;
+  const operation = beginOperation({ key: "nc.development", label: "开始开发", scope: root, root, page: "files", panel: "svc", phase: "检查环境", cancel: () => cancelDevelopmentFlow(), retry: () => retryDevelopmentFlow(operation!.id) });
   if (!operation) return;
-  developmentFlowStore.set({ state: "running", root, phase: "检查环境", detail: "", startedAt: Date.now(), operationId: operation.id });
-  const execution = executeDevelopmentFlow(options, developmentRuntime(root, compileAll, overrides), (phase) => {
+  retry = { id: operation.id, root, run: () => runDevelopmentFlow(frozenOptions, compileAll, frozenOverrides) };
+  developmentFlowStore.set({ state: "running", root, phase: "检查环境", detail: "", startedAt: Date.now(), endedAt: null, operationId: operation.id, steps: developmentSteps(frozenOptions), projects: { middleware: frozenOverrides?.middleware?.projectRoot ?? root, client: frozenOptions.client ? frozenOverrides?.client?.projectRoot ?? root : null } });
+  const execution = executeDevelopmentFlow(frozenOptions, developmentRuntime(root, compileAll, frozenOverrides), (phase) => {
     if (developmentFlowStore.get().state === "running") developmentFlowStore.set({ phase });
     operation.update({ phase });
-  }, () => { if (sameDevelopmentRoot(getSession().root, root)) notifyChanged(); });
+  }, () => { if (sameDevelopmentRoot(getSession().root, root)) notifyChanged(); }, (id, state) => {
+    developmentFlowStore.set({ steps: developmentFlowStore.get().steps.map(step => step.id === id ? { ...step, state } : step) });
+  });
   flight = { execution, operation };
   // 执行活在会话中：切换底部标签不会取消编译；切工作区则立即阻止后续启动。
   let rootCancellationSent = false;
@@ -70,15 +88,15 @@ export async function runDevelopmentFlow(options: DevelopmentOptions, compileAll
   try {
     const result = await execution.done;
     const name = (target: string) => target === "middleware" ? "中间件" : "客户端";
-    const detail = [result.started.length ? `已启动${result.started.map(name).join("、")}` : "", result.reused.length ? `已复用${result.reused.map(name).join("、")}` : "", options.autoAttach ? "调试器已附加" : "", "业务健康尚未验证"].filter(Boolean).join("；");
+    const detail = [result.started.length ? `已启动${result.started.map(name).join("、")}` : "", result.reused.length ? `已复用${result.reused.map(name).join("、")}` : "", frozenOptions.autoAttach ? "调试器已附加" : "", "业务健康尚未验证"].filter(Boolean).join("；");
     operation.finish("success", detail);
-    developmentFlowStore.set({ state: "success", phase: "开发流程已完成", detail });
+    developmentFlowStore.set({ state: "success", phase: "开发流程已完成", detail, endedAt: Date.now() });
     if (sameDevelopmentRoot(getSession().root, root)) toast(detail, "success");
   } catch (error) {
     const cancelled = isDevelopmentCancelled(error), message = error instanceof Error ? error.message : String(error);
     const detail = `${message}${cancelled ? "；原有运行服务保留" : "；后续步骤未执行，已运行服务保留"}`;
     operation.finish(cancelled ? "cancelled" : "failed", detail);
-    developmentFlowStore.set({ state: cancelled ? "cancelled" : "failed", phase: cancelled ? "开发流程已取消" : "开发流程未完成", detail });
+    developmentFlowStore.set({ state: cancelled ? "cancelled" : "failed", phase: cancelled ? "开发流程已取消" : "开发流程未完成", detail, endedAt: Date.now(), steps: developmentFlowStore.get().steps.map(step => step.state === "running" || (step.state === "cancelled" && !cancelled) ? { ...step, state: cancelled ? "cancelled" : "failed" } : step) });
     if (sameDevelopmentRoot(getSession().root, root)) toast(detail, cancelled ? "info" : "error");
   } finally {
     off(); flight = null;

@@ -26,17 +26,16 @@ export function DbContextBar({ connId, independent = false, connectionControl, t
     catch(e) { toast(friendlyDbError(e),"error"); }
     finally { lock.current=false;setBusy(false); }
   };
-  return <div className="dbx-context" data-prod={conn?.env === "prod" || undefined}>
+  return <div className="dbx-context" data-compact={compact || undefined} data-prod={conn?.env === "prod" || undefined}>
     <span className="dbx-context-connection">{connectionControl ?? (conn ? <strong title={conn.name}>{conn.name}</strong> : <span>未选择数据库连接</span>)}</span>
     {conn && <span className="dbx-context-env" title={conn.env === "prod" ? "生产环境：写操作需要确认" : undefined}>{ENV_LABEL[conn.env]}</span>}
-    {/* 默认 schema 就挂在上下文这一行：它和「哪个库、哪个账号」是同一层的会话属性，
-        放在执行按钮旁边会让人以为是每条语句的选项。 */}
+    {/* 会话属性保持成组；SQL 紧凑栏中由组间留白区分执行动作。 */}
     <SchemaChip connId={connId} />
     <ConnectionStatus status={rt.status} />
-    <span className="dbx-context-session">{connected ? sessionControl ?? `${independent ? "独立会话" : "共享会话"} · ${readOnly ? "只读查询" : transactionMode ?? "状态待确认"}` : "连接不可用 · 会话状态未知"}</span>
-    <button type="button" className="dbx-btn ghost dbx-connection-readonly" disabled={busy || !connected || readOnly === null} aria-pressed={connected && (readOnly ?? false)} aria-label={`连接只读：${!connected ? "不可用" : readOnly ? "开启" : "关闭"}（此连接全部会话）`} title={!connected ? "连接不可用，无法确认或切换只读状态" : readOnlyState.error ? `无法确认只读状态：${readOnlyState.error}` : `连接只读：${readOnly ? "开启" : "关闭"} · 应用于此连接全部会话`} onClick={() => void toggle()}>
+    <span className="dbx-context-session">{connected ? sessionControl ?? `${independent ? "独立会话" : "共享会话"} · ${readOnly ? "只读查询" : transactionMode ?? "状态待确认"}` : <span title="连接不可用 · 会话状态未知">{compact ? "会话未知" : "连接不可用 · 会话状态未知"}</span>}</span>
+    <button type="button" className="dbx-btn ghost dbx-connection-readonly" disabled={busy || !connected || readOnly === null} aria-pressed={connected && (readOnly ?? false)} aria-label={`连接只读：${!connected ? "不可用" : readOnly === null ? "待验证" : readOnly ? "开启" : "关闭"}（此连接全部会话）`} title={!connected ? "连接不可用，无法确认或切换只读状态" : readOnlyState.error ? `无法确认只读状态：${readOnlyState.error}` : `连接只读：${readOnly ? "开启" : "关闭"} · 应用于此连接全部会话`} onClick={() => void toggle()}>
       <Icon name={busy ? "spinner" : "lock"} size={16} />
-      <span hidden={compact}>连接只读：{busy ? "切换中…" : !connected ? "不可用" : readOnly === null ? "待验证" : readOnly ? "开启" : "关闭"}<small>此连接全部会话</small></span>
+      <span data-compact={compact || undefined}>{compact ? "只读" : "连接只读："}{busy ? "切换中…" : !connected ? "不可用" : readOnly === null ? "待验证" : readOnly ? (compact ? "开" : "开启") : (compact ? "关" : "关闭")}{!compact && <small>此连接全部会话</small>}</span>
     </button>
     {connected && readOnlyState.error && (
       <button type="button" className="dbx-btn ghost" title={`无法确认只读状态：${readOnlyState.error}`} onClick={readOnlyState.retry}>

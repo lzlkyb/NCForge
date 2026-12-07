@@ -10,7 +10,7 @@ vi.mock("../../lib/dbActions", () => ({ switchConn: mocks.switchConn }));
 vi.mock("../../lib/dbStore", () => ({ isRunning: (t: { run?: unknown } | null | undefined) => !!t?.run, useConnOf: (id: string | null) => id ? ({ name: "测试库", env: "test", user:"NC", url:"jdbc:oracle:thin:@localhost:1521/test", autoCommit: false }) : null, useConnRt: () => ({ status: "connected" }), rtOf: () => ({ status: "connected" }) }));
 vi.mock("../../lib/dbReadOnly", () => ({ useDbReadOnly: () => mocks.readOnly, useDbReadOnlyState: () => ({ value: mocks.readOnly, error: "", retry: () => {} }) }));
 vi.mock("./ConnPicker", () => ({ ConnPicker: ({ disabled }: { disabled: boolean }) => <button disabled={disabled} aria-label="选择连接">测试库</button> }));
-vi.mock("../workspace/ContextMenu", () => ({ ContextMenu: ({ items, onClose }: { items: ContextMenuItem[]; onClose: () => void }) => <div role="menu">{items.map((item) => <button key={item.label} disabled={item.disabled} onClick={() => { item.onSelect(); onClose(); }}>{item.label}</button>)}</div> }));
+vi.mock("../workspace/ContextMenu", () => ({ ContextMenu: ({ items, onClose }: { items: ContextMenuItem[]; onClose: () => void }) => <div role="menu">{items.map((item) => <button key={item.label} disabled={item.disabled} onClick={() => { onClose(); item.onSelect(); }}>{item.label}</button>)}</div> }));
 import { SqlToolbar } from "./SqlToolbar";
 import { beginOperation } from "../../lib/operations";
 import type { SqlExecutionScope } from "./SqlEditor";
@@ -96,7 +96,7 @@ describe("SQL 执行范围", () => {
 describe("会话上下文与事务", () => {
   it("空闲时显示模式，提交回滚收进带禁用原因的会话菜单", () => {
     render();
-    expect(host.querySelector(".dbx-context-session")?.textContent).toContain("手动提交");
+    expect(host.querySelector(".dbx-context-session")?.textContent).toContain("独立·手动");
     expect(button("提交当前会话")).toBeUndefined();
     expect(host.querySelector(".dbx-txbar")).toBeNull();
     act(() => host.querySelector<HTMLButtonElement>(".dbx-session-trigger")!.click());
@@ -121,8 +121,9 @@ describe("会话上下文与事务", () => {
   it("连接只读明确覆盖全部会话，账号和 URL 留在详情里", () => {
     mocks.readOnly = true;
     render();
-    expect(host.querySelector(".dbx-connection-readonly")?.textContent).toBe("连接只读：开启此连接全部会话");
-    expect(host.querySelector(".dbx-context-session")?.textContent).toContain("只读查询");
+    expect(host.querySelector(".dbx-connection-readonly")?.textContent).toBe("只读开");
+    expect(host.querySelector(".dbx-connection-readonly")?.getAttribute("aria-label")).toContain("此连接全部会话");
+    expect(host.querySelector(".dbx-context-session")?.textContent).toContain("独立·只读");
     expect(host.querySelector(".dbx-connection-detail")?.textContent).toContain("账号 · NC");
     expect(host.querySelector(".dbx-connection-detail")?.textContent).toContain("jdbc:oracle:thin:");
     expect(host.querySelector(".dbx-context-account")).toBeNull();
@@ -146,14 +147,14 @@ it.each([
 it("可专注结果、专注编辑器并还原布局", () => {
   const onFocusChange = vi.fn();
   render({ onFocusChange });
-  act(() => button("更多数据库操作").click());
+  act(() => button("SQL 工作区布局").click());
   act(() => button("专注结果").click());
   expect(onFocusChange).toHaveBeenLastCalledWith("results");
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="更多数据库操作"]')!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="SQL 工作区布局"]')!.click());
   act(() => button("专注编辑器").click());
   expect(onFocusChange).toHaveBeenLastCalledWith("editor");
   render({ onFocusChange, focusMode: "editor" });
-  act(() => button("更多数据库操作").click());
+  act(() => button("SQL 工作区布局").click());
   act(() => button("还原布局").click());
   expect(onFocusChange).toHaveBeenLastCalledWith("split");
 });
@@ -190,13 +191,16 @@ it("无连接仍可格式化 SQL，数据库操作禁用", () => {
 });
 it("格式化范围下拉把三档范围交给编辑器", () => {
   const props = render();
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="格式化选项"]')!.click());
+  act(() => button("更多数据库操作").click());
+  act(() => button("格式化选项").click());
   act(() => button("仅格式化当前语句").click());
   expect(props.onFormat).toHaveBeenLastCalledWith("current");
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="格式化选项"]')!.click());
+  act(() => button("更多数据库操作").click());
+  act(() => button("格式化选项").click());
   act(() => button("格式化整个脚本").click());
   expect(props.onFormat).toHaveBeenLastCalledWith("script");
-  act(() => host.querySelector<HTMLButtonElement>('[aria-label="格式化选项"]')!.click());
+  act(() => button("更多数据库操作").click());
+  act(() => button("格式化选项").click());
   act(() => button("格式化整个编辑器").click());
   expect(props.onFormat).toHaveBeenLastCalledWith("auto");
 });
@@ -211,15 +215,34 @@ it("宽窄界面统一通过 SQL 工具进入辅助功能", () => {
 
 it("排版菜单只更改偏好，下次格式化使用当前方式", () => {
   const props = render();
+  act(() => button("更多数据库操作").click());
   act(() => button("格式化选项").click());
   act(() => button("排版：结构展开").click());
   expect(getSqlFormatPrefs().layout).toBe("expanded");
   expect(props.onFormat).not.toHaveBeenCalled();
   expect(button("格式化 SQL").title).toContain("结构展开");
+  act(() => button("更多数据库操作").click());
   act(() => button("格式化选项").click());
   act(() => button("排版：阅读优先").click());
   expect(getSqlFormatPrefs().layout).toBe("reading");
   expect(props.onFormat).not.toHaveBeenCalled();
   act(() => button("格式化 SQL").click());
   expect(props.onFormat).toHaveBeenCalledOnce();
+});
+
+it("空闲常用入口与上下文按确认顺序排列，大纲收进更多", () => {
+  const onOutlinePick = vi.fn();
+  render({ onFocusChange: vi.fn(), outline: Array.from({length:14}, (_, index) => ({text: "select 1 from dual", startLine:index+1})), onOutlinePick });
+  const bar = host.querySelector('[aria-label="SQL 工具栏"]')!;
+  expect([...bar.children].map(item => item.className)).toEqual(["dbx-sqlbar dbx-execution-primary", "dbx-execution-aux", "dbx-context", "dbx-layout-menu"]);
+  expect(button("格式化 SQL").textContent).toBe("格式化");
+  expect(button("更多数据库操作").textContent).toBe("更多");
+  expect(bar.querySelector(".dbx-inline-chips")).toBeNull();
+  expect(button("历史")).toBeUndefined();
+  expect(button("片段")).toBeUndefined();
+  act(() => button("更多数据库操作").click());
+  act(() => button("语句导航（14 条）").click());
+  const last = host.querySelector('[role="menu"] button:last-child') as HTMLButtonElement;
+  act(() => last.click());
+  expect(onOutlinePick).toHaveBeenCalledWith(14);
 });

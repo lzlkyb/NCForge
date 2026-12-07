@@ -2,87 +2,71 @@ import type { ContextMenuItem } from "../components/workspace/ContextMenu";
 import type { Cell, ColumnMeta } from "./dbApi";
 import type { GridEdit } from "../components/db/gridEdit";
 import { selectionBounds } from "./gridViewport";
-import { selectedEditableCells } from "./gridSelection";
 import { quickCopyTransfer } from "./resultTransferQuick";
+import { columnMetadataItems, copyUniqueValues } from "./resultMenuActions";
 import { cellBrief, type ValueFilter } from "./resultView";
 import { rowActionItems } from "./dbRowActions";
 import type { ResultFilterMatch } from "./dbResultFollowup";
-import type { TransferFrame } from "./resultTransferContext";
-import { toast } from "../components/ui/toast";
+import { selectionIndices, type TransferFrame } from "./resultTransferContext";
 
 export interface CellMenuDeps {
-  r: number; c: number;
-  /** 整表帧（当前筛选 / 排序 / 列序），「复制原始值」等按它取数。 */
-  frame: TransferFrame;
-  /** 当前选区的可视边界；没有选区时点哪格就把菜单缩到哪格。 */
+  r: number; c: number; frame: TransferFrame;
   bounds: { rowStart: number; rowEnd: number; colStart: number; colEnd: number } | null;
-  order: number[]; visible: number[];
-  rows: Cell[][]; columns: ColumnMeta[];
-  edit?: GridEdit;
-  /** 网格当前显示值（含未写回的编辑草稿）。 */
+  order: number[]; visible: number[]; rows: Cell[][]; columns: ColumnMeta[]; edit?: GridEdit;
   valueAt: (r: number, c: number) => Cell;
-  /** 「按此值重新查询」（表页 / 支持重查的结果才有）。 */
   requery?: (match: ResultFilterMatch) => void;
   select: (p: { r: number; c: number }, extend?: boolean) => void;
   setDetail: (detail: boolean) => void;
   setValueFilter: (value: (ValueFilter & { original?: Cell }) | null) => void;
-  /** 点在选区外时先把选区落到这一格（原 ResultTable 口径：菜单动作作用于「即将选中」的格）。 */
   onFocusCell: () => void;
+  onEditCell?: () => void; onPaste?: () => void; onCopyAs?: (frame: TransferFrame) => void;
+  onFill?: () => void; undo?: () => void; canUndo?: boolean; blockedHint?: string;
 }
 
-/**
- * 单元格右键菜单项。从 `ResultTable` 抽出来只为守住 300 行体量红线，口径原样搬走。
- *
- * 菜单分四组，顺序即优先级：查看 / 筛选 / 复制 / 编辑。编辑相关只在这一格真能改时
- * 出现（主键列、只读类型、视图都没有）；删除是「对着这一行」的动作，走 `rowActionItems`
- * 而不是按会漂移的选中态定位。
- */
+/** Bind actions to the clicked cell or retained selection, never an implicit whole column. */
 export function cellMenuItems(d: CellMenuDeps): ContextMenuItem[] {
-  const { r, c, frame, bounds, order, visible, rows, columns, edit, valueAt, requery } = d;
+  const { r, c, frame, bounds, order, visible, rows, columns, edit } = d;
   const cell = { ...frame, selection: { anchor: { r, c }, end: { r, c } } };
-  const column = { ...cell, selection: null, visible: [c] };
-  const rowIndex = order.indexOf(r), colIndex = visible.indexOf(c);
-  const inside = !!bounds && rowIndex >= bounds.rowStart && rowIndex <= bounds.rowEnd && colIndex >= bounds.colStart && colIndex <= bounds.colEnd;
-  const menuFrame = inside ? frame : cell;
-  const menuBounds = selectionBounds(order, visible, menuFrame.selection);
+  const ri = order.indexOf(r), ci = visible.indexOf(c);
+  const inside = !!bounds && ri >= bounds.rowStart && ri <= bounds.rowEnd && ci >= bounds.colStart && ci <= bounds.colEnd;
+  const target = inside ? frame : cell;
+  const area = selectionBounds(order, visible, target.selection)!;
   if (!inside) d.onFocusCell();
-  // 「复制列名」按页面看到的名字走：frame.labels 是中文备注优先、否则列名原文，
-  // 与 SQL 输出的列标签同一口径。别再复制 columns[c].name —— 有中文备注时那不是用户看到的名字。
-  const columnLabel = frame.labels[c] || columns[c].name;
-  const cellCount = menuBounds ? (menuBounds.rowEnd - menuBounds.rowStart + 1) * (menuBounds.colEnd - menuBounds.colStart + 1) : 1;
-  const selectedCells = () => edit && menuBounds ? selectedEditableCells(menuBounds, order, visible, edit.canEdit) : [];
+  const cells = order.slice(area.rowStart, area.rowEnd + 1).flatMap(row =>
+    visible.slice(area.colStart, area.colEnd + 1).map(col => ({ row, col })));
+  const blocked = cells.filter(p => !edit?.canEdit(p.col, p.row));
+  const reason = blocked.length ? edit?.blockedReason?.(blocked[0].col, blocked[0].row) || d.blockedHint || "只读或定位列不可修改" : "";
+  const selectedColumns = selectionIndices(target);
+  const oneColumn = selectedColumns.length === 1;
+  const name = columns[c].name;
+  const description = frame.labels[c] !== name ? frame.labels[c] : undefined;
+  const changed = cells.filter(p => edit?.changed.has(`${p.row}:${p.col}`) || edit?.isDraftRow?.(p.row) && d.valueAt(p.row, p.col) !== null);
+  const pasteBlocked = !edit || edit.rowHistory?.enabled === false;
   return [
-    // 双击只负责编辑，看完整值要有明确入口：右键第一项 + F4 + 工具栏详情按钮。
+    { label: cells.length > 1 ? `复制 ${cells.length} 个单元格` : "复制", icon: "copy", hint: "Ctrl+C", onSelect: () => void quickCopyTransfer(target, "tsv", false, edit?.changed) },
+    { label: "带列名复制", onSelect: () => void quickCopyTransfer(target, "tsv", false, edit?.changed, { header: true }) },
+    ...(d.onCopyAs ? [{ label: "复制为…", onSelect: () => d.onCopyAs!(target) }] : []),
+    ...(d.onPaste ? [{ label: pasteBlocked ? `粘贴（${edit ? "正在写回" : "当前结果只读"}）` : "粘贴", hint: "Ctrl+V", disabled: pasteBlocked, onSelect: d.onPaste }] : []),
+    ...(d.onEditCell ? [{ label: edit?.canEdit(c, r) ? "编辑单元格" : `编辑单元格（${edit?.blockedReason?.(c, r) || d.blockedHint || "只读"}）`, separator: true, hint: "F2 / Enter", disabled: !edit?.canEdit(c, r), onSelect: d.onEditCell }] : []),
     { label: "查看完整值", icon: "eye", hint: "F4", onSelect: () => { d.select({ r, c }); d.setDetail(true); } },
-    // 「以此值筛选」读的是 `rows` 里的原值，不是未写回的编辑草稿：本地筛选只作用于
-    // 已取到的数据，拿编辑后的值去筛会立刻筛出 0 行。
-    { label: (() => { const v = rows[r]?.[c] ?? null; return v === null ? "只看这一列为空" : `只看「${cellBrief(v)}」`; })(),
-      icon: "filter", hint: columns[c]?.name, onSelect: () => { const v = rows[r]?.[c] ?? null; d.setValueFilter({ col: c, original: v, value: v === null ? null : String(v) }); } },
-    ...(requery && rows[r]?.[c] !== undefined && !edit?.isDraftRow?.(r) ? [{ label: "按此值重新查询", icon: "database" as const, onSelect: () => requery({ column: c, value: rows[r][c] }) }] : []),
-    { label: "复制原始值", icon: "copy", separator: true, onSelect: () => void quickCopyTransfer(cell, "tsv", true, edit?.changed) },
-    ...(cellCount > 1 ? [{ label: `复制 ${cellCount} 个单元格`, icon: "copy" as const, onSelect: () => void quickCopyTransfer(menuFrame, "tsv", false, edit?.changed) }] : []),
-    { label: "复制列名", hint: columnLabel, onSelect: () => void navigator.clipboard.writeText(columnLabel).then(() => toast("列名已复制", "success"), e => toast(`复制失败：${String(e)}`, "error")) },
-    { label: "复制唯一值（当前筛选列）", onSelect: () => { const seen = new Set<Cell>(); const order = column.order.filter(i => { const key = valueAt(i, c); if (seen.has(key)) return false; seen.add(key); return true; }); void quickCopyTransfer({ ...column, order }, "tsv", false, edit?.changed); } },
-    { label: "复制为 IN 条件（当前筛选列）", icon: "code", onSelect: () => void quickCopyTransfer(column, "where", false, edit?.changed) },
-    // 编辑相关动作只在「这一格真能改」时出现：主键列、只读类型、视图都没有这些项。
-    ...(edit?.canEdit(c, r) ? [
-      // 选中一列再置空是最常用的批量动作：有选区就作用整个选区，没选区就是这一格。
-      { label: selectedCells().length > 1 ? `选区设为 NULL（${selectedCells().length} 格）` : "设为 NULL",
-        hint: "写回时这些列置空",
-        onSelect: () => {
-          const cells = selectedCells();
-          if (edit.onEditMany && cells.length > 1) edit.onEditMany(cells.map(cell => ({ ...cell, value: null })));
-          else cells.forEach(cell => edit.onEdit(cell.row, cell.col, null));
-        } },
-      ...(edit.changed.has(`${r}:${c}`) && edit.onResetCell
-        ? [{ label: "撤销本格改动", icon: "restore" as const, separator: true,
-            onSelect: () => {
-              const cells = selectedCells();
-              if (cells.length > 1) cells.forEach(cell => edit.onResetCell!(cell.row, cell.col));
-              else edit.onResetCell!(r, c);
-            } }]
-        : []),
-    ] : []),
+    ...(edit ? [{ label: blocked.length ? `设为 NULL（${cells.length - blocked.length}/${cells.length} 格可改；${reason}）` : `设为 NULL（${cells.length} 格）`,
+      disabled: !!blocked.length || cells.length > 1 && !edit.onEditMany,
+      onSelect: () => { if (blocked.length) return; const changes = cells.map(p => ({ ...p, value: null }));
+        if (edit.onEditMany) edit.onEditMany(changes); else edit.onEdit(r, c, null); } }] : []),
+    ...(d.onFill && edit?.onEditMany ? [{ label: "填充选区…", onSelect: d.onFill }] : []),
+    { label: (() => { const v = rows[r]?.[c] ?? null; return v === null ? "只看这一列为空（已加载行）" : `只看「${cellBrief(v)}」（已加载行）`; })(),
+      icon: "filter", separator: true, onSelect: () => { const v = rows[r]?.[c] ?? null; d.setValueFilter({ col: c, original: v, value: v === null ? null : String(v) }); } },
+    ...(d.requery && rows[r]?.[c] !== undefined && !edit?.isDraftRow?.(r) ? [{ label: "按此值重新查询", icon: "database" as const, onSelect: () => d.requery!({ column: c, value: rows[r][c] }) }] : []),
+    ...(d.undo ? [{ label: "撤销上次本地操作", hint: "Ctrl+Z", disabled: !d.canUndo, separator: true, onSelect: d.undo }] : []),
+    ...(edit?.onResetCell && (edit.changed.has(`${r}:${c}`) || edit.isDraftRow?.(r) && d.valueAt(r, c) !== null) ? [{ label: edit.isDraftRow?.(r) ? "清空本格草稿（使用数据库默认值）" : "恢复本格数据库原值", onSelect: () => edit.onResetCell!(r, c) }] : []),
+    ...(edit?.onEditMany && cells.length > 1 && changed.length ? [{ label: `恢复选区原值（${changed.length} 格）`, disabled: changed.some(p => !edit.canEdit(p.col, p.row)),
+      onSelect: () => { if (changed.every(p => edit.canEdit(p.col, p.row))) edit.onEditMany!(changed.map(p => ({ ...p, value: edit.isDraftRow?.(p.row) ? null : rows[p.row][p.col] }))); } }] : []),
+    { label: edit?.isDraftRow?.(r) ? "复制数据库原值（新增行尚无原值）" : "复制数据库原值（查询时快照）", disabled: edit?.isDraftRow?.(r), separator: true, onSelect: () => { if (!edit?.isDraftRow?.(r)) void quickCopyTransfer(cell, "tsv", true, undefined, { original: true }); } },
+    ...columnMetadataItems(name, description),
+    { label: oneColumn ? "复制唯一值（选区）" : "复制唯一值（需选择单列）", disabled: !oneColumn,
+      onSelect: () => { if (oneColumn) void copyUniqueValues(target, selectedColumns[0], d.valueAt, edit?.changed); } },
+    { label: oneColumn ? "复制为 IN 条件（选区）" : "复制为 IN 条件（需选择单列）", disabled: !oneColumn,
+      onSelect: () => { if (oneColumn) void quickCopyTransfer(target, "where", false, edit?.changed); } },
     ...(edit?.onCloneRow ? [{ label: "复制此行（新增）", icon: "copy" as const, hint: "主键列留空", onSelect: () => edit.onCloneRow!(r) }] : []),
     ...rowActionItems(edit, r),
   ];
