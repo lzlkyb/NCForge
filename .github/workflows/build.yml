@@ -867,7 +867,7 @@ jobs:
           Copy-Item release-input\windows\*.exe.sig dist-out\
           # Windows 侧 zip = 绿色便携版 + 各资源包；全部都是 Release 资产。
           Copy-Item release-input\windows\*.zip dist-out\
-          if (-not (Test-Path desktop\dist\update-policy.json)) {
+          if (-not (Test-Path release-input\windows\update-policy.json)) {
             Write-Error "update-policy.json 缺失，客户端将永远读不到强制策略。"
             exit 1
           }
