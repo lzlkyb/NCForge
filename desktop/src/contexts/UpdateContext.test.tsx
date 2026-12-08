@@ -72,6 +72,7 @@ const EVENTS = [  "update:checking",
   "update:available",
   "update:downloading",
   "update:progress",
+  "update:timing",
   "update:source",
   "update:ready",
   "update:error",
@@ -416,6 +417,22 @@ describe("事件驱动的状态转移", () => {
     expect(state().downloadedBytes).toBe(5 * 1024 * 1024);
     expect(state().totalBytes).toBe(20 * 1024 * 1024);
     expect(state().bytesPerSec).toBe(2 * 1024 * 1024);
+  });
+
+  it("update:timing 记录实际下载源与两阶段耗时，换源时清掉上一源的数字", async () => {
+    await mount();
+    await emit("update:timing", { source: "Gitee 镜像", checkMs: 1500, downloadMs: null });
+    expect(state().updateSource).toBe("Gitee 镜像");
+    expect(state().checkMs).toBe(1500);
+    expect(state().downloadMs).toBeNull();
+
+    await emit("update:timing", { source: "Gitee 镜像", checkMs: 1500, downloadMs: 10700 });
+    expect(state().downloadMs).toBe(10700);
+
+    await emit("update:source");
+    expect(state().updateSource).toBeNull();
+    expect(state().checkMs).toBeNull();
+    expect(state().downloadMs).toBeNull();
   });
 
   it("total 为 null 时走不确定态，之后收到 total 能恢复百分比", async () => {

@@ -41,6 +41,31 @@ it("unknown transfers use a static readout and hidden windows release the deadli
   expect(host.querySelector(".ur-sweep,.animate-spin")).toBeNull(); expect(vi.getTimerCount()).toBe(0);
 });
 
+it("download progress shows the actual source and both elapsed phases", async () => {
+  await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "downloading", updateSource: "Gitee 镜像", checkMs: 1500, downloadMs: null }} />));
+  let line = host.querySelector(".update-source-line");
+  expect(line?.textContent).toBe("来源 Gitee 镜像 · 清单 1.5s · 下载 计时中…");
+
+  await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "downloading", updateSource: "GitHub 代理", checkMs: 6200, downloadMs: 9800 }} />));
+  line = host.querySelector(".update-source-line");
+  expect(line?.textContent).toContain("来源 GitHub 代理");
+  expect(line?.textContent).toContain("清单 6.2s");
+  expect(line?.textContent).toContain("下载 9.8s");
+
+  // downloadMs 是下载结束后才推送的，随后状态立刻变 ready ⇒ 这一行必须在 ready 态留存，
+  // 否则真实耗时永远读不到。
+  await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "ready", updateSource: "GitHub 代理", checkMs: 6200, downloadMs: 9800 }} />));
+  expect(host.querySelector(".update-source-line")?.textContent).toContain("下载 9.8s");
+
+  // 缓存包恢复等路径没有 update:timing，不能硬渲染出「来源 连接中 · 清单 —」。
+  await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "ready" }} />));
+  expect(host.querySelector(".update-source-line")).toBeNull();
+
+  // 命中缓存包（restore_package）会带 downloadMs=null 直接转 ready：不能一直挂「计时中」。
+  await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "ready", updateSource: "Gitee 镜像", checkMs: 900, downloadMs: null }} />));
+  expect(host.querySelector(".update-source-line")?.textContent).toContain("下载 沿用缓存");
+});
+
 it("checks have delayed visual feedback, while a ready or failed result is shown immediately", async () => {
   await act(async () => root.render(<UpdateProcess process={{ ...AVAILABLE_PROCESS, status: "checking" }} />));
   expect(host.querySelector(".ui-task-feedback")?.hasAttribute("data-visible")).toBe(false);

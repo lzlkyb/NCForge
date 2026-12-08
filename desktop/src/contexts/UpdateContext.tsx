@@ -39,6 +39,12 @@ export interface UpdateState {
   downloadedBytes: number;
   /** 下载总量（字节）；后端拿不到 Content-Length 时为 null ⇒ UI 走不确定态 */
   totalBytes: number | null;
+  /** 本次实际下载源（按清单里的下载 URL 主机名标注，不是检查端点）。 */
+  updateSource: string | null;
+  /** 清单检查耗时（毫秒），随 update:timing 推送。 */
+  checkMs: number | null;
+  /** 下载+验签耗时（毫秒）；尚未结束时为 null。 */
+  downloadMs: number | null;
   /** 用户确认安装后展示过渡层，安装返回后再 relaunch。 */
   restarting: boolean;
   /** 安装前的文件、事务与运行任务检查尚未结束。 */
@@ -214,6 +220,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const [bytesPerSec, setBytesPerSec] = useState(0);
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState<number | null>(null);
+  const [updateSource, setUpdateSource] = useState<string | null>(null);
+  const [checkMs, setCheckMs] = useState<number | null>(null);
+  const [downloadMs, setDownloadMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failureStage, setFailureStage] = useState<"check" | "download">("check");
   const [tryingBackup, setTryingBackup] = useState(false);
@@ -361,6 +370,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     setDownloadedBytes(0);
     setTotalBytes(null);
     setBytesPerSec(0);
+    setUpdateSource(null);
+    setCheckMs(null);
+    setDownloadMs(null);
     setError(null);
     setErrorCode(null);
     try {
@@ -464,7 +476,20 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
           setBytesPerSec(bps ?? 0);
         }),
       );
-      track(await register("update:source", () => setTryingBackup(true)));
+      track(
+        await register<{ source: string; checkMs: number; downloadMs?: number | null }>("update:timing", (e) => {
+          setUpdateSource(e.payload.source);
+          setCheckMs(e.payload.checkMs);
+          setDownloadMs(e.payload.downloadMs ?? null);
+        }),
+      );
+      track(await register("update:source", () => {
+        // 换源时先清掉上一源的时间，避免新源还没回来时界面挂着旧数字。
+        setUpdateSource(null);
+        setCheckMs(null);
+        setDownloadMs(null);
+        setTryingBackup(true);
+      }));
       track(
         await register<UpdateInfo | undefined>("update:ready", (event) => {
           checkingRef.current = false;
@@ -708,6 +733,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       status, update, progress, progressIndeterminate, bytesPerSec, downloadedBytes, totalBytes,
+      updateSource, checkMs, downloadMs,
       restarting, preparing, notesOpen: showNotes, error, errorCode, errorToastAllowed, failureStage, tryingBackup, installBlock,
       openInstallBlock: installBlockTarget ? openInstallBlock : undefined,
       checkForUpdate, manualCheckForUpdate, downloadAndInstall, restart, openUpdateNotes,
@@ -715,6 +741,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     }),
     [
       status, update, progress, progressIndeterminate, bytesPerSec, downloadedBytes, totalBytes,
+      updateSource, checkMs, downloadMs,
       restarting, preparing, showNotes, error, errorCode, errorToastAllowed, failureStage, tryingBackup, installBlock, installBlockTarget, openInstallBlock,
       checkForUpdate, manualCheckForUpdate, downloadAndInstall, restart, openUpdateNotes,
       closeUpdateNotes, retryUpdate, dismissUpdate, isDismissed, manualCheck, acknowledgeUptodate,

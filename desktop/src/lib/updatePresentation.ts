@@ -21,6 +21,12 @@ export function updateRetryLabel(stage?: "check" | "download", code?: string | n
   return stage === "download" && code !== "stale" ? "重试下载" : "重新检查";
 }
 
+/** update:timing 的毫秒数转成进度区可读的短时长；null 表示这一阶段还没结束。 */
+export function formatUpdateDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return "—";
+  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
 export function updatePrimaryAction(state: import("../contexts/UpdateContext").UpdateState) {
   if (state.status === "ready") {
     return { label: state.installBlock ? "继续安装" : state.error ? "重试安装" : "安装并重启", run: state.restart };

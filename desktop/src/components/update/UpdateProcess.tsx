@@ -1,6 +1,6 @@
 import { friendlyError, type UpdateStatus } from "../../contexts/UpdateContext";
 import { formatBytes, formatBytesPerSec } from "../../lib/utils";
-import { updateRetryLabel } from "../../lib/updatePresentation";
+import { formatUpdateDuration, updateRetryLabel } from "../../lib/updatePresentation";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { TaskFeedback } from "../ui/TaskFeedback";
@@ -12,6 +12,10 @@ export interface UpdateDialogProcess {
   downloadedBytes: number;
   totalBytes: number | null;
   bytesPerSec: number;
+  /** update:timing：实际下载源与两阶段耗时（毫秒）；旧后端不发时为 undefined。 */
+  updateSource?: string | null;
+  checkMs?: number | null;
+  downloadMs?: number | null;
   preparing: boolean;
   restarting: boolean;
   error: string | null;
@@ -44,6 +48,11 @@ export function UpdateProcess({ process }: { process: UpdateDialogProcess }) {
   const verifying = status === "downloading" && pct >= 100 && !process.progressIndeterminate;
   const failed = status === "error" || (status === "ready" && !!process.error);
   const waiting = !failed && (preparing || restarting || status === "checking" || status === "installing");
+  // 只有真的收到过 update:timing 才显示来源行：缓存包恢复（不下载）与旧后端都没有这两个数字，
+  // 硬渲染会得到「来源 连接中 · 清单 —」这种自相矛盾的一行。
+  // 🔴 必须覆盖 ready 态：downloadMs 是下载**结束后**才发的，只挂在 downloading 上等于
+  // 让用户永远看不到真实下载耗时（下完即刻转 ready，那一帧根本读不到）。
+  const hasTiming = !!process.updateSource || process.checkMs != null || process.downloadMs != null;
   const message = preparing ? "正在检查未保存文件、数据库事务与运行任务…" : restarting || status === "installing" ? "正在启动安装器并应用更新…" : verifying ? "下载完成，正在校验更新包" : status === "downloading" ? "关闭弹框后仍会继续下载" : status === "ready" ? "更新包已下载并验证" : status === "checking" ? "正在重新检查更新…" : status === "error" ? "更新暂未完成" : "当前已是最新版本";
   return <section className="update-process" data-status={failed ? "error" : status} aria-label="更新状态">
     <div className="update-process-heading">
@@ -63,6 +72,8 @@ export function UpdateProcess({ process }: { process: UpdateDialogProcess }) {
       </div>
       <div className="update-download-metrics"><span>{formatBytes(process.downloadedBytes)}{process.totalBytes ? ` / ${formatBytes(process.totalBytes)}` : " · 总大小未知"}</span><span>{verifying ? "正在校验" : process.bytesPerSec > 0 ? formatBytesPerSec(process.bytesPerSec) : "正在连接…"}</span></div>
     </>}
+    {hasTiming && (status === "downloading" || status === "ready") &&
+      <p className="update-source-line" role="status">来源 {process.updateSource || "连接中"} · 清单 {formatUpdateDuration(process.checkMs)} · 下载 {process.downloadMs != null ? formatUpdateDuration(process.downloadMs) : status === "ready" ? "沿用缓存" : "计时中…"}</p>}
     {failed && process.error && <details className="update-error-details"><summary>查看错误详情</summary><p>{process.error}</p></details>}
   </section>;
 }

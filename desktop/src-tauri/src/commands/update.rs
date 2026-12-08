@@ -280,18 +280,31 @@ fn is_retryable_check_error(err: &tauri_plugin_updater::Error) -> bool {
     !matches!(error_class(err), ErrorClass::Manifest | ErrorClass::Config)
 }
 
-/// 判断「下载安装包」的错误是否值得重试。
+/// 判断「下载安装包」的错误是否值得在**同一个源**上重试。
 ///
-/// 与检查阶段不同，下载失败的代价是**整个包**：重试会从头再下一遍（实测 8.4MB～58MB）。
-/// 所以判据比检查更严——只有签名/解析类错误被排除在外也不太够，但其余（连接重置、
-/// 超时、代理断流、IO 中断）确实可能一次成功，保留重试。
-///
-/// 🔴 **验签失败必须是不可重试**：同一个源、同一个包，字节不会变，重试 N 次都是
-/// 同样的 `Minisign` 错误。2026-11-10 v0.4.0 事故里 Gitee 清单的签名属于上一轮构建、
-/// 与附件包不匹配，每个平台白下 3 次（首次 + 重试 2 次）才换源，用户看到的就是
-/// 「下载完了又自己重新下载」。
+/// 🔴 保留这个分类函数只为「错误定性」的既有测试与语义完整性；实际下载流程
+/// **不使用它来重试**（见 [`DOWNLOAD_MAX_RETRIES`]）。下载失败的代价是整个包
+/// （8.4MB～58MB），连接重置/超时/代理断流在换源后大概率一次成功，在同一个 URL
+/// 上重试只是让用户白等 1s+2s 再重下一遍。验签失败更确定：同一个包字节不变，
+/// 重试 N 次都是同一个 `Minisign` 错误（2026-11-10 v0.4.0 事故）。
+const DOWNLOAD_MAX_RETRIES: u32 = 0;
+
 fn is_retryable_download_error(err: &tauri_plugin_updater::Error) -> bool {
     !matches!(error_class(err), ErrorClass::Signature)
+}
+
+/// 用清单里**实际下载 URL** 的主机名标出本次走的源。
+///
+/// 不能用清单检查端点推断：Gitee 清单里的 windows 资产是 Gitee 直链，GitHub 清单
+/// 却是 gh-proxy 套娃 URL；只写「GitHub」会把慢链路伪装成正常源。
+fn download_source_label(url: &url::Url) -> String {
+    match url.host_str() {
+        Some("gitee.com") | Some("foruda.gitee.com") => "Gitee 镜像".to_string(),
+        Some("gh-proxy.com") => "GitHub 代理".to_string(),
+        Some("github.com") => "GitHub".to_string(),
+        Some(host) => host.to_string(),
+        None => "未知源".to_string(),
+    }
 }
 
 /// 给更新失败打一个**机器可读**的原因标签，随 `update:error` 一起发给前端。
@@ -358,21 +371,77 @@ fn gitee_repository() -> Option<String> {
     }
 }
 
+/// 从 `tauri.conf.json` 的 `plugins.updater.endpoints` 读清单端点。
+///
+/// 与 `resource_pack::endpoints_from_conf` 同一份配置，但这里必须**逐个拆开**：
+/// 插件只在「检查」阶段内部遍历端点，下载 URL 来自选中的那份清单，一旦下载失败，
+/// 一个装着两个端点的组并没有第二个下载源可换（2026-12-08 实测：默认配置下
+/// Gitee 断流只会重试同一个 Gitee URL 两遍，然后报「全部更新源均失败」）。
+fn configured_update_endpoints<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<Vec<url::Url>, String> {
+    let Some(arr) = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|cfg| cfg.get("endpoints"))
+        .and_then(|v| v.as_array())
+    else {
+        return Err("tauri.conf.json 缺少 plugins.updater.endpoints".into());
+    };
+    let mut endpoints = Vec::new();
+    for value in arr {
+        let raw = value
+            .as_str()
+            .ok_or_else(|| "plugins.updater.endpoints 含非字符串项".to_string())?;
+        endpoints
+            .push(url::Url::parse(raw).map_err(|e| format!("更新源 URL \"{raw}\" 无效: {e}"))?);
+    }
+    if endpoints.is_empty() {
+        return Err("tauri.conf.json 的 plugins.updater.endpoints 为空".into());
+    }
+    Ok(endpoints)
+}
+
 /// 候选更新源分组，按顺序尝试：前一组检查或下载任一步失败，才换下一组。
-/// 手动 env 覆盖（APP_UPDATE_ENDPOINT）存在时只用这一组、不做自动换源，保持覆盖语义单一可预期。
-fn candidate_endpoint_groups() -> Result<Vec<Option<Vec<url::Url>>>, String> {
-    if let Some(eps) = resolve_update_endpoints()? {
-        return Ok(vec![Some(eps)]);
+///
+/// 手动 env 覆盖（APP_UPDATE_ENDPOINT）存在时保持其一整组、不自动换源，维持覆盖语义单一；
+/// 默认配置则**每个端点单独一组**，让下载失败也能真正换源。
+fn split_endpoint_groups(
+    env_endpoints: Option<Vec<url::Url>>,
+    gitee: Option<url::Url>,
+    configured: Vec<url::Url>,
+) -> Vec<Option<Vec<url::Url>>> {
+    if let Some(eps) = env_endpoints {
+        return vec![Some(eps)];
     }
     let mut groups = Vec::new();
-    if let Some(repo) = gitee_repository() {
-        let gitee_url = format!("https://gitee.com/{repo}/raw/releases/latest/updater-gitee.json");
-        let gitee =
-            url::Url::parse(&gitee_url).map_err(|e| format!("Gitee 更新源 URL 无效: {e}"))?;
+    if let Some(gitee) = gitee {
         groups.push(Some(vec![gitee]));
     }
-    groups.push(None); // 退回 tauri.conf.json 配置的端点
-    Ok(groups)
+    groups.extend(configured.into_iter().map(|ep| Some(vec![ep])));
+    groups
+}
+
+fn candidate_endpoint_groups<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<Vec<Option<Vec<url::Url>>>, String> {
+    let env_endpoints = resolve_update_endpoints()?;
+    let gitee = gitee_repository()
+        .map(|repo| {
+            url::Url::parse(&format!(
+                "https://gitee.com/{repo}/raw/releases/latest/updater-gitee.json"
+            ))
+            .map_err(|e| format!("Gitee 更新源 URL 无效: {e}"))
+        })
+        .transpose()?;
+    let configured = if env_endpoints.is_some() {
+        Vec::new()
+    } else {
+        configured_update_endpoints(app)?
+    };
+    Ok(split_endpoint_groups(env_endpoints, gitee, configured))
 }
 
 /// 构造 `Updater`：注入指定的端点（若有），否则用配置端点。
@@ -401,8 +470,10 @@ fn build_updater<R: tauri::Runtime>(
 
 /// 后台执行更新检查、下载与验签，通过 Tauri event 推送状态到前端。
 /// 按 `candidate_endpoint_groups` 的顺序依次尝试候选源（默认 Gitee 优先、ghproxy/GitHub
-/// 回退），前一个候选检查或下载任一步失败就换下一个，全部失败才报错。内置指数退避重试：
-/// 每个候选内检查最多重试 2 次、下载最多重试 2 次；这里绝不启动安装器。
+/// 各自独立成组），前一个候选检查或下载任一步失败就换下一个，全部失败才报错。
+/// 检查阶段保留指数退避重试（清单抖动值得再试）；**下载阶段同一源只下一次**，
+/// 断流直接换源。另发 `update:timing` 把实际下载源与两阶段耗时推给界面。
+/// 这里绝不启动安装器。
 #[tauri::command]
 pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     // 明确拒绝忙时请求：前端不能把 spawn 调用被忽略误认为下载已经开始。
@@ -421,7 +492,7 @@ pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
         }
         let _ = app.emit("update:checking", ());
 
-        let groups = match candidate_endpoint_groups() {
+        let groups = match candidate_endpoint_groups(&app) {
             Ok(g) => g,
             Err(e) => {
                 let _ = app.emit("update:error", serde_json::json!({ "message": e }));
@@ -448,6 +519,7 @@ pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
                 }
             };
 
+            let check_started = std::time::Instant::now();
             let check_result =
                 match retry_with_backoff(2, "检查更新", is_retryable_check_error, || {
                     updater.check()
@@ -488,6 +560,22 @@ pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
                 }
             };
 
+            // 源名以「实际下载 URL」为准：Gitee 清单的资产是 Gitee 直链，GitHub 清单
+            // 却是 gh-proxy，写源名时不能拿检查端点冒充。
+            let check_ms = check_started.elapsed().as_millis() as u64;
+            let source = download_source_label(&update.download_url);
+            let emit_timing = |download_ms: Option<u64>| {
+                let _ = app.emit(
+                    "update:timing",
+                    serde_json::json!({
+                        "source": source,
+                        "checkMs": check_ms,
+                        "downloadMs": download_ms,
+                    }),
+                );
+            };
+            emit_timing(None);
+
             let date_str = update.date.map(|d| d.to_string());
             let current_ver = update.current_version.clone();
             if restore_package(&app, &update) {
@@ -509,52 +597,58 @@ pub fn start_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
             let _ = app.emit("update:downloading", ());
 
             let app_progress = app.clone();
-            // 网络类失败照常重试（链路抖动、连接重置，重试真的可能成）；但**验签失败
-            // 是确定性结论**——同一个源、同一个包，再下一次还是同样的字节、同样的签名，
-            // 重试只会让用户多付一次全量流量。
-            // v0.4.0 实测：Gitee 清单的签名属于上一轮构建，与附件包不匹配，每个平台
-            // 白下 3 次（1 次 + 重试 2 次）8.4MB 才换源，用户看到的就是「下载完了又
-            // 自己重新下载」。验签失败立刻换源，代价从 4 次下载降到 2 次。
-            let result = retry_with_backoff(2, "下载更新", is_retryable_download_error, || {
-                let u = update.clone();
-                let ap = app_progress.clone();
-                async move {
-                    let mut downloaded_total: u64 = 0;
-                    // 下载速度：窗口限流计算（~250ms 重算一次），不是每个 chunk 都重算——
-                    // 快网速下 chunk 回调可能每秒触发好几十次，逐次算瞬时速率会跳得难看。
-                    // downloaded/total 仍每 chunk 都发（百分比保持平滑），只有 bytesPerSec 在窗口
-                    // 间隔内复用上一次算出的值。
-                    let mut window_start = std::time::Instant::now();
-                    let mut window_bytes: u64 = 0;
-                    let mut last_bytes_per_sec: f64 = 0.0;
-                    u.download(
-                        move |chunk_len, total| {
-                            downloaded_total += chunk_len as u64;
-                            window_bytes += chunk_len as u64;
-                            let elapsed = window_start.elapsed();
-                            if elapsed.as_millis() >= 250 {
-                                last_bytes_per_sec = window_bytes as f64 / elapsed.as_secs_f64();
-                                window_start = std::time::Instant::now();
-                                window_bytes = 0;
-                            }
-                            let _ = ap.emit(
-                                "update:progress",
-                                serde_json::json!({
-                                    "downloaded": downloaded_total,
-                                    "total": total,
-                                    "bytesPerSec": last_bytes_per_sec,
-                                }),
-                            );
-                        },
-                        || {
-                            // 此回调在验签之前触发；调用方只能在 download 成功返回后
-                            // 宣告 ready，验签失败时不能缓存包或允许用户安装。
-                        },
-                    )
-                    .await
-                }
-            })
+            // 🔴 同一个源只下一次：失败立刻换下一个候选端点（每个端点单独成组）。
+            // 断流/超时在另一个源上大概率一次成功；留在这里重试只会让用户多等
+            // 1s+2s 再把 8.4MB～58MB 重下一遍。验签失败更是确定性结论，白等三遍。
+            let download_started = std::time::Instant::now();
+            let result = retry_with_backoff(
+                DOWNLOAD_MAX_RETRIES,
+                "下载更新",
+                is_retryable_download_error,
+                || {
+                    let u = update.clone();
+                    let ap = app_progress.clone();
+                    async move {
+                        let mut downloaded_total: u64 = 0;
+                        // 下载速度：窗口限流计算（~250ms 重算一次），不是每个 chunk 都重算——
+                        // 快网速下 chunk 回调可能每秒触发好几十次，逐次算瞬时速率会跳得难看。
+                        // downloaded/total 仍每 chunk 都发（百分比保持平滑），只有 bytesPerSec 在窗口
+                        // 间隔内复用上一次算出的值。
+                        let mut window_start = std::time::Instant::now();
+                        let mut window_bytes: u64 = 0;
+                        let mut last_bytes_per_sec: f64 = 0.0;
+                        u.download(
+                            move |chunk_len, total| {
+                                downloaded_total += chunk_len as u64;
+                                window_bytes += chunk_len as u64;
+                                let elapsed = window_start.elapsed();
+                                if elapsed.as_millis() >= 250 {
+                                    last_bytes_per_sec =
+                                        window_bytes as f64 / elapsed.as_secs_f64();
+                                    window_start = std::time::Instant::now();
+                                    window_bytes = 0;
+                                }
+                                let _ = ap.emit(
+                                    "update:progress",
+                                    serde_json::json!({
+                                        "downloaded": downloaded_total,
+                                        "total": total,
+                                        "bytesPerSec": last_bytes_per_sec,
+                                    }),
+                                );
+                            },
+                            || {
+                                // 此回调在验签之前触发；调用方只能在 download 成功返回后
+                                // 宣告 ready，验签失败时不能缓存包或允许用户安装。
+                            },
+                        )
+                        .await
+                    }
+                },
+            )
             .await;
+            let download_ms = download_started.elapsed().as_millis() as u64;
+            emit_timing(Some(download_ms));
 
             match result {
                 Ok(bytes) => {
@@ -681,7 +775,7 @@ pub fn check_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), S
         }
         let _ = app.emit("update:checking", ());
 
-        let groups = match candidate_endpoint_groups() {
+        let groups = match candidate_endpoint_groups(&app) {
             Ok(g) => g,
             Err(e) => {
                 let _ = app.emit("update:error", serde_json::json!({ "message": e }));
@@ -1042,5 +1136,90 @@ RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3",
 
         assert!(result.is_err());
         assert_eq!(calls.load(Ordering::SeqCst), 2, "可重试错误应再试一次");
+    }
+
+    /// 2026-12-08 实测：默认配置的 Gitee / GitHub 端点原先装在**同一个组**里，
+    /// 插件只在检查阶段内部换端点；Gitee 下载断流时 `continue` 已经没有下一组，
+    /// 只在同一个 URL 上重试两遍。拆组后下载失败才有第二个源可换。
+    #[test]
+    fn configured_endpoints_become_separate_download_sources() {
+        let gitee = url::Url::parse(
+            "https://gitee.com/lzul/NCForge/raw/releases/latest/updater-gitee.json",
+        )
+        .unwrap();
+        let github = url::Url::parse(
+            "https://github.com/lzlkyb/NCForge/releases/latest/download/updater.json",
+        )
+        .unwrap();
+        let groups = split_endpoint_groups(None, None, vec![gitee.clone(), github.clone()]);
+        assert_eq!(
+            groups.len(),
+            2,
+            "每个配置端点必须独占一组，下载失败才能换源"
+        );
+        assert_eq!(groups[0].as_ref().unwrap(), &vec![gitee.clone()]);
+        assert_eq!(groups[1].as_ref().unwrap(), &vec![github.clone()]);
+
+        // env 显式覆盖仍是一整组，保持「覆盖即不自动换源」的既有语义。
+        let env = vec![gitee.clone(), github.clone()];
+        let groups = split_endpoint_groups(Some(env.clone()), Some(gitee.clone()), vec![github]);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].as_ref().unwrap(), &env);
+    }
+
+    /// 源名必须取实际下载 URL：GitHub 清单里的资产是 gh-proxy 套娃 URL，
+    /// 拿检查端点标「GitHub」会把慢链路伪装成正常源。
+    #[test]
+    fn source_label_follows_download_host() {
+        assert_eq!(
+            download_source_label(
+                &url::Url::parse("https://gitee.com/lzul/NCForge/releases/download/v0.8.0/a.exe")
+                    .unwrap()
+            ),
+            "Gitee 镜像"
+        );
+        assert_eq!(
+            download_source_label(
+                &url::Url::parse("https://gh-proxy.com/https://github.com/x/y").unwrap()
+            ),
+            "GitHub 代理"
+        );
+        assert_eq!(
+            download_source_label(&url::Url::parse("https://github.com/x/y").unwrap()),
+            "GitHub"
+        );
+    }
+
+    #[test]
+    fn download_never_retries_the_same_source() {
+        assert_eq!(
+            DOWNLOAD_MAX_RETRIES, 0,
+            "断流应换源，而不是在同一 URL 上重下整包"
+        );
+    }
+
+    #[tokio::test]
+    async fn download_failure_is_attempted_once_before_fallback() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let result: Result<(), UpdaterError> = retry_with_backoff(
+            DOWNLOAD_MAX_RETRIES,
+            "下载更新",
+            is_retryable_download_error,
+            || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Err(UpdaterError::Network("connection reset by peer".into()))
+                }
+            },
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            1,
+            "网络断流只下一次，马上换源"
+        );
     }
 }
