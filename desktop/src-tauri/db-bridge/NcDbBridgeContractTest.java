@@ -357,7 +357,43 @@ public class NcDbBridgeContractTest {
                 "real FOR UPDATE is still detected");
     }
 
+    static String lobReply(final Object value, final int type, int max) throws Exception {
+        final ResultSetMetaData meta = (ResultSetMetaData) Proxy.newProxyInstance(ResultSetMetaData.class.getClassLoader(), new Class<?>[]{ResultSetMetaData.class}, new InvocationHandler() { public Object invoke(Object p, Method m, Object[] a) { return m.getName().equals("getColumnType") ? type : defaultValue(m); } });
+        final ResultSet rows = (ResultSet) Proxy.newProxyInstance(ResultSet.class.getClassLoader(), new Class<?>[]{ResultSet.class}, new InvocationHandler() {
+            boolean first = true;
+            public Object invoke(Object p, Method m, Object[] a) {
+                String n = m.getName();
+                if(n.equals("next")) { boolean found = first; first = false; return found; }
+                if(n.equals("getMetaData")) return meta;
+                if(n.equals("getBinaryStream")) return new java.io.ByteArrayInputStream((byte[])value);
+                if(n.equals("getObject")) return value;
+                return defaultValue(m);
+            }
+        });
+        final Statement statement = (Statement) Proxy.newProxyInstance(Statement.class.getClassLoader(), new Class<?>[]{Statement.class}, new InvocationHandler() { public Object invoke(Object p, Method m, Object[] a) { return m.getName().equals("executeQuery") ? rows : defaultValue(m); } });
+        final Connection connection = (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, new InvocationHandler() { public Object invoke(Object p, Method m, Object[] a) { return m.getName().equals("createStatement") ? statement : defaultValue(m); } });
+        Class<?> c = Class.forName("NcDbBridge$Session");
+        Constructor<?> ctor = c.getDeclaredConstructor(String.class); ctor.setAccessible(true);
+        Object session = ctor.newInstance("lob-contract");
+        Field conn = c.getDeclaredField("conn"); conn.setAccessible(true); conn.set(session, connection);
+        return (String)call(session, "lobValue", new Class<?>[]{String.class,int.class,String.class,int.class,boolean.class}, "select c from t", 0, "C", max, true);
+    }
+
+    static void lobContracts() throws Exception {
+        String binary = lobReply(new byte[]{65,66,67}, Types.LONGVARBINARY, 2);
+        check(binary.contains("\"value\":\"4142\"") && binary.contains("\"size\":2") && binary.contains("\"truncated\":true"), "binary detail returns bounded raw hex without an ellipsis");
+        String exact = lobReply(new byte[]{65,66}, Types.BLOB, 2);
+        check(exact.contains("\"truncated\":false"), "exact binary budget is complete");
+        String unicode = lobReply("汉字\uD83D\uDE42abc", Types.VARCHAR, 3);
+        check(unicode.contains("\"chars\":3") && unicode.contains("\"truncated\":true") && unicode.contains("汉字\uD83D\uDE42"), "text budgets count Unicode code points like Rust");
+        String clob = lobReply(new javax.sql.rowset.serial.SerialClob("\uD83D\uDE42\uD83D\uDE42abc".toCharArray()), Types.CLOB, 2);
+        check(clob.contains("\"chars\":2") && clob.contains("\"truncated\":true") && !clob.contains("只显示前"), "CLOB budgets preserve emoji and keep annotations out of the body");
+        String equal = lobReply(new javax.sql.rowset.serial.SerialClob("\uD83D\uDE42\uD83D\uDE42".toCharArray()), Types.CLOB, 2);
+        check(equal.contains("\"chars\":2") && equal.contains("\"truncated\":false"), "exact Unicode CLOB budget is complete");
+    }
+
     public static void main(String[] args) throws Exception {
+        lobContracts();
         Class<?> c=Class.forName("NcDbBridge$Session");Constructor<?> ctor=c.getDeclaredConstructor(String.class);ctor.setAccessible(true);Object s=ctor.newInstance("contract");
         Method markers=c.getDeclaredMethod("toQuestionMarks",String.class);markers.setAccessible(true);
         check("select q'[it's :99]', \"ID:98\", ? from dual -- :97".equals(

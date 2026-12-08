@@ -1800,8 +1800,16 @@ pub async fn db_result_close(
 /// 按需取一格大文本的完整值。
 ///
 /// 查询结果里 CLOB 只带前 8K 字符的预览（见 `db_rust::LOB_PREVIEW`）：整段 1MB 会让
-/// 「500 行 × 2 个 CLOB」撑爆前端 16MB 结果预算，后面的行被整行裁掉。用户点
-/// 「加载完整值」时才走这条命令，后端用「外层编号 + 取第 N 行」重新定位该行。
+/// 「500 行 × 2 个 CLOB」撑爆前端 16MB 结果预算，后面的行被整行裁掉。用户按 F4 打开
+/// 详情（或点「加载完整值」）时才走这条命令，后端用「外层编号 + 取第 N 行」重新定位该行。
+///
+/// `max_chars` 的**单位随列类型**：文本是字符、二进制（RAW / LONG RAW / BLOB）是字节。
+/// 默认与硬上限都是 [`crate::db_rust::LOB_VIEW_MAX`]（4 MiB），意思是「4 MB 以内的值
+/// 一次取完」，二进制 hex 回来最多 8M 字符。
+///
+/// 🔴 **不要指望用 SQL 给 LONG RAW 分页**：2026-12-08 真库实测 `substr(long_raw_col, 1, 500)`
+/// 直接 `ORA-00932 应为 CHAR 但获得 LONG BINARY`（`utl_raw.cast_to_raw` 也造不出 >2000 字节
+/// 的样本，RAW 在 SQL 里就是 2000 上限）。所以这条路只能整段读、按上限裁，不能按 offset 续取。
 ///
 /// `row_index` 是 `rows` 数组下标（不是显示顺序），前端直接给 `sel.r`。
 /// 带绑定参数的查询暂不支持（会明确报错，不会猜）。
@@ -1826,9 +1834,11 @@ pub async fn db_lob_value(
         return Err(code_label("sql", "完整二进制值只支持单行查询"));
     }
     let b = slot_bridge(&state, &id, slot.as_deref())?;
-    let chars = max_chars
-        .unwrap_or(1024 * 1024)
-        .clamp(1024, 4 * 1024 * 1024);
+    let max = crate::db_rust::LOB_VIEW_MAX;
+    let budget = max_chars
+        .map(|v| (v as usize).min(max))
+        .unwrap_or(max)
+        .max(1024);
     call(
         b,
         "lobValue",
@@ -1836,7 +1846,7 @@ pub async fn db_lob_value(
             sql,
             row_index.to_string(),
             column,
-            chars.to_string(),
+            budget.to_string(),
             direct.to_string(),
         ],
         Duration::from_secs(180),

@@ -110,6 +110,16 @@ public class NcDbBridge {
 
     private static final int CLOB_MAX = 1024 * 1024;
     /**
+     * 详情页「加载完整值」的预算，**单位随列类型**：文本按字符、二进制按字节（hex 翻倍）。
+     *
+     * 4 MiB 的来历：2026-12-08 用户的一条 LONG RAW（`uapbd_log_h.INTRANSLATEJSON`）有
+     * 2.78 MB JSON，旧口径 `CLOB_MAX / 2` 只给 512 KiB，详情页永远只能看开头。
+     * 与 Rust 侧 `db_rust::LOB_VIEW_MAX` 必须一致。
+     *
+     * 🔴 导出 / 搬运仍走 {@link #CLOB_MAX}，别把这里当成导出上限。
+     */
+    private static final int LOB_VIEW_MAX = 4 * 1024 * 1024;
+    /**
      * 网格通道：一格大文本只带这么多字符，完整值由 `lobValue` 按需取。
      *
      * 与 Rust 侧 `LOB_PREVIEW` 必须一致：两个引擎同一个查询要显示成一样的长度。
@@ -466,7 +476,7 @@ public class NcDbBridge {
             } else if ("closeResult".equals(cmd)) {
                 ok(id, "{\"closed\":" + closeResult(a.size() > 0 ? a.get(0) : "") + "}");
             } else if ("lobValue".equals(cmd)) {
-                ok(id, lobValue(a.get(0), intArg(a, 1, 0), a.get(2), intArg(a, 3, CLOB_MAX),
+                ok(id, lobValue(a.get(0), intArg(a, 1, 0), a.get(2), intArg(a, 3, LOB_VIEW_MAX),
                         a.size() > 4 && "true".equals(a.get(4))));
             } else if ("commit".equals(cmd)) {
                 requireConn();
@@ -1454,8 +1464,12 @@ public class NcDbBridge {
         /**
          * 按需取一格大文本的完整值（结果集里只有 {@link #CLOB_PREVIEW} 的预览）。
          *
-         * 与 Rust 侧 `Session::lob_value` 同一套写法：外面套一层「编号 + 取第 N 行」，
+         * 与 Rust 侧 `lob_value` 同一套写法：外面套一层「编号 + 取第 N 行」，
          * 服务端只回一行一列，也不碰「加载更多」那条游标。
+         *
+         * `maxChars` 的单位**随列类型**：文本是字符、二进制（RAW / LONG RAW / BLOB）是字节
+         * （hex 回传会把长度翻倍，字符预算用在这里等于白扔一半）——与 Rust 侧
+         * {@link #LOB_VIEW_MAX} 口径必须一致，否则同一个格子换引擎长度就变。
          */
         private String lobValue(String raw, int rowIndex, String column, int maxChars, boolean direct) throws Exception {
             requireConn();
@@ -1463,7 +1477,7 @@ public class NcDbBridge {
             if (sql.isEmpty()) {
                 throw new SQLException("SQL 是空的");
             }
-            int max = Math.max(1, Math.min(CLOB_MAX, maxChars));
+            int max = Math.max(1, Math.min(LOB_VIEW_MAX, maxChars));
             String ident = "\"" + column.replace("\"", "\"\"") + "\"";
             String probe = direct ? sql : "select " + ident + " as \"__nc_lob\" from "
                     + "(select t.*, rownum as \"__ncforge_rn\" from (" + sql + ") t) "
@@ -1478,7 +1492,8 @@ public class NcDbBridge {
                     }
                     int type = rs.getMetaData().getColumnType(1);
                     if (type == Types.BINARY || type == Types.VARBINARY || type == Types.LONGVARBINARY || type == Types.BLOB) {
-                        int cap = max / 2;
+                        // 二进制按**字节**算预算：4 MiB 的值 hex 出来 8M 字符，这是上限本身。
+                        int cap = max;
                         try (java.io.InputStream stream = rs.getBinaryStream(1)) {
                             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
                             if (stream != null) {
@@ -1489,26 +1504,33 @@ public class NcDbBridge {
                                     bytes.write(buffer, 0, n);
                                 }
                             }
-                            return "{\"value\":\"" + hex(bytes.toByteArray(), cap) + "\",\"chars\":" + Math.min(bytes.size(), cap) * 2
+                            int size = Math.min(bytes.size(), cap);
+                            byte[] body = bytes.toByteArray();
+                            return "{\"value\":\"" + hex(Arrays.copyOf(body, size), cap) + "\",\"chars\":" + size * 2
+                                    + ",\"size\":" + size
                                     + ",\"truncated\":" + (bytes.size() > cap) + ",\"ms\":" + (System.currentTimeMillis() - t0) + "}";
                         }
                     }
                     Object o = rs.getObject(1);
                     String text;
                     if (o instanceof Clob) {
-                        text = clobText((Clob) o, max);
+                        // 多读一个字符才能把「刚好等于上限」与「真的还有」分开；
+                        // 详情页不要尾注（尾注会混进解码 / JSON 解析），截断靠回包字段说。
+                        text = clobText((Clob) o, max + 1, false);
                     } else if (o == null || rs.wasNull()) {
-                        String s = rs.getString(1);
-                        text = s == null ? "" : s;
+                        text = cutBody(rs.getString(1), max + 1);
                     } else {
-                        text = String.valueOf(o);
+                        text = cutBody(String.valueOf(o), max + 1);
                     }
-                    if (text == null) {
-                        text = "";
+                    text = text == null ? "" : text;
+                    boolean truncated = text.codePointCount(0, text.length()) > max;
+                    if (truncated) {
+                        text = cutBody(text, max);
                     }
-                    int chars = text.length();
+                    int chars = text.codePointCount(0, text.length());
                     return "{\"value\":\"" + esc(text) + "\",\"chars\":" + chars
-                            + ",\"truncated\":" + (chars >= max)
+                            + ",\"size\":" + chars
+                            + ",\"truncated\":" + truncated
                             + ",\"ms\":" + (System.currentTimeMillis() - t0) + "}";
                 }
             }
@@ -2741,7 +2763,9 @@ public class NcDbBridge {
         if (o instanceof byte[]) {
             byte[] b = (byte[]) o;
             if (type == Types.VARBINARY || type == Types.BINARY || type == Types.LONGVARBINARY) {
-                return "\"" + hex(b, 64) + "\""; // RAW：十六进制，GUID 主键常用
+                // 网格里 64 字节够认 GUID 主键；导出 / 搬运走全量通道时按 CLOB_MAX/2 给足，
+                // 否则一条 2.78 MB 的 LONG RAW 导出去只剩 64 字节（Rust 侧同口径）。
+                return "\"" + hex(b, fullLob ? CLOB_MAX / 2 : 64) + "\"";
             }
             return "\"<BLOB " + b.length + "B>\"";
         }
@@ -2788,6 +2812,15 @@ public class NcDbBridge {
     }
 
     private static String clobText(Clob c, int max) throws SQLException {
+        return clobText(c, max, true);
+    }
+
+    /**
+     * @param withTail 截断时是否追加中文尾注。网格预览必须带（`is_lob_preview` 靠它认值），
+     *                 详情页「加载完整值」不能带——那里由回包的 `truncated` 表达，正文里
+     *                 混进一句中文会把解码 / JSON 解析全弄坏（Rust 侧的 `clob_full_at` 同样不带）。
+     */
+    private static String clobText(Clob c, int max, boolean withTail) throws SQLException {
         if (c == null) {
             return null;
         }
@@ -2795,11 +2828,16 @@ public class NcDbBridge {
         Reader r = null;
         try {
             r = c.getCharacterStream();
-            StringBuilder sb = new StringBuilder((int) Math.min(len, max));
+            // 详情预算按 Unicode 码点，与 Rust chars() 一致；最多需要两倍 UTF-16 单元。
+            int limit = withTail ? max : max * 2;
+            StringBuilder sb = new StringBuilder((int) Math.min(len, limit));
             char[] buf = new char[8192];
             int k;
-            while ((k = r.read(buf)) > 0 && sb.length() < max) {
+            while (sb.length() < limit && (k = r.read(buf, 0, Math.min(buf.length, limit - sb.length()))) > 0) {
                 sb.append(buf, 0, k);
+            }
+            if (!withTail) {
+                return cutBody(sb.toString(), max);
             }
             if (len > max) {
                 sb.setLength(max);
@@ -2825,6 +2863,15 @@ public class NcDbBridge {
                 }
             }
         }
+    }
+
+    /** 按 Unicode 码点裁到 `max`，与 Rust chars() 同口径，不切开 emoji、不挂尾注。 */
+    private static String cutBody(String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        int count = s.codePointCount(0, s.length());
+        return count <= max ? s : s.substring(0, s.offsetByCodePoints(0, Math.max(0, max)));
     }
 
     private static String hex(byte[] b, int max) {

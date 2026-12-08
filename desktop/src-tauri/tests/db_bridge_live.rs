@@ -321,3 +321,113 @@ fn 分组执行在jvm桥上出错即停并可切换继续() {
     e.shutdown();
     bridge.shutdown();
 }
+
+/// 详情页「加载完整值」走 JVM 桥能不能读到 4 MiB 预算、并按预算裁。
+///
+/// 生产默认就是这条桥（`EngineHandle::java`），Rust 引擎那边的 `lobValue` 真库测试绿了
+/// 不代表这里也绿：两端各自算 `max`、各自判 `truncated`，字段错位只有真库能发现。
+/// 重点看三件事：
+/// ① 4 MiB 预算能读全 100 万字符 CLOB；
+/// ② **正好等于预算**时 `truncated=false`（旧写法 `chars >= max` 会误报）；
+/// ③ 预算紧时正文里**不带**中文尾注——尾注会混进十六进制解码与 JSON 解析。
+#[test]
+#[ignore = "要连真实数据库"]
+fn 详情页取全值走jvm桥按预算裁() {
+    assert_eq!(
+        std::env::var("NC_DB_PROBE_ALLOW_DDL").as_deref(),
+        Ok("true"),
+        "仅限专用测试库，须显式授权 DDL"
+    );
+    let table = format!("ncf_jlob_{}", std::process::id());
+    let Some(nc_home) = home() else {
+        println!("没有设 NC_HOME，跳过");
+        return;
+    };
+    let ds = std::env::var("NC_DB_DS").unwrap_or_else(|_| "design".into());
+    let bridge = Arc::new(db_bridge::Bridge::new(env_for(&nc_home)));
+    let home_s = nc_home.display().to_string();
+    let h = EngineHandle::java(bridge.clone(), "live-lob");
+    h.call_blocking(
+        "connectProp",
+        &[&home_s, &ds, "false"],
+        Duration::from_secs(60),
+    )
+    .expect("应该连得上（先确认 VPN 与 prop.xml）");
+
+    // 不预先删除固定表名：名字冲突应停止，绝不删除非本次创建的对象。
+    h.call_blocking(
+        "exec",
+        &[
+            &format!(
+                "create global temporary table {table} (id number, c clob) on commit preserve rows"
+            ),
+            "1",
+            "30",
+        ],
+        Duration::from_secs(60),
+    )
+    .expect("建临时表失败");
+    h.call_blocking(
+        "exec",
+        &[
+            &format!(
+                "declare c clob; begin \
+             dbms_lob.createtemporary(c, false); \
+             for i in 1..1000 loop dbms_lob.append(c, rpad('x', 1000, 'x')); end loop; \
+             insert into {table} (id, c) values (1, c); dbms_lob.freetemporary(c); end;"
+            ),
+            "1",
+            "30",
+        ],
+        Duration::from_secs(120),
+    )
+    .expect("造 100 万字符 CLOB 失败");
+
+    let sql = format!("select c from {table} where id = 1");
+    let budget = |max: &str| {
+        h.call_blocking(
+            "lobValue",
+            &[&sql, "0", "C", max, "true"],
+            Duration::from_secs(120),
+        )
+        .expect("lobValue 失败")
+    };
+
+    let full = budget("4194304");
+    println!(
+        "① 4 MiB：chars={} size={} truncated={}",
+        full["chars"], full["size"], full["truncated"]
+    );
+    assert_eq!(full["chars"], 1_000_000);
+    assert_eq!(full["truncated"], false);
+    assert_eq!(
+        full["value"].as_str().unwrap().chars().count(),
+        1_000_000,
+        "正文必须正好是原值，不能带尾注"
+    );
+
+    let cut = budget("1000");
+    println!(
+        "② 1000：chars={} truncated={}",
+        cut["chars"], cut["truncated"]
+    );
+    assert_eq!(cut["chars"], 1000);
+    assert_eq!(cut["truncated"], true);
+    assert!(
+        !cut["value"].as_str().unwrap().contains("个字符，只显示前"),
+        "详情页正文不能混进预览尾注：{}",
+        cut["value"]
+    );
+
+    let exact = budget("1000000");
+    println!("③ 正好 100 万：truncated={}", exact["truncated"]);
+    assert_eq!(exact["truncated"], false, "正好等于上限的完整值不能报截断");
+
+    let _ = h.call_blocking(
+        "exec",
+        &[&format!("drop table {table} purge"), "1", "30"],
+        Duration::from_secs(60),
+    );
+    h.shutdown();
+    bridge.shutdown();
+}

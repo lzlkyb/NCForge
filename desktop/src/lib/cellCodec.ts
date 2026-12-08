@@ -113,7 +113,8 @@ function looksLikeText(text: string): boolean {
 
 function isJsonText(text: string): boolean {
   const t = text.trim();
-  if (t[0] !== "{" && t[0] !== "[") return false;
+  // 大值只解码文本，不为自动识别构建整座 JSON 对象图；详情仍能显示、查找与复制原文。
+  if (t.length > 1_000_000 || t[0] !== "{" && t[0] !== "[") return false;
   try {
     JSON.parse(t);
     return true;

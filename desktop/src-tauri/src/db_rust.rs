@@ -51,6 +51,15 @@ use crate::java_bridge::BridgeError;
 /// 按需取完整 CLOB 时的上限（与 JVM 桥一致）。结果集里只带 `LOB_PREVIEW` 的预览，
 /// 用户点「加载完整值」才走这个上限。
 const CLOB_MAX: usize = 1024 * 1024;
+/// 详情页「加载完整值」的预算，**单位随列类型**：文本按字符、二进制按字节。
+///
+/// 为什么是 4 MiB（2026-12-08）：用户报表里 `uapbd_log_h.INTRANSLATEJSON`（LONG RAW）
+/// 存的是 2.78 MB 的 JSON，旧口径 `CLOB_MAX / 2` 只给 512 KiB，面板上永远只能看开头。
+/// 二进制按字节算意味着 hex 回传后是 8M 字符——这是「4 MB 以内完整可见」需要付的传输代价，
+/// 再大就不要自动取（`LOB_VIEW_MAX` 同时是默认值和硬上限）。
+///
+/// 🔴 导出 / 表间搬运那条全量通道仍走 `CLOB_MAX`，别把这里当成导出上限。
+pub(crate) const LOB_VIEW_MAX: usize = 4 * 1024 * 1024;
 /// 结果集里一格大文本最多带这么多字符。
 ///
 /// 为什么不给 1MB：500 行 × 2 个 CLOB × 1MB 会直接把前端 16MB 的结果预算撑爆
@@ -557,7 +566,9 @@ impl Session {
                 a.first().copied().unwrap_or(""),
                 int_arg(a, 1, 0),
                 a.get(2).copied().unwrap_or(""),
-                int_arg(a, 3, CLOB_MAX),
+                // 默认值与 Tauri 命令层一致（4 MiB，二进制按字节）；这里只是兜底，
+                // 真正常走的路径由 `db_lob_value` 显式传 budget。
+                int_arg(a, 3, LOB_VIEW_MAX),
                 timeout,
                 a.get(4) == Some(&"true"),
             ),
@@ -1312,7 +1323,7 @@ impl Session {
         };
         // 大字段读取同样要有上限：对方数据库卡住时，这条命令会一直占着会话锁。
         conn.set_call_timeout(Some(timeout)).map_err(drv_err)?;
-        let out = lob_value_with(conn, &probe, row_index, max_chars.clamp(1, CLOB_MAX));
+        let out = lob_value_with(conn, &probe, row_index, max_chars.clamp(1, LOB_VIEW_MAX));
         let _ = conn.set_call_timeout(None);
         out
     }
@@ -2382,8 +2393,11 @@ fn cell_json(row: &Row, i: usize, base: &str, full_lob: bool) -> Value {
         };
     }
     if base == "RAW" || base == "LONG RAW" {
+        // 网格里只给 64 字节（RAW 主键多是 GUID，够认）；导出 / 搬运走全量通道时
+        // 必须按 `CLOB_MAX / 2` 给足——否则一个 2.78 MB 的 LONG RAW 导出去只有 64 字节。
+        let cap = if full_lob { CLOB_MAX / 2 } else { 64 };
         return match row.get::<Option<Vec<u8>>>(i) {
-            Ok(Some(b)) => json!(hex(&b, 64)),
+            Ok(Some(b)) => json!(hex(&b, cap)),
             Ok(None) => Value::Null,
             Err(e) => json!(format!("<RAW 取值失败：{e}>")),
         };
@@ -2518,7 +2532,10 @@ fn preview_text(text: &str, total: Option<usize>) -> String {
 /// 拿 1MB 比则永远判不出来（8K 预览够不到 1MB），后者会让导出的脚本里出现
 /// 「正文 + 一句中文提示」而零告警。两种截断的尾部措辞都由这里统一认。
 pub(crate) fn is_lob_preview(s: &str) -> bool {
-    s.contains("个字符，只显示前") || s.contains("个字符，只取前 1M")
+    s.contains("个字符，只显示前")
+        || s.contains("个字符，只取前 1M")
+        || s.strip_suffix('…')
+            .is_some_and(|body| !body.is_empty() && body.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 fn fmt_timestamp(ts: &oracledb::OracleTimestamp, with_frac: bool) -> String {
@@ -2566,11 +2583,18 @@ fn lob_probe_sql(sql: &str, column: &str, row_index: usize) -> Result<String, Br
 }
 
 /// 取一格大文本的完整值。`probe` 由调用方拼好（外层编号后取第 N 行）。
+///
+/// `max` 的单位**随列类型**：二进制（RAW / LONG RAW / BLOB）是**字节**，文本是**字符**。
+/// 二进制按字节算是因为 hex 回传会把长度翻倍，字符预算用在这里等于白扔一半
+/// （旧口径 `max / 2` 让 2.78 MB 的 LONG RAW 只能看到 512 KiB）。
+///
+/// 回包里的 `size` 是**实际返回的原始量**（二进制=字节、文本=Unicode 码点），
+/// 不含预算外探测量，也不是原值总长；`truncated` 才表示「还有更多」。
 fn lob_value_with(
     conn: &Connection,
     probe: &str,
     row_index: usize,
-    max_chars: usize,
+    max: usize,
 ) -> Result<Value, BridgeError> {
     let t0 = Instant::now();
     let mut cur = conn.query(probe, &[]).map_err(drv_err)?;
@@ -2582,7 +2606,7 @@ fn lob_value_with(
     };
     let base = base_type(&type_label(&cur.columns()[0]));
     if matches!(base.as_str(), "RAW" | "LONG RAW" | "BLOB") {
-        let cap = max_chars / 2;
+        let cap = max;
         let bytes = if base == "BLOB" {
             let mut bytes = Vec::new();
             if let Some(lob) = row.get::<Option<Lob>>(0).map_err(drv_err)? {
@@ -2596,26 +2620,45 @@ fn lob_value_with(
                 .map_err(drv_err)?
                 .unwrap_or_default()
         };
-        let value = hex(&bytes, cap);
+        // 详情正文只含原始 hex；截断由字段表达，不混入省略号破坏解码。
+        let size = bytes.len().min(cap);
+        let value = hex(&bytes[..size], cap);
         return Ok(json!({
-            "value": value, "chars": bytes.len().min(cap) * 2,
-            "truncated": bytes.len() > cap, "ms": t0.elapsed().as_millis() as u64
+            "value": value, "chars": size * 2,
+            "size": size, "truncated": bytes.len() > cap,
+            "ms": t0.elapsed().as_millis() as u64
         }));
     }
+    // 多读一个字符才能把「刚好等于上限」和「真的还有更多」分开：
+    // 旧写法 `chars >= max` 会把一个正好 max 字符的完整值报成截断。
     let text = match base.as_str() {
-        "CLOB" | "NCLOB" | "LONG" => clob_full_at(&row, 0, max_chars)?,
+        "CLOB" | "NCLOB" | "LONG" => clob_full_at(&row, 0, max.saturating_add(1))?,
         _ => row
             .get::<Option<String>>(0)
             .map_err(drv_err)?
             .unwrap_or_default(),
     };
-    let chars = text.chars().count();
+    let (value, size, truncated) = cut_chars(text, max);
     Ok(json!({
-        "value": text,
-        "chars": chars,
-        "truncated": chars >= max_chars,
+        "value": value,
+        "chars": size,
+        "size": size,
+        "truncated": truncated,
         "ms": t0.elapsed().as_millis() as u64,
     }))
+}
+
+/// 把一段文本按**字符**裁到 `max`，回（正文、实际长度、是否还有更多）。
+///
+/// 🔴 判据是「超出才截」而不是旧代码的 `chars >= max`：正好 `max` 个字符的**完整值**
+/// 被报成截断时，用户会再点一次「加载完整值」，点了还是同样的内容——然后开始怀疑工具。
+/// 中文 / emoji 一律按字符数算（`chars().take()`），不按字节。
+fn cut_chars(text: String, max: usize) -> (String, usize, bool) {
+    let total = text.chars().count();
+    if total <= max {
+        return (text, total, false);
+    }
+    (text.chars().take(max).collect(), max, true)
 }
 
 /// 完整读一格 CLOB（最多 `max_chars` 个字符）。取不到时返回空串由调用方呈现，
@@ -3480,6 +3523,12 @@ mod tests {
 
         // 普通短值
         assert!(!is_lob_preview("普通文本"));
+        assert!(
+            is_lob_preview("414243…"),
+            "RAW 全量通道超限必须触发导出/搬运告警"
+        );
+        assert!(!is_lob_preview("414243"));
+        assert!(!is_lob_preview("普通文本…"));
     }
 
     /// 全量通道（导出 / 搬运）超限时的标记也必须能被 `is_lob_preview` 认出来，
@@ -3497,6 +3546,33 @@ mod tests {
         assert_eq!(full_lob_text("普通文本", false), "普通文本");
         // JVM 桥 `clobText(c, CLOB_MAX)` 用的是这句措辞，两边都要能认
         assert!(is_lob_preview("正文 …（共 123 个字符，只取前 1M）"));
+    }
+
+    /// 详情页预算按**字节**算，所以 4 MiB 必须装得下用户那条 2.78 MB 的 LONG RAW
+    /// （2026-12-08 报障数据的实测值）。谁要把这个常量调小，先看见这条测试。
+    #[test]
+    fn lob_view_budget_covers_the_reported_long_raw() {
+        assert!(
+            LOB_VIEW_MAX as u64 > 2_915_532,
+            "4 MiB 预算必须容得下 2.78 MB 的 LONG RAW，否则详情页又要截断"
+        );
+    }
+
+    /// 文本预算按字符裁：正好等于上限的**完整值**不能报截断。
+    ///
+    /// 旧写法 `chars >= max_chars` 会把一个恰好 1 Mi 字符的完整 CLOB 标成「已达读取上限」，
+    /// 用户再点一次「加载完整值」还是同样的内容。
+    #[test]
+    fn cut_chars_treats_exact_budget_as_complete() {
+        let (v, size, cut) = cut_chars("字".repeat(10), 10);
+        assert_eq!((v.chars().count(), size, cut), (10, 10, false));
+
+        let (v, size, cut) = cut_chars("abc".to_string(), 10);
+        assert_eq!((v.as_str(), size, cut), ("abc", 3, false));
+
+        // 超一个字符才算截断，且按字符裁——中文 / emoji 都不能被切成半个
+        let (v, size, cut) = cut_chars("汉字🙂abc".to_string(), 3);
+        assert_eq!((v.as_str(), size, cut), ("汉字🙂", 3, true));
     }
 
     /// 事务真源必须按会话 sid 问 `v$transaction`；`audsid` 对共享会话不可靠。

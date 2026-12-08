@@ -13,7 +13,7 @@ HTMLElement.prototype.scrollIntoView=vi.fn();
 let host:HTMLDivElement,root:Root;
 const column={name:"CONTENT",type:"CLOB",precision:0,scale:0};
 beforeEach(()=>{vi.clearAllMocks();host=document.createElement("div");document.body.appendChild(host);root=createRoot(host);});
-afterEach(()=>{act(()=>root.unmount());host.remove();});
+afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
 const button=(text:string)=>[...host.querySelectorAll<HTMLButtonElement>("button")].find(b=>b.textContent===text)!;
 /** 放大后整块搬到 Modal（portal 挂 body），按钮就不在 host 里了。 */
 const docButton=(text:string)=>[...document.querySelectorAll<HTMLButtonElement>("button")].find(b=>b.textContent===text)!;
@@ -31,6 +31,59 @@ it("LONG RAW 默认显示可读预览，加载后格式化 JSON，原值仍可�
   expect(host.querySelector("pre")?.textContent).toContain('"name": "物料"');
   act(() => button("复制原值").click());
   expect(vi.mocked(copyText).mock.calls[0][0]).toBe(full);
+});
+
+/**
+ * 2026-12-08 用户报表：F4 打开 LONG RAW（2.78 MB JSON）时只看到 64 字节预览加一个
+ * 「加载完整值」按钮，等于没看。现在打开即自动取，但留 120ms 静默期——
+ * 方向键连选时不能每滑过一格就发一次 4 MB 查询。
+ */
+it("F4 打开就自动取全值，不需要先点按钮", async () => {
+  const full = "7B226E616D65223A22E789A9E69699227D";
+  const load = vi.fn().mockResolvedValue({ value: full, chars: full.length, truncated: false, size: 15 });
+  act(() => root.render(<CellDetail column={{ ...column, type: "LONG RAW" }} row={1} value="7B226E616D65…" empty={false} lob={{ canLoad: true, load }} onClose={() => {}} />));
+  expect(load).not.toHaveBeenCalled();
+  await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+  expect(load).toHaveBeenCalledOnce();
+  expect(host.querySelector(".dbx-detail-status")?.textContent).toContain("完整值 · 15 B");
+  // 取完就不该再挂着「加载完整值」的按钮
+  expect(host.querySelector(".dbx-detail-status button")).toBeNull();
+});
+
+it("超过 4 MiB 时明说「已取前」，不谎报完整值", async () => {
+  const load = vi.fn().mockResolvedValue({ value: "41".repeat(8), chars: 16, truncated: true, size: 4 * 1024 * 1024 });
+  act(() => root.render(<CellDetail column={{ ...column, type: "LONG RAW" }} row={1} value="7B22…" empty={false} lob={{ canLoad: true, load }} onClose={() => {}} />));
+  await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+  expect(host.querySelector(".dbx-detail-status")?.textContent).toContain("已取前 4.0 MB（原值更长）");
+  expect(host.textContent).not.toContain("完整值 ·");
+});
+
+it("大二进制 JSON 的自动解码不隐式 parse 整段内容", () => {
+  const json = `{"value":"${"x".repeat(1_000_001)}"}`;
+  const hex = Array.from(new TextEncoder().encode(json), byte => byte.toString(16).padStart(2, "0")).join("");
+  const parse = vi.spyOn(JSON, "parse");
+  act(() => root.render(<CellDetail column={{ ...column, type: "LONG RAW" }} row={1} value={hex} empty={false} onClose={() => {}} />));
+  expect(parse.mock.calls.some(([source]) => String(source).length > 1_000_000)).toBe(false);
+  expect(host.querySelector("pre")?.textContent).toBe(json);
+  parse.mockRestore();
+});
+
+it("切换查询来源而行号与预览相同时，也丢弃旧请求并重新取值", async () => {
+  vi.useFakeTimers();
+  let resolveOld!: (value: { value: string; chars: number; truncated: boolean }) => void;
+  const first = vi.fn(() => new Promise<{ value: string; chars: number; truncated: boolean }>(resolve => { resolveOld = resolve; }));
+  const second = vi.fn().mockResolvedValue({ value: "新查询完整内容", chars: 7, truncated: false });
+  const props = { column, row: 1, value: "x".repeat(4096), empty: false, onClose: () => {} };
+  act(() => root.render(<CellDetail {...props} sql="select content from first_table" lob={{ canLoad: true, load: first }} />));
+  await act(async () => vi.advanceTimersByTime(120));
+  expect(first).toHaveBeenCalledOnce();
+  act(() => root.render(<CellDetail {...props} sql="select content from second_table" lob={{ canLoad: true, load: second }} />));
+  await act(async () => resolveOld({ value: "旧查询完整内容", chars: 7, truncated: false }));
+  expect(host.querySelector("pre")?.textContent).not.toBe("旧查询完整内容");
+  await act(async () => vi.advanceTimersByTime(120));
+  expect(second).toHaveBeenCalledOnce();
+  expect(host.querySelector("pre")?.textContent).toBe("新查询完整内容");
+  vi.useRealTimers();
 });
 
 it("完整长值可聚焦阅读，JSON 格式化只影响显示，复制始终保留原值",()=>{

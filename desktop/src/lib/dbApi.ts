@@ -325,7 +325,10 @@ export interface MoreResult {
  */
 export interface LobValueOut {
   value: string;
+  /** `value` 的字符数（二进制 hex 时 = 字节数 × 2）。 */
   chars: number;
+  /** 本次返回正文的原始量：二进制是**字节**、文本是 Unicode 码点；不代表原值总长。 */
+  size?: number;
   truncated: boolean;
   ms: number;
 }
@@ -841,13 +844,16 @@ export const dbApi = {
   more: (id: string, maxRows: number, slot?: string | null) =>
     invoke<MoreResult>("db_more", { id, maxRows, slot: slot || null }),
   /**
-   * 取一格大文本的完整值（网格里只有 8K 预览）。
+   * 取一格大文本的完整值（网格里只有 8K 预览，LONG RAW 更是只有 64 字节）。
    *
    * `rowIndex` 是 `rows` 数组下标（不是显示顺序）；`column` 是列名。后端用
    * 「外层编号 + 取第 N 行」重新定位，所以带绑定参数的查询会明确报错。
+   *
+   * `max` 的单位**随列类型**：文本是字符、二进制（RAW/LONG RAW/BLOB）是字节——二进制
+   * hex 回传会翻倍，字符预算用在这里等于白扔一半。不传就是后端的 `LOB_VIEW_MAX`（4 MiB）。
    */
-  lobValue: (id: string, sql: string, rowIndex: number, column: string, slot?: string | null, maxChars?: number, direct?: boolean) =>
-    invoke<LobValueOut>("db_lob_value", { id, sql, rowIndex, column, slot: slot || null, maxChars: maxChars ?? null, ...(direct ? { direct } : {}) }),
+  lobValue: (id: string, sql: string, rowIndex: number, column: string, slot?: string | null, max?: number, direct?: boolean) =>
+    invoke<LobValueOut>("db_lob_value", { id, sql, rowIndex, column, slot: slot || null, maxChars: max ?? null, ...(direct ? { direct } : {}) }),
   tx: (id: string, action: "commit" | "rollback" | "autocommit-on" | "autocommit-off" | "status", slot?: string | null) =>
     invoke<{ tx: TxInfo; alive?: boolean; active?: boolean | null }>("db_tx", { id, action, slot: slot || null }),
   reconnect: (id: string, slot: string | null, password?: string, fallback = false, configured = false) =>
