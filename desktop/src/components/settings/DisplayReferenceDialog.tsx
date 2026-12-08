@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { collectDisplayDiagnostics } from "../../lib/displayDiagnostics";
 import { DISPLAY_REFERENCE_VERSION, DISPLAY_SAMPLES, DISPLAY_WEIGHTS } from "../../lib/displayReference";
-import { CODE_FONT_FAMILY, UI_FONT_FAMILY } from "../../lib/fonts";
+import { codeFontFamily, uiFontFamily } from "../../lib/fonts";
 import { Button } from "../ui/button";
 import { Modal } from "../ui/Modal";
 import "./display-reference.css";
@@ -26,7 +26,7 @@ export function DisplayReferenceDialog({ open, onClose, onExport }: {
     <header><h2>文字清晰度对照</h2><p>在两台电脑打开本页，使用相同主题、密度与远程桌面缩放，对照下列固定文字。</p></header>
     <div className="display-reference-body">
       <p className="display-reference-note">样本 v{DISPLAY_REFERENCE_VERSION} · 固定 13px · 原始尺寸。这里只显示对照字体，不修改软件字体设置。</p>
-      {([['内置界面字体', UI_FONT_FAMILY], ['内置代码字体', CODE_FONT_FAMILY],
+      {([['内置界面字体', uiFontFamily()], ['内置代码字体', codeFontFamily()],
         ['系统界面字体（对照）', '"Segoe UI", "Microsoft YaHei UI", sans-serif']] as const).map(([label, family]) =>
         <section key={label} aria-label={label} className="display-reference-group">
           <h3>{label}</h3>

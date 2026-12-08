@@ -1,4 +1,4 @@
-import { CODE_FONT_FAMILY, UI_FONT_FAMILY } from "./fonts";
+import { codeFontFamily, uiFontFamily } from "./fonts";
 import { DISPLAY_SAMPLES as SAMPLES, measureDisplayReference } from "./displayReference";
 
 // Fixed samples keep customer SQL, source code and connection names out of the package.
@@ -73,7 +73,9 @@ export async function collectDisplayDiagnostics(timeoutMs = 1200) {
       screen: { width: screen.width, height: screen.height, colorDepth: screen.colorDepth, pixelDepth: screen.pixelDepth },
       build: { mode: import.meta.env.MODE, entryAsset: [...document.scripts].map(script =>
         script.src.split(/[/?#]/).find(part => /^index-[a-zA-Z0-9_-]+\.js$/.test(part))).find(Boolean) ?? null },
-      defaults: { uiFamily: UI_FONT_FAMILY, codeFamily: CODE_FONT_FAMILY },
+      defaults: { uiFamily: uiFontFamily(), codeFamily: codeFontFamily(),
+        // "grayscale" = 系统关了字体平滑，已切系统雅黑补偿（见 lib/textRender.ts）。
+        textRender: document.documentElement.dataset.textRender ?? null },
       surfaces: capturedSurfaces,
       referenceBeforeProbe: measureDisplayReference(),
     };

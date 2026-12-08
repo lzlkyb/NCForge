@@ -1,6 +1,6 @@
 import type { Cell, ColumnMeta } from "./dbApi";
 import { isNumericType } from "./resultExport";
-import { CODE_FONT_FAMILY, getFontRevision, UI_FONT_FAMILY } from "./fonts";
+import { codeFontFamily, getFontRevision, uiFontFamily } from "./fonts";
 
 /** 结果表的本地排序与筛选（不重新查库）。返回显示顺序：原始行号数组。 */
 
@@ -177,7 +177,7 @@ export function textWidth(text: string, bold = false, mono = false): number {
   let w: number;
   const ctx = context();
   if (ctx) {
-    const style = `${bold ? "600 " : ""}${FONT_SIZE}px ${mono ? CODE_FONT_FAMILY : UI_FONT_FAMILY}`;
+    const style = `${bold ? "600 " : ""}${FONT_SIZE}px ${mono ? codeFontFamily() : uiFontFamily()}`;
     if (measureFont !== style) {
       ctx.font = style;
       measureFont = style;

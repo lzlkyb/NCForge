@@ -19,6 +19,7 @@ import { initializeAppearance } from "./lib/appearance";
 import { initializeUiDensity } from "./lib/uiDensity";
 import { initializeMotionPreference } from "./lib/motionPreference";
 import { initializeFonts } from "./lib/fonts";
+import { bootstrapTextRenderQuality } from "./lib/textRender";
 import "./index.css";
 // 独立模块导入保证 Vite 开发注入与生产构建都包含补充样式。
 import "./interaction-refinements.css";
@@ -61,29 +62,36 @@ const queryClient = new QueryClient({
   },
 });
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <UpdateProvider>
-        {/* ResourceProvider 必须在 ToastProvider 内层之外无所谓、但在 App 之内：
-            它的启动自检（拉本地快照 → 缺包则发起下载）要早于任何 Tab 渲染，
-            否则首启对话框会晚一个渲染周期才出现。 */}
-        <ResourceProvider>
-          <ToastProvider>
-            {/* 外壳级兜底：Header / SideNav / WorkbenchFrame 任一渲染期抛错时，
-                App 内部那层边界管不到，原来会卸载整个 root 变白屏（P1-8）。 */}
-            <ErrorBoundary>
-              <App />
-            </ErrorBoundary>
-            {/* 强制更新遮罩挂在边界之外：App 渲染失败时它仍要能盖住界面 ——
-                否则一次白屏就能绕过「必须更新」。它只依赖 UpdateProvider。 */}
-            <ForceUpdateGate />
-          </ToastProvider>
-        </ResourceProvider>
-      </UpdateProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+// 字体族按渲染能力自适应：系统关了字体平滑时 WebView2 只能走灰度抗锯齿，切系统雅黑
+// 补偿（判据与实测见 lib/textRender.ts）。放在 render 之前，避免首帧用错字体再跳一次；
+// 有缓存时这一步是同步的，首次运行才等探测（带超时）。
+async function boot() {
+  await bootstrapTextRenderQuality();
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <UpdateProvider>
+          {/* ResourceProvider 必须在 ToastProvider 内层之外无所谓、但在 App 之内：
+              它的启动自检（拉本地快照 → 缺包则发起下载）要早于任何 Tab 渲染，
+              否则首启对话框会晚一个渲染周期才出现。 */}
+          <ResourceProvider>
+            <ToastProvider>
+              {/* 外壳级兜底：Header / SideNav / WorkbenchFrame 任一渲染期抛错时，
+                  App 内部那层边界管不到，原来会卸载整个 root 变白屏（P1-8）。 */}
+              <ErrorBoundary>
+                <App />
+              </ErrorBoundary>
+              {/* 强制更新遮罩挂在边界之外：App 渲染失败时它仍要能盖住界面 ——
+                  否则一次白屏就能绕过「必须更新」。它只依赖 UpdateProvider。 */}
+              <ForceUpdateGate />
+            </ToastProvider>
+          </ResourceProvider>
+        </UpdateProvider>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+}
+void boot();
 
 // 冷启动基线：首帧画完后上报一次，Rust 侧补上「进程启动」这段起点（见 `boot_timing`）。
 // rAF 在绘制前运行。等 React 壳提交后跨过一次绘制机会，再让后台预热与打点继续。
