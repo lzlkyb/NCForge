@@ -79,9 +79,27 @@ fn surface_snapshot(s: &Value) -> Value {
     })
 }
 
+/// 界面/代码字体族只可能在这两套之间切换（系统关掉字体平滑时切雅黑，见前端
+/// `lib/textRender.ts`）。用枚举白名单而不是截断字符串：这是前端传来的 JSON，
+/// 白名单之外一律丢弃，符合「不信任前端对象」的脱敏原则。
+const UI_FAMILIES: [&str; 2] = [
+    "\"Noto Sans SC\", \"Segoe UI\", \"Microsoft YaHei UI\", sans-serif",
+    "\"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", sans-serif",
+];
+const CODE_FAMILIES: [&str; 2] = [
+    "\"JetBrains Mono\", \"Noto Sans SC\", Consolas, monospace",
+    "\"JetBrains Mono\", \"Microsoft YaHei UI\", Consolas, monospace",
+];
+
 fn reference_snapshot(value: &Value) -> Value {
+    let families = &value["families"];
     json!({
         "version": number(&value["version"], 1024.0),
+        // 同版本号不代表同字体：两台机器对比度量前必须先看这里。
+        "families": {
+            "interface": choice(&families["interface"], &UI_FAMILIES[..]),
+            "code": choice(&families["code"], &CODE_FAMILIES[..]),
+        },
         "metrics": list(&value["metrics"], 6, |metric| json!({
             "role": choice(&metric["role"], &["interface", "code"]),
             "weight": number(&metric["weight"], 1000.0),
@@ -120,6 +138,8 @@ pub fn sanitize_browser(raw: &Value) -> Value {
         "defaults": {
             "uiFamily": text(&raw["defaults"]["uiFamily"], 256),
             "codeFamily": text(&raw["defaults"]["codeFamily"], 256),
+            // "grayscale" 表示系统关了字体平滑、已切系统雅黑；缺省 = 默认字体。
+            "textRender": choice(&raw["defaults"]["textRender"], &["grayscale"]),
         },
         "fonts": font_snapshot(&raw["fonts"]),
         "surfaces": list(&raw["surfaces"], 4, surface_snapshot),
@@ -197,6 +217,21 @@ mod windows;
 #[cfg(windows)]
 fn system() -> Value {
     windows::snapshot()
+}
+
+/// 启动时探测文字渲染能力：`fontSmoothing: false` 表示 WebView2 只能走灰度抗锯齿。
+///
+/// 只读两个系统值（微秒级），不进注册表，可以放启动路径。
+/// 非 Windows 返回 `null`（未知 ≠ 关闭），前端保持默认字体。
+pub fn text_render_quality() -> Value {
+    #[cfg(windows)]
+    {
+        windows::text_render_quality()
+    }
+    #[cfg(not(windows))]
+    {
+        json!({ "fontSmoothing": Value::Null, "remoteSession": Value::Null })
+    }
 }
 
 // Unavailable Windows settings are unknown, not evidence that font smoothing or RDP is disabled.
@@ -281,5 +316,23 @@ mod tests {
         assert!(reference["metrics"][0]["chineseWidth"].is_null());
         assert!(!clean.to_string().contains("private text"));
         assert!(clean["referenceBeforeProbe"]["version"].is_null());
+    }
+
+    #[test]
+    fn reference_font_families_are_allowlisted() {
+        // 字体族随渲染能力在两套之间切换，但仍然是**枚举**：白名单之外的字符串
+        // 一律丢弃，不能把任意前端内容带进诊断包。
+        let raw = json!({ "referenceAfterProbe": { "version": 1, "metrics": [],
+            "families": {
+                "interface": "\"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", sans-serif",
+                "code": "Comic Sans MS",
+            } } });
+        let clean = sanitize_browser(&raw);
+        let families = &clean["referenceAfterProbe"]["families"];
+        assert_eq!(
+            families["interface"],
+            "\"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Segoe UI\", sans-serif"
+        );
+        assert!(families["code"].is_null());
     }
 }

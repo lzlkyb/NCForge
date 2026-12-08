@@ -28,6 +28,15 @@ pub fn diagnostics_preview(state: tauri::State<'_, Arc<AppState>>) -> Vec<PlanIt
     diagnostics::plan(&state.config_dir)
 }
 
+/// 启动时的文字渲染能力探测，只读两项系统设置。
+///
+/// 不返 `Result`：两次 Win32 查询没有可失败的输入；读不到就是 `null`（未知），
+/// 前端按「未知」处理并保持默认字体——**未知不能当成「已关闭」**。
+#[tauri::command]
+pub fn text_render_quality() -> serde_json::Value {
+    diagnostics::display::text_render_quality()
+}
+
 /// 打包导出。`include` 是用户勾选后的包内路径列表（`None` = 全打）。
 ///
 /// 落盘目录优先取系统「下载」目录；拿不到时退回配置目录，保证导出不会因为

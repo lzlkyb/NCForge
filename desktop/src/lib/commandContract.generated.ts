@@ -327,6 +327,7 @@ export const TAURI_COMMANDS = [
   "svn_revision_diff",
   "svn_status",
   "svn_update",
+  "text_render_quality",
   "tree_projects",
   "workspace_apply_edit",
   "workspace_candidates",

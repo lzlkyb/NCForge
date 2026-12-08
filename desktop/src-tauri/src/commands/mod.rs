@@ -341,6 +341,8 @@ macro_rules! nc_forge_commands {
         $crate::commands::export_diagnostics,
         $crate::commands::diagnostics_reveal,
         $crate::commands::crash_summary,
+        // 文字渲染能力：系统关了字体平滑时切字体族补偿（WebView2 硬跟随系统设置）
+        $crate::commands::text_render_quality,
         // NCC/BIP 报文解密：只读服务端开关，解密在前端 WebCrypto 里做
         $crate::commands::ncc_decode_config,
         $crate::commands::server_status,

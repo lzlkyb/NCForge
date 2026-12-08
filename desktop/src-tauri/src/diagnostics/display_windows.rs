@@ -111,6 +111,19 @@ fn session_protocol() -> Option<u16> {
     protocol
 }
 
+/// 启动路径用的极轻探测：只读两项系统设置，不碰注册表也不查 WTS。
+///
+/// 🔴 WebView2（Chromium）在 Windows 上**硬跟随** `SPI_GETFONTSMOOTHING`：关掉时
+/// DirectWrite 只能走灰度抗锯齿，且没有命令行开关能绕过（`--disable-lcd-text` 只会
+/// 更差）。而 JetBrains Runtime 自己决定 AA 模式，所以同一台机器上 DataGrip 清晰、
+/// 我们发虚。前端据此切字体族补偿，见 `fonts.css` 的 `[data-text-render]` 段。
+pub(super) fn text_render_quality() -> Value {
+    json!({
+        "fontSmoothing": parameter(SPI_GETFONTSMOOTHING).map(|value| value != 0),
+        "remoteSession": unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0,
+    })
+}
+
 pub(super) fn snapshot() -> Value {
     let awareness = unsafe { GetProcessDpiAwareness(HANDLE::default()) }
         .ok()
