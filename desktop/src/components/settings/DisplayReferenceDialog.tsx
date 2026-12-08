@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { collectDisplayDiagnostics } from "../../lib/displayDiagnostics";
 import { DISPLAY_REFERENCE_VERSION, DISPLAY_SAMPLES, DISPLAY_WEIGHTS } from "../../lib/displayReference";
-import { codeFontFamily, uiFontFamily } from "../../lib/fonts";
+import { codeFontFamily, getFontRevision, subscribeFonts, uiFontFamily } from "../../lib/fonts";
 import { Button } from "../ui/button";
 import { Modal } from "../ui/Modal";
 import "./display-reference.css";
@@ -12,6 +12,7 @@ const fontStatus: Record<string, string> = { loaded: "加载成功", missing: "�
 export function DisplayReferenceDialog({ open, onClose, onExport }: {
   open: boolean; onClose: () => void; onExport: () => void;
 }) {
+  const fontRevision = useSyncExternalStore(subscribeFonts, getFontRevision);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -20,7 +21,7 @@ export function DisplayReferenceDialog({ open, onClose, onExport }: {
     setSnapshot(null);
     void collectDisplayDiagnostics().then(result => { if (active) setSnapshot(result); });
     return () => { active = false; };
-  }, [open, revision]);
+  }, [open, revision, fontRevision]);
   const captured = snapshot && "fonts" in snapshot ? snapshot : null;
   return <Modal open={open} onClose={onClose} animation="fade" ariaLabel="文字清晰度对照" className="modal-surface display-reference">
     <header><h2>文字清晰度对照</h2><p>在两台电脑打开本页，使用相同主题、密度与远程桌面缩放，对照下列固定文字。</p></header>

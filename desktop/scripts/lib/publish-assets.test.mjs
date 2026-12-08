@@ -6,6 +6,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const root = path.resolve(import.meta.dirname, "../../..");
+// Windows runner 安装自带的 PowerShell 5.1；本机不一定安装 pwsh（PowerShell 7）。
+const powershell = process.platform === "win32" ? "powershell.exe" : "pwsh";
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/build.yml"), "utf8").replaceAll("\r\n", "\n");
 const publish = workflow.split("\n  publish:\n")[1];
 const step = publish.split("      - name: 收集发布资产\n")[1];
@@ -37,8 +39,9 @@ function fixture(t, { mac = false, missingPolicy = false } = {}) {
   }
   write("desktop/dist/updater.json", JSON.stringify({ platforms }));
   write("desktop/dist/resources.json", JSON.stringify({ packs: [{ url: "https://example.test/runtime.zip" }] }));
-  write("collect.ps1", '$ErrorActionPreference = "Stop"\n' + script);
-  const result = spawnSync("pwsh", ["-NoProfile", "-File", path.join(dir, "collect.ps1")], {
+  // PowerShell 5.1 按系统代码页读无 BOM 的脚本；显式 UTF-8 BOM 保住中文错误文案。
+  write("collect.ps1", `\uFEFF$ErrorActionPreference = "Stop"\n${script}`);
+  const result = spawnSync(powershell, ["-NoProfile", "-File", path.join(dir, "collect.ps1")], {
     cwd: dir, encoding: "utf8", timeout: 30_000,
   });
   assert.ifError(result.error);

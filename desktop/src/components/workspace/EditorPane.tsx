@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { initMonaco, monaco } from "../../lib/monacoSetup";
 import { javaSuggestOptions } from "../../lib/javaSuggestOptions";
+import { subscribeFonts } from "../../lib/fonts";
 import { getModel, pathOfModel, touchModel, onModelLifecycle } from "../../lib/editorStore";
 import { readGroupView, storeGroupView } from "../../lib/editorGroupViews";
 import { createViewReporter, pickRestoreView } from "../../lib/editorViews";
@@ -250,7 +251,8 @@ export function EditorPane({ activePath, readOnly, reveal, heavy, onCursor, onSa
     apply();
     const detach = java && activePath && !heavy ? attachJavaStickyScope(editor, activePath) : undefined;
     window.addEventListener(PREFS_EVENT, apply);
-    return () => { window.removeEventListener(PREFS_EVENT, apply); detach?.(); };
+    const offFonts = subscribeFonts(apply);
+    return () => { window.removeEventListener(PREFS_EVENT, apply); offFonts(); detach?.(); };
   }, [heavy, activePath, modelGeneration]);
 
   // 跳转到指定行。必须排在上面的「切换文件」之后：同一个 commit 里 effect 按声明顺序执行，

@@ -154,6 +154,20 @@ it("共享模型的非焦点视图不重复自动保存；切模型后旧计时�
   await act(async () => vi.advanceTimersByTime(500)); expect(save).not.toHaveBeenCalled();
 });
 
+it("首帧之后字体探测落地时，已有编辑器也切换字体且保留用户自选字体", async () => {
+  const { setTextRenderDegraded } = await import("../../lib/fonts");
+  setTextRenderDegraded(false);
+  await renderPane(false);
+  mocks.editor.updateOptions.mockClear();
+  await act(async () => setTextRenderDegraded(true));
+  expect(lastOptions()?.fontFamily).toContain("Microsoft YaHei UI");
+  expect(lastOptions()?.fontFamily).not.toContain("Noto Sans SC");
+  await act(async () => setEditorPrefs({ fontFamily: "Consolas" }));
+  expect(lastOptions()?.fontFamily).toMatch(/^Consolas,/);
+  await act(async () => setTextRenderDegraded(false));
+  expect(lastOptions()?.fontFamily).toContain("Noto Sans SC");
+});
+
 it("后台恢复的标签等到 model 到位后补算编辑器配置", async () => {
   await act(async () => root.render(
     <EditorPane activePath={"C:\\w\\A.java"} readOnly={false} reveal={null} heavy={false} onCursor={() => {}} onSave={() => {}} />,

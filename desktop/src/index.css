@@ -495,9 +495,9 @@ body {
 /* Keep SQL operators and source text literal; programming ligatures obscure individual characters. */
 pre, code, .font-mono { font-variant-ligatures: none; }
 
-/* 系统关了字体平滑时的可读性补偿，判据与实测见 lib/textRender.ts。
-   灰度抗锯齿下 Noto 的半透明边缘像素比雅黑多 64%，而纯黑实心像素只有雅黑的一半——
-   发虚就来自这些半透明边。字号保持不变，只换字体族，布局零风险。
+/* 系统关了字体平滑时的可读性补偿，判据与模拟测试边界见 lib/textRender.ts。
+   本机灰度模拟下，Noto 的半透明边缘像素比雅黑多，纯黑实心像素约为雅黑一半。
+   字号保持不变；字体族切换仍可能改变字宽，JS 侧同步失效度量缓存。
    `--font-mono` 的中文回落也要换：代码注释和 SQL 字符串里的中文同样会糊。 */
 html[data-text-render="grayscale"] {
   --font-sans: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;

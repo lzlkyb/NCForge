@@ -5,6 +5,7 @@ import type { editor } from "monaco-editor";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_PREFS, setEditorPrefs } from "../lib/editorPrefs";
 import { useSqlDisplayPrefs } from "./useSqlDisplayPrefs";
+import { setTextRenderDegraded } from "../lib/fonts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,5 +34,9 @@ it("修改字体字号只更新显示选项，不更换模型或改动 SQL 换�
     expect(updateOptions).toHaveBeenCalledOnce();
     expect(setModel).not.toHaveBeenCalled();
     expect(dispose).not.toHaveBeenCalled();
+    act(() => setTextRenderDegraded(true));
+    expect(updateOptions.mock.lastCall?.[0].fontFamily).toContain('"Custom Mono", "JetBrains Mono", "Microsoft YaHei UI"');
+    act(() => setTextRenderDegraded(false));
+    expect(updateOptions.mock.lastCall?.[0].fontFamily).toContain("Noto Sans SC");
   } finally { act(() => root.unmount()); setEditorPrefs(DEFAULT_PREFS); }
 });

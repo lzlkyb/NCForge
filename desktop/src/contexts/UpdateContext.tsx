@@ -484,10 +484,17 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
         }),
       );
       track(await register("update:source", () => {
-        // 换源时先清掉上一源的时间，避免新源还没回来时界面挂着旧数字。
+        // 每个候选源都是独立下载尝试：时间、进度、速率与 ETA 都不能沿用上一源。
         setUpdateSource(null);
         setCheckMs(null);
         setDownloadMs(null);
+        setProgress(0);
+        setProgressIndeterminate(true);
+        setDownloadedBytes(0);
+        setTotalBytes(null);
+        setBytesPerSec(0);
+        estimateDownload.current = createOperationEstimator();
+        downloadTask.current?.update({ phase: "切换更新源", progress: undefined, estimate: undefined });
         setTryingBackup(true);
       }));
       track(

@@ -435,6 +435,18 @@ describe("事件驱动的状态转移", () => {
     expect(state().downloadMs).toBeNull();
   });
 
+  it("下载断流换源时不继续展示旧源的 100% 或速率", async () => {
+    await mount();
+    await emit("update:downloading");
+    await emit("update:progress", { downloaded: 100, total: 100, bytesPerSec: 50 });
+    await emit("update:source");
+    expect(state().progress).toBe(0);
+    expect(state().downloadedBytes).toBe(0);
+    expect(state().totalBytes).toBeNull();
+    expect(state().bytesPerSec).toBe(0);
+    expect(state().progressIndeterminate).toBe(true);
+  });
+
   it("total 为 null 时走不确定态，之后收到 total 能恢复百分比", async () => {
     await mount();
     await emit("update:downloading");

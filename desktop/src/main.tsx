@@ -62,9 +62,9 @@ const queryClient = new QueryClient({
   },
 });
 
-// 字体族按渲染能力自适应：系统关了字体平滑时 WebView2 只能走灰度抗锯齿，切系统雅黑
-// 补偿（判据与实测见 lib/textRender.ts）。放在 render 之前，避免首帧用错字体再跳一次；
-// 有缓存时这一步是同步的，首次运行才等探测（带超时）。
+// 字体族按系统探测结果自适应（判据与模拟测试见 lib/textRender.ts）。
+// render 前同步应用已有缓存；首次与后续系统探测都在后台进行，不等待 IPC。
+// 晚到的策略通过字体订阅更新已有编辑器与度量缓存；问题机器的清晰度仍须实机验收。
 async function boot() {
   await bootstrapTextRenderQuality();
   ReactDOM.createRoot(document.getElementById("root")!).render(

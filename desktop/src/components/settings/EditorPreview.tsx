@@ -1,8 +1,10 @@
 import type { EditorPrefs } from "../../lib/editorPrefs";
-import { codeFontFamilyOf } from "../../lib/fonts";
+import { useSyncExternalStore } from "react";
+import { codeFontFamilyOf, getFontRevision, subscribeFonts } from "../../lib/fonts";
 import "../../settings-previews.css";
 
 export function EditorPreview({ prefs: p, draft = false }: { prefs: EditorPrefs; draft?: boolean }) {
+  useSyncExternalStore(subscribeFonts, getFontRevision);
   // Older preference files were not range-checked; a preview must not allocate from that value.
   const indent = p.insertSpaces ? " ".repeat(Math.min(12, Math.max(1, Math.floor(Number(p.tabSize) || 4)))) : "\t";
   return <figure className="settings-editor-preview" aria-label="代码显示预览">

@@ -8,18 +8,16 @@ export interface TextRenderQuality {
 }
 
 const CACHE_KEY = "ncforge.textRender.v1";
-/** 首次启动的探测上限：超过就先用默认字体渲染，探测结果稍后自己落地。 */
-const PROBE_TIMEOUT_MS = 400;
 
 /**
- * 系统关掉字体平滑时，WebView2（Chromium）只能走灰度抗锯齿——DirectWrite 退到
- * `antialiasing=false`，而且**没有命令行开关能绕过**（`--disable-lcd-text` 只会更差）。
- * JetBrains Runtime 自己决定 AA 模式，不读这个设置，所以同一台机器上 DataGrip 清晰、
- * 我们发虚。
+ * 问题机器诊断显示字体平滑关闭、处于 RDP 会话，而字体资源加载正常。
+ * 据此在字体平滑明确关闭时选择系统雅黑，不修改用户系统设置。
+ * `grayscale` 是本应用策略标识，不表示诊断已测得该机器的像素抗锯齿模式；
+ * 同机 DataGrip 清晰的具体渲染机制也尚未通过现场探针确认。
  *
- * 实测（灰度下，13px 中文）：Noto Sans SC 的半透明边缘像素占 10.8%、纯黑实心只有
- * 1.5%；Microsoft YaHei UI 分别是 6.6% 和 2.7%。发虚就来自这些半透明边缘，所以退化
- * 时把 UI 字体族切到系统雅黑：字号不变（零布局风险）、可逆、直击根因。
+ * 本机 `--disable-lcd-text` 模拟下，13px 中文的 Noto Sans SC 半透明边缘像素占
+ * 10.8%、纯黑实心 1.5%；Microsoft YaHei UI 分别为 6.6% / 2.7%。该对照支持尝试
+ * 切换字体族，不等价于问题机器验收。字号不变，切换时同步失效旧字体度量缓存。
  */
 export function applyTextRenderQuality(quality: TextRenderQuality | null): void {
   const root = document.documentElement;
@@ -47,7 +45,7 @@ function readCache(): TextRenderQuality | null {
   }
 }
 
-/** 探测一次并落地。失败保持默认字体，不缓存失败结果。 */
+/** 探测一次并落地。查询失败保留当前字体，不缓存失败结果。 */
 export async function detectTextRenderQuality(): Promise<void> {
   try {
     const quality = await invoke<TextRenderQuality>("text_render_quality");
@@ -58,24 +56,17 @@ export async function detectTextRenderQuality(): Promise<void> {
       // 隐私模式等写不进去：下次启动多探一次而已，不影响正确性。
     }
   } catch {
-    applyTextRenderQuality(null);
+    // 暂时查询失败不是新证据：保留已应用的缓存；没有缓存时本来就是默认字体。
   }
 }
 
 /**
  * 启动时调一次，`render` 之前。
  *
- * 有缓存就**同步**生效，首帧字体就是对的，不会出现「先 Noto 再跳雅黑」的闪动；
- * 同时仍异步再探一次（用户可能中途改过系统设置）。没有缓存（首次运行）才等探测，
- * 且带超时——探测卡住不该拖住首帧。
+ * 缓存（如有）先**同步**生效，避免已知字体状态闪动；无论有无缓存，系统探测都在后台运行，
+ * 不阻塞首帧。探测完成后可通过 fonts 的订阅通知，让已挂载的 Monaco 与测量缓存同步更新。
  */
-export async function bootstrapTextRenderQuality(): Promise<void> {
-  const cached = readCache();
-  applyTextRenderQuality(cached);
-  const probe = detectTextRenderQuality();
-  if (cached) {
-    void probe;
-    return;
-  }
-  await Promise.race([probe, new Promise(resolve => setTimeout(resolve, PROBE_TIMEOUT_MS))]);
+export function bootstrapTextRenderQuality(): void {
+  applyTextRenderQuality(readCache());
+  void detectTextRenderQuality();
 }
