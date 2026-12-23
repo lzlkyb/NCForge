@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TreeSvnContext } from "./TreeSvnContext";
 import { pathKey, type SvnDirCount } from "../../lib/treeSvn";
 import { FileTree } from "./FileTree";
@@ -69,9 +69,8 @@ const onCompileModule = vi.fn();
 /** 目录计数（本层 = 合计，除非用例显式区分）。 */
 const svnDir = (total: number, own = total): SvnDirCount => ({ total, own, byStatus: { M: total }, worst: "M" });
 
-const render = async (activePath: string | null = null, projects?: LinkedProject[], svn: React.ContextType<typeof TreeSvnContext> = { files: new Map(), directories: new Map(), summary: null }) => {
-  await act(async () =>
-    root.render(
+const render = async (activePath: string | null = null, projects?: LinkedProject[], svn: React.ContextType<typeof TreeSvnContext> = { files: new Map(), directories: new Map(), summary: null }, queryClient?: QueryClient) => {
+  const tree = (
       <ViewActivityContext.Provider value={true}>
         <TreeSvnContext.Provider value={svn}>
         <FileTree
@@ -79,6 +78,7 @@ const render = async (activePath: string | null = null, projects?: LinkedProject
           workspaceProjects={projects}
           activePath={activePath}
           onOpen={onOpen}
+          onOpenNcHome={queryClient ? async () => true : undefined}
           onCreated={onCreated}
           onRenamed={onRenamed}
           onDeleted={onDeleted}
@@ -86,9 +86,9 @@ const render = async (activePath: string | null = null, projects?: LinkedProject
           onCompileModule={onCompileModule}
         />
         </TreeSvnContext.Provider>
-      </ViewActivityContext.Provider>,
-    ),
+      </ViewActivityContext.Provider>
   );
+  await act(async () => root.render(queryClient ? <QueryClientProvider client={queryClient}>{tree}</QueryClientProvider> : tree));
 };
 
 /** 定位有 120ms 防抖，等它落地。 */
@@ -190,6 +190,28 @@ afterEach(async () => {
   container.remove();
 });
 
+it("NCHOME 与工程树共享滚动容器，保留各自的焦点和工程操作", async () => {
+  const queryClient = new QueryClient();
+  const invoke = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((cmd, args) => cmd === "nchome_list_dir"
+    ? Promise.resolve({ source: "D:\\NC65-TEST", entries: [] }) : invoke(cmd, args));
+  await render(null, undefined, undefined, queryClient);
+  const scroller = container.querySelector<HTMLElement>(".wb-tree-list")!;
+  const projectTree = scroller.querySelector('[role="tree"]')!;
+  const ncHome = rowByExact("NCHOME")!;
+  expect(projectTree.contains(ncHome)).toBe(false);
+  expect(scroller.contains(ncHome)).toBe(true);
+  await act(async () => scroller.focus());
+  expect(document.activeElement).toBe(projectTree);
+  await rightClick(ncHome);
+  expect(menuItem("新建文件")).toBeUndefined();
+  await click(ncHome);
+  expect(ncHome.getAttribute("aria-expanded")).toBe("true");
+  expect(mocks.invoke).toHaveBeenCalledWith("nchome_list_dir", { workspaceRoot: ROOT, source: null, directory: "" });
+  await click(collapseButton());
+  expect(ncHome.getAttribute("aria-expanded")).toBe("false");
+});
+
 it("滚动大目录时保留重叠行的 DOM，不因分块边界改变而重建", async () => {
   const files = Array.from({ length: 3000 }, (_, i) => ({ name: `File${String(i).padStart(4, "0")}.txt`, isDir: false, size: 10 }));
   setSession({ tree: { root: ROOT, expanded: new Set([ROOT]), marks: {}, dirs: { [ROOT]: { status: "ok", items: files } } } });
@@ -264,7 +286,7 @@ it("只看改动保留父目录，退出后恢复展开状态和滚动位置", a
     directories: new Map([[pathKey(ROOT), svnDir(1)], [pathKey(MODULES), svnDir(1)]]),
     summary: null,
   });
-  const list = container.querySelector<HTMLElement>('[role="tree"]')!;
+  const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
   const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"));
   list.scrollTop = 90;
   await click(toggle);
@@ -288,7 +310,7 @@ it("有筛选时通过命令面板折叠，退出筛选也不会展开旧目录"
   await render(null, undefined, {
     files: new Map([[pathKey(file), "M"]]), directories: new Map([[pathKey(ROOT), svnDir(1)], [pathKey(MODULES), svnDir(1)]]), summary: null,
   });
-  const list = container.querySelector<HTMLElement>('[role="tree"]')!;
+  const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
   const filter = container.querySelector<HTMLButtonElement>('.wb-tree-problem-tools button[title*="SVN"]')!;
   list.scrollTop = 90;
   await click(filter);
@@ -1033,7 +1055,7 @@ describe("自动定位", () => {
     };
     const target = `${ROOT}\\readme.txt`;
     await render(null, undefined, svn);
-    const list = container.querySelector<HTMLElement>('[role="tree"]')!;
+    const list = container.querySelector<HTMLElement>(".wb-tree-list")!;
     const toggle = [...container.querySelectorAll("button")].find(button => button.textContent?.includes("只看改动"));
     list.scrollTop = 90;
     await click(toggle);

@@ -1,5 +1,6 @@
+import type { RefObject } from "react";
 import { Icon } from "../ui/icon";
-import { entryKey, entryTitle, severityMeta, type LogEntry } from "../../lib/ncLog";
+import { entryKey, entryLocation, entryTitle, severityMeta, type LogEntry } from "../../lib/ncLog";
 
 /**
  * 归因条目列表。
@@ -14,6 +15,7 @@ export function LogList({
   onSelect,
   emptyTitle,
   emptyHint,
+  listRef,
 }: {
   entries: LogEntry[];
   selectedKey: string | null;
@@ -21,6 +23,7 @@ export function LogList({
   /** 空态标题；检索模式下要换一种说法（不是「没有归因命中」而是「没匹配到」）。 */
   emptyTitle?: string;
   emptyHint?: string;
+  listRef?: RefObject<HTMLDivElement>;
 }) {
   const selectedIndex = entries.findIndex((entry) => entryKey(entry) === selectedKey);
   const tabIndex = selectedIndex < 0 ? 0 : selectedIndex;
@@ -38,7 +41,7 @@ export function LogList({
   }
 
   return (
-    <div className="lg-list" role="listbox" aria-label="日志记录" onKeyDown={(event) => {
+    <div ref={listRef} className="lg-list" role="listbox" aria-label="日志记录" onKeyDown={(event) => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]'));
       const current = rows.indexOf(event.target as HTMLButtonElement);
@@ -82,7 +85,7 @@ export function LogList({
                   </span>
                 )}
                 <span className="lg-row-meta">
-                  {entry.ts ?? "—"} · {entry.file}:{entry.lineNo}
+                  {entry.ts ?? "—"} · {entryLocation(entry)}
                 </span>
               </span>
               {entry.matchLine && (

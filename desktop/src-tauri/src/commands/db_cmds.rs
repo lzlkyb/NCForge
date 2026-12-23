@@ -366,7 +366,7 @@ pub(crate) fn jvm_ready(state: &AppState, cfg: &AppConfig) -> bool {
 ///
 /// 运行时**不再强制来自 NC home**：按 `jvm_runtime` 的顺序找（NC → `ncdb` 组件 →
 /// 系统 Java）。只用数据库、机器上没装 NC 的用户靠下载组件也能用 JVM 桥。
-fn bridge_env(
+pub(super) fn bridge_env(
     app: &AppHandle,
     state: &AppState,
     cfg: &AppConfig,

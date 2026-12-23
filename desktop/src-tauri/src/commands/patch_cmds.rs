@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::config::AppConfig;
-use crate::patch_build::{self, BuildOptions, BuildRequest, BuildResult, ScanResult};
+use crate::patch_build::{
+    self, BuildOptions, BuildRequest, BuildResult, PatchOutputReview, ScanResult,
+};
 use crate::security::path::display_path;
 use crate::state::AppState;
 
@@ -66,6 +68,8 @@ pub struct BuildArgs {
     pub force_hyext: Vec<String>,
     #[serde(default)]
     pub force_std: Vec<String>,
+    #[serde(default)]
+    pub review: Option<PatchOutputReview>,
 }
 
 // ───────────────────────── 辅助 ─────────────────────────
@@ -245,7 +249,19 @@ pub async fn patch_build(
         return Err(format!("不能用盘符根当补丁输出目录：{out_dir}"));
     }
 
-    let files = check_files(&cfg, &args.files).await?;
+    let mut review = args.review;
+    let files = check_files(&cfg, &args.files).await.map_err(|error| {
+        if review.is_some() {
+            format!("{}：{error}", patch_build::RESCAN_REQUIRED)
+        } else {
+            error
+        }
+    })?;
+    if let Some(review) = &mut review {
+        review.files = check_files(&cfg, &review.files)
+            .await
+            .map_err(|error| format!("{}：{error}", patch_build::RESCAN_REQUIRED))?;
+    }
     let sqls = check_sqls(&args.sqls)?;
     let opts = options_of(&st, &cfg, args.force_hyext, args.force_std)?;
 
@@ -261,13 +277,16 @@ pub async fn patch_build(
     // 上一次取消可能没被消费（用户点了取消但出包恰好已结束）：每次开跑先复位。
     st.patch_cancel.store(false, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || {
-        let emit_app = app.clone();
-        patch_build::build(&req, &st.patch_cancel, &move |done, total| {
-            let _ = emit_app.emit(
+        let progress = |done, total| {
+            let _ = app.emit(
                 "patch:build-progress",
                 serde_json::json!({ "done": done, "total": total }),
             );
-        })
+        };
+        match review {
+            Some(review) => patch_build::build_reviewed(&req, &review, &st.patch_cancel, &progress),
+            None => patch_build::build(&req, &st.patch_cancel, &progress),
+        }
     })
     .await
     .map_err(|e| format!("出包失败：{e}"))?

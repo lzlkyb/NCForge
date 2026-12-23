@@ -79,6 +79,8 @@ pub struct AppState {
     /// 建，否则切完 schema 再开一个 SQL 标签会悄悄回到配置值，而左栏表树已经是新 schema。
     /// 断开连接 / 重新配置默认值后整条删掉。
     pub db_schemas: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// A reviewed, single-use vendor release plan belongs to the current App session.
+    pub(crate) mdp_review: tokio::sync::Mutex<Option<crate::commands::MdpReview>>,
     /// 代码智能（jdt.ls）会话与状态。同样在 `spawn_blocking` 里持锁，用 std Mutex。
     pub lang: std::sync::Mutex<crate::lang::LangRun>,
     /// Phase 1 声明索引（`types.idx`）。
@@ -175,6 +177,7 @@ impl AppState {
             client: std::sync::Mutex::new(ServerRun::default()),
             svn: std::sync::Mutex::new(None),
             db: std::sync::Mutex::new(Default::default()),
+            mdp_review: tokio::sync::Mutex::new(None),
             db_policies: std::sync::Mutex::new(std::collections::HashMap::new()),
             db_procs: std::sync::Mutex::new(Default::default()),
             db_schemas: std::sync::Mutex::new(Default::default()),

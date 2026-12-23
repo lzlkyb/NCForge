@@ -9,6 +9,9 @@
  */
 /** src-tauri/src/config.rs:24 · 枚举 */
 export type ShadowMode = "flat" | "single";
+
+/** src-tauri/src/md_dict/browse.rs:327 · 枚举 */
+export type MdLookupReferenceKind = "foreignKey" | "ncClass";
 /** src-tauri/src/commands/system.rs:63 · request */
 export interface ConfigPatch {
   autostart_enabled?: boolean;
@@ -98,4 +101,60 @@ export interface DbConnConfig {
   color: string;
   keepAliveSec: number;
   initSql: string;
+}
+
+/** src-tauri/src/md_dict/browse.rs:272 · response */
+export interface MdLookupHit {
+  name: string;
+  displayName: string;
+}
+
+/** src-tauri/src/md_dict/browse.rs:280 · response */
+export interface MdLookupPage {
+  tables: MdLookupHit[];
+  nextOffset: number | null;
+  truncated: boolean;
+}
+
+/** src-tauri/src/md_dict/browse.rs:308 · response */
+export interface MdLookupField {
+  name: string;
+  displayName: string;
+  type: string;
+}
+
+/** src-tauri/src/md_dict/browse.rs:318 · response */
+export interface MdLookupClass {
+  id: string;
+  name: string;
+  fullName: string;
+}
+
+/** src-tauri/src/md_dict/browse.rs:337 · response */
+export interface MdLookupReference {
+  sourceTable: string;
+  sourceColumn: string;
+  targetTable: string;
+  targetColumn: string;
+  kind: "foreignKey" | "ncClass";
+}
+
+/** src-tauri/src/md_dict/browse.rs:348 · response */
+export interface MdLookupTable {
+  name: string;
+  displayName: string;
+  schema: string;
+  metadataId: string;
+  resid: string;
+  classes: MdLookupClass[];
+  fields: MdLookupField[];
+  references: MdLookupReference[];
+  notes: string[];
+}
+
+/** src-tauri/src/md_dict/browse_export.rs:21 · request */
+export interface MdLookupExportDoc {
+  source: string;
+  generated: string;
+  tables: MdLookupTable[];
 }

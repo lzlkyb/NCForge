@@ -142,6 +142,25 @@
   opacity: 0.55;
   cursor: default;
 }
+.lg-follow-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.lg-follow-controls .lg-btn[aria-pressed="true"] {
+  background: hsl(var(--selection-bg));
+  color: hsl(var(--primary));
+}
+.lg-follow-status {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+}
+.lg-follow-status:empty { display: none; }
 
 /* ── logger chip ── */
 .lg-chips {

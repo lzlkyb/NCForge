@@ -32,6 +32,9 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+
+pub(crate) mod browse;
+pub(crate) mod browse_export;
 use serde_json::Value;
 
 // ───────────────────────── 桥返回的表格 ─────────────────────────

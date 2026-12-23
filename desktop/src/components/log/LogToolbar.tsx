@@ -9,6 +9,15 @@ import {
   type SourceInfo,
 } from "../../lib/ncLog";
 
+interface FollowControls {
+  running: boolean;
+  paused: boolean;
+  status: string;
+  canJump: boolean;
+  toggle: () => void;
+  jump: () => void;
+}
+
 /**
  * 日志页顶部：模式、结论、过滤条一次收口。
  *
@@ -40,6 +49,7 @@ export function LogToolbar({
   onOnlyProblems,
   onSlowMs,
   onRefresh,
+  follow,
   children,
   onClose,
 }: {
@@ -68,6 +78,7 @@ export function LogToolbar({
   onOnlyProblems: (value: boolean) => void;
   onSlowMs: (ms: number) => void;
   onRefresh: () => void;
+  follow?: FollowControls;
   /** 检索条：放进浮层，不常驻占一行。 */
   children?: ReactNode;
   onClose?: () => void;
@@ -140,6 +151,22 @@ export function LogToolbar({
           onClick={() => setSearchOpen((value) => !value)}>
           <Icon name="search" size={16} />
         </button>
+        {follow && !searchMode && (
+          <div className="lg-follow-controls" role="group" aria-label="日志跟随控制">
+            <button type="button" className="lg-btn" aria-pressed={follow.running}
+              title={follow.paused ? "离开日志页后已暂停" : "增量读取当前筛选下的日志"} onClick={follow.toggle}>
+              <Icon name={follow.running ? "pause" : "play"} size={16} aria-hidden="true" />
+              {follow.running ? "暂停跟随" : "跟随最新"}
+            </button>
+            {follow.running && (
+              <button type="button" className="lg-btn" title="回到最新日志" aria-label="回到最新日志"
+                disabled={!follow.canJump} onClick={follow.jump}>
+                <Icon name="arrowUp" size={16} aria-hidden="true" />
+              </button>
+            )}
+            <span className="lg-follow-status" role="status" aria-atomic="true" title={follow.status}>{follow.status}</span>
+          </div>
+        )}
         <button type="button" className="lg-btn" onClick={onRefresh} disabled={busy}>
           <Icon name="refresh" size={16} className={busy ? "lg-spin" : undefined} />
           {searchMode ? "重新检索" : "刷新"}

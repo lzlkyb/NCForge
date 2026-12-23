@@ -58,7 +58,27 @@ export interface PatchScan {
   javaCount: number;
   classCount: number;
   blockedCount: number;
+  outputPlan: PatchOutputPlan | null;
 }
+
+export interface PatchOutput {
+  source: string;
+  target: string;
+  entries: string[];
+  predicted: boolean;
+}
+
+export interface PatchOutputPlan {
+  revision: string;
+  outputs: PatchOutput[];
+}
+
+export interface PatchOutputReview {
+  files: string[];
+  revision: string;
+}
+
+export const PATCH_RESCAN_REQUIRED = "补丁落位或文件已变化，请重扫改动";
 
 export interface PatchDefaults {
   workspaceRoot: string | null;
@@ -87,6 +107,7 @@ export interface PatchBuildArgs {
   date: string;
   forceHyext?: string[];
   forceStd?: string[];
+  review?: PatchOutputReview;
 }
 
 export interface PatchBuildResult {

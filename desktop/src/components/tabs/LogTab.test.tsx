@@ -21,7 +21,11 @@ vi.mock("../ui/toast", () => ({ toast: mocks.toast }));
 
 import { LogTab } from "./LogTab";
 import { ViewActivityContext } from "../../lib/viewActivity";
+import { initAppVisibility } from "../../lib/appVisibility";
+import { requestLogFollow } from "../../lib/logFollowRequest";
 import type {
+  FollowArgs,
+  FollowResult,
   LogEntry,
   QueryResult,
   SearchResult,
@@ -142,6 +146,7 @@ const SEARCH: SearchResult = {
 
 let root: Root;
 let container: HTMLDivElement;
+let client: QueryClient;
 
 const flush = async () => {
   // react-query 的状态落地在微任务之后，只 act 一次拿到的还是 loading 态
@@ -152,8 +157,7 @@ const flush = async () => {
   }
 };
 
-const render = async (active = true) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const renderView = async (active = true) => {
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -161,6 +165,10 @@ const render = async (active = true) => {
       </QueryClientProvider>,
     );
   });
+};
+
+const render = async (active = true) => {
+  await renderView(active);
   await flush();
 };
 
@@ -186,6 +194,7 @@ const typeQuery = async (text: string) => {
 };
 
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mocks.invoke.mockReset();
   mocks.invoke.mockImplementation((cmd: string) => {
     if (cmd === "nc_log_sources") return Promise.resolve(SOURCES);
@@ -202,10 +211,134 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
+const batch = (cursor: string, entries: LogEntry[] = [], rotated = false): FollowResult => ({
+  cursor, entries, rotated, changedHome: false, watchedFiles: 1, readFailures: 0, clipped: false,
+});
+const followCalls = () => mocks.invoke.mock.calls.filter(([command]) => command === "nc_log_follow")
+  .map(([, payload]) => (payload as { args: FollowArgs }).args);
+const tick = async (ms: number) => { await act(async () => vi.advanceTimersByTimeAsync(ms)); };
+
 describe("NC 日志页", () => {
+  it("从 NCHOME 打开文件时跟随该文件对应的 logger", async () => {
+    const baseInvoke = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command: string) =>
+      command === "nc_log_follow" ? Promise.resolve(batch("from-resource")) : baseInvoke(command));
+    requestLogFollow("D:/ncc/1909home/nclogs/server/nc-log.log");
+    await render();
+    await flush();
+    expect(followCalls()).toHaveLength(1);
+    expect(followCalls()[0].query).toMatchObject({ loggers: ["nclog"], onlyProblems: false });
+  });
+
+  it("增量追踪轮转后相同行号的记录，保留历史选中项和 callid 直到回到最新", async () => {
+    const old = { ...ORA, recordId: "original-offset" };
+    const latest = { ...old, recordId: "new-generation-offset", ts: "2026-10-30 16:58:00", callId: "new-request", msg: "轮转后的日志", verdict: null };
+    mocks.invoke.mockImplementation((command: string, payload?: { args: FollowArgs }) => {
+      if (command === "nc_log_sources") return Promise.resolve(SOURCES);
+      if (command === "nc_log_query") return Promise.resolve({ ...QUERY, entries: [SLOW, old] });
+      if (command === "nc_log_trace") return Promise.resolve(TRACE);
+      if (command === "nc_log_follow") return Promise.resolve(payload?.args.cursor === null
+        ? batch("original-cursor", [old]) : batch("new-cursor", [latest], true));
+      return Promise.resolve(null);
+    });
+    await render();
+    await act(async () => rows()[1].click());
+    await traceRequest();
+    vi.useFakeTimers();
+    await act(async () => buttonByText("跟随最新")!.click());
+    await tick(1);
+    expect(rows()).toHaveLength(2);
+    expect(followCalls()[0].cursor).toBeNull();
+    await tick(3900);
+    expect(followCalls()[1].cursor).toBe("original-cursor");
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === "nc_log_query")).toHaveLength(1);
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0].textContent).toContain(latest.msg);
+    expect(rows()[2].getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".lg-msg")?.textContent).toBe(old.msg);
+    expect(container.querySelector(".lg-trace-head")?.textContent).toContain(old.callId);
+    expect(container.querySelector(".lg-follow-status")?.textContent).toBe("已切到新日志");
+
+    const list = container.querySelector<HTMLElement>(".lg-list")!;
+    list.scrollTop = 110;
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="回到最新日志"]')!.click());
+    expect(list.scrollTop).toBe(0);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".lg-msg")?.textContent).toBe(latest.msg);
+    expect(container.querySelector(".lg-trace")).toBeNull();
+    await act(async () => buttonByText("暂停跟随")!.click());
+    await tick(8000);
+    expect(followCalls()).toHaveLength(2);
+  });
+
+  it.each(["tab", "window"] as const)("%s 隐藏时暂停轮询，忽略迟到结果，显式恢复用最后确认游标", async (surface) => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const dispose = initAppVisibility();
+    try {
+      let finish!: (reply: FollowResult) => void;
+      const delayed = new Promise<FollowResult>(resolve => { finish = resolve; });
+      let requests = 0;
+      const baseInvoke = mocks.invoke.getMockImplementation()!;
+      mocks.invoke.mockImplementation((command: string) => {
+        if (command !== "nc_log_follow") return baseInvoke(command);
+        requests += 1;
+        if (requests === 2) return delayed;
+        return Promise.resolve(batch("saved-cursor"));
+      });
+      const show = async (visible: boolean) => {
+        if (surface === "tab") return renderView(visible);
+        hidden.mockReturnValue(!visible);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+      };
+      await render();
+      vi.useFakeTimers();
+      await act(async () => buttonByText("跟随最新")!.click());
+      await tick(3900);
+      expect(requests).toBe(2);
+      await show(false);
+      await act(async () => finish(batch("late-cursor", [{ ...ORA, lineNo: 10001, verdict: null, msg: "已离开后返回的日志" }])));
+      await tick(8000);
+      await show(true);
+      await tick(8000);
+      expect(requests).toBe(2);
+      expect(container.textContent).not.toContain("已离开后返回的日志");
+      expect(container.querySelector(".lg-follow-status")?.textContent).toBe("已暂停");
+      await act(async () => buttonByText("跟随最新")!.click());
+      await tick(1);
+      expect(followCalls()[2].cursor).toBe("saved-cursor");
+    } finally {
+      await act(async () => dispose());
+    }
+  });
+
+  it("沿用时间、来源和慢 SQL 条件，换来源重新取游标，全文检索暂停跟随", async () => {
+    const baseInvoke = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation((command: string) => command === "nc_log_follow"
+      ? Promise.resolve(batch("first-scope")) : baseInvoke(command));
+    await render();
+    vi.useFakeTimers();
+    await act(async () => buttonByText("跟随最新")!.click());
+    await tick(1);
+    await act(async () => buttonByText("高级筛选")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('.lg-chip:not([aria-pressed="true"])')!.click());
+    await tick(1);
+    const calls = followCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({ cursor: null, query: { ...calls[0].query, loggers: ["nclog"] } });
+    expect(calls[1].query.onlyProblems).toBe(true);
+    expect(calls[1].query.minCostMs).toBe(1000);
+    await act(async () => buttonByText("全文检索")!.click());
+    await tick(8000);
+    expect(buttonByText("暂停跟随")).toBeUndefined();
+    expect(followCalls()).toHaveLength(2);
+    await act(async () => buttonByText("问题归因")!.click());
+    expect(container.querySelector(".lg-follow-status")?.textContent).toBe("已暂停");
+  });
+
   it("检索结果显示自己的更新时间；重新检索使用已提交条件且保留草稿和旧结果", async () => {
     const initial = new Date("2026-11-04T09:00:00").getTime();
     const now = vi.spyOn(Date, "now").mockReturnValue(initial);

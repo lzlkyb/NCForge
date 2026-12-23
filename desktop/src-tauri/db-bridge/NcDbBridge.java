@@ -2643,7 +2643,7 @@ public class NcDbBridge {
      * 构造参数是 NC home 目录（不是 prop.xml 路径），构造器包级私有要 setAccessible。
      * 必须走 parseDataSource()：单独调 decode() 拿到的口令连不上（nc-db 工具踩过）。
      */
-    private static Hashtable<?, ?> readDataSource(String home, String dsName) throws Exception {
+    static Hashtable<?, ?> readDataSource(String home, String dsName) throws Exception {
         Class<?> c;
         try {
             c = Class.forName("nc.bs.framework.datatool.PropXMLReader");
@@ -3069,7 +3069,7 @@ public class NcDbBridge {
         return s.length() <= n ? s : s.substring(0, n);
     }
 
-    private static String esc(String s) {
+    static String esc(String s) {
         if (s == null) {
             return "";
         }
@@ -3115,7 +3115,7 @@ public class NcDbBridge {
     }
 
     /** 与 Rust 侧 `escape` 互逆：`\\` `\t` `\n` `\r`。 */
-    private static String unescape(String s) {
+    static String unescape(String s) {
         if (s.indexOf('\\') < 0) {
             return s;
         }

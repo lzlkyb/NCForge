@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type Ref } from "react";
 import { Icon } from "../ui/icon";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { failureText } from "../../lib/friendlyError";
+import type { TreeNode } from "../../lib/patchTree";
 import { SqlAdder } from "./PatchFormFields";
+import { StageTree } from "./StageTree";
 
 /** 像绝对路径就行——真正的落盘校验在后端 `patch_set_out_dir`。 */
 function looksAbsolute(v: string): boolean {
@@ -34,6 +36,9 @@ export function PatchActions({
   onValidate,
   dirError,
   dirRef,
+  buildBlock,
+  reviewTree,
+  reviewKey,
 }: {
   dir: string;
   /** 当前路径是哪来的。只在「还没被人改过」时有值；null = 不解释。 */
@@ -55,12 +60,15 @@ export function PatchActions({
   onValidate?: () => boolean;
   dirError?: string;
   dirRef?: Ref<HTMLInputElement>;
+  buildBlock?: string | null;
+  reviewTree?: TreeNode[];
+  reviewKey?: string;
 }) {
   // 输出目录用受控草稿：失焦只校验格式，落盘必须显式保存。
   // 以前 onBlur 直接调 onSaveDir——误敲一个路径、点到别处，配置就被改写、
   // 磁盘还多出一个目录，无确认无撤销。
   const [draft, setDraft] = useState(dir);
-  const [askBuild, setAskBuild] = useState(false);
+  const [confirmation, setConfirmation] = useState<{ key: string | undefined } | null>(null);
   const [savingDir, setSavingDir] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -68,7 +76,11 @@ export function PatchActions({
   useEffect(() => setDraft(dir), [dir]);
   const dirty = draft.trim() !== dir;
   const error = saveError ?? dirError;
-  const buildReason = dirty ? "输出目录未保存，请先保存或撤销" : !dir ? "请选择输出目录" : count === 0 ? "请选择出包文件" : !canBuild ? "请填写改动描述后生成" : null;
+  const buildReason = buildBlock ?? (dirty ? "输出目录未保存，请先保存或撤销" : !dir ? "请选择输出目录" : count === 0 ? "请选择出包文件" : !canBuild ? "请填写改动描述后生成" : null);
+  const reviewChanged = confirmation !== null && confirmation.key !== reviewKey;
+  const confirmBlocked = !!buildBlock || reviewChanged || building || dirty;
+  const guard = useRef({ reviewKey, confirmBlocked });
+  guard.current = { reviewKey, confirmBlocked };
 
   const commitDir = () => {
     if (savingDirRef.current || building) return;
@@ -178,30 +190,34 @@ export function PatchActions({
         className="pk-btn pk-btn-primary"
         // 草稿脏时必须挡住出包：输入框里明写着新路径，包却落到旧目录，事后很难发现。
         // 落盘是显式动作（见上面 commitDir 的注释），所以这里不替用户自动保存。
-        disabled={building || savingDir || (!canBuild && !onValidate) || !!dirty}
+        disabled={building || savingDir || (!canBuild && !onValidate) || dirty || !!buildBlock}
         title={buildReason ?? undefined}
-        onClick={() => { if (!onValidate || onValidate()) setAskBuild(true); }}
+        onClick={() => { if (!onValidate || onValidate()) setConfirmation({ key: reviewKey }); }}
       >
         <Icon name="package" size={16} />
         {building ? "出包中…" : `生成补丁包（${count} 项）`}
       </button>
       <ConfirmDialog
-        open={askBuild}
-        title="确认出包"
+        open={confirmation !== null}
+        title={reviewTree ? "复核补丁清单" : "确认出包"}
         confirmLabel={`生成 ${count} 项`}
+        confirmDisabled={confirmBlocked}
         description={
           <>
             会把这 <b>{count}</b> 个文件打进 <b>{zipName}</b>，落到 <code>{dir}</code>。
-            同名包若已存在，会先复制成 <code>.bak-时间戳</code> 再覆盖；出包后可用横幅上的
-            「回滚到出包前」换回来。
+            同名包会先备份，出包后可以通过「回滚到出包前」恢复。
           </>
         }
-        onCancel={() => setAskBuild(false)}
+        onCancel={() => setConfirmation(null)}
         onConfirm={() => {
-          setAskBuild(false);
-          onBuild();
+          setConfirmation(null);
+          // 确认框退场期间也可能收到新的扫描结果。
+          if (!guard.current.confirmBlocked && guard.current.reviewKey === confirmation?.key) onBuild();
         }}
-      />
+      >
+        {reviewChanged || buildBlock ? <p role="status">{buildBlock ?? "清单已更新，请返回复核"}</p>
+          : reviewTree && <div className="pk-review-tree"><StageTree nodes={reviewTree} hint="没有入包文件" /></div>}
+      </ConfirmDialog>
     </div>
   );
 }

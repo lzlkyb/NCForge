@@ -107,12 +107,14 @@ const render = async () => {
     );
   });
   await flush();
+  await click(buttonByText("生成字典文档"));
 };
 
-const buttonByText = (text: string) =>
-  [...container.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim().includes(text)) as
-    | HTMLButtonElement
-    | undefined;
+const buttonByText = (text: string) => {
+  const buttons = [...container.querySelectorAll("button")];
+  return buttons.find((b) => b.textContent?.trim() === text)
+    ?? buttons.find((b) => b.textContent?.trim().includes(text));
+};
 
 const typeQuery = async (text: string) => {
   const el = container.querySelector<HTMLInputElement>(".md-find input")!;

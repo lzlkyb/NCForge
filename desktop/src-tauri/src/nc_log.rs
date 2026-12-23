@@ -61,14 +61,19 @@ struct LineCheckpoint {
 }
 static LINE_CHECKPOINTS: std::sync::Mutex<Vec<LineCheckpoint>> = std::sync::Mutex::new(Vec::new());
 
-fn sample(file: &mut std::fs::File, at: u64, size: usize) -> std::io::Result<Vec<u8>> {
+pub(crate) fn sample(file: &mut std::fs::File, at: u64, size: usize) -> std::io::Result<Vec<u8>> {
     file.seek(SeekFrom::Start(at))?;
     let mut bytes = vec![0; size];
     file.read_exact(&mut bytes)?;
     Ok(bytes)
 }
 
-fn prefix_lines(file: &mut std::fs::File, path: &Path, target: u64) -> std::io::Result<u64> {
+pub(crate) fn prefix_lines(
+    file: &mut std::fs::File,
+    path: &Path,
+    target: u64,
+    budget: &mut u64,
+) -> std::io::Result<Option<u64>> {
     let md = file.metadata()?;
     let head = sample(file, 0, md.len().min(64) as usize)?;
     let previous = LINE_CHECKPOINTS
@@ -96,6 +101,11 @@ fn prefix_lines(file: &mut std::fs::File, path: &Path, target: u64) -> std::io::
             lines = c.lines;
         }
     }
+    let pending = target - offset;
+    if pending > *budget {
+        return Ok(None);
+    }
+    *budget -= pending;
     file.seek(SeekFrom::Start(offset))?;
     let mut buf = [0u8; 64 * 1024];
     while offset < target {
@@ -122,7 +132,7 @@ fn prefix_lines(file: &mut std::fs::File, path: &Path, target: u64) -> std::io::
         cache.remove(0);
     }
     cache.push(next);
-    Ok(lines)
+    Ok(Some(lines))
 }
 
 /// 一条记录最多保留多少行续行（堆栈）。超出的丢弃并置 `stackTruncated`。
@@ -271,7 +281,7 @@ fn resolve_template(root: &Path, template: &str, server_name: Option<&str>) -> (
 }
 
 /// 轮转后缀：纯数字（`.log.1`）或日期（`.log.2022-08-30`，`icl` 那种）。
-fn rotation_index(name: &str, base: &str) -> Option<u32> {
+pub(crate) fn rotation_index(name: &str, base: &str) -> Option<u32> {
     let suffix = name.strip_prefix(base)?.strip_prefix('.')?;
     if suffix.is_empty() {
         return None;
@@ -415,13 +425,35 @@ pub fn resolve_loggers(root: &Path, server_name: Option<&str>) -> Vec<LogFile> {
             out.extend(files_of_logger(root, def, server_name));
         }
     }
+    sort_sources(&mut out);
+    out
+}
+
+/// 跟随只枚举当前文件；轮转历史在发现文件身份改变时才探测。
+pub(crate) fn resolve_current_loggers(root: &Path, server_name: Option<&str>) -> Vec<LogFile> {
+    let defs = load_logger_config(root);
+    let mut out = if defs.is_empty() {
+        probe_dirs(root)
+    } else {
+        Vec::new()
+    };
+    for def in defs {
+        let (path, exists) = resolve_template(root, &def.file, server_name);
+        if exists {
+            push_file(&mut out, &def.name, path, false);
+        }
+    }
+    sort_sources(&mut out);
+    out
+}
+
+fn sort_sources(out: &mut [LogFile]) {
     out.sort_by(|a, b| {
         a.rotated
             .cmp(&b.rotated)
             .then_with(|| b.mtime_ms.cmp(&a.mtime_ms))
             .then_with(|| a.logger.cmp(&b.logger))
     });
-    out
 }
 
 // ---------------------------------------------------------------- 解析
@@ -434,6 +466,12 @@ pub struct LogRecord {
     /// 文件名（不含目录），给界面显示 `nc-log.log:12`。
     pub file: String,
     pub line_no: u32,
+    /// 文件身份与头部字节位置，跨追加与重命名仍可定位同一记录。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
+    /// 跟随大文件时无法在预算内统计前缀行数，改显示实际字节偏移。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub byte_offset: Option<u64>,
     /// `2026-10-30 15:23:47`（原样，不做时区换算）。
     pub ts: Option<String>,
     /// 就是 traceId（`epoch毫秒-序号`）。
@@ -459,6 +497,8 @@ pub struct LogRecord {
 pub struct RawChunk {
     pub bytes: Vec<u8>,
     pub first_line_no: u32,
+    pub(crate) offset: u64,
+    pub(crate) file_id: Option<String>,
     /// 文件比 `max_bytes` 大，只读了尾部。
     pub truncated: bool,
 }
@@ -470,25 +510,30 @@ pub struct RawChunk {
 /// 丢到第一个 `\n` 为止（保证接着看到的第一行是完整行），行号基数 = 前面的换行数 + 2。
 pub fn read_tail(path: &Path, max_bytes: usize) -> std::io::Result<RawChunk> {
     let mut file = std::fs::File::open(path)?;
-    let len = file.metadata()?.len();
+    let metadata = file.metadata()?;
+    let len = metadata.len();
+    let file_id = crate::service_log::identity(&file, &metadata).ok();
     let max_bytes = max_bytes.max(4096) as u64;
 
     if len <= max_bytes {
         let mut buf = Vec::with_capacity(len as usize);
-        file.read_to_end(&mut buf)?;
+        (&mut file).take(len).read_to_end(&mut buf)?;
         return Ok(RawChunk {
             bytes: buf,
             first_line_no: 1,
+            offset: 0,
+            file_id,
             truncated: false,
         });
     }
 
     let start = len - max_bytes;
-    let skipped = prefix_lines(&mut file, path, start)?;
+    let mut budget = u64::MAX;
+    let skipped = prefix_lines(&mut file, path, start, &mut budget)?.unwrap_or_default();
 
     file.seek(SeekFrom::Start(start))?;
     let mut tail = Vec::with_capacity(max_bytes as usize);
-    file.read_to_end(&mut tail)?;
+    file.take(max_bytes).read_to_end(&mut tail)?;
     let cut = tail
         .iter()
         .position(|b| *b == b'\n')
@@ -498,8 +543,33 @@ pub fn read_tail(path: &Path, max_bytes: usize) -> std::io::Result<RawChunk> {
         bytes: tail[cut..].to_vec(),
         // start 落在第 skipped+1 行的中间，丢掉这半行后从 skipped+2 行开始
         first_line_no: (skipped + 2).min(u32::MAX as u64) as u32,
+        offset: start + cut as u64,
+        file_id,
         truncated: true,
     })
+}
+
+/// 原始字节在解码前定位，GBK/UTF-8 都不会改变文件里的实际偏移。
+pub(crate) fn parse_chunk(logger: &str, name: &str, chunk: &RawChunk) -> Vec<LogRecord> {
+    let text = decode_lossy(&chunk.bytes);
+    let mut records = parse_text(logger, name, &text, chunk.first_line_no.max(1));
+    let mut records_iter = records.iter_mut().peekable();
+    let mut offset = chunk.offset;
+    for (i, line) in chunk.bytes.split_inclusive(|&b| b == b'\n').enumerate() {
+        let line_no = chunk.first_line_no.max(1).saturating_add(i as u32);
+        if let Some(rec) = records_iter.next_if(|rec| rec.line_no == line_no) {
+            rec.record_id = chunk
+                .file_id
+                .as_ref()
+                .map(|id| format!("{logger}:{id}:{offset}"));
+            if chunk.first_line_no == 0 {
+                rec.line_no = 0;
+                rec.byte_offset = Some(offset);
+            }
+        }
+        offset += line.len() as u64;
+    }
+    records
 }
 
 /// 解析一段日志文本。
@@ -551,9 +621,13 @@ pub fn parse_text(logger: &str, file_name: &str, text: &str, first_line_no: u32)
 /// 其余按 `$$` 切段、每段只切第一个 `=`。
 fn parse_header(line: &str, rec: &mut LogRecord) -> String {
     let body = line.strip_prefix("$$").unwrap_or(line);
-    let (head, msg) = match body.find("$$msg=") {
-        Some(p) => (&body[..p], &body[p + "$$msg=".len()..]),
-        None => (body, ""),
+    let (head, msg) = if let Some(msg) = body.strip_prefix("msg=") {
+        ("", msg)
+    } else {
+        match body.find("$$msg=") {
+            Some(p) => (&body[..p], &body[p + "$$msg=".len()..]),
+            None => (body, ""),
+        }
     };
 
     for seg in head.split("$$") {
@@ -793,18 +867,28 @@ broken.key.no.file=1
         let path = dir.path().join("append.log");
         std::fs::write(&path, b"a\nb\nc\n").unwrap();
         let mut file = std::fs::File::open(&path).unwrap();
-        assert_eq!(prefix_lines(&mut file, &path, 4).unwrap(), 2);
+        let mut budget = 20;
+        assert_eq!(
+            prefix_lines(&mut file, &path, 4, &mut budget).unwrap(),
+            Some(2)
+        );
         let mut writer = std::fs::OpenOptions::new()
             .append(true)
             .open(&path)
             .unwrap();
         writer.write_all(b"d\ne\n").unwrap();
-        assert_eq!(prefix_lines(&mut file, &path, 8).unwrap(), 4);
+        assert_eq!(
+            prefix_lines(&mut file, &path, 8, &mut budget).unwrap(),
+            Some(4)
+        );
         drop(file);
         drop(writer);
         std::fs::write(&path, b"longer\nx\n").unwrap();
         let mut file = std::fs::File::open(&path).unwrap();
-        assert_eq!(prefix_lines(&mut file, &path, 8).unwrap(), 1);
+        assert_eq!(
+            prefix_lines(&mut file, &path, 8, &mut budget).unwrap(),
+            Some(1)
+        );
     }
 
     #[test]

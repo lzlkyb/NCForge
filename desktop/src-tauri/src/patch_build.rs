@@ -15,7 +15,7 @@
 //! 保持一致的：目录结构、`.java` 与 `.class` 并排、`CHANGES.md` 放 zip 根、SQL 放 zip 根、
 //! 覆盖前先备份、`<描述>_<年月日>.zip` 命名。
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::patch_view as pv;
+
+mod output_plan;
+use output_plan::{archive_files, is_java, Snapshot};
+pub use output_plan::{PatchOutput, PatchOutputPlan, PatchOutputReview, RESCAN_REQUIRED};
 
 // ───────────────────────────── 配置与结果 ─────────────────────────────
 
@@ -112,6 +116,7 @@ pub struct ScanResult {
     pub java_count: usize,
     pub class_count: usize,
     pub blocked_count: usize,
+    pub output_plan: Option<PatchOutputPlan>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -201,10 +206,14 @@ fn sibling_classes(dir: &Path, stem: &str, java_ms: u64) -> Vec<ClassFile> {
         if !(rest == ".class" || rest.starts_with('$')) {
             continue;
         }
-        let ms = mtime_ms(&e.path());
+        let path = e.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ms = mtime_ms(&path);
         out.push(ClassFile {
             name,
-            path: e.path().display().to_string(),
+            path: path.display().to_string(),
             fresh: ms >= java_ms,
         });
     }
@@ -476,6 +485,23 @@ fn cross_note(why: &str, cross: bool, section: pv::Section) -> String {
 
 /// 把一批文件解析成补丁清单。勾选状态不在这里（界面自己管）。
 pub fn scan(options: &BuildOptions, files: &[String]) -> Result<ScanResult, String> {
+    let (mut scan, snapshot) = scan_snapshot(options, files, None)?;
+    scan.output_plan = Some(snapshot.plan);
+    Ok(scan)
+}
+
+fn scan_snapshot(
+    options: &BuildOptions,
+    files: &[String],
+    canceled: Option<&AtomicBool>,
+) -> Result<(ScanResult, Snapshot), String> {
+    let mut scan = scan_items(options, files)?;
+    let snapshot = Snapshot::capture(options, &mut scan.items, canceled)?;
+    scan.blocked_count = scan.items.iter().filter(|item| item.blocked).count();
+    Ok((scan, snapshot))
+}
+
+fn scan_items(options: &BuildOptions, files: &[String]) -> Result<ScanResult, String> {
     let root = PathBuf::from(&options.root);
     if !root.is_dir() {
         return Err(format!("工作副本根不存在：{}", root.display()));
@@ -495,9 +521,13 @@ pub fn scan(options: &BuildOptions, files: &[String]) -> Result<ScanResult, Stri
     let mut global = Vec::new();
     let mut roots: BTreeSet<String> = BTreeSet::new();
     let mut out_roots: BTreeSet<String> = BTreeSet::new();
+    let mut seen = HashSet::new();
 
     for raw in files {
         let norm = pv::norm(raw);
+        if !seen.insert(norm.clone()) {
+            continue;
+        }
         let path = PathBuf::from(&norm);
         // 用相对路径展示，绝对路径只在 invokes 里用
         let rel = path
@@ -590,7 +620,15 @@ pub fn scan(options: &BuildOptions, files: &[String]) -> Result<ScanResult, Stri
                     let java_ms = mtime_ms(&path);
                     let dir = class_path.parent().unwrap_or(&used).to_path_buf();
                     classes = sibling_classes(&dir, &stem, java_ms);
-                    if classes.iter().any(|c| !c.fresh) {
+                    if !classes
+                        .iter()
+                        .any(|c| Path::new(&c.path) == class_path.as_path())
+                    {
+                        problems.push(Problem {
+                            level: "error".to_string(),
+                            text: format!("找不到 {stem}.class，先在 IDE 里编译后重扫改动"),
+                        });
+                    } else if classes.iter().any(|c| !c.fresh) {
                         problems.push(Problem {
                             level: "error".to_string(),
                             text: format!(
@@ -658,21 +696,15 @@ pub fn scan(options: &BuildOptions, files: &[String]) -> Result<ScanResult, Stri
         let _ = index.save(Path::new(&options.cache_file));
     });
 
-    if roots.len() > 1 {
+    if let Some(text) = mixed_roots(&roots) {
         global.push(Problem {
             level: "error".to_string(),
-            text: format!(
-                "文件来自多个源码根，疑似混了不同工程：{}",
-                roots.iter().cloned().collect::<Vec<_>>().join("、")
-            ),
+            text,
         });
     }
 
     // 「N java」只数真 java：源码段里的 .xml/.properties 不算（见上面 is_java 的注释）
-    let java_count = items
-        .iter()
-        .filter(|i| i.section.needs_class() && i.pkg_rel.ends_with(".java"))
-        .count();
+    let java_count = items.iter().filter(|i| is_java(i)).count();
     let class_count = items.iter().map(|i| i.classes.len()).sum();
     let blocked_count = items.iter().filter(|i| i.has_error()).count();
 
@@ -684,6 +716,16 @@ pub fn scan(options: &BuildOptions, files: &[String]) -> Result<ScanResult, Stri
         java_count,
         class_count,
         blocked_count,
+        output_plan: None,
+    })
+}
+
+fn mixed_roots(roots: &BTreeSet<String>) -> Option<String> {
+    (roots.len() > 1).then(|| {
+        format!(
+            "文件来自多个源码根，疑似混了不同工程：{}",
+            roots.iter().cloned().collect::<Vec<_>>().join("、")
+        )
     })
 }
 
@@ -850,22 +892,72 @@ pub fn build(
     canceled: &AtomicBool,
     on_progress: &dyn Fn(usize, usize),
 ) -> Result<BuildResult, String> {
+    build_with_review(req, None, canceled, on_progress)
+}
+
+pub fn build_reviewed(
+    req: &BuildRequest,
+    review: &PatchOutputReview,
+    canceled: &AtomicBool,
+    on_progress: &dyn Fn(usize, usize),
+) -> Result<BuildResult, String> {
+    build_with_review(req, Some(review), canceled, on_progress)
+}
+
+fn check_cancel(canceled: &AtomicBool) -> Result<(), String> {
+    if canceled.load(Ordering::SeqCst) {
+        return Err("已取消出包：没有生成新的补丁包（旧包未动）".to_string());
+    }
+    Ok(())
+}
+
+fn verify_review(
+    options: &BuildOptions,
+    review: &PatchOutputReview,
+    canceled: &AtomicBool,
+) -> Result<(ScanResult, Snapshot), String> {
+    check_cancel(canceled)?;
+    let result = scan_snapshot(options, &review.files, Some(canceled));
+    check_cancel(canceled)?;
+    let (scan, snapshot) = result.map_err(|error| format!("{RESCAN_REQUIRED}：{error}"))?;
+    if snapshot.plan.revision != review.revision {
+        return Err(RESCAN_REQUIRED.to_string());
+    }
+    Ok((scan, snapshot))
+}
+
+fn build_with_review(
+    req: &BuildRequest,
+    review: Option<&PatchOutputReview>,
+    canceled: &AtomicBool,
+    on_progress: &dyn Fn(usize, usize),
+) -> Result<BuildResult, String> {
     if req.files.is_empty() {
         return Err("没有勾选任何文件".to_string());
     }
     let date = normalize_date(req.date.as_deref()).unwrap_or_else(utc_today);
-    let scan = scan(&req.options, &req.files)?;
-
-    if scan.problems.iter().any(|p| p.level == "error") {
-        return Err(scan
-            .problems
-            .iter()
-            .filter(|p| p.level == "error")
-            .map(|p| p.text.clone())
-            .collect::<Vec<_>>()
-            .join("；"));
+    check_cancel(canceled)?;
+    let (items, snapshot) = if let Some(review) = review {
+        let (mut scan, snapshot) = verify_review(&req.options, review, canceled)?;
+        let selected: HashSet<_> = req.files.iter().map(|path| pv::norm(path)).collect();
+        scan.items.retain(|item| selected.contains(&item.path));
+        if scan.items.len() != selected.len() {
+            return Err(RESCAN_REQUIRED.to_string());
+        }
+        (scan.items, Some(snapshot))
+    } else {
+        (scan_items(&req.options, &req.files)?.items, None)
+    };
+    let roots = items
+        .iter()
+        .filter_map(|item| pv::parse_path(&item.path).ok())
+        .filter(|parsed| !parsed.root.as_os_str().is_empty())
+        .map(|parsed| pv::norm(&parsed.root.to_string_lossy()))
+        .collect();
+    if let Some(error) = mixed_roots(&roots) {
+        return Err(error);
     }
-    let blocked: Vec<&PatchItem> = scan.items.iter().filter(|i| i.blocked).collect();
+    let blocked: Vec<&PatchItem> = items.iter().filter(|i| i.blocked).collect();
     if !blocked.is_empty() {
         return Err(format!(
             "有 {} 个文件不能打进包：{}",
@@ -887,10 +979,6 @@ pub fn build(
     }
 
     let out_dir = PathBuf::from(&req.out_dir);
-    if !out_dir.is_dir() {
-        std::fs::create_dir_all(&out_dir)
-            .map_err(|e| format!("建不了输出目录 {}：{e}", out_dir.display()))?;
-    }
     let zip_path = out_dir.join(pv::zip_file_name(&req.desc, &date));
 
     // 所有校验都在「备份旧包 / 动磁盘」之前做完。
@@ -917,27 +1005,40 @@ pub fn build(
                 "SQL 文件名含非 ASCII（{name}），在 GBK 中间件服务器上解压时可能乱码，建议改英文名"
             ));
         }
-        if name == "CHANGES.md" {
+        if name.eq_ignore_ascii_case("CHANGES.md") {
             return Err(format!(
                 "SQL 不能叫 CHANGES.md（{s}）：zip 根的变更说明也是这个名字，解压时会被这个 SQL 顶掉"
             ));
         }
-        if let Some(prev) = sql_by_name.insert(name.clone(), s.clone()) {
+        if let Some(prev) = sql_by_name.insert(name.to_lowercase(), s.clone()) {
             return Err(format!(
                 "SQL 文件重名（{name}）：{prev} 与 {s} 平铺在 zip 根会互相覆盖，解压只剩一个。请改个文件名再出包"
             ));
         }
         sql_names.push(name);
     }
+    check_archive_paths(&items, &sql_names)?;
+
+    let read = |path: &str| {
+        let bytes = read_bytes(Path::new(path)).map_err(|error| {
+            if snapshot.is_some() {
+                format!("{RESCAN_REQUIRED}：{error}")
+            } else {
+                error
+            }
+        })?;
+        if let Some(snapshot) = &snapshot {
+            snapshot.verify_bytes(path, &bytes)?;
+        }
+        Ok(bytes)
+    };
 
     // CHANGES.md 先拼好，再连同文件一起写进 zip。
     // 这里读不到就直接失败（`?`）：留到写 zip 中途才失败，等于已备份 + 半截包。
     let mut md_entries: Vec<pv::MdEntry> = Vec::new();
-    for item in &scan.items {
-        if canceled.load(Ordering::SeqCst) {
-            return Err("已取消出包：没有生成新的补丁包（旧包未动）".to_string());
-        }
-        let working = read_bytes(Path::new(&item.path))?;
+    for item in &items {
+        check_cancel(canceled)?;
+        let working = read(&item.path)?;
         let base = svn_base(Path::new(&item.path));
         let kind = match item.section {
             pv::Section::Upm => pv::MdKind::Upm,
@@ -959,6 +1060,11 @@ pub fn build(
     let iso_date = format!("{}-{}-{}", &date[0..4], &date[4..6], &date[6..8]);
     let md = pv::build_changes_md(&req.note, &iso_date, &md_entries, &sql_names);
 
+    if !out_dir.is_dir() {
+        std::fs::create_dir_all(&out_dir)
+            .map_err(|e| format!("建不了输出目录 {}：{e}", out_dir.display()))?;
+    }
+
     // 先写同目录临时文件，成功后再备份旧包并改名。
     //
     // 以前直接写正式文件名、并在写之前就备份：写 zip 中途失败时旧包已被改名成 .bak、
@@ -969,20 +1075,15 @@ pub fn build(
     let target = crate::atomic_file::AtomicTarget::create(&zip_path)?;
     let tmp = target.path().to_path_buf();
 
-    on_progress(0, scan.items.len());
+    on_progress(0, items.len());
     let (entries, class_count) =
-        match write_package(&tmp, &scan.items, &md, &req.sqls, canceled, on_progress) {
-            Ok(v) => v,
-            Err(e) => {
-                // target 在这里析构 = 临时文件自动删除
-                if canceled.load(Ordering::SeqCst) {
-                    return Err("已取消出包：没有生成新的补丁包（旧包未动）".to_string());
-                }
-                return Err(e);
-            }
-        };
+        write_package(&tmp, &items, &md, &req.sqls, canceled, on_progress, &read)?;
 
-    // 包已经完整写在临时文件里了，这时才碰旧包
+    // 编译器可能在打包过程中新增内部类或替换产物根。重新推导落位后才发布临时包。
+    if let Some(review) = review {
+        verify_review(&req.options, review, canceled)?;
+    }
+    check_cancel(canceled)?;
     let backup = backup_existing(&zip_path)?;
     if let Err(e) = target.commit() {
         return Err(format!(
@@ -994,11 +1095,42 @@ pub fn build(
     Ok(BuildResult {
         zip_path: zip_path.display().to_string(),
         entries,
-        java_count: scan.java_count,
+        java_count: items.iter().filter(|item| is_java(item)).count(),
         class_count,
         backup,
         notes,
     })
+}
+
+fn archive_dirs(items: &[PatchItem]) -> BTreeSet<String> {
+    let mut dirs = BTreeSet::new();
+    for item in items {
+        let mut acc = String::new();
+        for part in item.target.split('/') {
+            if !acc.is_empty() {
+                acc.push('/');
+            }
+            acc.push_str(part);
+            dirs.insert(acc.clone());
+        }
+    }
+    dirs
+}
+
+fn check_archive_paths(items: &[PatchItem], sql_names: &[String]) -> Result<(), String> {
+    let mut seen: HashSet<_> = archive_dirs(items)
+        .into_iter()
+        .map(|dir| dir.to_lowercase())
+        .collect();
+    seen.insert("changes.md".to_owned());
+    let names = items.iter().flat_map(archive_files).map(|file| file.entry);
+    for path in names.chain(sql_names.iter().cloned()) {
+        // 发布环境可能用不区分大小写的文件系统；ZIP 中保留原始路径拼写。
+        if !seen.insert(path.to_lowercase()) {
+            return Err(format!("补丁落位冲突：{path}。请复核落位来源或 SQL 文件名"));
+        }
+    }
+    Ok(())
 }
 
 /// 写 zip 本体：返回（条目数，编译产物数）。写到调用方给的（临时）路径；
@@ -1010,6 +1142,7 @@ fn write_package(
     sqls: &[String],
     canceled: &AtomicBool,
     on_progress: &dyn Fn(usize, usize),
+    read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<(usize, usize), String> {
     let file = std::fs::File::create(zip_path).map_err(|e| format!("建不了补丁包：{e}"))?;
     let mut zw = zip::ZipWriter::new(std::io::BufWriter::new(file));
@@ -1018,19 +1151,8 @@ fn write_package(
         .unix_permissions(0o644);
 
     // 目录条目：`zip -r` 会带上，保持与历史包一致
-    let mut dirs: BTreeSet<String> = BTreeSet::new();
-    for item in items {
-        let mut acc = String::new();
-        for part in item.target.split('/') {
-            if !acc.is_empty() {
-                acc.push('/');
-            }
-            acc.push_str(part);
-            dirs.insert(acc.clone());
-        }
-    }
     let mut entries = 0usize;
-    for d in &dirs {
+    for d in archive_dirs(items) {
         zw.add_directory(format!("{d}/"), opts)
             .map_err(|e| format!("写 zip 目录失败：{e}"))?;
         entries += 1;
@@ -1052,34 +1174,18 @@ fn write_package(
 
     let mut class_count = 0usize;
     for (i, item) in items.iter().enumerate() {
-        if canceled.load(Ordering::SeqCst) {
-            return Err("已取消出包".to_string());
-        }
-        let base = item
-            .pkg_rel
-            .rsplit('/')
-            .next()
-            .unwrap_or(&item.pkg_rel)
-            .to_string();
-        let dir = item.target.clone();
-        // 源码/资源文件本身
-        let bytes = read_bytes(Path::new(&item.path))?;
-        write(&mut zw, &format!("{dir}/{base}"), &bytes)?;
-        entries += 1;
-        // 编译产物与其内部类
-        for c in &item.classes {
-            let bytes = read_bytes(Path::new(&c.path))?;
-            write(&mut zw, &format!("{dir}/{}", c.name), &bytes)?;
+        check_cancel(canceled)?;
+        for file in archive_files(item) {
+            let bytes = read(file.path)?;
+            write(&mut zw, &file.entry, &bytes)?;
             entries += 1;
-            class_count += 1;
+            class_count += usize::from(file.is_class);
         }
         on_progress(i + 1, items.len());
     }
 
     for s in sqls {
-        if canceled.load(Ordering::SeqCst) {
-            return Err("已取消出包".to_string());
-        }
+        check_cancel(canceled)?;
         let p = Path::new(s);
         let name = p
             .file_name()
@@ -1097,6 +1203,9 @@ fn write_package(
 
     Ok((entries, class_count))
 }
+
+#[cfg(test)]
+mod review_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1259,8 +1368,16 @@ mod tests {
             out_root_used: None,
         };
         let canceled = AtomicBool::new(true);
-        let err = write_package(&zip, &[item], "# changes", &[], &canceled, &|_, _| {})
-            .expect_err("取消时必须中止");
+        let err = write_package(
+            &zip,
+            &[item],
+            "# changes",
+            &[],
+            &canceled,
+            &|_, _| {},
+            &|path| read_bytes(Path::new(path)),
+        )
+        .expect_err("取消时必须中止");
         assert!(err.contains("已取消"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }

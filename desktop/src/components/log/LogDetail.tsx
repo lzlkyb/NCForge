@@ -1,5 +1,6 @@
 import { Icon } from "../ui/icon";
 import {
+  entryLocation,
   entryTitle,
   severityMeta,
   type LogEntry,
@@ -118,7 +119,7 @@ export function LogDetail({
 
       <details className="lg-record-metadata"><summary>记录详情 · {entry.ts || entry.logger}</summary><div className="lg-meta">
         <Meta label="时间" value={entry.ts} />
-        <Meta label="来源" value={`${entry.logger} · ${entry.file}:${entry.lineNo}`} />
+        <Meta label="来源" value={`${entry.logger} · ${entryLocation(entry)}`} />
         <Meta label="线程" value={entry.thread} />
         <Meta label="用户" value={entry.userId} />
         <Meta label="callid" value={entry.callId} />

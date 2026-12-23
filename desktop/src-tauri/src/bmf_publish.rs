@@ -176,7 +176,7 @@ pub fn probe(
         "官方发布入口",
         "warn",
         "需要人工在 UAP Studio / 官方工具中执行",
-        "NCForge 不自动发布：发布动作会改数据库元数据与缓存，一旦自动化就把「可回滚」变成「不可控」。",
+        "手工流程使用官方工具发布，并按步骤核验对应的 NC 运行时。",
     ));
 
     let blockers = checks.iter().filter(|c| c.status == "block").count();
@@ -212,7 +212,7 @@ pub fn manual(component: &str, module: &str, nc_home: Option<&Path>) -> String {
     format!(
         r#"# 单组件发布 POC 操作手册（{comp}）
 
-> 本手册由 NCForge 生成。NCForge **不执行发布**、**不连数据库**；发布动作由人在官方工具里完成。
+> 本手册由 NCForge 生成，适用于在 UAP Studio 中执行的手工发布。
 > 目标：在测试环境验证「自研 BMF → 建表 → 发布 → 运行时能取到 VO 元数据」这条链，而不是上线功能。
 
 ## 0. 前置
@@ -433,9 +433,7 @@ pub fn plan(
         label: "官方发布入口（UAP Studio）".into(),
         status: "unknown".into(),
         path: None,
-        note:
-            "UAP Studio 是独立安装，无法从 NC home 判断是否存在；发布入口需人工确认，本工具不调用"
-                .into(),
+        note: "UAP Studio 独立安装，请在发布页选择安装目录并检查兼容性".into(),
     });
 
     let install_copy = root
@@ -508,7 +506,7 @@ pub fn plan(
         detail: format!(
             "在目标环境的 UAP Studio（或官方元数据发布工具）里发布 {component}，只勾选这一个组件"
         ),
-        hint: "自动发布尚未接通：官方入口未确认，本工具不会调用任何发布接口。".into(),
+        hint: "手工流程通过 UAP Studio 的元数据发布入口执行。".into(),
     });
     steps.push(Step {
         id: "verify".into(),

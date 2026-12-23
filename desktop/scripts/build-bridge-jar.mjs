@@ -25,14 +25,20 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const ta = resolve(here, '..', 'src-tauri');
 
-/** @type {Record<string, {src: string, out: string, cp: string[], label: string, manifest?: string, java8?: boolean}>} */
+/** @type {Record<string, {src: string, extraSrc?: string[], out: string, cp: string[], label: string, manifest?: string, java8?: boolean}>} */
 const BRIDGES = {
   db: {
     src: join(ta, 'db-bridge', 'NcDbBridge.java'),
+    extraSrc: ['NcMdpBridge.java', 'NcMdpVendor.java', 'NcMdpCapture.java', 'NcMdpOracle.java',
+      'NcMdpPoolFacade.java', 'studio-spi/com/yonyou/uap/studio/connection/PoolFacade.java',
+      'studio-spi/com/yonyou/studio/mdp/services/logger/Logger.java',
+      'studio-spi/com/yonyou/studio/mdp/database/logger/Logger.java']
+      .map((name) => join(ta, 'db-bridge', name)),
     out: join(ta, 'resources', 'ncdb', 'ncdb.jar'),
     // 数据库桥只依赖 JDK 标准库：Oracle 驱动与 NC 的 PropXMLReader 都是运行时才加载
     cp: [],
     label: 'NcDbBridge',
+    java8: true,
   },
   svn: {
     src: join(ta, 'svn-bridge', 'NcSvnBridge.java'),
@@ -174,6 +180,8 @@ function buildOne(name, { dry }) {
     return;
   }
 
+  // The compiler only needs the SPI signatures. At runtime the adapter must extend Studio's actual class.
+  if (name === 'db') rmSync(join(tmp, 'com/yonyou/uap/studio/connection/PoolFacade.class'));
   const classes = [];
   const walk = (dir, prefix) => {
     for (const ent of readdirSync(dir, { withFileTypes: true })) {

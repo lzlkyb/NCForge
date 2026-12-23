@@ -27,17 +27,17 @@ use crate::nc_log_search::{self, bytes_contain, Matcher};
 use crate::state::AppState;
 
 /// 不带 logger 过滤时，最多读几个文件（按「当前文件优先、修改时间新」取）。
-const MAX_FILES_AUTO: usize = 10;
+pub(super) const MAX_FILES_AUTO: usize = 10;
 /// 全文检索的自动文件预算：检索要翻轮转历史，比按结论浏览看得更宽。
 const SEARCH_MAX_FILES: usize = 24;
 /// 指定了 logger 时，每个 logger 最多读几个文件（当前 + 2 个轮转）。
 const MAX_FILES_PER_LOGGER: usize = 3;
 /// 指定 logger 时总共的上限（防止用户全选 49 个 logger）。
-const MAX_FILES_TOTAL: usize = 24;
+pub(super) const MAX_FILES_TOTAL: usize = 24;
 /// 默认返回条数。
-const DEFAULT_LIMIT: u32 = 300;
+pub(super) const DEFAULT_LIMIT: u32 = 300;
 /// 慢 SQL 默认阈值（毫秒）。
-const DEFAULT_SLOW_MS: u64 = 1000;
+pub(super) const DEFAULT_SLOW_MS: u64 = 1000;
 /// 追踪时最多扫几个文件。
 const TRACE_MAX_FILES: usize = 24;
 
@@ -176,7 +176,7 @@ pub struct SearchResult {
 // ---------------------------------------------------------------- 公共
 
 /// 拿 NC home。日志功能必须有一个可读的 HOME，否则直接报人话。
-fn home_root(cfg_home: Option<&str>) -> Result<(String, Option<String>), String> {
+pub(super) fn home_root(cfg_home: Option<&str>) -> Result<(String, Option<String>), String> {
     let home = nc_home::resolve(cfg_home)?;
     let root = std::path::PathBuf::from(&home.root);
     let server = nc_home::read_server_name(&root);
@@ -220,7 +220,11 @@ fn group_loggers(
 ///
 /// `auto_max` 是不带 logger 过滤时的文件上限：按结论浏览只要最近的，
 /// 全文检索要翻轮转历史，所以两者用不同的预算但共用这一套挑选规则。
-fn pick_files(all: &[LogFile], wanted: Option<&[String]>, auto_max: usize) -> Vec<LogFile> {
+pub(super) fn pick_files(
+    all: &[LogFile],
+    wanted: Option<&[String]>,
+    auto_max: usize,
+) -> Vec<LogFile> {
     let usable: Vec<&LogFile> = match wanted {
         Some(list) if !list.is_empty() => all.iter().filter(|f| list.contains(&f.logger)).collect(),
         _ => all.iter().filter(|f| f.size > 0).collect(),
@@ -258,14 +262,13 @@ fn read_records(file: &LogFile, stats: &mut (usize, usize)) -> Vec<LogRecord> {
     if chunk.truncated {
         stats.1 += 1;
     }
-    let text = crate::workspace::decode_lossy(&chunk.bytes);
-    let records = nc_log::parse_text(&file.logger, &file.name, &text, chunk.first_line_no);
+    let records = nc_log::parse_chunk(&file.logger, &file.name, &chunk);
     stats.0 += records.len();
     records
 }
 
 /// 给一条记录配结论：先查规则表，没命中再看是不是慢 SQL。
-fn attach(record: LogRecord, slow_ms: u64) -> Entry {
+pub(super) fn attach(record: LogRecord, slow_ms: u64) -> Entry {
     let mut verdict = nc_log_rules::judge(&record.msg, &record.stack);
     if verdict.is_none() {
         if let Some(cost) = record.cost_ms {
@@ -277,7 +280,7 @@ fn attach(record: LogRecord, slow_ms: u64) -> Entry {
     Entry { record, verdict }
 }
 
-fn in_window(record: &LogRecord, since: Option<&str>, until: Option<&str>) -> bool {
+pub(super) fn in_window(record: &LogRecord, since: Option<&str>, until: Option<&str>) -> bool {
     // ts 定宽 `YYYY-MM-DD HH:mm:ss`，字典序即时间序；没有 ts 的记录不因时间被丢
     let Some(ts) = record.ts.as_deref() else {
         return true;
@@ -440,8 +443,7 @@ pub async fn nc_log_trace(
                 continue;
             }
             scanned.push(file.name.clone());
-            let text = crate::workspace::decode_lossy(&chunk.bytes);
-            for record in nc_log::parse_text(&file.logger, &file.name, &text, chunk.first_line_no) {
+            for record in nc_log::parse_chunk(&file.logger, &file.name, &chunk) {
                 if record.call_id.as_deref() != Some(call_id.as_str()) {
                     continue;
                 }
@@ -519,8 +521,7 @@ pub async fn nc_log_search(
                 }
             }
             scanned.push(file.name.clone());
-            let text = crate::workspace::decode_lossy(&chunk.bytes);
-            let records = nc_log::parse_text(&file.logger, &file.name, &text, chunk.first_line_no);
+            let records = nc_log::parse_chunk(&file.logger, &file.name, &chunk);
             records_scanned += records.len();
             for record in records {
                 if !in_window(&record, args.since_ts.as_deref(), args.until_ts.as_deref()) {

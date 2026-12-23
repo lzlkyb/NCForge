@@ -17,6 +17,55 @@
   background: hsl(var(--card));
 }
 
+/* 在线查询与离线快照共用布局，左右都由数据库工作台停靠区承载。 */
+.md-browse-tools,
+.md-browse-title,
+.md-browse-model,
+.md-browse-links > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 6px 12px;
+}
+.md-browse-tools,
+.md-browse-links > div { border-bottom: 1px solid hsl(var(--border-subtle)); }
+.md-browse-side { width: 100%; height: 100%; padding: 8px; gap: 4px; }
+.md-browse-side > .md-hint { flex: none; padding-inline: 4px; }
+.md-browse-search { display: flex; align-items: center; gap: 5px; padding-bottom: 3px; }
+.md-browse-results { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: auto; }
+.md-browse-side .md-browse-object {
+  justify-content: flex-start;
+  text-align: start;
+  height: auto;
+  min-height: var(--h-control);
+  padding-block: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.md-browse-object[aria-current="true"] { background: hsl(var(--selection-bg)); color: hsl(var(--selection-fg)); }
+.md-browse-object small { display: block; color: hsl(var(--muted-foreground)); }
+.md-browse-title { padding-block: 10px 3px; }
+.md-browse-model { padding-block: 1px 8px; color: hsl(var(--muted-foreground)); }
+.md-browse-model code + code { margin-inline-start: 8px; }
+.md-browse-detail code { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.md-browse-hint { padding: 6px 12px; font-size: var(--dbx-fs-meta); color: hsl(var(--muted-foreground)); }
+.md-browse-table { overflow-x: auto; }
+.md-browse-table table { width: 100%; text-align: start; border-collapse: collapse; }
+.md-browse-table th,
+.md-browse-table td {
+  height: var(--row-h);
+  padding: 5px 12px;
+  text-align: start;
+  border-bottom: 1px solid hsl(var(--border-subtle));
+}
+.md-browse-table th { background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-weight: 600; white-space: nowrap; }
+.md-browse-table th:nth-child(1) { width: 29%; }
+.md-browse-table th:nth-child(2) { width: 26%; }
+.md-browse-table th:nth-child(3) { width: 19%; }
+.md-browse-table td:last-child code + code { margin-inline-start: 8px; }
+
 /* ── 顶栏：范围三选一 + 生成 ── */
 .md-head {
   display: flex;

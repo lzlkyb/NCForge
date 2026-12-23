@@ -10,6 +10,7 @@
 //! 3. **请求了但库里没有的表要列出来**：补丁草稿里扫出的表名可能拼错或还没发布，
 //!    静默丢掉会让人以为"这张表没字段"。
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -317,13 +318,24 @@ pub fn nc_md_dict_export(
     let f = DocFormat::parse(&format)?;
     let text = doc.text(f)?;
     let dir = super::db_export_cmds::export_dir(&state);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建导出目录失败：{e}"))?;
-    let path = unique_path(
-        &dir,
-        &md_dict::doc_stem(&doc.selection, &doc.generated),
-        f.ext(),
-    );
-    std::fs::write(&path, text.as_bytes()).map_err(|e| format!("写文件失败：{e}"))?;
+    write_dict_file(&dir, &doc.selection, &doc.generated, f.ext(), &text)
+}
+
+pub(super) fn write_dict_file(
+    dir: &Path,
+    selection: &str,
+    generated: &str,
+    extension: &str,
+    text: &str,
+) -> Result<ExportOut, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("建导出目录失败：{e}"))?;
+    let path = unique_path(dir, &md_dict::doc_stem(selection, generated), extension);
+    let mut target = crate::atomic_file::AtomicTarget::create(&path)?;
+    target
+        .as_file_mut()
+        .write_all(text.as_bytes())
+        .map_err(|e| format!("写文件失败：{e}"))?;
+    target.commit_new()?;
     Ok(ExportOut {
         name: path
             .file_name()
@@ -347,13 +359,14 @@ fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
             return p;
         }
     }
-    // 一千份同名（几乎不可能）：宁可覆盖第一份也不无限找下去
+    // AtomicTarget::commit_new reports a collision if we've used all suffixes.
     first
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::md_dict::browse_export::{self, MdLookupExportDoc};
 
     #[test]
     fn 同名导出不覆盖前一份() {
@@ -374,5 +387,30 @@ mod tests {
         assert!(unique_path(&dir, stem, "md").ends_with(format!("{stem}.md")));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn writes_independent_offline_files_under_exports() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("exports");
+        let doc: MdLookupExportDoc = serde_json::from_value(serde_json::json!({
+            "source":"采购<&", "generated":"2026-12-10 12:00",
+            "tables":[{
+                "name":"PO_ORDER", "displayName":"采购订单", "schema":"NC",
+                "metadataId":"md1", "resid":"Order", "fields":[], "classes":[],
+                "references":[], "notes":[]
+            }]
+        }))
+        .unwrap();
+        let html = browse_export::to_html(&doc);
+        let first = write_dict_file(&dir, "离线-1张表", &doc.generated, "html", &html).unwrap();
+        let second = write_dict_file(&dir, "离线-1张表", &doc.generated, "html", &html).unwrap();
+        assert_ne!(first.path, second.path);
+        assert!(first.name.ends_with(".html"));
+        assert!(Path::new(&first.path).starts_with(&dir));
+        assert_eq!(first.bytes, html.len() as u64);
+        assert_eq!(std::fs::read_to_string(first.path).unwrap(), html);
+        assert_eq!(std::fs::read_to_string(second.path).unwrap(), html);
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 2);
     }
 }

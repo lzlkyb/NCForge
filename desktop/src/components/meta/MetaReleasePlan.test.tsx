@@ -71,7 +71,7 @@ async function setValue(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaE
   });
 }
 
-it("列出官方工具与步骤，并声明不会自动发布", async () => {
+it("列出手工发布所需的官方工具与步骤", async () => {
   mocks.invoke.mockResolvedValue(plan);
   await act(async () =>
     root.render(<MetaReleasePlan path="D:/ws/uapbd/METADATA/demo.bmf" component="demo" module="uapbd" />),
@@ -83,7 +83,7 @@ it("列出官方工具与步骤，并声明不会自动发布", async () => {
     component: "demo",
     module: "uapbd",
   });
-  expect(host.textContent).toContain("不会自动发布");
+  expect(host.textContent).toContain("手工发布编排");
   expect(host.textContent).toContain("NC 自带 JDK");
   expect(host.textContent).toContain("官方发布入口（UAP Studio）");
   expect(host.textContent).toContain("待确认");

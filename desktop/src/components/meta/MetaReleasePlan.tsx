@@ -90,10 +90,7 @@ export function MetaReleasePlan({
   return (
     <section className="meta-release" aria-label="发布编排">
       <div className="meta-release-bar">
-        <span className="meta-section-title">发布编排（M6 骨架）</span>
-        <span className="meta-release-badge" title="官方入口确认前不提供自动发布">
-          不会自动发布
-        </span>
+        <span className="meta-section-title">手工发布编排</span>
         <Button size="sm" variant="outline" onClick={() => void reload()} disabled={load.busy} isLoading={load.busy} loadingText="探测中…">
           <Icon name="refresh" size={16} /> 重新编排
         </Button>

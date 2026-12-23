@@ -10,6 +10,7 @@ import { patchBuildErrors } from "../lib/patchValidation";
 import {
   EMPTY_DRAFT,
   NO_FORCE,
+  PATCH_RESCAN_REQUIRED,
   composeNote,
   patchBuild,
   patchSetOutDir,
@@ -19,6 +20,7 @@ import {
   type MdDraft,
   type PatchBuildProgress,
   type PatchBuildResult,
+  type PatchOutputReview,
 } from "../lib/patch";
 
 /**
@@ -80,7 +82,7 @@ export function usePatchBuild(
     void qc.invalidateQueries({ queryKey: ["patch-defaults"] });
   };
 
-  const doBuild = async (files: string[]) => {
+  const doBuild = async (files: string[], review?: PatchOutputReview) => {
     if (operationActive("patch.build")) return;
     // 页面负责就地提示和聚焦；这里保留同一校验以保护其它调用入口。
     if (Object.keys(patchBuildErrors(desc, dir, files.length)).length) return;
@@ -97,6 +99,7 @@ export function usePatchBuild(
         date: ymd(),
         forceHyext: force.hy,
         forceStd: force.std,
+        ...(review ? { review } : {}),
       });
       setResult(r);
       // 补丁名对得上某个需求就记一笔出包（变更列表的「已出包 +N」靠它）
@@ -105,8 +108,10 @@ export function usePatchBuild(
       // 文件，两个数不是一回事，文案里说清，别让用户以为预览少数了
       toast(`已生成补丁包，共 ${r.entries} 个 zip 条目（含目录）`, "success");
     } catch (e) {
-      const cancelled = String(e instanceof Error ? e.message : e).startsWith("已取消出包");
+      const message = e instanceof Error ? e.message : String(e);
+      const cancelled = message.startsWith("已取消出包");
       toast(cancelled ? String(e) : failureText("生成补丁包", e), cancelled ? "info" : "error");
+      if (message.includes(PATCH_RESCAN_REQUIRED)) return "rescan";
     } finally {
       setBuilding(false);
       setProgress(null);

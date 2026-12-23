@@ -4,16 +4,11 @@ import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { TaskFeedback } from "../ui/TaskFeedback";
 import { toast } from "../ui/toast";
+import { MetaMdpPublish } from "./MetaMdpPublish";
 import { MetaReleasePlan } from "./MetaReleasePlan";
 
 const STATUS_TEXT: Record<string, string> = { ok: "通过", warn: "需确认", block: "阻断" };
 
-/**
- * 发布 POC（M3）。
- *
- * 这一页只做三件事：检查前置条件、给出官方流程操作手册、把证据带回来。
- * 不做「一键发布」——发布改的是数据库元数据与缓存，自动化会把可回滚变成不可控。
- */
 export function MetaPublish({ component, module, path }: { component: string; module: string; path: string }) {
   const [probe, setProbe] = useState<BmfPublishProbe | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +47,7 @@ export function MetaPublish({ component, module, path }: { component: string; mo
         <div>
           <h4 className="meta-section-title">单组件发布 POC</h4>
           <p className="meta-note m-0">
-            只验证「自研 BMF → 建表 → 官方发布 → 运行时能取到元数据」这条链；不自动发布、不连数据库。
+            检查当前组件和目标环境，预演变更后确认测试发布。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -65,6 +60,7 @@ export function MetaPublish({ component, module, path }: { component: string; mo
         </div>
       </div>
 
+      <MetaMdpPublish key={path} path={path} ready={probe?.ready === true && !busy} />
       <TaskFeedback active={busy} label="正在检查发布前置条件…" operationKey={path} />
       {!busy && err && <p className="meta-error">探针失败：{err}</p>}
 

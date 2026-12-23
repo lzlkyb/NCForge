@@ -74,9 +74,17 @@ describe("条目展示", () => {
     expect(entryTitle(base)).toBe("(空消息)");
   });
 
-  it("标识用文件名加行号，不含目录", () => {
-    // 含目录会让「换了 HOME 但文件名相同」的两条互相覆盖
-    expect(entryKey(base)).toBe("nc-log.log:7442");
+  it("标识用 logger、文件名加行号，不含目录", () => {
+    // 含目录会让「换了 HOME 但文件名相同」的两条互相覆盖；
+    // 带上 logger 再区分不同来源的同名日志（如 nclog / ncc_server）
+    expect(entryKey(base)).toBe("nclog:nc-log.log:7442");
+    expect(entryKey({ ...base, logger: "other" })).toBe("other:nc-log.log:7442");
+  });
+
+  it("轮转后物理记录 ID 优先于行号，避免新旧文件同号覆盖", () => {
+    expect(entryKey({ ...base, recordId: "nclog:nc-log.log#7442" })).toBe(
+      "nclog:nc-log.log#7442",
+    );
   });
 
   it("大小按 B/KB/MB 折算", () => {

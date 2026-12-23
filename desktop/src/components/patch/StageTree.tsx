@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Icon } from "../ui/icon";
 import { countEntries, type TreeNode } from "../../lib/patchTree";
+import { StageOutputTree, type StageOutputProps } from "./StageOutputTree";
+
+type ArchiveTreeProps = { nodes: TreeNode[]; hint: string };
+
+export function StageTree(props: ArchiveTreeProps | StageOutputProps) {
+  return "nodes" in props ? <ArchiveTree {...props} /> : <StageOutputTree {...props} />;
+}
 
 /**
  * 落位预览：zip 里的目录树。
@@ -9,7 +16,7 @@ import { countEntries, type TreeNode } from "../../lib/patchTree";
  * 所以这里只渲染后端算出来的 `target`，不在前端做任何「应该放哪」的补充判断。
  * 目录默认全展开：补丁要确认的就是完整落位，折叠起来反而要多点几下。
  */
-export function StageTree({ nodes, hint }: { nodes: TreeNode[]; hint: string }) {
+function ArchiveTree({ nodes, hint }: ArchiveTreeProps) {
   // 存「折叠起来的目录 id」，而不是「展开的」——默认全展开才是这里想要的初始状态
   const [folded, setFolded] = useState<Set<string>>(new Set());
 

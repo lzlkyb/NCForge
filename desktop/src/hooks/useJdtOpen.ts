@@ -66,9 +66,9 @@ export function useJdtOpen(setTabs: (v: Updater<TabMeta[]>) => void) {
       }
       return true;
     }
+    const target = parseLibraryUri(uri);
     try {
       const root=getSession().root,epoch=workspaceEpoch();
-      const target = parseLibraryUri(uri);
       const src = await trackOperation({key:`class:${epoch}:${uri}`,root,label:target ? "读取库文件" : "读取库中的类",scope:uri,page:"files",phase:"读取附件源码或类文件实现"},
         async () => target ? { ...await readLibraryFile(target), decompileError: null } : loadJdtSource(uri));
       if(epoch!==workspaceEpoch() || root!==getSession().root) return false;
@@ -88,7 +88,7 @@ export function useJdtOpen(setTabs: (v: Updater<TabMeta[]>) => void) {
       }
       return true;
     } catch (e) {
-      toast(`无法读取类源码：${friendlyError(e)}`, "error");
+      toast(`${target?.ncHomeWorkspace ? "无法打开 NCHOME 文件" : "无法读取类源码"}：${friendlyError(e)}`, "error");
       return false;
     }
   };

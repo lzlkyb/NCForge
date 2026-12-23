@@ -18,6 +18,7 @@ export const DB_CONN: IconSpec = { icon: "database", tone: "amber" };
 
 /** Schema / 命名空间 / 包路径。天蓝文件夹。 */
 export const DB_SCHEMA: IconSpec = { icon: "folder", tone: "sky" };
+export const RESOURCE_FOLDER: IconSpec = { icon: "folder", tone: "sky" };
 
 /**
  * Oracle `all_objects.object_type` → 图标。

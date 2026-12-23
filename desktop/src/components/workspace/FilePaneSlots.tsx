@@ -171,6 +171,7 @@ export function FilePaneSlots({
   const tree = (
     <FileTree key={root} root={root} workspaceProjects={workspaceProjects} activePath={activePath}
       onOpen={openInCode} onPin={session.pin}
+      onOpenNcHome={(uri) => { dock?.showCode(); return session.openJdt(uri, 1); }}
       onCreated={(p) => { invalidateIndex(); dock?.showCode(); void session.openFile(p); }}
       onRenamed={(a, b) => { invalidateIndex(); session.handleRenamed(a, b); }}
       onDeleted={(ps) => { invalidateIndex(); session.handleDeleted(ps); }}

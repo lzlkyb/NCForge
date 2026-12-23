@@ -50,6 +50,8 @@ async function flush() {
 it("探测失败时清掉旧的通过结果，并给出内联错误", async () => {
   let fail = false;
   mocks.invoke.mockImplementation((cmd: string) => {
+    if (cmd === "db_conn_list") return Promise.resolve([]);
+    if (cmd === "bmf_mdp_current") return Promise.resolve(null);
     if (cmd === "bmf_release_plan") {
       return Promise.resolve({
         ncHome: null,

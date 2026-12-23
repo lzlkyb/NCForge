@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../md.css";
 import { Icon } from "../ui/icon";
 import { toast } from "../ui/toast";
@@ -7,7 +7,7 @@ import { DockRegion } from "../workspace/WorkbenchDock";
 import { MdScopeBar } from "./MdScopeBar";
 import { MdTablePicker } from "./MdTablePicker";
 import { MdDictResult } from "./MdDictResult";
-import { useDbSelector } from "../../lib/dbStore";
+import { useDbSelector, type DictTab } from "../../lib/dbStore";
 import { beginOperation, trackOperation } from "../../lib/operations";
 import { dbTaskSpec } from "../../lib/dbOperations";
 import { getDb, connOf } from "../../lib/dbStore";
@@ -15,6 +15,8 @@ import { patchDictTab } from "../../lib/dbStore";
 import { dbPanelId, dbTabId } from "../../lib/dbPendingSessions";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
 import { loadPatchDraft } from "../../lib/patchDraft";
+import { MdDictBrowse } from "./MdDictBrowse";
+import type { DictMode } from "../../lib/mdDictBrowse";
 import {
   MAX_TABLES,
   mdDict,
@@ -32,6 +34,44 @@ import {
 /** 左栏一次列多少张。再多也翻不动，缩关键词更快。 */
 const PICK_LIMIT = 200;
 
+const MODES = [
+  ["lookup", "在线查询"],
+  ["offline", "离线字典"],
+  ["document", "生成字典文档"],
+] as const;
+
+export function DictWorkspace({ tabId }: { tabId: string }) {
+  const tab = useDbSelector((s) => s.tabs.find((t) => t.id === tabId));
+  const client = useQueryClient();
+  const modeKey = ["md-dict-mode", tabId];
+  const { data: mode } = useQuery<DictMode>({
+    queryKey: modeKey,
+    queryFn: () => "lookup",
+    initialData: "lookup",
+    enabled: false,
+    gcTime: 30 * 60 * 1000,
+  });
+  if (tab?.kind !== "dict") return null;
+
+  const modeBar = (
+    <div className="md-browse-tools">
+      <div className="ux-segment" role="group" aria-label="字典用途">
+        {MODES.map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={mode === value} onClick={() => client.setQueryData(modeKey, value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <MdDictBrowse key={JSON.stringify([tab.id, tab.connId])} tab={tab} mode={mode} modeBar={modeBar} />
+      {mode === "document" && <DictDocument tab={tab} modeBar={modeBar} />}
+    </>
+  );
+}
+
 /**
  * 数据字典文档（数据库页的一种标签）。
  *
@@ -44,15 +84,12 @@ const PICK_LIMIT = 200;
  * 状态（选表过程 + 生成结果）存在 `dbStore` 的字典标签里：切到 SQL 标签看一行、
  * 再切回来，字典还在。
  */
-export function DictWorkspace({ tabId }: { tabId: string }) {
+function DictDocument({ tab, modeBar }: { tab: DictTab; modeBar: ReactNode }) {
   const root = useWorkspaceRoot();
-  // 只订阅自己这个标签：别的标签跑查询不重画字典页
-  const tab = useDbSelector((s) => s.tabs.find((t) => t.id === tabId));
-  const st = tab?.kind === "dict" ? tab.state : null;
-  const connId = tab?.kind === "dict" ? tab.connId : null;
+  const { state: st, connId } = tab;
 
-  const kw = (st?.keyword ?? "").trim();
-  const searching = st?.mode === "picked" && kw.length > 0;
+  const kw = st.keyword.trim();
+  const searching = st.mode === "picked" && kw.length > 0;
 
   const tablesQ = useQuery({
     queryKey: ["md-tables", connId, kw],
@@ -62,7 +99,7 @@ export function DictWorkspace({ tabId }: { tabId: string }) {
   });
 
   const rows = useMemo<PickRow[]>(() => {
-    if (!st || st.mode === "prefix") return [];
+    if (st.mode === "prefix") return [];
     if (st.mode === "patch") {
       const p = st.patch;
       if (!p) return [];
@@ -76,8 +113,6 @@ export function DictWorkspace({ tabId }: { tabId: string }) {
     }
     return tablesQ.data?.tables ?? [];
   }, [st, kw, tablesQ.data]);
-
-  if (!tab || !st) return null;
 
   const selected = new Set(st.picked.map((n) => n.toLowerCase()));
 
@@ -222,6 +257,7 @@ export function DictWorkspace({ tabId }: { tabId: string }) {
 
       <DockRegion region="document">
         <div className="md-page" role="tabpanel" id={dbPanelId(tab.id)} aria-labelledby={dbTabId(tab.id)}>
+          {modeBar}
           <MdScopeBar
             mode={st.mode}
             onMode={onMode}

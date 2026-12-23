@@ -64,6 +64,10 @@ export interface LogEntry {
   logger: string;
   file: string;
   lineNo: number;
+  /** 物理文件中的记录标识，避免轮转后新旧文件相同行号互相覆盖。 */
+  recordId?: string;
+  /** 大文件的前缀超出行号统计预算时，使用准确的字节位置。 */
+  byteOffset?: number;
   ts: string | null;
   /** 就是 traceId（`epoch毫秒-序号`）。 */
   callId: string | null;
@@ -116,6 +120,21 @@ export interface QueryArgs {
   limit?: number;
 }
 
+export interface FollowArgs {
+  query: QueryArgs;
+  cursor: string | null;
+}
+
+export interface FollowResult {
+  cursor: string;
+  entries: LogEntry[];
+  rotated: boolean;
+  changedHome: boolean;
+  watchedFiles: number;
+  readFailures: number;
+  clipped: boolean;
+}
+
 export interface SearchArgs {
   /** 字面量或正则（由 `regex` 决定），空会被后端拒绝。 */
   query: string;
@@ -152,6 +171,10 @@ export function logSources(): Promise<SourceInfo> {
 
 export function queryLogs(args: QueryArgs): Promise<QueryResult> {
   return invoke<QueryResult>("nc_log_query", { args });
+}
+
+export function followLogs(args: FollowArgs): Promise<FollowResult> {
+  return invoke<FollowResult>("nc_log_follow", { args });
 }
 
 export function traceCall(callId: string): Promise<TraceResult> {
@@ -226,9 +249,25 @@ export function entryTitle(entry: LogEntry): string {
   return first || entry.stack[0]?.trim() || "(空消息)";
 }
 
-/** 稳定标识：同一文件同一行就是同一条（刷新后仍能定位回选中项）。 */
 export function entryKey(entry: LogEntry): string {
-  return `${entry.file}:${entry.lineNo}`;
+  return entry.recordId ?? `${entry.logger}:${entry.file}:${entry.lineNo}`;
+}
+
+export function entryLocation(entry: LogEntry): string {
+  return entry.byteOffset === undefined ? `${entry.file}:${entry.lineNo}` : `${entry.file} · 字节 ${entry.byteOffset}`;
+}
+
+export function mergeFollowEntries(incoming: LogEntry[], history: LogEntry[], limit: number): LogEntry[] {
+  const records = new Map<string, LogEntry>();
+  for (const entry of [...incoming, ...history]) {
+    const key = entryKey(entry);
+    if (!records.has(key)) records.set(key, entry);
+  }
+  return [...records.values()].sort((a, b) => {
+    const first = a.ts ?? "";
+    const second = b.ts ?? "";
+    return second > first ? 1 : second < first ? -1 : 0;
+  }).slice(0, limit);
 }
 
 export function formatSize(bytes: number): string {

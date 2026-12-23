@@ -30,6 +30,30 @@ test("JDBC read-only, bound parameters and independent cursors without a real da
   assert.match(out,/JDBC contracts passed/);
  }finally {const absolute=resolve(dir);assert.ok(absolute.startsWith(resolve(base)+sep) && absolute.split(sep).at(-1).startsWith("ncforge-db-contract-"));rmSync(absolute,{recursive:true});}
 });
+
+test("official MDP bridge captures statements and rejects stale metadata reads before replay", () => {
+ const base = join(root, "src-tauri/.bridge-build");
+ mkdirSync(base, { recursive: true });
+ const scratch = mkdtempSync(join(base, "mdp-contract-"));
+ try {
+  const ncdb = join(root, "src-tauri/resources/ncdb/ncdb.jar");
+  execFileSync(jdk ? join(jdk, "bin/javac.exe") : "javac", [
+   "-encoding", "UTF-8", "-cp", ncdb, "-d", scratch,
+   join(root, "src-tauri/db-bridge/NcMdpBridgeContractTest.java"),
+  ], { stdio: "pipe" });
+  const studio = process.env.NCFORGE_TEST_MDP_STUDIO;
+  const args = studio ? [studio, join(root, "src-tauri/tests/fixtures/bmf/uap-real/exsystem.bmf"), scratch] : [];
+  const out = execFileSync(jdk ? join(jdk, "bin/java.exe") : "java",
+   ["-Dfile.encoding=UTF-8", "-cp", [scratch, ncdb].join(process.platform === "win32" ? ";" : ":"),
+    "NcMdpBridgeContractTest", ...args],
+   { encoding: "utf8", timeout: 30_000 });
+  assert.match(out, /MDP JDBC contracts passed/);
+  if (studio) assert.match(out, /Installed Studio captured [1-9]\d* statements/);
+ } finally {
+  assert.ok(resolve(scratch).startsWith(resolve(base) + sep) && scratch.split(sep).at(-1).startsWith("mdp-contract-"));
+  rmSync(scratch, { recursive: true });
+ }
+});
 /**
  * 接线守卫：dispatch 认得的每个命令都必须登记进 CMDS。
  *

@@ -693,6 +693,39 @@
   margin-left: auto;
 }
 
+.pk-output-tools, .pk-output-check, .pk-output-choices {
+  gap: var(--gap-control);
+}
+.pk-output-filter {
+  flex: 0 1 25ch;
+  height: var(--h-control);
+  min-width: min(15ch, 100%);
+}
+.pk-output-filter:focus-within { border-color: hsl(var(--ring)); }
+.pk-output-check, .pk-output-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pk-tree.pk-output-tree .pk-tn { min-height: var(--row-h); }
+.pk-output-tree .pk-tn { white-space: normal; }
+.pk-output-row { padding-inline-start: calc(3 * var(--gap-control)); }
+.pk-output-row[data-selected] { background: hsl(var(--selection-bg)); }
+.pk-output-row > :is(input, .pk-gh, .pk-pill, .pk-tn-badge),
+.pk-output-tree .pk-tn-name svg { flex-shrink: 0; }
+.pk-output-path { min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: start; }
+.pk-output-meta { min-width: 0; overflow-wrap: anywhere; text-align: end; }
+.pk-output-sources {
+  display: grid;
+  gap: var(--gap-control);
+  padding: var(--gap-control) calc(2 * var(--gap-control));
+  font-size: 12px;
+}
+.pk-output-sources code { margin-inline-start: var(--gap-control); }
+.pk-output-choices .pk-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pk-output-choices .pk-btn[aria-pressed="true"] { color: hsl(var(--primary)); background: hsl(var(--selection-bg)); }
+.pk-review-tree .pk-tree { max-block-size: calc(8 * var(--row-h)); }
+
 /* ── 详情卡 ── */
 .pk-detail {
   border-top: 1px solid hsl(var(--border));

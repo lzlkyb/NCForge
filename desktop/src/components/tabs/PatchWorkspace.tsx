@@ -23,7 +23,9 @@ import { usePatchDraftPersist } from "../../hooks/usePatchDraftPersist";
 import { loadPatchDraft } from "../../lib/patchDraft";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
 import { baseName, buildStageTree } from "../../lib/patchTree";
+import { groupPatchOutputs, hasOutputConflict } from "../../lib/patchOutputs";
 import {
+  PATCH_RESCAN_REQUIRED,
   forceOf,
   selectablePaths,
   type FilterKey,
@@ -31,17 +33,7 @@ import {
 } from "../../lib/patch";
 import { keyOf } from "../../lib/svn";
 
-/**
- * 补丁打包视图（嵌在版本控制页里）。
- *
- * 布局照 design/NCForge-补丁与数据库-设计稿-2026-10-28.html 与
- * design/NCForge-表名核对-设计稿-2026-10-28.html：
- * 左清单（打什么）／右落位预览、CHANGES.md 或表结构核对／底部一次成包。
- *
- * 清单来自「未提交的 SVN 改动」，落位规则**全在后端**（`patch_view.rs` 是
- * `build-nc-patch.sh` 的逐条落地），表名核对也在后端（`sql_refs.rs`）。
- * 这个文件只做布局、勾选与调后端。
- */
+/** 左侧 SVN 改动与右侧 ZIP 落位共用一套勾选状态。 */
 export function PatchWorkspace({ onNavigate }: { onNavigate: (tab: string) => void }) {
   // 页面是保活的：切工程时它不会自己重挂载。按 root 换 key 强制重来一遍，
   // 草稿状态机才能整体落到新工作区（旧草稿由 hook 在卸载时补写）。
@@ -50,8 +42,6 @@ export function PatchWorkspace({ onNavigate }: { onNavigate: (tab: string) => vo
 }
 
 function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (tab: string) => void }) {
-  // 上次没打完的草稿（按工作区隔离，见 lib/patchDraft）。惰性初始化：
-  // 进页就是填好的样子，不用先渲染一帧空表单再塞数据。
   const [initial] = useState(() => loadPatchDraft(root));
   /** 手动改判层：path → hyext / 标准层。层判错的唯一自救手段（见 ItemDetail）。 */
   const [layers, setLayers] = useState<Map<string, "hy" | "std">>(() => new Map(initial?.layers ?? []));
@@ -59,9 +49,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const { defaults, changes, candidates, deleted, scan, refresh } = usePatchScan(force);
   const build = usePatchBuild(defaults.data?.outDir ?? null, force, initial);
 
-  // null = 「跟着扫描结果走，默认全勾可打的」。用户一动就变成显式集合，
-  // 这样重扫后新增的文件不会把他手动取消的勾又勾回来。
-  // 草稿里存过勾选就还原成显式集合（`[]` = 当时明确全不勾，也要保留）。
+  // null 跟随扫描默认勾选，已保存的空集合仍表示用户明确全不勾。
   const [picked, setPicked] = useState<Set<string> | null>(() =>
     initial?.picked ? new Set(initial.picked) : null,
   );
@@ -69,17 +57,10 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const [filter, setFilter] = useState<FilterKey>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<"stage" | "md" | "check">("stage");
+  const [rejectedScan, setRejectedScan] = useState<string | null>(null);
 
-  // 扫描结果本身是 react-query 的引用稳定值，但 `?? []` 每次渲染都是新数组——
-  // 不包一层 useMemo，下面两个依赖 items 的 useMemo 每拍都会重算、并触发 hooks 规则告警。
   const items: PatchItem[] = useMemo(() => scan.data?.items ?? [], [scan.data]);
-  /**
-   * 勾选集。`picked` 为 null 时跟着扫描结果走（默认全勾可打的）。
-   *
-   * 重扫后某一项可能从「可打」变成 blocked（class 过期、文件被删）：必须在这里
-   * 把它剔出去。只靠复选框 disabled 不够——它早就被勾上了，禁用之后用户点不动、
-   * 取消不掉，出包必然失败，唯一复位途径是切到别的页再回来。
-   */
+  // 重扫可能把已勾项变成阻断，两侧都以当前可选集合为准。
   const pickedSet = useMemo(() => {
     if (!picked) return new Set(selectablePaths(items));
     const normalized = new Set([...picked].map(keyOf));
@@ -108,10 +89,23 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   }, [candidates]);
 
   const chosen = useMemo(() => items.filter((it) => pickedSet.has(it.path)), [items, pickedSet]);
+  const chosenPaths = useMemo(() => chosen.map(item => item.path), [chosen]);
+  const plan = scan.data?.outputPlan;
+  const outputs = useMemo(() => groupPatchOutputs(plan?.outputs ?? [], items), [plan, items]);
+  const conflicts = outputs.filter(group => hasOutputConflict(group, pickedSet)).length;
+  const scanKey = JSON.stringify([scan.dataUpdatedAt, plan?.revision]);
+  const stale = rejectedScan === scanKey;
+  const scanning = scan.isFetching || changes.isFetching;
+  const err = scan.error ?? changes.error ?? null;
+  const buildBlock = scanning ? "正在更新落位"
+    : stale ? PATCH_RESCAN_REQUIRED
+    : err || (!plan && items.length) ? "无法复核落位，请重扫改动"
+    : conflicts ? `还有 ${conflicts} 处落位冲突，请选择来源或跳过`
+    : null;
   const validation = usePatchValidation(build.desc, build.dir, chosen.length);
-  // 勾选指纹（路径拼串）一变，核对结果与二次确认态整台重置——state 机在 hook 里
+  // 扫描版本变化时，同一路径中的表引用也可能改变。
   const { setCheck, armed, setArmed, tablesMissing } = useCheckGuard(
-    chosen.map((c) => c.path).join("|"),
+    JSON.stringify([plan?.revision, chosenPaths]),
   );
   const tree = useMemo(() => buildStageTree(chosen, build.sqls), [chosen, build.sqls]);
   const current = items.find((it) => it.path === selected) ?? null;
@@ -124,10 +118,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   }, [defaults.data, build.dir]);
 
   const toggle = (path: string) => {
-    const next = new Set(pickedSet);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    setPicked(next);
+    toggleGroup([path], !pickedSet.has(path));
   };
   const toggleGroup = (paths: string[], on: boolean) => {
     const next = new Set(pickedSet);
@@ -137,21 +128,25 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
     }
     setPicked(next);
   };
+  const choose = (paths: string[], source: string | null) => {
+    const next = new Set(pickedSet);
+    for (const path of paths) next.delete(path);
+    if (source !== null) next.add(source);
+    setPicked(next);
+  };
 
   usePatchDraftPersist(root, build.desc, build.draft, build.sqls, picked, layers);
 
-  const err = scan.error ?? changes.error ?? null;
-  const dirty = build.desc.trim().length > 0;
-
   const buildNow = () => {
-    if (!validation.validate()) return;
+    if (!plan || buildBlock || !validation.validate()) return;
     if (tablesMissing > 0 && !armed) {
       setArmed(true);
       toast(`有 ${tablesMissing} 张表在库里找不到，再点一次仍然生成`, "warning");
       return;
     }
     setArmed(false);
-    void build.doBuild(chosen.map((c) => c.path));
+    void build.doBuild(chosenPaths, { files: items.map(item => item.path), revision: plan.revision })
+      .then(result => { if (result === "rescan") setRejectedScan(scanKey); });
   };
 
   return (
@@ -177,9 +172,9 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
             onRefresh={refresh}
           />
         )}
-        <button type="button" className="pk-btn" disabled={scan.isFetching} onClick={refresh}>
-          <Icon name="refresh" size={16} className={scan.isFetching ? "animate-spin" : undefined} />
-          {scan.isFetching ? "扫描中…" : "重扫改动"}
+        <button type="button" className="pk-btn" disabled={scanning} onClick={refresh}>
+          <Icon name="refresh" size={16} className={scanning ? "animate-spin" : undefined} />
+          {scanning ? "扫描中…" : "重扫改动"}
         </button>
       </div></DockRegion>
 
@@ -241,14 +236,16 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
 
           {tab === "stage" ? (
             <div className="pk-stage">
-              <StageTree
-                nodes={tree}
-                hint={
-                  chosen.length === 0
-                    ? "左侧勾选要进补丁的文件，这里会显示最终的 zip 目录树"
-                    : "正在读取落位…"
-                }
-              />
+              {!plan && items.length > 0 ? <StageTree nodes={tree} hint="暂无可预览的落位" /> : <StageTree
+                groups={outputs} picked={pickedSet} sqls={build.sqls}
+                disabled={scanning || stale || !!err || build.building}
+                hint={err ? "扫描失败，请重扫改动" : scanning ? "正在扫描落位…" : "暂无可预览的落位"}
+                onToggleGroup={toggleGroup} onChoose={choose}
+              />}
+              {stale && <div className="pk-detail pk-detail-empty" role="status">
+                {PATCH_RESCAN_REQUIRED}
+                <button type="button" className="pk-link" onClick={refresh} disabled={scanning}>重新扫描落位</button>
+              </div>}
               {current ? (
                 <ItemDetail
                   item={current}
@@ -270,7 +267,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
               sqls={build.sqls}
             />
           ) : (
-            <TableCheck files={chosen.map((c) => c.path)} onResult={setCheck} onNavigate={onNavigate} />
+            <TableCheck files={chosenPaths} onResult={setCheck} onNavigate={onNavigate} />
           )}
         </div>
 
@@ -290,9 +287,10 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
         onCancel={build.doCancel}
         count={chosen.length}
         zipName={build.zipName}
-        canBuild={chosen.length > 0 && dirty && !!build.dir}
-        // 底部这颗也要走 buildNow：以前它直接 doBuild，把「表不存在」的二次确认
-        // 整个绕过去了——顶部按钮点第一次只是变成确认态，底部一次就出包。
+        canBuild={chosen.length > 0 && !!build.desc.trim() && !!build.dir}
+        buildBlock={buildBlock}
+        reviewTree={tree}
+        reviewKey={JSON.stringify([scanKey, chosenPaths, build.sqls, build.dir, build.zipName])}
         onBuild={buildNow}
       /></DockRegion>
     </div>

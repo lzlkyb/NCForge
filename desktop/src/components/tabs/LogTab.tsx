@@ -1,8 +1,9 @@
 import { trackOperation } from "../../lib/operations";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import "../../log.css";
 import { Icon } from "../ui/icon";
+import { toast } from "../ui/toast";
 import { LogToolbar } from "../log/LogToolbar";
 import { LogSearchBar } from "../log/LogSearchBar";
 import { LogList } from "../log/LogList";
@@ -10,11 +11,14 @@ import { LogDetail } from "../log/LogDetail";
 import { DockRegion, useWorkbenchDock } from "../workspace/WorkbenchDock";
 import { useViewActive } from "../../lib/viewActivity";
 import { failureText } from "../../lib/friendlyError";
+import { useLogFollow } from "../../hooks/useLogFollow";
 import { useLogSelection } from "../../hooks/useLogSelection";
 import { exportSearchResult, scopeKey, useLogSearch, type SearchForm } from "../../lib/logSearch";
+import { requestLogFollow, useLogFollowRequest } from "../../lib/logFollowRequest";
 import {
   entryKey,
   logSources,
+  mergeFollowEntries,
   queryLogs,
   sinceOf,
   type RangeKey,
@@ -37,6 +41,11 @@ interface Filter {
  */
 const DEFAULT_FILTER: Filter = { loggers: [], range: "7d", onlyProblems: true, slowMs: 1000 };
 
+const normalLogPath = (path: string) => {
+  const normalized = path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  return /^[A-Za-z]:\//.test(normalized) || path.startsWith("\\\\") ? normalized.toLowerCase() : normalized;
+};
+
 /**
  * NC 日志页：把 `nclogs/` 里的记录**归因**成「这是什么问题 + 该看哪里」。
  *
@@ -53,6 +62,7 @@ export function LogTab() {
   const [advanced, setAdvanced] = useState(false);
   const [searchChosen, setSearchChosen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const active = useViewActive();
   const dock = useWorkbenchDock();
   const visibleDocument = active && (dock?.documentOpen ?? true);
@@ -95,26 +105,56 @@ export function LogTab() {
     refetchOnWindowFocus: false,
     retry: false,
   });
+  const follow = useLogFollow(args, visibleDocument && !searchMode);
+  const requestedPath = useLogFollowRequest();
+  const startFollowing = follow.start;
+  const clearSearch = search.clear;
+  useEffect(() => {
+    if (!visibleDocument || !requestedPath || (!sourcesQ.data && !sourcesQ.isError)) return;
+    const path = normalLogPath(requestedPath);
+    const logger = sourcesQ.data?.loggers.find((group) =>
+      group.files.some((file) => normalLogPath(file.path) === path));
+    requestLogFollow(null);
+    if (!logger) {
+      toast("此文件未关联当前 NC 的日志来源", "info");
+      return;
+    }
+    setFilter((current) => ({ ...current, loggers: [logger.name], onlyProblems: false }));
+    setSearchChosen(false);
+    clearSearch();
+    startFollowing();
+  }, [visibleDocument, requestedPath, sourcesQ.data, sourcesQ.isError, clearSearch, startFollowing]);
+  const live = follow.snapshot;
+  const baseline = listQ.dataUpdatedAt >= (live?.homeChangedAt ?? 0) ? listQ.data : undefined;
+  const hasLiveSource = !!live && live.watchedFiles > live.readFailures;
+  const listError = listQ.isError && (!hasLiveSource || listQ.errorUpdatedAt > follow.updatedAt);
 
   const refresh = () => void trackOperation({ key: `log.refresh:${JSON.stringify(args)}`, label: "重新读取日志", page: "logs", phase: "扫描选定的日志来源与时间范围" }, () => listQ.refetch({ cancelRefetch: false }), r => ({ state: r.error ? "failed" : "success", detail: r.error ? "日志读取失败，请查看日志页错误详情" : `扫描 ${r.data?.scannedFiles.length ?? 0} 个文件${r.data?.stoppedEarly || r.data?.truncatedFiles ? "；按上限读取，结果不完整" : ""}` })).catch(() => {});
 
   /** 检索结果优先：有结果时列表与详情都看命中项，清除后回到归因列表。 */
-  const visible = useMemo(
-    () => (found ? found.result.entries : (listQ.data?.entries ?? [])),
-    [found, listQ.data],
-  );
+  const mergeLive = !searchMode && (!!live || follow.running);
+  const visible = useMemo(() => {
+    if (found) return found.result.entries;
+    const history = baseline?.entries ?? [];
+    return mergeLive ? mergeFollowEntries(live?.entries ?? [], history, LIMIT) : history;
+  }, [baseline, found, live?.entries, mergeLive]);
   const selectedKey = selection.entry ? entryKey(selection.entry) : null;
   const entryOutsideList = !!selection.entry && !visible.some((entry) => entryKey(entry) === selectedKey);
 
+  const followStatus = follow.paused ? "已暂停" : follow.running
+    ? follow.error || (live?.readFailures ? `${live.readFailures} 个日志文件读取失败`
+      : live?.clipped ? "日志内容已按上限截断" : live?.rotated ? "已切到新日志" : "")
+    : "";
+
   const summary = (() => {
     if (found) return `检索「${found.form.query}」：命中 ${found.result.entries.length} 条`;
-    if (listQ.isError) return "读取失败";
-    if (!listQ.data) return "正在读取日志…";
-    const d = listQ.data;
+    if (listError) return "读取失败";
+    if (!baseline) return hasLiveSource ? `跟随 ${live?.watchedFiles} 个来源 · ${visible.length} 条记录` : "正在读取日志…";
+    const d = baseline;
     const parts = [
       `扫了 ${d.scannedFiles.length} 个文件`,
       `${d.recordsScanned} 条记录`,
-      `命中 ${d.entries.length} 条`,
+      `命中 ${visible.length} 条`,
       `${d.elapsedMs}ms`,
     ];
     if (d.truncatedFiles > 0) parts.push(`${d.truncatedFiles} 个文件只读了尾部`);
@@ -148,8 +188,20 @@ export function LogTab() {
         onMode={value => { setSearchChosen(value); if (!value) search.clear(); }}
         busy={searchMode ? search.state.phase === "running" : listQ.isFetching}
         summary={summary}
-        updatedAt={searchMode ? found?.updatedAt ?? null : listQ.data ? listQ.dataUpdatedAt : null}
-        error={searchMode ? search.state.phase === "error" : listQ.isError}
+        updatedAt={searchMode ? found?.updatedAt ?? null : Math.max(baseline ? listQ.dataUpdatedAt : 0, hasLiveSource ? follow.updatedAt : 0) || null}
+        error={searchMode ? search.state.phase === "error" : listError}
+        follow={{
+          running: follow.running,
+          paused: follow.paused,
+          status: followStatus,
+          canJump: visible.length > 0,
+          toggle: follow.toggle,
+          jump: () => {
+            if (!visible[0]) return;
+            if (listRef.current) listRef.current.scrollTop = 0;
+            selection.select(visible[0]);
+          },
+        }}
         onToggleLogger={(name) =>
           setFilter((f) => ({
             ...f,
@@ -179,7 +231,7 @@ export function LogTab() {
 
       <div className="lg-body">
         <div className="lg-left">
-          {listQ.isError && !found ? (
+          {listError && !found ? (
             <div className="lg-error">
               <Icon name="alertTriangle" size={16} />
               <p>{failureText("读取 NC 日志", listQ.error)}</p>
@@ -188,13 +240,14 @@ export function LogTab() {
                 {sourcesQ.data?.configPath ?? "(未定位)"}
               </p>
             </div>
-          ) : listQ.isLoading && !found ? (
+          ) : listQ.isLoading && !found && !hasLiveSource ? (
             <div className="lg-empty">
               <Icon name="spinner" size={16} className="lg-spin" />
               <p>正在读取日志…</p>
             </div>
           ) : (
             <LogList
+              listRef={listRef}
               entries={visible}
               selectedKey={selectedKey}
               onSelect={selection.select}

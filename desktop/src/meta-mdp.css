@@ -1,0 +1,84 @@
+.meta-mdp {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin-block: 8px 12px;
+}
+
+.meta-mdp-toolbar,
+.meta-mdp-steps,
+.meta-mdp-studio {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.meta-mdp-steps {
+  flex: 1 0 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meta-mdp-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: hsl(var(--muted-foreground));
+}
+
+.meta-mdp-steps li span {
+  padding-inline: 4px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-control);
+}
+
+.meta-mdp-steps li[aria-current] {
+  color: hsl(var(--primary));
+  font-weight: 600;
+}
+
+.meta-mdp-target,
+.meta-mdp-name {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  color: hsl(var(--foreground));
+  font-size: 12px;
+}
+
+.meta-mdp-target select {
+  max-width: 100%;
+}
+
+.meta-mdp-studio .meta-mono {
+  overflow-wrap: anywhere;
+}
+
+.meta-mdp .meta-manual,
+.meta-mdp .meta-mdp-sql {
+  min-width: 0;
+}
+
+.meta-mdp .meta-manual-head,
+.meta-mdp .meta-ready {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.meta-mdp .meta-manual-head button {
+  margin-inline-start: auto;
+}
+
+.meta-mdp-name,
+.meta-mdp-confirm-actions {
+  margin-top: 12px;
+}
+
+.meta-mdp-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -15,6 +15,7 @@ import { TreeSvnContext } from "./TreeSvnContext";
 import { PackageDependencies } from "./PackageDependencies";
 import { TreeProjectRows } from "./TreeProjectRows";
 import { TreeActivePath } from "./TreeActivePath";
+import { NcHomeTree } from "./NcHomeTree";
 import { useTreeViewFilter } from "./useTreeViewFilter";
 import { useTreeViewRestore } from "./useTreeViewRestore";
 import { TreeQuickFilter } from "./TreeQuickFilter";
@@ -49,6 +50,7 @@ interface Props {
   workspaceProjects?: LinkedProject[];
   activePath: string | null;
   onOpen: (path: string, pos?: { line: number; column: number }) => void;
+  onOpenNcHome?: (uri: string) => Promise<boolean>;
   /** 双击文件：固定预览标签。 */
   onPin?: (path: string) => void;
   /** 新建文件成功，调用方负责打开它。 */
@@ -70,9 +72,10 @@ interface Props {
  * 目录和 Java 成员按展开加载，避免首次打开大工程时预读全部源码。
  * 文件夹展开态和缓存放在 workspaceSession，切换侧栏后仍可复用。
  */
-export function FileTree({ root, workspaceProjects, activePath, onOpen, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
+export function FileTree({ root, workspaceProjects, activePath, onOpen, onOpenNcHome, onPin, onCreated, onRenamed, onDeleted, openPaths, onCompileModule, onCleanModule, onRebuildModule }: Props) {
   const viewActive = useViewActive();
   const [selected, setSelected] = useState<{ path: string; isDir: boolean } | null>(null);
+  const [ncHomeOpen, setNcHomeOpen] = useState(false);
   const [filter, setFilter, filterOpen, closeFilter] = useTreeFilterState(root);
   const problemMarks = useProblemMarks();
   const compact = useCompactPackages();
@@ -179,9 +182,12 @@ export function FileTree({ root, workspaceProjects, activePath, onOpen, onPin, o
       }),
     [dirs, expanded, root, rootRows, multi, filterFn, compact, hoist, packageRoots, packageIndexes, packageView, members],
   );
-  const collapseEnabled = !editing && (canCollapse || members.size > 0);
+  const collapseProject = canCollapse || members.size > 0;
+  const collapseEnabled = !editing && (collapseProject || ncHomeOpen);
   const collapseAll = useCallback(() => {
     if (!collapseEnabled) return;
+    setNcHomeOpen(false);
+    if (!collapseProject) return;
     pauseLocate();
     collapseBranches();
     closeMembers();
@@ -194,7 +200,7 @@ export function FileTree({ root, workspaceProjects, activePath, onOpen, onPin, o
       return ancestor ? { path: ancestor.path, isDir: ancestor.isDir } : null;
     });
     scrollToTop();
-  }, [collapseEnabled, pauseLocate, collapseBranches, closeMembers, flat, scrollToTop]);
+  }, [collapseEnabled, collapseProject, pauseLocate, collapseBranches, closeMembers, flat, scrollToTop]);
   useEffect(() => registerCommands([{
     id: "view.collapseTree", title: "全部折叠资源树", run: collapseAll, enabled: () => viewActive && collapseEnabled,
   }]), [viewActive, collapseEnabled, collapseAll]);
@@ -250,33 +256,33 @@ export function FileTree({ root, workspaceProjects, activePath, onOpen, onPin, o
           locateExplicit(notice);
         }}
         onDismiss={dismissNotice} />}
-      <TreeActivePath path={activePath}><div
-        ref={treeList}
-        className="wb-tree-list"
-        data-package-view={packageView || undefined}
-        role="tree"
-        aria-label={packageView ? "包资源管理器" : "文件树"}
-        tabIndex={0}
-        aria-activedescendant={selected && flat.some(row => row.path === selected.path) ? rowId(selected.path) : undefined}
-        onKeyDown={keys.onKeyDown}
+      <div ref={treeList} className="wb-tree-list" data-package-view={packageView || undefined} tabIndex={-1}
+        onFocus={(e) => { if (e.target === e.currentTarget) e.currentTarget.querySelector<HTMLElement>(".wb-project-tree")?.focus({ preventScroll: true }); }}
         onScroll={rememberScroll}
         onPointerDownCapture={pauseLocate}
         onWheelCapture={pauseLocate}
         onContextMenu={(e) => {
           // 空白处右键 = 对工作区根操作（新建到根下）
-          if (e.target === e.currentTarget) openMenu(e, root, true);
+          if (e.target === e.currentTarget || e.target instanceof HTMLElement && e.target.classList.contains("wb-project-tree")) openMenu(e, root, true);
         }}
       >
-        {mode === "changes" && !changeCount ? (
-          <div className="wb-row-note" role="status">当前没有可显示的 SVN 改动</div>
-        ) : mode === "problems" && !problemMarks.paths.size ? (
-          <div className="wb-row-note" role="status">当前没有已报告的错误或警告</div>
-        ) : multi ? (
-          <TreeProjectRows projects={rows} root={root} ctx={ctx} />
-        ) : (
-          <TreeRows dir={root} depth={0} ctx={ctx} />
-        )}
-      </div></TreeActivePath>
+        <TreeActivePath path={activePath}><div className="wb-project-tree" role="tree" tabIndex={0}
+          aria-label={packageView ? "包资源管理器" : "文件树"}
+          aria-activedescendant={selected && flat.some(row => row.path === selected.path) ? rowId(selected.path) : undefined}
+          onKeyDown={keys.onKeyDown}>
+          {mode === "changes" && !changeCount ? (
+            <div className="wb-row-note" role="status">当前没有可显示的 SVN 改动</div>
+          ) : mode === "problems" && !problemMarks.paths.size ? (
+            <div className="wb-row-note" role="status">当前没有已报告的错误或警告</div>
+          ) : multi ? (
+            <TreeProjectRows projects={rows} root={root} ctx={ctx} />
+          ) : (
+            <TreeRows dir={root} depth={0} ctx={ctx} />
+          )}
+        </div></TreeActivePath>
+        {onOpenNcHome && <NcHomeTree key={root} workspaceRoot={root} activePath={activePath}
+          open={ncHomeOpen} onToggle={() => setNcHomeOpen(open => !open)} onOpen={onOpenNcHome} />}
+      </div>
 
       {packageView && !mode && <PackageDependencies key={root} root={root} projects={rootRows} />}
 

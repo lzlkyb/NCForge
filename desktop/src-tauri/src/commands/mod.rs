@@ -11,6 +11,7 @@
 mod bmf_cmds;
 mod bmf_excel_cmds;
 mod bmf_generation_cmds;
+mod bmf_mdp_cmds;
 mod build_cmds;
 mod build_engine;
 mod change_shelf_cmds;
@@ -53,10 +54,13 @@ mod library_cmds;
 mod linked_cmds;
 mod local_history_cmds;
 mod maintenance_cmds;
+mod md_dict_browse_cmds;
 mod md_dict_cmds;
 mod nc_log_cmds;
+mod nc_log_follow_cmds;
 mod nc_manifest_cmds;
 mod ncc_cmds;
+mod nchome_browse_cmds;
 mod patch_cmds;
 mod project_config_cmds;
 mod project_tools_cmds;
@@ -84,6 +88,7 @@ mod workspace_projects_cmds;
 pub use bmf_cmds::*;
 pub use bmf_excel_cmds::*;
 pub use bmf_generation_cmds::*;
+pub use bmf_mdp_cmds::*;
 pub use build_cmds::*;
 pub use change_shelf_cmds::*;
 pub use client_cmds::*;
@@ -121,10 +126,13 @@ pub use library_cmds::*;
 pub use linked_cmds::*;
 pub use local_history_cmds::*;
 pub use maintenance_cmds::*;
+pub use md_dict_browse_cmds::*;
 pub use md_dict_cmds::*;
 pub use nc_log_cmds::*;
+pub use nc_log_follow_cmds::*;
 pub use nc_manifest_cmds::*;
 pub use ncc_cmds::*;
+pub use nchome_browse_cmds::*;
 pub use patch_cmds::*;
 pub use project_config_cmds::*;
 pub use project_tools_cmds::*;
@@ -284,6 +292,8 @@ macro_rules! nc_forge_commands {
         $crate::commands::read_library_file,
         $crate::commands::library_search_cancel,
         $crate::commands::read_src_file,
+        $crate::commands::nchome_list_dir,
+        $crate::commands::nchome_read_file,
         $crate::commands::search_replace,
         $crate::commands::search_cancel,
         $crate::commands::search_pack_status,
@@ -295,6 +305,9 @@ macro_rules! nc_forge_commands {
         $crate::commands::nc_md_dict,
         $crate::commands::nc_md_dict_text,
         $crate::commands::nc_md_dict_export,
+        $crate::commands::nc_md_lookup,
+        $crate::commands::nc_md_lookup_table,
+        $crate::commands::nc_md_lookup_export,
         $crate::commands::bmf_index_scan,
         $crate::commands::bmf_doc_detail,
         $crate::commands::bmf_detail_text,
@@ -316,6 +329,12 @@ macro_rules! nc_forge_commands {
         $crate::commands::bmf_node_source,
         $crate::commands::bmf_edit_save,
         $crate::commands::bmf_publish_probe,
+        $crate::commands::bmf_mdp_probe,
+        $crate::commands::bmf_mdp_prepare,
+        $crate::commands::bmf_mdp_publish,
+        $crate::commands::bmf_mdp_readback,
+        $crate::commands::bmf_mdp_discard,
+        $crate::commands::bmf_mdp_current,
         $crate::commands::bmf_excel_template,
         $crate::commands::bmf_excel_preview,
         $crate::commands::bmf_history,
@@ -325,6 +344,7 @@ macro_rules! nc_forge_commands {
         $crate::commands::bmf_release_evidence,
         $crate::commands::nc_log_sources,
         $crate::commands::nc_log_query,
+        $crate::commands::nc_log_follow,
         $crate::commands::nc_log_trace,
         $crate::commands::nc_log_search,
         // 配置投送：工程 META-INF → NCHOME（manifest + 备份 + 清理）
