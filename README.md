@@ -171,7 +171,7 @@ APP_UPDATE_ENDPOINT=http://127.0.0.1:8787/updater.json npm run tauri dev
 
 ## 工程纪律（摘要）
 
-完整版见 [`CLAUDE.md`](CLAUDE.md)，与贡献者最相关的几条：
+外部贡献的流程与提交前检查见 [`CONTRIBUTING.md`](CONTRIBUTING.md)；完整版工程纪律见 [`CLAUDE.md`](CLAUDE.md)。与贡献者最相关的几条：
 
 - **引新依赖前**先评估二进制体积增量（红线：NSIS 本体 ≤ 15MB，不含随包资源）。
 - **加后台循环前**过一遍 CLAUDE.md §8.1 六条检查项（让出点 / 生产端异常 / 流结束信号 / 单轮成本 / 兜底上限 / 平台分支验证）。
