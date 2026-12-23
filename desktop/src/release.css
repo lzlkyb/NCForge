@@ -1,0 +1,46 @@
+/* 发版服务连接器（Issue #2）。补丁页横幅与页签沿用 patch.css 的 pk-*，这里只补对话框、表格与设置项。 */
+.rl-form { display: flex; flex-direction: column; gap: 12px; font-size: 12px; }
+.rl-field { display: flex; flex-direction: column; gap: 4px; }
+.rl-field > span { color: hsl(var(--muted-foreground)); }
+.rl-control { width: 100%; border-radius: var(--r-control); border: 1px solid hsl(var(--input)); background: hsl(var(--background) / 0.7); padding: 5px 8px; font-size: 13px; }
+.rl-control[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
+textarea.rl-control { min-height: 56px; resize: vertical; }
+.rl-check { display: flex; gap: 6px; align-items: flex-start; line-height: 1.5; }
+.rl-check small { display: block; color: hsl(var(--muted-foreground)); }
+.rl-foot { display: flex; justify-content: flex-end; gap: var(--gap-control); margin-top: 16px; }
+.rl-hint { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.rl-error { color: hsl(var(--destructive-ink)); }
+.rl-result { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-control); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-result[data-tone="ok"] { color: hsl(var(--success-ink)); background: hsl(var(--success) / 0.09); }
+.rl-result[data-tone="bad"] { color: hsl(var(--destructive-ink)); background: hsl(var(--destructive) / 0.07); }
+.rl-result > svg { flex-shrink: 0; margin-top: 3px; }
+
+.rl-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.rl-table th { text-align: start; font-weight: 600; color: hsl(var(--muted-foreground)); white-space: nowrap; padding: 4px 6px; border-bottom: 1px solid hsl(var(--border)); }
+.rl-table td { padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid hsl(var(--border) / 0.6); }
+.rl-table td .rl-control { padding: 3px 6px; font-size: 12px; }
+.rl-file { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; }
+.rl-add { display: flex; flex-wrap: wrap; gap: var(--gap-control); align-items: center; margin-top: 6px; }
+
+.rl-panel { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.rl-panel-head { display: flex; align-items: center; gap: var(--gap-control); padding: 6px 12px; border-bottom: 1px solid hsl(var(--border)); font-size: 12px; }
+.rl-panel-head .rl-control { width: 120px; }
+.rl-bill { border-bottom: 1px solid hsl(var(--border)); }
+.rl-bill-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; font-size: 12px; text-align: start; background: none; border: 0; }
+.rl-bill-head:hover { background: hsl(var(--secondary)); }
+.rl-bill-head code { font-weight: 600; }
+.rl-bill-memo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--muted-foreground)); }
+.rl-bill-body { padding: 0 12px 10px 34px; }
+.rl-tag { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; white-space: nowrap; background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
+.rl-tag[data-tone="ok"] { color: hsl(var(--success-ink)); background: hsl(var(--success) / 0.12); }
+.rl-tag[data-tone="bad"] { color: hsl(var(--destructive-ink)); background: hsl(var(--destructive) / 0.1); }
+.rl-tag[data-tone="warn"] { color: hsl(var(--warning-ink)); background: hsl(var(--warning) / 0.12); }
+.rl-empty { padding: 24px 12px; text-align: center; color: hsl(var(--muted-foreground)); font-size: 12px; }
+
+.rl-envs { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.rl-env { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid hsl(var(--border)); border-radius: var(--r-control); font-size: 12px; }
+.rl-env-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rl-env-main b { font-weight: 600; }
+.rl-env-main > span { color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
+.rl-env-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; border: 1px dashed hsl(var(--border)); border-radius: var(--r-control); }
+.rl-env-form .rl-wide { grid-column: 1 / -1; }

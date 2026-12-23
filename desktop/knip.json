@@ -13,6 +13,7 @@
     "src/design-preview/db-editor-design.tsx",
     "src/design-preview/db-query-motion-host.ts",
     "src/design-preview/db-query-motion.tsx",
+    "src/design-preview/release-preview.tsx",
     "src/design-preview/material-entry.mjs",
     "src/lib/bindings.check.ts",
     "scripts/build-bridge-jar.mjs",

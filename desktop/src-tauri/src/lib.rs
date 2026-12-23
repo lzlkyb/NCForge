@@ -134,6 +134,8 @@ pub mod nchome_browse;
 pub mod nchome_deploy;
 pub mod patch_build;
 pub mod patch_view;
+pub mod release_client;
+pub mod release_wait;
 /// 需求表：需求、文件归属、当前需求（按需求审查）。
 pub mod req_store;
 pub mod req_versions;

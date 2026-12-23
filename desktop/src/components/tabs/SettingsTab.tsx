@@ -13,6 +13,7 @@ import { KeymapSettings } from "../settings/KeymapSettings";
 import { EditorSettings } from "../settings/EditorSettings";
 import { SqlFormatSettings } from "../settings/SqlFormatSettings";
 import { TaskSettings } from "../settings/TaskSettings";
+import { ReleaseEnvSettings } from "../release/ReleaseEnvSettings";
 import { CompileSettings } from "../settings/CompileSettings";
 import { NcEnvSettings } from "../settings/NcEnvSettings";
 import { AppearanceSettings } from "../settings/AppearanceSettings";
@@ -87,6 +88,10 @@ export function SettingsTab({ onChanged }: { onChanged?: () => void }) {
       {
         label: "任务流程", icon: "relation", aliases: ["任务"], group: "NC 开发", scope: "自定义任务按工作区保存在本机", description: "按明确的执行顺序组合步骤，保存后从工作台任务菜单运行。",
         keywords: ["编译", "投送", "重启", "补丁", "步骤", "热替换", "task", "build"], content: <TaskSettings />,
+      },
+      {
+        label: "发版环境", icon: "upload", aliases: ["发版"], group: "NC 开发", scope: "应用配置 · 密钥加密保存在本机，不随配置迁移", description: "连接 NC 侧的发版服务，在补丁页提交补丁包、重启测试环境、查看最近发版。",
+        keywords: ["发版", "补丁", "重启", "密钥", "签名", "release", "patchtool"], content: <ReleaseEnvSettings />,
       },
       {
         label: "软件与组件", icon: "package", aliases: ["资源与更新", "组件与更新"], group: "维护", scope: "安装与下载保存在本机", description: "管理软件更新，以及编译与代码智能所需的独立组件。",

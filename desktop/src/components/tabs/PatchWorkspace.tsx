@@ -14,6 +14,9 @@ import { BuildBanner } from "../patch/BuildBanner";
 import { TableCheck } from "../patch/TableCheck";
 import { OutRootField } from "../patch/OutRootField";
 import { PatchHealth } from "../patch/PatchHealth";
+import { ReleaseLayer, ReleaseRecentTab } from "../release/ReleaseLayer";
+import { PatchTabButtons, type PatchTab } from "../patch/PatchTabButtons";
+import { useReleaseConnector } from "../../hooks/useReleaseConnector";
 import { usePatchScan } from "../../hooks/usePatchScan";
 import { usePatchBuild } from "../../hooks/usePatchBuild";
 import { usePatchValidation } from "../../hooks/usePatchValidation";
@@ -48,6 +51,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const force = useMemo(() => forceOf(layers), [layers]);
   const { defaults, changes, candidates, deleted, scan, refresh } = usePatchScan(force);
   const build = usePatchBuild(defaults.data?.outDir ?? null, force, initial);
+  const release = useReleaseConnector();
 
   // null 跟随扫描默认勾选，已保存的空集合仍表示用户明确全不勾。
   const [picked, setPicked] = useState<Set<string> | null>(() =>
@@ -56,7 +60,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<"stage" | "md" | "check">("stage");
+  const [tab, setTab] = useState<PatchTab>("stage");
   const [rejectedScan, setRejectedScan] = useState<string | null>(null);
 
   const items: PatchItem[] = useMemo(() => scan.data?.items ?? [], [scan.data]);
@@ -180,7 +184,8 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
 
       <DockRegion region="document">
         <PatchNotices error={err} problems={scan.data?.problems ?? []} />
-        {build.result && <BuildBanner result={build.result} />}
+        {build.result && <BuildBanner result={build.result} onRelease={release.envs ? release.setSubmitZip : undefined} />}
+        <ReleaseLayer release={release} onShowRecent={() => setTab("recent")} />
       </DockRegion>
       <DockRegion region="sidebar">
         <PatchList
@@ -205,28 +210,7 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
       <DockRegion region="document">
         <div className="pk-right">
           <div className="pk-tabs">
-            <button type="button" className="pk-tab" data-on={tab === "stage" || undefined} onClick={() => setTab("stage")}>
-              <Icon name="package" size={16} />
-              落位预览
-            </button>
-            <button type="button" className="pk-tab" data-on={tab === "md" || undefined} onClick={() => setTab("md")}>
-              <Icon name="file" size={16} />
-              CHANGES.md
-            </button>
-            <button
-              type="button"
-              className="pk-tab"
-              data-on={tab === "check" || undefined}
-              onClick={() => setTab("check")}
-            >
-              <Icon name="database" size={16} />
-              表结构核对
-              {tablesMissing > 0 && (
-                <span className="pk-pill" data-tone="bad">
-                  {tablesMissing} 表
-                </span>
-              )}
-            </button>
+            <PatchTabButtons tab={tab} onTab={setTab} tablesMissing={tablesMissing} showRecent={!!release.envs} />
             <span className="pk-sp" />
             <PatchDescription value={build.desc} onChange={build.setDesc} error={validation.errors.desc} inputRef={validation.descRef}/>
             <span className="pk-zipname" title={build.zipName}>
@@ -259,6 +243,8 @@ function PatchPanel({ root, onNavigate }: { root: string | null; onNavigate: (ta
                 </div>
               )}
             </div>
+          ) : tab === "recent" ? (
+            <ReleaseRecentTab release={release} />
           ) : tab === "md" ? (
             <ChangesMd
               draft={build.draft}

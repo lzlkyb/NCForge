@@ -67,22 +67,33 @@ export interface AppConfig {
   workspace_dir: string | null;
   project_working_set: string[] | null;
   project_members: ProjectMemberConfig[] | null;
+  release_envs: ReleaseEnvConfig[];
+  release_env_active: string | null;
 }
 
-/** src-tauri/src/config.rs:248 · response */
+/** src-tauri/src/config.rs:256 · response */
+export interface ReleaseEnvConfig {
+  id: string;
+  name: string;
+  url: string;
+  user: string;
+  secretDpapi: string | null;
+}
+
+/** src-tauri/src/config.rs:272 · response */
 export interface ProjectMemberConfig {
   name: string;
   path: string;
 }
 
-/** src-tauri/src/config.rs:260 · response */
+/** src-tauri/src/config.rs:284 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:284 · response */
+/** src-tauri/src/config.rs:308 · response */
 export interface DbConnConfig {
   id: string;
   name: string;

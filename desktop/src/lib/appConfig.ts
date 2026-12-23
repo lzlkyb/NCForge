@@ -1,7 +1,7 @@
 import { invoke } from "./tauri";
 import { trackOperation } from "./operations";
 import type { LinkedOverride } from "./linkedProjects";
-import type { DbConnConfig, ShadowMode } from "./bindings.generated";
+import type { DbConnConfig, ReleaseEnvConfig, ShadowMode } from "./bindings.generated";
 
 /** 一条导入的工程（与 Rust `config::ProjectMemberConfig` 一一对应）。 */
 export interface ProjectMember {
@@ -130,6 +130,9 @@ export interface AppConfig {
   db_active: string | null;
   /** 连接列表是否已初始化过（迁移旧配置 + 自动导入 `prop.xml` 只做一次）。 */
   db_conns_init: boolean;
+  /** 发版服务连接器的环境；`secretDpapi` 是脱敏后的占位值。前端用 `release_envs` 命令取，不读这里。 */
+  release_envs: ReleaseEnvConfig[];
+  release_env_active: string | null;
 }
 
 /** 代码智能设置的局部更新。`lang_xmx_mb: 0` = 恢复默认；越界（512~4096 之外）后端会明确报错。 */
