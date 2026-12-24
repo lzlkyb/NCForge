@@ -239,6 +239,30 @@ pub struct AppConfig {
     /// 机器本地目录布局，导到别机只会指向不存在的路径。
     #[serde(default)]
     pub project_members: Option<Vec<ProjectMemberConfig>>,
+    /// 发版服务连接器的环境列表（Issue #2）。空 = 未启用，补丁页不显示发版入口。
+    ///
+    /// 🔴 刻意不进 `config_io::ExportableConfig`：含个人密钥密文，地址也是团队内网。
+    #[serde(default)]
+    pub release_envs: Vec<ReleaseEnvConfig>,
+    /// 上次提交发版用的环境 id，对话框默认选它。
+    #[serde(default)]
+    pub release_env_active: Option<String>,
+}
+
+/// 发版服务连接器的一个环境。协议见 `docs/发版服务连接器-协议说明-2026-12-23.md`。
+// @ts-mirror response
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseEnvConfig {
+    pub id: String,
+    pub name: String,
+    /// 服务地址，如 `http://host:port`，不含服务路径、末尾无 `/`。
+    pub url: String,
+    /// NC 用户编码（签名里的 `X-User`）。
+    pub user: String,
+    /// 个人密钥密文（`svn_cred::secret::seal`）。`None` = 还没设置。
+    #[serde(default)]
+    pub secret_dpapi: Option<String>,
 }
 
 /// 一条导入的工程：名字（树顶 / 分组展示用）+ 绝对路径（白名单与归属判定用）。
@@ -399,6 +423,11 @@ impl AppConfig {
                 c.password_dpapi = Some(REDACTED.to_string());
             }
         }
+        for e in &mut self.release_envs {
+            if e.secret_dpapi.is_some() {
+                e.secret_dpapi = Some(REDACTED.to_string());
+            }
+        }
         self
     }
 }
@@ -443,6 +472,8 @@ impl Default for AppConfig {
             workspace_dir: None,
             project_working_set: None,
             project_members: None,
+            release_envs: Vec::new(),
+            release_env_active: None,
         }
     }
 }
@@ -524,6 +555,38 @@ mod tests {
         // 其余字段原样（redacted 只碰两个口令字段）
         assert_eq!(r.svn_user, cfg.svn_user);
         assert_eq!(r.workspace_root, cfg.workspace_root);
+    }
+
+    /// 发版环境的密钥同样不过桥；未设置的保持 None，前端据此显示「密钥未设置」。
+    #[test]
+    fn redacted_masks_release_secrets() {
+        let env = |secret: Option<&str>| ReleaseEnvConfig {
+            id: "e1".into(),
+            name: "测试".into(),
+            url: "http://h:8080".into(),
+            user: "dev01".into(),
+            secret_dpapi: secret.map(str::to_string),
+        };
+        let cfg = AppConfig {
+            release_envs: vec![env(Some("AQAAANCMnd8BFdERjHoAwE/Cl+sB7777")), env(None)],
+            ..AppConfig::default()
+        };
+        let r = cfg.redacted();
+        let masked = r.release_envs[0]
+            .secret_dpapi
+            .as_deref()
+            .expect("有值应保留 Some");
+        assert!(!masked.starts_with("AQAA"), "密文不该过桥: {masked}");
+        assert!(r.release_envs[1].secret_dpapi.is_none());
+        assert_eq!(r.release_envs[0].url, "http://h:8080");
+    }
+
+    /// 老配置文件没有发版字段：读出来是空列表，补丁页不显示发版入口。
+    #[test]
+    fn release_envs_default_empty_for_old_config() {
+        let cfg: AppConfig = serde_json::from_str("{}").unwrap();
+        assert!(cfg.release_envs.is_empty());
+        assert!(cfg.release_env_active.is_none());
     }
 
     /// 常驻 ecj worker 默认开；老配置文件里没有这个键时也必须是开——

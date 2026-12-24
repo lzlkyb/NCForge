@@ -37,6 +37,9 @@ url = "2"
 reqwest = "0.13"
 futures-util = "0.3"
 sha2 = "0.10"
+# 发版服务连接器的请求签名（HMAC-SHA256，见 release_client.rs）。配 sha2 0.10；
+# digest 0.10 与 subtle 已在依赖树里，实际只多 hmac 一个小 crate。
+hmac = "0.12"
 # NC 重置操作员密码的两套哈希：NC65 是 MD5，NCC 是 SHA-256 再 Base64。
 # md-5 经 oracledb、base64 经 reqwest/tauri 已在依赖树里，提成直接依赖不增加实际编译量。
 md-5 = "0.11"

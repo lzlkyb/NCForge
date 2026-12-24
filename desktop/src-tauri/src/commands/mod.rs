@@ -65,6 +65,7 @@ mod patch_cmds;
 mod project_config_cmds;
 mod project_tools_cmds;
 mod quit_cmds;
+mod release_cmds;
 mod req_cmds;
 mod resource_cmds;
 mod search_cmds;
@@ -137,6 +138,7 @@ pub use patch_cmds::*;
 pub use project_config_cmds::*;
 pub use project_tools_cmds::*;
 pub use quit_cmds::*;
+pub use release_cmds::*;
 pub use req_cmds::*;
 pub use resource_cmds::*;
 pub use search_cmds::*;
@@ -444,6 +446,15 @@ macro_rules! nc_forge_commands {
         $crate::commands::patch_set_out_root,
         $crate::commands::patch_reveal,
         $crate::commands::patch_restore_backup,
+        // 发版服务连接器（Issue #2）
+        $crate::commands::release_envs,
+        $crate::commands::release_env_save,
+        $crate::commands::release_env_delete,
+        $crate::commands::release_env_test,
+        $crate::commands::release_submit,
+        $crate::commands::release_restart,
+        $crate::commands::release_recent,
+        $crate::commands::release_wait_cancel,
         // 数据库：连接管理
         $crate::commands::db_conn_list,
         $crate::commands::db_conn_save,
