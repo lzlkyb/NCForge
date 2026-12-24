@@ -12,8 +12,12 @@
 - **发现缺陷 / 提需求**：用 Issues 描述现象、复现步骤、系统环境与版本；涉及显示/性能问题时附上诊断包。
 - **提交代码**：从 `main` 建分支 → 提交 → 开 Pull Request 指向 `main`；
   外部贡献者先 fork 本仓库，受邀协作者可直接在仓库内建分支。
-- `main` 由维护者合并与发版，已开启「至少 1 人 PR 审查」「禁止强推」「禁止删除」保护，
-  所有改动进 `main` 都需走 PR；发版由维护者执行 `npm run release`。
+- `main` 走分支保护规则集：所有改动必须经 PR 合入，且三项必需检查通过后才允许合并
+  （`Frontend (tsc + vitest + build)`、`Rust test suite (Windows)`、`Rust check + test (macOS)`）；
+  同时禁止强推与删除分支。合并方式支持 merge / squash / rebase。
+- PR 不需要等待人工批准即可合并（`required_approving_review_count=0`），但欢迎维护者先行审查；
+  维护者角色可绕过以上限制，用于 `npm run release` 直推发版。
+- 发版由维护者执行 `npm run release`；`v*` tag 受规则集保护，禁止协作者创建、删除或更新。
 - PR 合并后 GitHub 会自动删除远端的源分支（本地分支不受影响）。
 
 ## 本地环境
