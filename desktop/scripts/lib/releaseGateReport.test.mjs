@@ -90,8 +90,8 @@ test("publish 失败 = 产物没出全（哪怕两个构建都成功）", () => 
 });
 
 test("只跑了 Windows 产物（本轮没带 mac）不算缺产物", () => {
-  // build-macos 默认会跑；只有显式 with_macos=false 时 run 里压根没有这个 job，
-  // 不能因为「清单里列了 mac」就判缺产物，否则每次普通发版都会中止镜像。
+  // 2026-12-24 起 mac 默认不发（with_macos 默认 false）；普通发版 run 里压根没有
+  // 这个 job，不能因为「清单里列了 mac」就判缺产物，否则每次普通发版都会中止镜像。
   const r = summarizeRunJobs([job(FE, "success"), job(BWIN, "success")]);
   assert.equal(r.buildOk, true);
   assert.equal(r.verdict, "ok");
@@ -114,4 +114,19 @@ test("🔴 job 名必须与 build.yml 里的 name: 一致（改名会让核对�
   for (const name of [...GATE_JOB_NAMES, ...BUILD_JOB_NAMES]) {
     assert.ok(wf.includes(`name: ${name}`), `build.yml 里找不到 job「${name}」，核对会失配`);
   }
+});
+
+test("🔴 macOS 发版必须是 opt-in：配置漂了就会让每次 tag 又被 mac runner 容量拖红", () => {
+  const wf = readFileSync(resolve(repoRoot, ".github/workflows/build.yml"), "utf8");
+  // with_macos 默认 false：推 tag 时 inputs 为空，只有显式 true 才该构建 mac。
+  assert.match(wf, /with_macos:[\s\S]*?default: false/, "with_macos 的 default 必须为 false");
+  // build-macos 只在 with_macos == 'true' 时跑；写成 != 'false' 会退回「默认发 mac」。
+  assert.match(
+    wf,
+    /build-macos:[\s\S]*?if: github\.event\.inputs\.with_macos == 'true'/,
+    "build-macos 必须以 with_macos == 'true' 作为触发条件",
+  );
+  // warm-release 只留 windows：mac 预热会把未发版的 mac 失败灌进每条 main push。
+  const warm = wf.split("  warm-release:\n")[1].split("\n  # macOS 编译门禁")[0];
+  assert.ok(!warm.includes("macos-latest"), "warm-release 不应再含 macos-latest 矩阵项");
 });

@@ -1,13 +1,17 @@
 name: Build
 
-# ── 发版口径（2026-12-01 起）：tag 同时构建 Windows + macOS，并行 ───────────
-# 推 tag 后 build-windows 与 build-macos 并行编译；两者都只上传 artifact，最后由
-# publish job 合并 updater.json / resources.json、做清单/签名/策略自洽校验，再以
-# 「草稿 → 回读校验 → 公开」的方式发布（Release 正文取 CHANGELOG 用户向说明）。
-# 平台清单的合并从「Windows 等 mac 26 分钟」改成「并行构建 + 串行发布」。
-# 只想发 Windows（例如只修复 Windows 的热修重发）：
-#   gh workflow run build.yml --ref main -f release_tag=vX.Y.Z -f with_macos=false
-# 工作流本身有问题时，仍从 main 带 release_tag 重建同一个 tag，不必移动 tag。
+# ── 发版口径（2026-12-24 起）：tag 默认只构建 Windows，macOS 按需手动触发 ──
+# 推 tag 后只跑 build-windows；需要 macOS 包时手动派发（不重推 tag）：
+#   gh workflow run build.yml --ref vX.Y.Z -f with_macos=true
+# 两个构建 job 都只上传 artifact，最后由 publish job 合并 updater.json /
+# resources.json、做清单/签名/策略自洽校验，再以「草稿 → 回读校验 → 公开」的
+# 方式发布（Release 正文取 CHANGELOG 用户向说明）。
+# 为什么要回到「默认不发 mac」：GitHub 的 macOS runner 经常容量不足，
+# job 还没拿到机器就被 cancelled（"job was not acquired by Runner of type hosted"），
+# 整条 run 标红但 Windows 与 publish 都成功 —— 用户看到「发版失败」而实际已发版。
+# 把每版必过的 macOS 门禁/打包挪出默认路径，才能让 tag run 的结论可信。
+# 工作流本身有问题时，仍从 main 带 release_tag 重建同一个 tag，不必移动 tag：
+#   gh workflow run build.yml --ref main -f release_tag=vX.Y.Z
 #
 # ── Gitee 镜像为什么不在 CI 里做（2026-11-05 实测）────────────────────────
 # GitHub 的 runner 在境外，到 Gitee 的上传只有 ~50 KB/s：85MB 要推半小时以上，
@@ -22,7 +26,7 @@ name: Build
 # 🔴 Gitee 账号是 lzul，与 GitHub 的 lzlkyb 不是同一个，别照抄仓库路径。
 on:
   push:
-    # tag → 发版（Windows + macOS 并行，publish 统一发布）；main → 只跑测试门禁。
+    # tag → 发版（默认只构建 Windows，publish 统一发布）；main → 只跑测试门禁。
     #
     # 为什么要加 main（沿用 cc-bridge 2026-09-02 的教训）：之前只有 `pull_request`
     # 会触发，而发版流程里 `git push origin main` 是**直推**的（不走 PR）——于是
@@ -34,9 +38,9 @@ on:
   workflow_dispatch:
     inputs:
       with_macos:
-        description: '同时构建 macOS 包（默认开启；设 false 可只发 Windows）'
+        description: '同时构建 macOS 包（默认不发；设 true 才构建 mac）'
         type: boolean
-        default: true
+        default: false
       # 修 CI 脚本但不想动已发布 tag 时用：从 main 触发，把 tag 作为**代码检查点**
       # 去构建并发布到该 tag 的 Release。不填则照旧按 github.ref 判断。
       #   gh workflow run build.yml --ref main -f release_tag=v0.3.0
@@ -263,9 +267,13 @@ jobs:
   # 验收判据不是「这个 job 快」，而是「tag run 里 build-windows 日志出现 cache hit、
   # 时长明显下降，且连续两次 run 收敛」。
   #
+  # 只预热 Windows：macOS 自 2026-12-24 起默认不发版（容量不足常把 mac job
+  # cancelled，整条 main run 跟着标红）。mac 的 release 缓存只在手动带
+  # with_macos=true 那趟由 build-macos 自己冷编，不再常驻在 main 上抢 runner。
+  #
   # 🔴 三个必须对齐的点，错一个预热就白跑：
-  #   ① shared-key 必须与 build-windows / build-macos 完全相同 —— rust-cache 默认
-  #      拿 job 名当 key，不同 job 之间永远不共享。
+  #   ① shared-key 必须与 build-windows 完全相同 —— rust-cache 默认拿 job 名当 key，
+  #      不同 job 之间永远不共享。
   #   ② RUSTC_WRAPPER 会进 key 的环境哈希。这里**不能**在 rust-cache 之前改它，
   #      否则与 build-windows 在 rust-cache 时刻的 env（sccache）对不上。
   #   ③ tauri-build 在 build.rs 阶段校验 frontendDist 存在，缺 dist 直接 panic
@@ -277,16 +285,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Windows：与 build-windows 的 cargo test 完全同口径（release + no-default）。
+          # 与 build-windows 的 cargo test 完全同口径（release + no-default）。
           - os: windows-latest
             flavor: nodefault-tests
             build: cargo test --release --no-default-features --no-run
-          # macOS：并发发版后 mac 每版都会冷编。一次预热两种口径：
-          #   · cargo build --release       → tauri build（默认 features）
-          #   · cargo test --release ...    → build-macos 里的 cargo test
-          - os: macos-latest
-            flavor: default+nodefault
-            build: cargo build --release && cargo test --release --no-default-features --no-run
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -296,10 +298,6 @@ jobs:
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@1.100.0
-      # Windows 不装 sccache（命令行 32767 上限）；macOS 保留。
-      - name: Sccache Setup
-        if: runner.os == 'macOS'
-        uses: mozilla/sccache-action@v0.0.10
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
@@ -312,14 +310,9 @@ jobs:
       - name: 生成前端产物（build.rs 要求 dist 存在）
         run: npm run prebuild && npm run vite:build
         working-directory: desktop
-      - name: 编译 release 与测试目标（Windows）
-        if: runner.os == 'Windows'
+      - name: 编译 release 与测试目标
         env:
           RUSTC_WRAPPER: ""
-        run: ${{ matrix.build }}
-        working-directory: desktop/src-tauri
-      - name: 编译 release 与测试目标（macOS）
-        if: runner.os == 'macOS'
         run: ${{ matrix.build }}
         working-directory: desktop/src-tauri
 
@@ -331,11 +324,13 @@ jobs:
   # 严格度与 Windows 侧齐平：两边都跑 `clippy --all-targets -D warnings`。
   check-macos:
     name: Rust check + test (macOS)
-    # 唯一保留按 tag 跳过的门禁 job（2026-11-12 决定）：macOS runner 计费 10x，
-    # 而 `build-macos` 现在默认与发版并行，自己就会跑 `cargo test --release`，
-    # mac 侧不至于完全没人验。只有显式 `-f with_macos=false` 的那趟，
-    # mac 编译覆盖为零——已知并接受，要比对就手动带 with_macos 跑一次。
-    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/v')
+    # 只在 PR 跑（2026-12-24 改）：main push 不再跑 mac 门禁。
+    # 原因：GitHub macOS runner 容量不足时会把 job 标成 cancelled，整条 main run
+    # 跟着变红（51557514749、51561036386 实测），可代码其实全绿；而 macOS 自
+    # 2026-12-24 起默认不发版，没有理由让它的抖动拖红每条 main 流水线。
+    # PR 上仍然跑 —— 它是分支规则集里的必需检查，mac 平台编译差异仍被守住；
+    # 手动带 with_macos=true 发版时，build-macos 自己会跑 cargo test --release。
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -355,13 +350,15 @@ jobs:
         run: node scripts/gate.mjs --only rust-test
         working-directory: desktop
 
-  # ── macOS 打包 / 发版（与 Windows 并行，默认开启）────────────────────
+  # ── macOS 打包 / 发版（手动触发，默认不发）────────────────────────────
   # 产出 .app.tar.gz + .sig + 资源包，全部只作为 artifact 传给 publish 合并发布。
   #
-  # 默认与 build-windows 并行构建。`if` 只排除显式 with_macos=false：
-  #   · push 触发的 tag 事件里 inputs 不存在（null），`null != 'false'` 为 true，
-  #     所以推 tag 默认发 mac；
-  #   · 手动触发可 -f with_macos=false 只发 Windows（见文件顶部说明）。
+  # 2026-12-24 起默认**不**发 mac（与 2026-11-29 拍板一致）：
+  #   · push 触发的 tag 事件里 inputs 不存在（null），`== 'true'` 为 false ⇒ skip；
+  #   · 需要 mac 包时手动派发：gh workflow run build.yml --ref vX.Y.Z -f with_macos=true
+  #     （不要重推 tag；publish 会把同一 tag 的 Release 覆盖成两平台齐全）。
+  # 原因：macOS runner 容量不足时 job 会未分配机器就被 cancelled，整条 tag run
+  # 标红但 Windows 与 publish 已成功 —— 看起来「发版失败」其实发了。
   build-macos:
     name: Build macOS app (arm64)
     # preflight 失败时 mac 也不该跑（版本号都不对，产出的包没法发）。
@@ -369,7 +366,7 @@ jobs:
     needs: [preflight]
     # 两种入口：在 tag 上手动触发；或从分支（通常是 main 上的 CI 修复）触发并
     # 用 release_tag 指定要重建的 tag——代码按 tag 检出，工作流定义按分支执行。
-    if: github.event.inputs.with_macos != 'false' && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
+    if: github.event.inputs.with_macos == 'true' && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -405,9 +402,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
-          # 与 warm-release / build-windows 同一个 shared-key：rust-cache 默认用
-          # job 名做 key，不这样写的话 mac 自己也永远命中不了历史缓存。
-          # 平台维度已在 key 里（os + arch），与 Windows 不会互撞。
+          # 与 build-windows 同一个 shared-key：rust-cache 默认用 job 名做 key，
+          # 不这样写的话 mac 自己也永远命中不了历史缓存（platform 已在 key 里，
+          # os + arch，与 Windows 不会互撞）。warm-release 自 2026-12-24 起只预热
+          # Windows，mac 这一次带 with_macos=true 时自己冷编一次留存。
           shared-key: nc-forge-release
           cache-on-failure: true
 
@@ -702,7 +700,7 @@ jobs:
   publish:
     name: Publish release (Windows + macOS)
     needs: [preflight, build-windows, build-macos]
-    # macOS 默认会跑；-f with_macos=false 时它是 skipped，这里仍然发布 Windows。
+    # macOS 默认跳过（2026-12-24 起）；-f with_macos=true 时它才跑，两平台一起发。
     # mac 构建失败也不连带阻塞 Windows（主平台可用性优先）：publish 按实际产物
     # 生成清单，整条 run 仍会因 mac job 红而显眼，避免「静默只发了一半」。
     if: >
@@ -832,8 +830,8 @@ jobs:
             exit 1
           }
 
-          # mac 是否本次构建：看 artifact 是否存在，而非 job 状态——with_macos=false
-          # 时 mac job 被 skip，updater.json 就应只有 Windows 条目（不多也不少）。
+          # mac 是否本次构建：看 artifact 是否存在，而非 job 状态——默认 with_macos=false
+          # 默认时 mac job 被 skip，updater.json 就应只有 Windows 条目（不多也不少）。
           $macBuilt = Test-Path release-input\macos
           $darwin = $updater.platforms.'darwin-aarch64'
           if ($macBuilt) {

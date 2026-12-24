@@ -285,7 +285,7 @@ HTTPS_PROXY=http://127.0.0.1:7897 NO_PROXY=gitee.com,localhost,127.0.0.1 \
 4. **令牌只从环境变量传**，不写进任何入库文件、不落 `.env`。
 5. **验收（脚本自检之外再抽查一次）**：`raw/releases/latest/updater-gitee.json` 跟随重定向后 200、`version` 与 tag 一致、`url` 指向 `gitee.com/<repo>/releases/download/<tag>/...`；各附件 `Content-Length` 与本地 `assets/` 内文件大小逐个相等。
 
-> CI 说明：main push 跑 `frontend`；Windows `test`（fmt/machete/clippy/test）；macOS `check`（clippy/test）；**tag 时 `test` job 被 `if` 跳过**，改由 `build-macos` → `build-windows` 串联，Windows 内先 `cargo test --release` 再打包。tag 前确认测试可过。各 job 的步骤 id 序列由 `--verify-ci` 对 `gate-plan` 断言，别在这里维护明细。
+> CI 说明：main push 跑 `frontend`、Windows `test`（fmt/machete/clippy/test）、`warm-release`（仅 Windows）；macOS `check`（clippy/test）只在 PR 跑；**tag 时默认只构建 Windows**（`build-windows` 内先 `cargo test --release` 再打包，`publish` 校验并发布），需要 mac 包时手动派发 `gh workflow run build.yml --ref vX.Y.Z -f with_macos=true`，不要重推 tag。tag 前确认测试可过。各 job 的步骤 id 序列由 `--verify-ci` 对 `gate-plan` 断言，别在这里维护明细。
 
 > ⚠️ **pre-push 钩子会自己跑全部门禁，push 前不要手动起独立 `cargo test`**（会争抢 `target/` 构建锁导致钩子失败）。
 >

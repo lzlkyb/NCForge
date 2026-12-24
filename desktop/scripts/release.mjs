@@ -32,8 +32,9 @@
  *   5. 重新生成 changelog.generated.ts
  *   6. gate.mjs 门禁（不过不提交）。全量；--skip-tests 时只跑前端 scope + cargo check
  *   7. git add 相关文件 → commit → push origin main → tag vX.Y.Z → push tag
- *   8. 推 tag 后 CI 并行构建 Windows + macOS，publish job 合并两平台 updater.json /
- *      resources.json，草稿上传、回读校验后公开；Release 正文取 CHANGELOG 用户向说明
+ *   8. 推 tag 后 CI 只构建 Windows（macOS 默认不发，2026-12-24 改回），publish job
+ *      生成 updater.json / resources.json，草稿上传、回读校验后公开；Release 正文取
+ *      CHANGELOG 用户向说明
  *   9. Gitee 镜像：**默认不在前台等**（2026-11-29 改）。推完 tag 就退出，打印
  *      「看 CI / 补镜像」两条命令；产物齐了随手跑 mirror-gitee.mjs 约 2 分钟（幂等）。
  *      加 --wait 恢复旧行为：轮询等 Release（最长 60 分钟）+「门禁绿/红」与
@@ -48,11 +49,12 @@
  * 另有兜底：.github/workflows/gitee-mirror-check.yml 每小时对账 GitHub latest 与
  * Gitee raw 的版本号，落后就开 issue 报警（镜像补齐后自动关闭）。
  *
- * 发版口径（2026-12-01 起）：推 tag 后 CI **并行**构建 Windows 与 macOS，两者只上传
- * artifact，最后由 publish job 合并 updater.json / resources.json 并统一发布。总时长
- * 取决于较慢的平台（缓存命中时约 30~35 分钟），不再串行叠加。
- * 只想发 Windows（例如只修 Windows 的事故包）时，在 tag 上手动触发：
- *   gh workflow run build.yml --ref vX.Y.Z -f release_tag=vX.Y.Z -f with_macos=false
+ * 发版口径（2026-12-24 起）：推 tag 后只构建 **Windows**，mac 默认不发。
+ * 原因：GitHub 的 macOS runner 容量不足时 job 未分配机器就被 cancelled，整条 tag
+ * run 标红但 Windows 与 publish 都成功 —— 看起来「发版失败」实际已发版。
+ * 需要 macOS 包时手动派发（不重推 tag，publish 会把同 tag Release 覆盖成双平台齐全）：
+ *   gh workflow run build.yml --ref vX.Y.Z -f with_macos=true
+ * 例行发版（仅 Windows）缓存命中时约 10~15 分钟；带 mac 时 30~50 分钟（mac 冷编）。
  *
  * 设计要点：
  *   - 版本号只动 Cargo.toml 一处，其余全自动同步（治愈"漏改版本号"）。
@@ -593,8 +595,10 @@ async function main() {
   run(`git push origin main`, ROOT, true, PUSH_ENV);
   run(`git tag ${tagName}`);
   run(`git push origin ${tagName}`, ROOT, true, PUSH_ENV);
-  console.log(`\x1b[32m✅ 发版 ${tagName} 完成，CI 正在并行构建 Windows + macOS（约 30~35 分钟）。\x1b[0m`);
-  console.log(`\x1b[36m   publish job 会在两平台都完成后合并清单、草稿校验并公开 Release（正文取用户向更新说明）。\x1b[0m`);
+  console.log(`\x1b[32m✅ 发版 ${tagName} 完成，CI 正在构建 Windows 包（约 15~30 分钟）。\x1b[0m`);
+  console.log(`\x1b[36m   publish job 校验并公开 Release（正文取用户向更新说明）。\x1b[0m`);
+  console.log(`\x1b[36m   需要 macOS 包时手动派发（默认不发，不要重推 tag）：\x1b[0m`);
+  console.log(`   gh workflow run build.yml --ref ${tagName} -f with_macos=true`);
 
   if (NO_MIRROR) {
     console.log(`\x1b[33m[--no-mirror] 跳过 Gitee 镜像。\x1b[0m 等 CI 出完 Release 后手动跑（别忘——v0.2.0 就是忘在这）：`);
