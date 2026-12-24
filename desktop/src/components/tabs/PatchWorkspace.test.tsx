@@ -24,6 +24,12 @@ vi.mock("../../hooks/usePatchBuild", () => ({
 }));
 vi.mock("../patch/PatchHealth", () => ({ PatchHealth: () => null }));
 vi.mock("../patch/OutRootField", () => ({ OutRootField: () => null }));
+vi.mock("../../hooks/useReleaseConnector", () => ({
+  useReleaseConnector: () => ({
+    envs: null, wait: { wait: null, cancel: () => {}, dismiss: () => {} },
+    submitZip: null, setSubmitZip: () => {}, recentEnv: "", setRecentEnv: () => {},
+  }),
+}));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
