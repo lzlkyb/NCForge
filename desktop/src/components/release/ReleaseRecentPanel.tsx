@@ -18,10 +18,11 @@ function BillRows({ bill }: { bill: Bill }) {
 }
 
 /** 补丁页「最近发版」页签：只读，点单号展开行；右上角可重启测试环境。 */
-export function ReleaseRecentPanel({ envs, envId, onEnvChange }: {
+export function ReleaseRecentPanel({ envs, envId, onEnvChange, onPickZip }: {
   envs: ReleaseEnvs;
   envId: string;
   onEnvChange: (id: string) => void;
+  onPickZip: () => void;
 }) {
   const recent = useReleaseRecent(envId);
   const [open, setOpen] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export function ReleaseRecentPanel({ envs, envId, onEnvChange }: {
       </select>
       <span className="rl-hint">我提交的最近 10 张{updated && ` · ${updated} 更新`}</span>
       <span className="pk-sp" />
+      <button type="button" className="pk-btn" onClick={onPickZip}><Icon name="upload" size={16} />选择补丁包提交…</button>
       <button type="button" className="pk-btn" disabled={!envId} onClick={() => setRestarting(true)}><Icon name="power" size={16} />重启测试环境…</button>
       <button type="button" className="pk-btn" disabled={recent.isFetching || !envId} onClick={() => void recent.refetch()}>
         <Icon name="refresh" size={16} className={recent.isFetching ? "animate-spin" : undefined} />刷新</button>
@@ -44,7 +46,7 @@ export function ReleaseRecentPanel({ envs, envId, onEnvChange }: {
       {recent.error ? <div className="rl-result" data-tone="bad" role="alert" style={{ margin: 12 }}>
         <Icon name="alertTriangle" size={16} /><span>查询失败：{releaseErrorText(recent.error)}</span></div>
         : recent.isPending ? <div className="rl-empty">正在查询…</div>
-        : bills.length === 0 ? <div className="rl-empty">还没有发版单。出包后点横幅里的「提交发版…」开始。</div>
+        : bills.length === 0 ? <div className="rl-empty">还没有发版单。出包后点横幅里的「提交发版…」，或点右上角「选择补丁包提交…」开始。</div>
         : bills.map((bill) => <div key={bill.vbillcode} className="rl-bill">
           <button type="button" className="rl-bill-head" aria-expanded={open === bill.vbillcode}
             onClick={() => setOpen(open === bill.vbillcode ? null : bill.vbillcode)}>
