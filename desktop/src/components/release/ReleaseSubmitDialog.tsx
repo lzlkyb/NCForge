@@ -9,7 +9,7 @@ import { pickFile } from "../../lib/filePicker";
 import { baseName, dirName, filePathKey } from "../../lib/workspace";
 import { errorToast } from "../../lib/errorToast";
 import { RELEASE_RECENT_KEY } from "../../hooks/useReleaseRecent";
-import { newReleaseRow, releaseErrorText, releaseSubmit, type ReleaseEnvs, type ReleaseRow } from "../../lib/release";
+import { newReleaseRow, releaseErrorText, releaseSubmit, resolveReleaseEnv, type ReleaseEnvs, type ReleaseRow } from "../../lib/release";
 
 /** 提交发版。第一行是刚出的包；提交中全部输入禁用，失败原样显示服务端的话，成功换成结果页。 */
 export function ReleaseSubmitDialog({ zipPath, envs, onClose, onShowRecent }: {
@@ -18,7 +18,7 @@ export function ReleaseSubmitDialog({ zipPath, envs, onClose, onShowRecent }: {
   onClose: () => void;
   onShowRecent: (envId: string) => void;
 }) {
-  const [envId, setEnvId] = useState(envs.active ?? envs.envs[0]?.id ?? "");
+  const [envId, setEnvId] = useState(() => resolveReleaseEnv(envs));
   const [rows, setRows] = useState<ReleaseRow[]>(() => [newReleaseRow(zipPath)]);
   const [memo, setMemo] = useState("");
   const [restart, setRestart] = useState(true);

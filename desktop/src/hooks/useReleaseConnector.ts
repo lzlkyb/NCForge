@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { resolveReleaseEnv } from "../lib/release";
 import { useReleaseEnvs } from "./useReleaseEnvs";
 import { useReleaseWait } from "./useReleaseWait";
 
@@ -12,7 +13,7 @@ export function useReleaseConnector() {
   const [submitZip, setSubmitZip] = useState<string | null>(null);
   const [picked, setRecentEnv] = useState("");
   const envs = data && data.envs.length > 0 ? data : null;
-  const recentEnv = envs?.envs.some((e) => e.id === picked) ? picked : (envs?.active ?? envs?.envs[0]?.id ?? "");
+  const recentEnv = envs ? resolveReleaseEnv(envs, picked) : "";
   return { envs, wait, submitZip, setSubmitZip, recentEnv, setRecentEnv };
 }
 

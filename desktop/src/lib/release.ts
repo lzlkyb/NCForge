@@ -87,6 +87,19 @@ export interface WaitEvent {
 
 export const RELEASE_WAIT_EVENT = "release:wait";
 
+/**
+ * 环境下拉与「最近发版」选中项的回落：选中的环境已被删掉，就退回上次使用的环境，
+ * 再不行取第一个。后端 `release_envs` 已经把失效的 active 过滤成 null，这里再兜一层，
+ * 避免依赖缓存或旧数据时下拉出现空选中。
+ */
+export function resolveReleaseEnv(envs: ReleaseEnvs, picked?: string | null): string {
+  const has = (id: string | null | undefined): id is string =>
+    !!id && envs.envs.some((e) => e.id === id);
+  if (has(picked)) return picked;
+  if (has(envs.active)) return envs.active;
+  return envs.envs[0]?.id ?? "";
+}
+
 export const releaseEnvs = () => invoke<ReleaseEnvs>("release_envs");
 export const releaseEnvSave = (input: ReleaseEnvInput) => invoke<ReleaseEnvs>("release_env_save", { input });
 export const releaseEnvDelete = (id: string) => invoke<ReleaseEnvs>("release_env_delete", { id });
