@@ -4,6 +4,39 @@ import type { ChangelogEntry } from "./about";
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "category": "feat",
+        "text": "出包暂存区可按 ZIP 产物路径筛选和勾选，支持处理同路径冲突。出包前重新核对来源与包内路径。"
+      },
+      {
+        "category": "feat",
+        "text": "代码文件树新增独立的 NCHOME 资源区，按需展开目录，并复用只读打开、反编译和日志入口。"
+      },
+      {
+        "category": "feat",
+        "text": "日志排查支持增量跟随，可暂停并处理日志轮转，保留已选记录和请求追踪。"
+      },
+      {
+        "category": "feat",
+        "text": "数据字典可查询已保存连接中的对象、字段与引用，并导出可搜索的离线 HTML 和 CSV。"
+      },
+      {
+        "category": "feat",
+        "text": "元数据发布页支持 UAP Studio 兼容性探测、Oracle 测试库只读预演、确认发布和库内登记回读。"
+      },
+      {
+        "category": "feat",
+        "text": "可选的发版服务连接器：在设置里配置发版环境后，补丁页出包成功可直接提交发版（可追加已有补丁包），并可重启测试环境、查看最近发版。重启进度显示在补丁页顶部，窗口不在前台时完成后弹通知。未配置时不显示任何入口。"
+      }
+    ],
+    "summary": [
+      "补丁出包可直接提交发版，新增 NCHOME 资源树、日志跟随、数据字典导出与元数据发布上线。"
+    ]
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-08",
     "items": [
