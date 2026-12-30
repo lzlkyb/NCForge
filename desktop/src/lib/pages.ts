@@ -5,7 +5,7 @@
  * 全部由 PAGES 派生。新增页面只改这一处。
  *
  * 键位是历史映射（报告 9.7 明确不重排）：Ctrl+1 代码 / 2 版本控制 / 3 数据库 /
- * 4 日志 / 5 设置 / 6 元数据。用 `hotkey` 字段固定，而不是靠数组顺序——
+ * 4 日志 / 5 设置 / 6 元数据 / 7 FTP。用 `hotkey` 字段固定，而不是靠数组顺序——
  * 数组顺序服务于侧栏展示，Ctrl 序号由 HOTKEY_TABS 按 hotkey 排序生成。
  *
  * 纪律：本文件只放元数据 + 惰性加载器，不 import 任何组件/Hook（仅 type-only），
@@ -82,6 +82,12 @@ export const PAGES: PageDef[] = [
     hosted: true, showInRail: true, hotkey: 6,
     documentDefault: true, side: true, sideTool: false, toolbar: false,
     component: () => import("../components/meta/MetaTab").then((m) => ({ default: m.MetaTab })),
+  },
+  {
+    key: "ftp", label: "FTP", icon: "server",
+    hosted: true, showInRail: true, hotkey: 7,
+    documentDefault: true, side: false, sideTool: false, toolbar: false,
+    component: () => import("../components/ftp/FtpTab").then((m) => ({ default: m.FtpTab })),
   },
   {
     key: "settings", label: "设置", icon: "settings",

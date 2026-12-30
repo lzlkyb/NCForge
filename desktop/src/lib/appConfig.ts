@@ -1,7 +1,7 @@
 import { invoke } from "./tauri";
 import { trackOperation } from "./operations";
 import type { LinkedOverride } from "./linkedProjects";
-import type { DbConnConfig, ReleaseEnvConfig, ShadowMode } from "./bindings.generated";
+import type { DbConnConfig, FtpConflict, FtpServer, ReleaseEnvConfig, ShadowMode } from "./bindings.generated";
 
 /** 一条导入的工程（与 Rust `config::ProjectMemberConfig` 一一对应）。 */
 export interface ProjectMember {
@@ -133,6 +133,9 @@ export interface AppConfig {
   /** 发版服务连接器的环境；`secretDpapi` 是脱敏后的占位值。前端用 `release_envs` 命令取，不读这里。 */
   release_envs: ReleaseEnvConfig[];
   release_send_serial: boolean;
+  /** FTP 页的环境；`passwordDpapi` 是脱敏后的占位值。前端用 `ftp_servers` 命令取，不读这里。 */
+  ftp_servers: FtpServer[];
+  ftp_conflict: FtpConflict;
 }
 
 /** 代码智能设置的局部更新。`lang_xmx_mb: 0` = 恢复默认；越界（512~4096 之外）后端会明确报错。 */

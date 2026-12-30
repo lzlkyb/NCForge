@@ -1,0 +1,87 @@
+/* FTP 页样式（ftp-*）。
+   顶栏与补丁页 pk-head 同一套尺寸；下面是一键上传拖放区、本地 / 远程双栏和传输列表。
+   颜色全部走 index.css 的 token，深浅色自动跟随。 */
+
+.ftp-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: hsl(var(--card));
+}
+
+/* ── 顶栏：标题 + 环境页签 + 管理 ── */
+.ftp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  flex-shrink: 0;
+}
+.ftp-head h1 { font-size: 13px; font-weight: 650; white-space: nowrap; }
+.ftp-sp { flex: 1; }
+.ftp-envs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
+.ftp-envs button {
+  padding: 3px 10px;
+  border-radius: var(--r-control);
+  font-size: 12px;
+  white-space: nowrap;
+  color: hsl(var(--muted-foreground));
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.ftp-envs button:hover { background: hsl(var(--muted)); color: hsl(var(--foreground)); }
+.ftp-envs button[aria-current] { background: hsl(var(--primary) / 0.12); color: hsl(var(--primary)); font-weight: 600; }
+
+/* ── 内容区 ── */
+.ftp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+/* 一键上传：拖入或点击选文件，传到「默认目录/年-月-日」 */
+.ftp-dated {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 2px dashed hsl(var(--border));
+  border-radius: var(--r-card);
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.ftp-dated:hover { border-color: hsl(var(--primary) / 0.6); color: hsl(var(--foreground)); }
+.ftp-dated[data-over] { border-color: hsl(var(--primary)); background: hsl(var(--primary) / 0.1); color: hsl(var(--primary)); }
+.ftp-dated .font-mono { font-size: 12px; }
+
+.ftp-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+
+/* 一栏文件列表；拖拽悬停时虚线描边 */
+.ftp-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-card);
+  background: hsl(var(--background));
+  outline: none;
+}
+.ftp-pane:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+.ftp-pane[data-over] { outline: 2px dashed hsl(var(--primary)); outline-offset: -4px; }
+
+.ftp-group {
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-card);
+  background: hsl(var(--background));
+}

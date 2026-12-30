@@ -39,6 +39,7 @@ mod decompile_cmds;
 mod deploy_cmds;
 mod diagnostics_cmds;
 mod frontend_log_cmds;
+mod ftp_cmds;
 mod hotswap_cmds;
 mod jar_symbol_cmds;
 mod java_diagnostics_cmds;
@@ -115,6 +116,7 @@ pub use decompile_cmds::*;
 pub use deploy_cmds::*;
 pub use diagnostics_cmds::*;
 pub use frontend_log_cmds::*;
+pub use ftp_cmds::*;
 pub use hotswap_cmds::*;
 pub use jar_symbol_cmds::*;
 pub use java_diagnostics_cmds::*;
@@ -458,6 +460,31 @@ macro_rules! nc_forge_commands {
         $crate::commands::release_restart,
         $crate::commands::release_recent,
         $crate::commands::release_wait_cancel,
+        // FTP 页
+        $crate::commands::ftp_servers,
+        $crate::commands::ftp_server_save,
+        $crate::commands::ftp_server_delete,
+        $crate::commands::ftp_server_test,
+        $crate::commands::ftp_policy_set,
+        $crate::commands::ftp_local_home,
+        $crate::commands::ftp_local_list,
+        $crate::commands::ftp_local_rename,
+        $crate::commands::ftp_local_mkdir,
+        $crate::commands::ftp_local_open,
+        $crate::commands::ftp_local_ensure_dir,
+        $crate::commands::ftp_local_trash,
+        $crate::commands::ftp_list,
+        $crate::commands::ftp_ensure_dir,
+        $crate::commands::ftp_pick_files,
+        $crate::commands::ftp_mkdir,
+        $crate::commands::ftp_rename,
+        $crate::commands::ftp_count,
+        $crate::commands::ftp_delete,
+        $crate::commands::ftp_conflicts,
+        $crate::commands::ftp_enqueue,
+        $crate::commands::ftp_transfers,
+        $crate::commands::ftp_cancel,
+        $crate::commands::ftp_clear,
         // 数据库：连接管理
         $crate::commands::db_conn_list,
         $crate::commands::db_conn_save,

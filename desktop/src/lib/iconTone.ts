@@ -64,6 +64,7 @@ const PAGE_TONES: Record<string, IconTone> = {
   release: "green",
   db: "amber",
   meta: "violet",
+  ftp: "teal",
   logs: "slate",
   settings: "slate",
 };

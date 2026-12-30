@@ -10,6 +10,7 @@
 //!   所以新增字段必须带 `#[serde(default)]`，否则升级后旧配置文件反序列化直接失败。
 //! - 写盘用「临时文件 + rename」：半截配置写坏比没有配置更致命。
 
+use crate::ftp::store::{FtpConflict, FtpServer};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -248,6 +249,14 @@ pub struct AppConfig {
     /// 老配置里的 `release_env_active` 已不再使用，读取时忽略。
     #[serde(default)]
     pub release_send_serial: bool,
+    /// FTP 页的环境（FTP / FTPS / SFTP 服务器）。
+    ///
+    /// 🔴 与 `release_envs` 同理刻意不进 `config_io::ExportableConfig`：含密码密文和内网地址。
+    #[serde(default)]
+    pub ftp_servers: Vec<FtpServer>,
+    /// 上传 / 下载时目标位置已有同名文件怎么办。
+    #[serde(default)]
+    pub ftp_conflict: FtpConflict,
 }
 
 /// 发版服务连接器的一个环境。协议见 `docs/发版服务连接器-协议说明-2026-12-23.md`。
@@ -412,7 +421,6 @@ impl AppConfig {
     /// 有值 ⇒ `Some(REDACTED)`，没值 ⇒ `None`：「设没设过」的信息不丢，
     /// 密文本身不过桥。Rust 内部一律走 `state.config` 直读，不经这条出口。
     pub fn redacted(mut self) -> Self {
-        const REDACTED: &str = "«dpapi-密文不过桥»";
         if self.svn_password_dpapi.is_some() {
             self.svn_password_dpapi = Some(REDACTED.to_string());
         }
@@ -429,9 +437,17 @@ impl AppConfig {
                 e.secret_dpapi = Some(REDACTED.to_string());
             }
         }
+        for s in &mut self.ftp_servers {
+            if s.password_dpapi.is_some() {
+                s.password_dpapi = Some(REDACTED.to_string());
+            }
+        }
         self
     }
 }
+
+/// 口令密文回给前端时的占位，见 [`AppConfig::redacted`]。
+pub(crate) const REDACTED: &str = "«dpapi-密文不过桥»";
 
 impl Default for AppConfig {
     fn default() -> Self {
@@ -475,6 +491,8 @@ impl Default for AppConfig {
             project_members: None,
             release_envs: Vec::new(),
             release_send_serial: false,
+            ftp_servers: Vec::new(),
+            ftp_conflict: Default::default(),
         }
     }
 }
@@ -590,6 +608,14 @@ mod tests {
         assert!(!cfg.release_send_serial);
         let old: AppConfig = serde_json::from_str(r#"{"release_env_active":"rel-1"}"#).unwrap();
         assert!(!old.release_send_serial, "上一版写下的字段要能忽略掉");
+    }
+
+    /// 老配置文件没有 FTP 字段：没有环境，同名文件按「询问」。
+    #[test]
+    fn ftp_fields_default_for_old_config() {
+        let cfg: AppConfig = serde_json::from_str("{}").unwrap();
+        assert!(cfg.ftp_servers.is_empty());
+        assert_eq!(cfg.ftp_conflict, FtpConflict::Ask);
     }
 
     /// 常驻 ecj worker 默认开；老配置文件里没有这个键时也必须是开——

@@ -91,6 +91,7 @@ pub mod fast_member;
 pub mod file_template;
 /// 前端错误落盘（UTF-8，独立于 GBK 的 NC 日志通道）。
 pub mod frontend_log;
+pub mod ftp;
 pub mod hotswap;
 pub mod jar_symbols;
 pub mod java_bridge;

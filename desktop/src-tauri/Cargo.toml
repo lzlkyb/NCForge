@@ -59,6 +59,19 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # clipboard-manager 仍然删除：前端剪贴板全走 navigator.clipboard Web API。
 
+# FTP 页（ftp/）。rustls 在依赖树里已同时开了 aws-lc-rs 与 ring，进程级默认 provider 不确定，
+# 所以 FTPS 用 builder_with_provider 显式指定 ring（见 ftp/remote.rs），不依赖默认值。
+# FTP/FTPS 用同步接口，在阻塞线程里跑，进度与取消靠包一层 Read。
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+suppaftp = { version = "13", default-features = false, features = ["rustls-ring"] }
+# SFTP 用纯 Rust 的 russh，不引 libssh2/OpenSSL。算法只留常见服务器会用到的几组。
+russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-rsa", "key-ecdsa", "hash-sha1"] }
+russh-sftp = "4"
+# suppaftp 的 MDTM 返回类型，版本跟它一致。
+jiff = { version = "1", default-features = false, features = ["std"] }
+# 本地栏的删除进回收站（误删能找回），不直接删。
+trash = "5"
+
 # Async runtime（后台任务：可见性复核、任务自愈重启）
 tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
 

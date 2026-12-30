@@ -7,8 +7,20 @@
  * 与手写类型的相等性由 `src/lib/bindings.check.ts` 在 tsc 阶段钉住——
  * 那条断言就是「改一个 Rust 字段，`tsc` 当场红」的落点。
  */
-/** src-tauri/src/config.rs:24 · 枚举 */
+/** src-tauri/src/config.rs:25 · 枚举 */
 export type ShadowMode = "flat" | "single";
+
+/** src-tauri/src/ftp/store.rs:16 · 枚举 */
+export type FtpProtocol = "ftp" | "ftps" | "sftp";
+
+/** src-tauri/src/ftp/store.rs:38 · 枚举 */
+export type FtpEncoding = "auto" | "utf8" | "gbk";
+
+/** src-tauri/src/ftp/store.rs:96 · 枚举 */
+export type FtpQuickTarget = "today" | "home" | "current";
+
+/** src-tauri/src/ftp/store.rs:110 · 枚举 */
+export type FtpConflict = "ask" | "overwrite" | "skip";
 
 /** src-tauri/src/md_dict/browse.rs:327 · 枚举 */
 export type MdLookupReferenceKind = "foreignKey" | "ncClass";
@@ -28,7 +40,7 @@ export interface ConfigPatch {
   hotswap_auto?: boolean;
 }
 
-/** src-tauri/src/config.rs:42 · response */
+/** src-tauri/src/config.rs:43 · response */
 export interface AppConfig {
   autostart_enabled: boolean;
   workspace_root: string | null;
@@ -69,9 +81,11 @@ export interface AppConfig {
   project_members: ProjectMemberConfig[] | null;
   release_envs: ReleaseEnvConfig[];
   release_send_serial: boolean;
+  ftp_servers: FtpServer[];
+  ftp_conflict: "ask" | "overwrite" | "skip";
 }
 
-/** src-tauri/src/config.rs:257 · response */
+/** src-tauri/src/config.rs:266 · response */
 export interface ReleaseEnvConfig {
   id: string;
   name: string;
@@ -80,20 +94,20 @@ export interface ReleaseEnvConfig {
   secretDpapi: string | null;
 }
 
-/** src-tauri/src/config.rs:273 · response */
+/** src-tauri/src/config.rs:282 · response */
 export interface ProjectMemberConfig {
   name: string;
   path: string;
 }
 
-/** src-tauri/src/config.rs:285 · response */
+/** src-tauri/src/config.rs:294 · response */
 export interface LinkedOverrideConfig {
   action: string;
   target: string;
   dir: string | null;
 }
 
-/** src-tauri/src/config.rs:309 · response */
+/** src-tauri/src/config.rs:318 · response */
 export interface DbConnConfig {
   id: string;
   name: string;
@@ -112,6 +126,30 @@ export interface DbConnConfig {
   color: string;
   keepAliveSec: number;
   initSql: string;
+}
+
+/** src-tauri/src/ftp/store.rs:49 · response */
+export interface FtpServer {
+  id: string;
+  name: string;
+  protocol: "ftp" | "ftps" | "sftp";
+  host: string;
+  port: number;
+  user: string;
+  root: string;
+  localDir: string;
+  encoding: "auto" | "utf8" | "gbk";
+  uploadSuffix: string;
+  todayDir: boolean;
+  quickTarget: "today" | "home" | "current";
+  passwordDpapi: string | null;
+  fingerprint: string | null;
+}
+
+/** src-tauri/src/ftp/store.rs:122 · response */
+export interface FtpConfig {
+  servers: FtpServer[];
+  conflict: "ask" | "overwrite" | "skip";
 }
 
 /** src-tauri/src/md_dict/browse.rs:272 · response */
