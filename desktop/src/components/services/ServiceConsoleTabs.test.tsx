@@ -78,13 +78,13 @@ describe("console 页签", () => {
     await click(container.querySelector("#sc-service-middleware-previous")!);
     expect(container.textContent).toContain("上次运行 · 仅供查看");
     expect([...container.querySelectorAll("button")].some(button => button.textContent === "停止")).toBe(false);
-    expect([...container.querySelectorAll("button")].some(button => button.textContent === "启动")).toBe(false);
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "启动服务")).toBe(false);
     expect(container.querySelector('[role="tabpanel"]')?.getAttribute("aria-labelledby")).toBe("sc-service-middleware-previous");
   });
 
   it("页签上的运行动作始终作用于该页签自己的服务", async () => {
     await click(container.querySelector("#sc-service-client")!);
-    await click([...container.querySelectorAll("button")].find(button => button.textContent === "启动")!);
+    await click([...container.querySelectorAll("button")].find(button => button.textContent === "启动客户端")!);
     expect(start).toHaveBeenCalledWith("client");
     await click(container.querySelector("#sc-service-middleware")!);
     await click([...container.querySelectorAll("button")].find(button => button.textContent === "停止")!);

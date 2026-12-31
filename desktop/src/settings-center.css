@@ -166,3 +166,14 @@
   .wb-settings-body .settings-step-actions { flex-basis:100%; justify-content:flex-end; }
 }
 @media(max-width:900px) { .wb-settings-commandbar { padding:var(--gap-control) 16px; } }
+
+/* 常用页的短控件与说明并排，空间不足再换行。 */
+html[data-ui-style] .app-shell .wb-settings-body .ui-card:has(.wb-common-select) .srow { padding-block:13px; min-height:64px; align-items:center; flex-direction:row; gap:10px; }
+.wb-settings-body .ui-card:has(.wb-common-select) .srow > .grow { min-width:140px; flex:1 1 180px; }
+.wb-settings-body .ui-card:has(.wb-common-select) .srow-control { align-self:center; flex:none; width:auto; }
+.wb-settings-body .ui-card:has(.wb-common-select) .srow-control button { background:hsl(var(--primary)/.075); color:hsl(var(--primary)); border-color:hsl(var(--primary)/.18); }
+@media (max-width:800px) {
+  html[data-ui-style] .app-shell .wb-settings-body:has(.wb-common-select) { padding:14px 18px; }
+  html[data-ui-style] .app-shell .wb-settings-body:has(.wb-common-select) .wb-settings-page-header { padding-bottom:10px; margin-bottom:8px; }
+  html[data-ui-style] .app-shell .wb-settings-body .ui-card:has(.wb-common-select) .srow { padding-block:9px; }
+}

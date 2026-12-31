@@ -92,8 +92,8 @@
 .meta-fields-head .meta-attr-search input { width: 100%; height: 26px; border: 0; background: transparent; font-size: 12px; padding: 2px 4px; }
 .meta-filter-note { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 12px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-size: 11px; }
 .meta-field-scroll { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; border-top: 1px solid hsl(var(--border)); }
-.meta-field-table { width: 100%; min-width: min(680px, calc(100vw - 32px)); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
-.meta-field-table th { position: sticky; top: 0; height: var(--row-h); z-index: 1; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 550; text-align: left; background: hsl(var(--chrome)); border-bottom: 1px solid hsl(var(--border)); padding: 0 12px; }
+.meta-field-table { width: 100%; min-width: clamp(520px, calc(100vw - 32px), 680px); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.meta-field-table th { position: sticky; top: 0; height: var(--row-h); z-index: 4; white-space: nowrap; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 550; text-align: left; background: hsl(var(--chrome)); border-bottom: 1px solid hsl(var(--border)); padding: 0 12px; }
 .meta-field-table th:nth-child(1) { width: 22%; }
 .meta-field-table th:nth-child(2) { width: 20%; }
 .meta-field-table th:nth-child(3) { width: 16%; }
@@ -106,7 +106,7 @@
 .meta-field-table .meta-constraints { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta-field-table .meta-tag + .meta-tag { margin-left: 3px; }
 .meta-field-table tbody tr:not(.meta-field-spacer) { cursor: pointer; }
-.meta-field-table tbody tr:hover { background: hsl(var(--secondary)); }
+.meta-field-table tbody tr:hover { background: hsl(var(--primary) / .075); }
 .meta-field-table tbody tr.is-active { background:hsl(var(--selection-bg)); color:hsl(var(--selection-fg)); }
 .meta-field-table tbody tr.is-active td:first-child { font-weight:600; }
 .meta-field-table .meta-field-spacer td { padding: 0; border: 0; }
@@ -246,3 +246,21 @@
 .meta-tool-skeleton[data-view="publish"] .meta-tool-skeleton-list { display:none; }
 @media(max-width:960px) { .meta-tool-skeleton[data-view="generate"] .meta-tool-skeleton-body { grid-template-columns:220px minmax(0,1fr); }.meta-tool-skeleton[data-view="generate"] .meta-tool-skeleton-files { display:none; } }
 .meta-side-foot .ui-task-feedback { padding: 0; }
+
+/* 勾选列可选，字段名始终紧贴它。冻结单元格须遮住横向滚过的文字。 */
+.meta-field-table tr:not(.meta-field-spacer) > :first-child,
+.meta-field-table.has-selection tr:not(.meta-field-spacer) > :nth-child(2) {
+  position:sticky; left:0; z-index:3; background:hsl(var(--card));
+}
+.meta-field-table.has-selection tr:not(.meta-field-spacer) > :nth-child(2) { left:32px; }
+.meta-field-table thead tr:not(.meta-field-spacer) > :first-child,
+.meta-field-table.has-selection thead tr:not(.meta-field-spacer) > :nth-child(2) { z-index:5; }
+.meta-field-table tbody tr:is(.is-selected,:hover):not(.meta-field-spacer) > :first-child,
+.meta-field-table.has-selection tbody tr:is(.is-selected,:hover) > :nth-child(2) { background:color-mix(in srgb,hsl(var(--primary)) 8%,hsl(var(--card))); }
+.meta-field-table tbody tr.is-active:not(.meta-field-spacer) > :first-child,
+.meta-field-table.has-selection tbody tr.is-active > :nth-child(2) { background:hsl(var(--selection-bg)); }
+@media (max-width:800px) {
+  .meta-fields-identity .meta-entity-switch { flex:1 1 auto; max-width:calc(100% - 148px); }
+  .meta-fields-identity .meta-entity-switch select { width:0; }
+  .meta-fields-identity > span[title] { min-width:0; max-width:none; flex:0 1 auto; }
+}

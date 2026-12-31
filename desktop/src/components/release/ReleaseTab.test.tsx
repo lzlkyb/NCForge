@@ -183,3 +183,24 @@ it("不同环境的单号相同时，只展开选中的一张", async () => {
   expect(document.querySelectorAll(".rw-details")).toHaveLength(1);
   expect(document.querySelector(".rw-details")?.textContent).toContain("说明a");
 });
+
+it("多包先核对环境和重启方式，再按包分配环境，增删不丢已有草稿", async () => {
+  await render();
+  await click("选择补丁包");
+  await click("环境a");
+  await click("补充信息");
+  calls.mockResolvedValueOnce(["D:/out/7620_库存_20261228.zip"]);
+  await click("添加补丁包");
+  const files = document.querySelector(".rw-files")!;
+  const cards = document.querySelector(".rw-cards")!;
+  expect(cards.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.querySelector(".rw-inputs")).toBeTruthy();
+  expect(document.querySelector<HTMLSelectElement>(".rw-dest select")?.value).toBe("a");
+  expect(document.querySelector(".rw-form footer")?.textContent).toContain("仅发版");
+  await act(async () => cards.querySelectorAll("label")[1].click());
+  expect(document.querySelector(".rw-form footer")?.textContent).toContain("发版并重启");
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label^="移除 7620"]')!.click());
+  expect(button("环境a").getAttribute("aria-pressed")).toBe("true");
+  expect(document.querySelector(".rw-cards :checked")?.parentElement?.textContent).toContain("发版并重启");
+  expect(submissions()).toHaveLength(0);
+});

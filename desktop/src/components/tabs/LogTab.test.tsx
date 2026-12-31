@@ -223,6 +223,17 @@ const followCalls = () => mocks.invoke.mock.calls.filter(([command]) => command 
 const tick = async (ms: number) => { await act(async () => vi.advanceTimersByTimeAsync(ms)); };
 
 describe("NC 日志页", () => {
+  it("有记录时可从空白区直接查看首条，选中后收起引导", async () => {
+    await render();
+    expect(rows().length).toBeGreaterThan(0);
+    const list = container.querySelector<HTMLElement>(".lg-list")!;
+    list.scrollTop = 120;
+    await act(async () => buttonByText("查看第一条日志")!.click());
+    expect(list.scrollTop).toBe(0);
+    expect(buttonByText("查看第一条日志")).toBeUndefined();
+    expect(container.querySelector(".lg-detail-head")?.textContent).toContain(rows()[0].querySelector(".lg-row-title")!.textContent);
+  });
+
   it("从 NCHOME 打开文件时跟随该文件对应的 logger", async () => {
     const baseInvoke = mocks.invoke.getMockImplementation()!;
     mocks.invoke.mockImplementation((command: string) =>

@@ -46,7 +46,7 @@
  .dbx-object-header .dbx-subtabs .title {max-width:160px;}
  .dbx-object-header .dbx-context-session {max-width:90px;}
  .dbx-object-header .dbx-context-connection {max-width:95px;}
- .dbx-object-header .dbx-schema-chip {max-width:90px;}
+ .dbx-object-header .dbx-schema-chip {min-width:110px;max-width:118px;}
  .dbx-object-header .dbx-conn-status[data-state=connected] {display:none;}
  .dbx-result-head[data-merged]>.dbx-rtabs {max-width:none;}
  .dbx-result-head[data-merged]>.dbx-result-toolbar-host {order:1;flex:1 1 100%;margin-left:0;border-top:1px solid var(--dbx-seam);padding-block:3px;}

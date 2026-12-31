@@ -20,6 +20,12 @@
   .dbx-table-query-standalone>.dbx-table-toolbar-host {order:1;flex:1 1 100%;margin-left:0;}
   .dbx-table-query-standalone>.dbx-table-filter-header {min-width:max-content;}
 }
+@container workbench-document (max-width:800px) {
+  .dbx-table-query-standalone>.dbx-query-status[data-dbq-status] {flex:0 1 158px;max-width:44%;justify-content:end;font-size:12px;}
+  /* 运行时优先保留计时和停止按钮，筛选条件过长时允许换行。 */
+  .dbx-table-query-standalone>.dbx-query-status:has(.dbx-query-time,.dbq-stop) {flex:1 1 250px;max-width:100%;}
+  .dbx-rbar.dbx-table-query-standalone>.dbx-table-filter-header {flex:1 1 auto;min-width:0;max-width:100%;}
+}
 .dbq-wait-container {container-type:size;container-name:dbq-result;flex:1;min-height:0;display:flex;}
 .dbq-wait {flex:1;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:8px;text-align:center;color:hsl(var(--muted-foreground));}
 .dbq-wait>strong {font-size:18px;font-weight:600;color:hsl(var(--foreground));}

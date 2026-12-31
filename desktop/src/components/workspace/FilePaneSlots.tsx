@@ -13,11 +13,9 @@ import { FileReadFeedback } from "./FileReadFeedback";
 import { EditorReadingLayout } from "./EditorReadingLayout";
 import type { EditorNavigation } from "./EditorNavRow";
 import { ShellStatusBar } from "./ShellStatusBar";
-import { NoWorkspace } from "./NoWorkspace";
 import { ExtractSqlDialog } from "../db/ExtractSqlDialog";
 import { useWorkbenchDock } from "./WorkbenchDock";
 import { useFileSlot } from "./useFileSlot";
-import { OperationStatus } from "../ui/OperationStatus";
 import { useSearchOpenRequests } from "../../hooks/useSearchOpenRequests";
 import type { PanelTab } from "./BottomPanel";
 import type { LinkedProject } from "../../lib/linkedProjects";
@@ -240,36 +238,6 @@ export function FilePaneSlots({
       {slot("status", status)}
       {slot("output", wantPanel ? output : null)}
     </TreeSvnProvider>
-  );
-}
-
-/** 尚未打开工程时的槽位内容（树一列提示 + 中间打开引导 + 状态栏）。 */
-export function EmptyProjectSlots({
-  recents,
-  onOpen,
-  output,
-  servicesPanel,
-}: {
-  recents: string[];
-  /** 失败时返回原因，由引导页贴在按钮下方。 */
-  onOpen: (path: string) => Promise<string | null>;
-  output: ReactNode;
-  servicesPanel: boolean;
-}) {
-  const slot = useFileSlot();
-  const activeTool = useWorkbenchDock()?.activeTool;
-  return (
-    <>
-      {slot("tree", <div className="wb-no-project">尚未打开工程</div>)}
-      {slot("editor", <NoWorkspace recents={recents} onOpen={onOpen} />)}
-      {slot("status", (
-        <footer className="wb-status">
-          <span className="wb-status-path wb-no-project">尚未打开工程</span>
-          <span className="wb-status-sp" /><OperationStatus compact/>
-        </footer>
-      ))}
-      {slot("output", servicesPanel && (!activeTool || activeTool === "files") ? output : null)}
-    </>
   );
 }
 

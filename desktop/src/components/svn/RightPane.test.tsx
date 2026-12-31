@@ -290,3 +290,22 @@ describe("RightPane 差异失败重试", () => {
     expect(host.textContent).not.toContain("无法连接服务器");
   });
 });
+
+it("清单收起时直接打开清单，展开时可审查第一处可见改动", async () => {
+  const { setSideOpen } = await import("../../lib/layoutStore");
+  const first = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  setSideOpen(false);
+  await act(async () => root!.render(<QueryClientProvider client={new QueryClient()}>
+    <RightPane file={null} onFirst={first} mode="diff" onMode={vi.fn()} reviewed={false} busy={false}
+      onToggleReviewed={vi.fn()} onOpenFile={vi.fn()} onMarkAndNext={vi.fn()} onResolve={vi.fn()} onLater={vi.fn()} />
+  </QueryClientProvider>));
+  expect(host.textContent).toContain("打开改动清单");
+  act(() => host!.querySelector("button")!.click());
+  expect(first).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("查看第一处改动");
+  act(() => host!.querySelector("button")!.click());
+  expect(first).toHaveBeenCalledOnce();
+});

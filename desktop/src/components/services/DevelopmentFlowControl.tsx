@@ -33,7 +33,7 @@ export function DevelopmentFlowControl({ onChanged, compileAll, disabled = false
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const title = !flow.root ? "先打开工程" : flow.running ? flow.snapshot.phase : locked ? "等待当前操作完成" : "按配置编译、投送并启动服务；已运行的服务按当前参数复用";
-  return <div className="development-control" data-placement={placement}>
+  return <div className="development-control" data-placement={placement} data-running={flow.running || undefined}>
     <button type="button" className={"sv-btn development-start " + (placement === "editor" && !flow.running ? "sv-btn-primary" : "")} disabled={locked && !flow.running} title={title} onClick={() => { if (flow.running) openDevelopmentTask(); else void flow.start(); }}>
       <Icon name={flow.running ? "spinner" : "play"} size={16} className={flow.running ? "animate-spin" : ""} />
       {flow.running ? flow.snapshot.state === "cancelling" ? "取消中…" : "开发中…" : "开始开发"}

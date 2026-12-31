@@ -1,14 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { installSearchOverlay } from "../../lib/searchOverlay";
 import { useEffect, useState } from "react";
-import "../../workspace.css";
-import "../../workspace-consolidation.css";
 import { WorkspaceSkeleton } from "../workspace/WorkspaceSkeleton";
 import { BottomPanel } from "../workspace/BottomPanel";
-import { EmptyProjectSlots, FilePaneSlots } from "../workspace/FilePaneSlots";
+import { EmptyProjectSlots } from "../workspace/EmptyProjectSlots";
+import { FilePaneSlots } from "../workspace/FilePaneSlots";
 import { ServicesTab } from "./ServicesTab";
 import { FilesTabDialogs } from "./FilesTabDialogs";
-import { getWorkspace } from "../../lib/workspace";
 import { useTreeProjects } from "../../hooks/useTreeProjects";
 import { useProjectSwitch } from "../../hooks/useProjectSwitch";
 import { useWorkspacePicker } from "../../hooks/useWorkspacePicker";
@@ -33,7 +31,6 @@ import { isHeavyFile } from "../../lib/largeFile";
 import { openPalette } from "../../lib/paletteStore";
 import { openFileHistory } from "../../lib/reviewSession";
 import {
-  getSession,
   setSession,
   useWorkspaceSelector,
   type TabMeta,
@@ -130,18 +127,12 @@ export function FilesTab({ activeTool = "files" }: { activeTool?: string } = {})
     };
   }, []);
 
+  // 快捷面板依赖编辑器。仅在工程就绪后预热，避免欢迎页空闲时加载 Monaco。
   useEffect(() => {
-    // 只在「还没读过」时写入：会话里的 root 可能已被更早的入口写好（最近工作区恢复等），
-    // 而这条更早发出的 getWorkspace 若这时才回来，会把新 root 覆盖回旧值——
-    // 文件树按旧目录重建、SVN/补丁的 query key 也跟着退回去。
-    getWorkspace()
-      .then((r) => {
-        if (getSession().root === undefined) setRoot(r);
-      })
-      .catch(() => {
-        if (getSession().root === undefined) setRoot(null);
-      });
-  }, []);
+    if (!root) return;
+    const timer = setTimeout(() => void import("../workspace/QuickPalette"), 1500);
+    return () => clearTimeout(timer);
+  }, [root]);
 
   // 命令面板里的文件页命令：闭包每帧刷新（hook 内部经 ref 读最新值），登记只做一次
   useFilesTabCommands({

@@ -1,9 +1,11 @@
 import { DockRegion } from "../workspace/WorkbenchDock";
 // @vitest-environment jsdom
-import { act, type ReactNode } from "react";
+import { act, Suspense, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FilesTab } from "./FilesTab";
+// 本用例覆盖完整工作台接线，提前完成编辑器依赖的测试转换。
+import "./FilesTab";
+import FileEntry from "../workspace/FileEntry";
 import { WorkbenchFrame } from "../workspace/WorkbenchFrame";
 import { setSession } from "../../lib/workspaceSession";
 import { closePalette, getPalette, openPalette } from "../../lib/paletteStore";
@@ -78,7 +80,7 @@ vi.mock("../../lib/lang", () => ({
 vi.mock("../../lib/compile", () => ({
   compileModule: vi.fn(),
   compileAllModules: vi.fn(),
-  compileCancel: vi.fn(),
+  compileCancel: vi.fn(async () => {}),
   compileFileOrThrow: vi.fn(),
   onCompileLog: vi.fn(async () => () => {}),
   onBuildProgress: vi.fn(async () => () => {}),
@@ -102,7 +104,7 @@ const frame = (activeTool: string, tool: ReactNode = null) => (
     activeTool={activeTool}
     tool={
       <>
-        <FilesTab activeTool={activeTool} />
+        <Suspense fallback={null}><FileEntry activeTool={activeTool} /></Suspense>
         {tool}
       </>
     }
@@ -116,7 +118,7 @@ const frame = (activeTool: string, tool: ReactNode = null) => (
 
 const render = async (activeTool = "files", tool: ReactNode = null) => {
   await act(async () => root.render(frame(activeTool, tool)));
-  await act(async () => {}); // 等 get_workspace 落回状态
+  await act(() => vi.dynamicImportSettled());
 };
 
 const buttonByText = (text: string) =>
@@ -126,6 +128,7 @@ const buttonByText = (text: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setSession({ root: undefined });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   mocks.invoke.mockImplementation(async (cmd: string) => {
     if (cmd === "get_workspace") return null;
@@ -168,7 +171,8 @@ describe("文件页", () => {
     });
     await render();
     await act(async () => buttonByText("选择工程目录")!.click());
-    await act(async () => {});
+    await act(() => vi.dynamicImportSettled());
+    await act(() => vi.dynamicImportSettled());
 
     expect(mocks.invoke).toHaveBeenCalledWith("pick_folder", {
       title: "选择 NC 二开工程根目录",

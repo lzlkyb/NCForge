@@ -105,12 +105,11 @@
   background:var(--dbx-command);color:hsl(var(--foreground));font:inherit;
 }
 .dbx-page-size > select:disabled { opacity:var(--disabled-opacity); }
-@media (max-height: 560px) {
-  @container workbench-document (max-width: 460px) {
-    .dbx-result-footer .dbx-table-page-foot { column-gap:calc(var(--gap-control) / 2); }
-    .dbx-table-page-foot > .dbx-table-page-hint {
-      position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
-    }
+@container workbench-document (max-width: 800px) {
+  .dbx-result-footer .dbx-table-page-foot { column-gap:calc(var(--gap-control) / 2); }
+  /* 窄窗为数据行留出空间，Tab 进入分页区仍能看到键盘说明。 */
+  .dbx-table-page-foot:not(:has(:focus-visible)) > .dbx-table-page-hint {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
   }
 }
 .dbx-result-footer > .dbx-writeback-bar { flex:0 0 100%; order:1; }

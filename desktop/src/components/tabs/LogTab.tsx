@@ -138,6 +138,11 @@ export function LogTab() {
     const history = baseline?.entries ?? [];
     return mergeLive ? mergeFollowEntries(live?.entries ?? [], history, LIMIT) : history;
   }, [baseline, found, live?.entries, mergeLive]);
+  const selectFirst = () => {
+    if (!visible[0]) return;
+    if (listRef.current) listRef.current.scrollTop = 0;
+    selection.select(visible[0]);
+  };
   const selectedKey = selection.entry ? entryKey(selection.entry) : null;
   const entryOutsideList = !!selection.entry && !visible.some((entry) => entryKey(entry) === selectedKey);
 
@@ -194,11 +199,7 @@ export function LogTab() {
           status: followStatus,
           canJump: visible.length > 0,
           toggle: follow.toggle,
-          jump: () => {
-            if (!visible[0]) return;
-            if (listRef.current) listRef.current.scrollTop = 0;
-            selection.select(visible[0]);
-          },
+          jump: selectFirst,
         }}
         onToggleLogger={(name) =>
           setFilter((f) => ({
@@ -260,6 +261,8 @@ export function LogTab() {
         </div>
         <LogDetail
           entry={selection.entry}
+          onFirst={visible.length && (found || (!listError && (!listQ.isLoading || hasLiveSource)))
+            ? selectFirst : undefined}
           entryOutsideList={entryOutsideList}
           trace={selection.trace}
           tracing={selection.tracing}

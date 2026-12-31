@@ -63,6 +63,18 @@ export function groupByRequirement(items: readonly ChangeItem[], view: ReqView):
   return { groups, unclaimed };
 }
 
+/** 入口与清单按同一顺序审查，混改文件沿用先看到的需求上下文。 */
+export function firstRequirementFile(items: readonly ChangeItem[], view: ReqView, closed: readonly string[]) {
+  const { groups, unclaimed } = groupByRequirement(items, view);
+  for (const { req, items: files } of groups) {
+    if (closed.includes("req:" + req.id)) continue;
+    const file = files.find(it => !it.isDir);
+    if (file) return { file, req: req.id };
+  }
+  const file = unclaimed.find(it => !it.isDir);
+  if (file && !closed.includes("req:-")) return { file, req: "-" };
+}
+
 /** 未认领文件的来源：AI 改的但没声明需求 / 在 NCForge 里手改 / 变更日志里没有（来源不明）。 */
 export type FileSource = "ai" | "manual" | "unknown";
 export function fileSource(view: ReqView, path: string): FileSource {

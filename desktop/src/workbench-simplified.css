@@ -30,16 +30,25 @@ html .app-shell .app-side[data-collapsed] .app-side-item { min-height:52px; }
 
 /* 文件列表和检查详情各自滚动，底部操作始终留在正文范围内。 */
 .pk-form-scroll { flex:1; min-height:0; min-width:0; overflow:auto; }
-.pk-form-sheet { max-width:840px; margin:auto; padding:clamp(14px,3vw,32px); font-size:13px; }
+.pk-form-sheet { max-width:840px; margin:auto; padding:clamp(14px,3vw,32px); padding-top:clamp(14px,3vh,28px); font-size:13px; }
 .pk-form-sheet h2 { font-size:20px; font-weight:600; }
 .pk-form-sheet > p { margin:5px 0 20px; color:hsl(var(--muted-foreground)); }
-.pk-form-sheet h3 { font-weight:600; margin-bottom:8px; }
+.pk-form-sheet h3 { font-size:14px; font-weight:600; margin-bottom:8px; }
 .pk-form-sheet small { margin-left:8px; color:hsl(var(--primary)); }
-.pk-form-sheet .pk-list { width:100%; min-width:0; height:clamp(240px,36vh,390px); border:1px solid hsl(var(--border)); border-radius:var(--r-control); overflow:hidden; }
+.pk-form-sheet .pk-list { width:100%; min-width:0; height:clamp(228px,31vh,360px); border:1px solid hsl(var(--border)); border-radius:var(--r-control); overflow:hidden; }
 .pk-form-sheet .pk-top { display:grid; grid-template-columns:minmax(0,1fr) auto; }
 .pk-form-sheet .pk-top .pk-field-error { grid-column:1/-1; }
 .pk-form-sheet .pk-top select { min-width:0; max-width:120px; height:30px; padding-inline:6px; border:1px solid hsl(var(--border)); border-radius:var(--r-control); background:hsl(var(--background)); font-size:12px; }
-.pk-form-sheet .pk-desc-field { margin:20px 0; }
+.pk-form-sheet .pk-desc-field { margin:16px 0; }
+.pk-form-sheet .pk-desc small { color:hsl(var(--muted-foreground)); font-size:12px; font-weight:400; }
+@media (max-height:750px) {
+  .pk-form-sheet { padding-block:10px; }
+  .pk-form-sheet h2 { font-size:17px; }
+  .pk-form-sheet > p { margin:2px 0 8px; }
+  .pk-form-sheet .pk-list { height:clamp(222px,35vh,245px); }
+  .pk-form-sheet .pk-desc-field { margin:9px 0; }
+  .pk-form-sheet .pk-options { margin-top:28px; }
+}
 .pk-form-sheet .pk-desc-field .pk-desc { align-items:stretch; flex-direction:column; font-size:13px; font-weight:600; color:inherit; }
 .pk-form-sheet .pk-desc input { width:100%; flex:none; height:36px; font-size:13px; font-weight:400; }
 .pk-options { border-block:1px solid hsl(var(--border)); }
@@ -48,7 +57,7 @@ html .app-shell .app-side[data-collapsed] .app-side-item { min-height:52px; }
 :is(.pk-output-options,.pk-options)[open] > summary::before { transform:rotate(45deg); }
 :is(.pk-output-options,.pk-options) > summary span { color:hsl(var(--muted-foreground)); overflow:hidden; text-overflow:ellipsis; }
 .pk-options .pk-right { height:clamp(330px,56vh,680px); }
-.wb-document-surface .pk-actions { padding:9px 16px; max-height:42%; overflow:auto; gap:12px; }
+.wb-document-surface .pk-actions { padding:9px max(16px,calc((100% - 776px)/2)); max-height:42%; overflow:auto; gap:12px; }
 .pk-actions .pk-output-options { width:100%; min-width:0; }
 .pk-actions .pk-output-field,.pk-actions .pk-sql-field { width:100%; }
 .pk-actions .pk-output-summary .pk-out { flex:auto; }
@@ -58,3 +67,30 @@ html .app-shell .app-side[data-collapsed] .app-side-item { min-height:52px; }
   .wb-document-surface .pk-actions:has(details[open]) { grid-template-columns:minmax(0,1fr); gap:6px; }
   .pk-actions > .pk-btn-primary { justify-self:end; }
 }
+
+/* 主导航沿用各模块图标色。 */
+.app-side-item .app-side-icon { opacity:1; }
+.app-shell :is(.wb-tab,.dbx-grid,.meta-field-table,.srow,.vc-row,.lg-row) { font-variant-numeric:tabular-nums; }
+.app-shell :is(.wb-tree .wb-row,.lg-row)[aria-selected=true] { background:hsl(var(--primary)/.075); box-shadow:inset 3px 0 hsl(var(--primary)); }
+.wb-crumb-row .wb-nav-btn:disabled { display:none; }
+.app-shell .wb-crumb-row { background:hsl(var(--primary)/.075); border-bottom:1px solid hsl(var(--border)/.72); }
+.app-shell .wb-crumb-row .wb-crumb { background:transparent; }
+.app-shell .wb-tab:not(:hover,:focus-within,[data-active]) .wb-tab-x { opacity:.52; }
+.app-shell .wb-editor-tools .development-start { font-weight:600; }
+/* 编辑器已提供开始按钮时，底栏只留配置。展开控制台或切换工具后恢复入口。 */
+.wb-main:not([data-panel-expanded]):has(.wb-code-surface:not([hidden]) .wb-editor-tools .development-start)
+  .wb-panel-tabs .development-control:not([data-running]) > :is(.development-start,span) { display:none; }
+.sc-console-tabs button[aria-selected=true] { background:hsl(var(--primary)/.075); color:hsl(var(--primary)); font-weight:600; }
+.app-shell .vc-head .vc-pack { color:hsl(var(--primary)); border-color:hsl(var(--primary)/.36); background:hsl(var(--primary)/.075); }
+.app-shell :is(.wb-review-start,.lg-detail-empty) { justify-content:safe center; text-align:center; gap:9px; padding:10px 16px; font-size:13px; line-height:1.55; overflow:auto; }
+.app-shell :is(.wb-review-start,.lg-detail-empty) strong { font-size:17px; font-weight:600; color:hsl(var(--foreground)); }
+.app-shell :is(.wb-review-start,.lg-detail-empty) button { cursor:pointer; padding:8px 17px; border-radius:var(--r-control); font-size:13px; font-weight:500; margin-top:9px; max-width:100%; }
+.app-shell .wb-review-start > svg { color:hsl(var(--primary)); }
+.app-shell .lg-why { background:hsl(var(--primary)/.075); border:0; border-left:3px solid hsl(var(--primary)); border-radius:0 var(--r-control) var(--r-control) 0; }
+.app-shell .lg-why p { font-size:13px; line-height:1.75; }
+.app-shell .lg-row { border-bottom:1px solid hsl(var(--border)/.72); }
+html.forge-controls[data-ui-style] .app-shell :is(.wb-review-start button,.lg-detail-empty button,.rw-form footer .ui-button,.rw-drop .ui-button,.pk-actions .pk-btn-primary,.wb-editor-tools .development-start.sv-btn-primary,.dbx-table-filter-header > .dbx-btn.pri):enabled {
+  color:hsl(var(--primary-solid-foreground)); background:hsl(var(--primary-solid)); border-color:transparent; box-shadow:var(--workbench-e1);
+  &:hover { filter:brightness(1.08); }
+}
+.app-shell :is(.wb-review-start,.lg-detail-empty) button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:3px; }

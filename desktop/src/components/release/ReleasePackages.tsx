@@ -87,11 +87,10 @@ function PackageRow({
 }
 
 export function ReleasePackages({ draft, envs, hover }: { draft: ReleaseDraft; envs: ReleaseEnv[]; hover: boolean }) {
-  const { rows, targets, patch, pick, reset } = draft;
+  const { rows, patch, pick, reset } = draft;
   const edit = (i: number, change: Partial<ReleaseRow>) =>
     patch({ rows: rows.map((row, k) => (k === i ? { ...row, ...change } : row)) });
   const many = rows.length > 1;
-  const warn = targets.length > 1;
   return (
     <>
       <div className="rw-line">
@@ -113,11 +112,21 @@ export function ReleasePackages({ draft, envs, hover }: { draft: ReleaseDraft; e
           />
         ))}
       </div>
+    </>
+  );
+}
+
+export function ReleaseTargets({ draft, envs }: { draft: ReleaseDraft; envs: ReleaseEnv[] }) {
+  const { rows, targets, patch } = draft;
+  const many = rows.length > 1;
+  const warn = targets.length > 1;
+  return (
+    <>
       <h3>{many ? "本次部署环境" : "部署到哪个环境？"}</h3>
       {!many && (
         <div className="rw-choices">
           {[{ name: "所有环境", id: null }, ...envs].map((e) => (
-            <button key={e.id ?? ""} aria-pressed={rows[0].envId === e.id} onClick={() => edit(0, { envId: e.id })}>
+            <button key={e.id ?? ""} aria-pressed={rows[0].envId === e.id} onClick={() => patch({ rows: [{ ...rows[0], envId: e.id }] })}>
               <i />
               {e.name}
             </button>

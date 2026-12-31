@@ -45,7 +45,7 @@ export function ServiceRunToolbar({ source, status, busy, failed, debugMode, onS
         <button type="button" className="sv-btn" disabled={disabled} onClick={onRestart}><Icon name="refresh" size={16} />重启</button>
         <button type="button" className="sv-btn sv-btn-danger" disabled={busy === "stop" || busy === "kill"} onClick={onStop}><Icon name="power" size={16} />停止</button>
       </> : preparing || view.state === "stopping" ? <button type="button" className="sv-btn" aria-busy={view.state === "stopping" || undefined} disabled={view.state === "stopping"} onClick={onStop}><Icon name="power" size={16} />{view.state === "stopping" ? "停止中…" : status?.pid ? "停止启动" : "取消启动"}</button> : <div className="sc-launch-split">
-        <button type="button" className="sv-btn sv-btn-primary" disabled={disabled} onClick={() => onStart(debugMode)}><Icon name={debugMode ? "bug" : "play"} size={16} />{debugMode ? "调试启动" : "启动"}</button>
+        <button type="button" className="sv-btn sv-btn-primary" disabled={disabled} onClick={() => onStart(debugMode)}><Icon name={debugMode ? "bug" : "play"} size={16} />{debugMode ? "调试启动" : source === "client" ? "启动客户端" : "启动服务"}</button>
         <Menu portal trigger={(open, toggle) => <button type="button" className="sv-btn sv-btn-primary" disabled={disabled} aria-label={`${serviceNames[source]}启动方式`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><Icon name="chevronDown" size={16} /></button>}>
           {close => <><MenuItem label="普通启动" icon="play" onClick={() => { close(); onStart(false); }} /><MenuItem label="调试启动" hint="开启 JDWP" icon="bug" onClick={() => { close(); onStart(true); }} /></>}
         </Menu>

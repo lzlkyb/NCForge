@@ -6,8 +6,8 @@ export function PatchDescription({ value, onChange, error, inputRef }: {
   value: string; onChange: (value: string) => void; error?: string; inputRef: Ref<HTMLInputElement>;
 }) {
   return <div className="pk-desc-field">
-    <label className="pk-desc">改动描述
-      <input ref={inputRef} value={value} placeholder="如：库存借出借入跨组织改造" spellCheck={false}
+    <label className="pk-desc"><span>改动描述<small aria-hidden="true">必填</small></span>
+      <input required ref={inputRef} value={value} placeholder="如：库存借出借入跨组织改造" spellCheck={false}
         aria-invalid={!!error || undefined} aria-describedby={error ? "patch-desc-error" : undefined}
         onChange={e => onChange(e.target.value)}/>
     </label>

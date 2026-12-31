@@ -625,7 +625,7 @@
   .lg-body {
     flex-direction: column;
   }
-  .lg-body .lg-detail-empty { display: none; }
+  .lg-body .lg-detail-empty:not(:has(button)) { display: none; }
   .lg-detail {
     border-top: 1px solid hsl(var(--border));
     flex: 1 1 55%;

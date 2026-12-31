@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { ReleaseDraft } from "../../hooks/useReleaseDraft";
 import type { ReleaseEnv } from "../../lib/release";
-import { ReleasePackages } from "./ReleasePackages";
+import { ReleasePackages, ReleaseTargets } from "./ReleasePackages";
 import { Icon } from "../ui/icon";
 import { Button } from "../ui/button";
 
@@ -78,11 +78,16 @@ export function ReleaseForm({
   review: () => void;
 }) {
   const { rows, targets, busy, picking, patch, memo, problem, error } = draft;
+  const packages = <ReleasePackages key="packages" draft={draft} envs={envs} hover={hover} />;
+  const many = rows.length > 1;
   return (
     <fieldset className="rw-form" disabled={busy || picking}>
       <div className="rw-form-body">
-        <ReleasePackages draft={draft} envs={envs} hover={hover} />
+        {/* 多包时先显示汇总范围与重启方式，键盘顺序与视觉顺序一致。 */}
+        {!many && packages}
+        <ReleaseTargets draft={draft} envs={envs} />
         <ReleaseAction draft={draft} />
+        {many && packages}
         <div className="rw-memo">
           <h3><label htmlFor="rw-memo">发版说明</label></h3>
           <textarea id="rw-memo" placeholder="这次发版改了什么？" value={memo} onChange={(e) => patch({ memo: e.target.value })} />
@@ -97,6 +102,7 @@ export function ReleaseForm({
         )}
         <span>
           {rows.length} 个补丁包 · {targets.length} 个环境
+          <strong data-restart={draft.restart || undefined}>{draft.restart ? "发版并重启" : "仅发版"}</strong>
         </span>
         <Button size="lg" disabled={!targets.length || !!problem} isLoading={busy} loadingText="提交中" onClick={review}>
           下一步，核对

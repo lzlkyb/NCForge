@@ -40,6 +40,41 @@ export function useProjectSwitch({
   setRoot: (root: string) => void;
   openFile: (path: string, opts?: { preview?: boolean }) => Promise<boolean>;
 }) {
+  const applyRoot = createRootSwitch(queryClient, setRoot);
+
+  /**
+   * 在任意显示工程里打开文件：**同一条管道，不切工作区、不弹框**。
+   *
+   * 🔴 v2 起没有「当前工程」身份：主工程根内的路径与别的工作区工程走同一条管道，
+   * 区别只在内部通道——主工程根内直接开（带行号/列号时走请求通道），别的工作区
+   * 工程（导入清单里的，不一定在 `.classpath` 闭包里——归属判定用显示清单）走
+   * 请求通道：它会在当前会话里消费这条打开请求，行号 / 列号一起带上。后端的读写
+   * 白名单覆盖同一份显示清单，别工程的文件读得到、也写得了；编译 / 自动编译 /
+   * SVN / 元数据索引同样按文件所属工程走（批次 B / C 已落地，`projectRoots.owningRoot`）。
+   *
+   * 不在任何显示工程里的路径仍然只提示：那种路径后端也会拒，硬开只会得到一个错误。
+   */
+  const openPath = (path: string, pos?: { line?: number; column?: number }) => {
+    if (!root) return;
+    if (isUnderPath(path, root)) {
+      if (pos?.line != null) requestOpenFile({ path, ...pos });
+      // 单击文件树不建「预览标签」：预览会把上一个没固定的预览页签顶掉，用户读成
+      // 「新文件替换了刚打开的那个」。这里一律开成固定标签，一条一个页签。
+      else void openFile(path);
+      return;
+    }
+    if (!projectForPath(path, projects)?.root) {
+      toast("这个文件不在任何关联工程里", "warning");
+      return;
+    }
+    requestOpenFile({ path, ...pos });
+  };
+
+  return { applyRoot, openPath };
+}
+
+/** 欢迎页与工作台共用同一套保存、取消和目录校验流程。 */
+export function createRootSwitch(queryClient: QueryClient, setRoot: (root: string) => void) {
   /**
    * 切工作区的唯一实现。返回值区分「成功」「用户取消保存」「失败」：
    * `applyRoot` 对外只回报错误文案。
@@ -78,33 +113,5 @@ export function useProjectSwitch({
     return r.message ?? null;
   };
 
-  /**
-   * 在任意显示工程里打开文件：**同一条管道，不切工作区、不弹框**。
-   *
-   * 🔴 v2 起没有「当前工程」身份：主工程根内的路径与别的工作区工程走同一条管道，
-   * 区别只在内部通道——主工程根内直接开（带行号/列号时走请求通道），别的工作区
-   * 工程（导入清单里的，不一定在 `.classpath` 闭包里——归属判定用显示清单）走
-   * 请求通道：它会在当前会话里消费这条打开请求，行号 / 列号一起带上。后端的读写
-   * 白名单覆盖同一份显示清单，别工程的文件读得到、也写得了；编译 / 自动编译 /
-   * SVN / 元数据索引同样按文件所属工程走（批次 B / C 已落地，`projectRoots.owningRoot`）。
-   *
-   * 不在任何显示工程里的路径仍然只提示：那种路径后端也会拒，硬开只会得到一个错误。
-   */
-  const openPath = (path: string, pos?: { line?: number; column?: number }) => {
-    if (!root) return;
-    if (isUnderPath(path, root)) {
-      if (pos?.line != null) requestOpenFile({ path, ...pos });
-      // 单击文件树不建「预览标签」：预览会把上一个没固定的预览页签顶掉，用户读成
-      // 「新文件替换了刚打开的那个」。这里一律开成固定标签，一条一个页签。
-      else void openFile(path);
-      return;
-    }
-    if (!projectForPath(path, projects)?.root) {
-      toast("这个文件不在任何关联工程里", "warning");
-      return;
-    }
-    requestOpenFile({ path, ...pos });
-  };
-
-  return { applyRoot, openPath };
+  return applyRoot;
 }

@@ -29,8 +29,8 @@ import { isSidebarDrawer, setSideOpen } from "../../lib/layoutStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { isBlockReviewed, markBlocksReviewed } from "../../lib/reviewSession";
 import { blocksForReq, inScope } from "../../lib/blockState";
-import { fileIndex } from "../../lib/reqGroups";
-import { getRequirements } from "../../lib/requirements";
+import { fileIndex, firstRequirementFile } from "../../lib/reqGroups";
+import { getRequirements, useRequirements } from "../../lib/requirements";
 import { cachedBlocks, type FileBlocks } from "../../hooks/useReqBlocks";
 import { Icon } from "../ui/icon";
 import { previewWorkingPatch } from "../../lib/reqActions";
@@ -138,7 +138,10 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     }
     return paths;
   }, [items, reviewed]);
-  const queue = svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,draft.picked,outdated).filter(g => prefs.groupBy === "req" || !prefs.closed.includes(svnGroupKey(g))).flatMap(g => g.items);
+  const queue = svnVisibleGroups(view,prefs.filter,prefs.search,prefs.sort,showIgnored,reviewed,pickedAll,outdated).filter(g => prefs.groupBy === "req" || !prefs.closed.includes(svnGroupKey(g))).flatMap(g => g.items);
+  const requirements = useRequirements();
+  const firstReq = !selected && prefs.groupBy === "req" ? firstRequirementFile(queue, requirements.view, prefs.closed) : undefined;
+  const first = prefs.groupBy === "req" ? firstReq?.file : queue.find(item => !item.isDir);
   const openFile = (path: string) => {
     // 不能只 showCode()：那会把代码面露出来却不变 activeTab，SVN 工具条、
     // 变更列表侧栏与文件页状态栏混屏，文档标签随 surface hidden 后根本没有
@@ -207,6 +210,10 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
     {dialogs}
   </>;
   const waitingFile = changeIntent?.path.split(/[\\/]/).pop();
+  const openFirst = first && !status.error ? () => {
+    if (firstReq) svnSession.set({ selectedReq: firstReq.req });
+    pick(first);
+  } : undefined;
   const hiddenSelection = selected && !queue.some(item => keyOf(item.path) === keyOf(selected.path));
   // 这条状态行没有内容时必须整条不渲染：常驻一条空的 36px 带子，
   // 正是这轮改造要消掉的东西。提交回执由 chip 自己判空，这里同步判一次。
@@ -235,7 +242,7 @@ function SvnReviewPanel({ root, onOpenFile }: { root: string; onOpenFile: (path:
       <SvnScanNotice error={status.error} fetching={status.isFetching} onAuth={() => setAuth({open:true,error:null})} onRefresh={refreshNow} />
       <SvnCommitOutcome root={root} onHistory={showHistory} onRefresh={refreshNow} />
       <div className="vc-review-workarea" ref={workarea}>
-        <div className="vc-review-main"><RightPane file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { const targetRoot = draftRootOf(selected); selectSvnPaths(targetRoot,[...getSvnDraft(targetRoot).picked,selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>
+        <div className="vc-review-main"><RightPane onFirst={openFirst} file={selected} mode={mode} onMode={next => svnSession.set({mode:next})} reviewed={selected ? reviewed.has(keyOf(selected.path)) : false} busy={locked} disabled={locked || marking} focused={focused} onFocus={()=>{setFocused(true);requestAnimationFrame(()=>workarea.current?.parentElement?.querySelector<HTMLButtonElement>('.vc-focus-exit')?.focus());}} onToggleReviewed={toggleReviewed} onOpenFile={openFile} onPrepareNew={root && selected && isSvnCommittable(selected) && !selectionLocked ? () => { const targetRoot = draftRootOf(selected); selectSvnPaths(targetRoot,[...getSvnDraft(targetRoot).picked,selected.path]); svnSession.set({commitOpen:true}); } : undefined} onMarkAndNext={markAndNext} onResolve={choice => selected && void doResolve(selected.path,choice)} onLater={nextConflict} /></div>
         <SvnCommitDrawer host={workarea} open={commitOpen} onClose={closeCommit}><CommitPanel items={items} root={root} reviewed={reviewed} outdated={outdated} busy={locked} onSubmit={(message,paths) => { void doCommit(message,paths); }} onCancel={closeCommit} onSelect={reviewCommitFile} onPatch={paths => void previewWorkingPatch(root,paths)} projects={workspaceProjects} /></SvnCommitDrawer>
       </div>
     </div></DockRegion>

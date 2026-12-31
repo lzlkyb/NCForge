@@ -3,10 +3,10 @@ html:not([data-material-preview="current"])[data-ui-style] .app-shell{--workbenc
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-root,.wb-main,.wb-document-surface,.wb-tabbar,.dbx-doctabs,.meta-document-tabs){border-radius:0;box-shadow:none}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .wb-root{border-top:1px solid hsl(var(--border-subtle));border-left:1px solid hsl(var(--border-subtle))}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .app-side-item{border-radius:var(--r-control);font-weight:400}
-html:not([data-material-preview="current"])[data-ui-style] .app-shell .app-side-item[aria-current=page]{background:hsl(var(--selection-bg));color:hsl(var(--selection-fg));font-weight:500;box-shadow:none}
+html:not([data-material-preview="current"])[data-ui-style] .app-shell .app-side-item[aria-current=page]{background:hsl(var(--primary)/.105);color:hsl(var(--selection-fg));font-weight:600;box-shadow:inset 3px 0 hsl(var(--primary))}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tree,.meta-resource-panel,.vc-chg,.lg-left){border-color:hsl(var(--border-subtle))}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tab,.dbx-doctab,.meta-document-tab){font-size:12px;font-weight:400;border-radius:0}
-html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tab[data-active],.dbx-doctab[data-active],.meta-document-tab.is-active){background:hsl(var(--surface-2));border-radius:0;box-shadow:inset 0 -2px hsl(var(--selection-marker));font-weight:500}
+html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-tab[data-active],.dbx-doctab[data-active],.meta-document-tab.is-active){background:hsl(var(--card));border-radius:0;box-shadow:inset 0 -2px hsl(var(--primary));font-weight:500}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-code-tree-title,.dbx-side-head,.meta-side-head,.vc-list-title){font-size:13px;font-weight:600;letter-spacing:0}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-global-search,.dbx-side-filter,.meta-search,.meta-attr-search,.vc-search){border-color:hsl(var(--border-subtle));border-radius:var(--r-control);box-shadow:var(--workbench-inset)}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.wb-global-search,.dbx-side-filter,.meta-search,.meta-attr-search,.vc-search):focus-within{border-color:hsl(var(--focus-border));outline:2px solid hsl(var(--ring)/.13);outline-offset:1px}
@@ -25,7 +25,7 @@ html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.dbx-w
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.meta-main-head h2,.vc-heading h1,.lg-detail-head>strong){font-size:15px;line-height:1.45;font-weight:600}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-mode-switch{box-shadow:none;background:hsl(var(--surface-3));border-color:hsl(var(--border-subtle))}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-mode-switch button{font-size:12px;font-weight:400;box-shadow:none}
-html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-mode-switch button.is-active{background:hsl(var(--surface-2));color:hsl(var(--foreground));font-weight:500;box-shadow:0 1px 2px hsl(var(--foreground)/.07)}
+html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-mode-switch button.is-active{background:hsl(var(--surface-2));color:hsl(var(--primary));font-weight:600;box-shadow:inset 0 -2px hsl(var(--primary))}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell :is(.meta-data-tabs,.meta-canvas-bar,.meta-fields-head){border-color:hsl(var(--border-subtle));box-shadow:none}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-data-tabs button{font-size:12px;padding-inline:12px}
 html:not([data-material-preview="current"])[data-ui-style] .app-shell .meta-inspector-panel{background:hsl(var(--surface-0));border-color:hsl(var(--border-subtle))}

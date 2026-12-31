@@ -31,6 +31,7 @@ function jumpLabel(entry: LogEntry): string | null {
 export function LogDetail({
   entry,
   entryOutsideList = false,
+  onFirst,
   trace,
   tracing,
   onTrace,
@@ -39,6 +40,7 @@ export function LogDetail({
 }: {
   entry: LogEntry | null;
   entryOutsideList?: boolean;
+  onFirst?: () => void;
   trace: TraceResult | null;
   tracing: boolean;
   onTrace: (callId: string) => void;
@@ -48,10 +50,11 @@ export function LogDetail({
   if (!entry) {
     return (
       <div className="lg-detail lg-detail-empty">
-        <p>选一条记录看详情</p>
-        <p className="lg-empty-hint">
-          每条结论都会说明「为什么」和「下一步」；有 callid 的可直接追踪请求链路。
-        </p>
+        {onFirst ? <>
+          <strong>查看问题原因</strong>
+          <p>选择一条日志，查看原因、处理建议和调用堆栈。</p>
+          <button type="button" onClick={onFirst}>查看第一条日志</button>
+        </> : <p>暂无可查看的记录</p>}
       </div>
     );
   }

@@ -16,6 +16,7 @@ import {
   type ChangeItem,
 } from "../../lib/svn";
 import { svnBlameSnapshot } from "../../lib/svnHistory";
+import { setSideOpen, useSideOpen } from "../../lib/layoutStore";
 import { useWorkspaceRoot } from "../../lib/workspaceSession";
 import { workspaceEpoch } from "../../lib/workspaceEpoch";
 import { readFilePreview } from "../../lib/workspace";
@@ -38,6 +39,7 @@ export function RightPane({
   onToggleReviewed,
   onOpenFile,
   onPrepareNew,
+  onFirst,
   onMarkAndNext,
   onResolve,
   onLater,
@@ -52,6 +54,7 @@ export function RightPane({
   busy: boolean;
   onToggleReviewed: () => void;
   onOpenFile: (path: string) => void;
+  onFirst?: () => void;
   onPrepareNew?: () => void;
   onMarkAndNext: () => void;
   onResolve: (choice: "mine" | "theirs" | "base") => void;
@@ -120,14 +123,7 @@ export function RightPane({
   if (!file) {
     return (
       <section className="vc-main">
-        <div className="vc-empty">
-          <Icon name="gitBranch" size={24} />
-          <div>
-            从左边选一个文件开始审查
-            <br />
-            按 <kbd>Alt</kbd>+<kbd>↓</kbd> 标记已审并查看下一项
-          </div>
-        </div>
+        <ReviewStart onFirst={onFirst} />
       </section>
     );
   }
@@ -283,4 +279,15 @@ export function RightPane({
       disabled={disabled || diff.isFetching}
     />
   );
+}
+
+function ReviewStart({ onFirst }: { onFirst?: () => void }) {
+  const open = useSideOpen();
+  return <div className="vc-empty wb-review-start">
+    <Icon name="gitBranch" size={24} />
+    <strong>查看本地改动</strong>
+    <p>{open ? (onFirst ? "选择文件查看差异，勾选需要提交或打包的文件。" : "请在改动清单中查看文件和筛选条件。") : "先打开改动清单，再选一个文件查看差异。"}</p>
+    {open ? onFirst && <button type="button" onClick={onFirst}>查看第一处改动</button>
+      : <button type="button" onClick={() => setSideOpen(true)}>打开改动清单</button>}
+  </div>;
 }

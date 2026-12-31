@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedSincePackage, fileSource, groupByRequirement, journalHint } from "./reqGroups";
+import { changedSincePackage, fileSource, firstRequirementFile, groupByRequirement, journalHint } from "./reqGroups";
 import type { ChangeItem } from "./svn";
 import type { ReqView, Requirement, Touch } from "./requirements";
 
@@ -33,6 +33,15 @@ describe("按需求分组", () => {
     expect(groups[1].items.map((i) => i.path)).toEqual(["C:/w/A.java", "c:/W/mix.java"]);
     expect(groups[1].mixed.get("c:/w/mix.java")).toEqual(["b"]);
     expect(unclaimed.map((i) => i.path)).toEqual(["C:/w/Closed.java", "C:/w/Ai.java", "C:/w/Hand.java"]);
+  });
+
+  it("审查首项遵循需求排序，跳过目录、折叠组和隐藏的未认领文件", () => {
+    const files = [item("C:/w/A.java"), item("C:/w/Mix.java"), item("C:/w/Hand.java")];
+    const items = [{ ...files[1], isDir: true }, ...files];
+    expect(firstRequirementFile(items, view, [])).toEqual({ file: files[1], req: "b" });
+    expect(firstRequirementFile(items, view, ["req:b"])).toEqual({ file: files[0], req: "a" });
+    expect(firstRequirementFile(items, view, ["req:b", "req:a"])).toEqual({ file: files[2], req: "-" });
+    expect(firstRequirementFile(items, view, ["req:b", "req:a", "req:-"])).toBeUndefined();
   });
 
   it("未认领来源与出包后又改", () => {

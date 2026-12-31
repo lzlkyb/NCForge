@@ -294,11 +294,6 @@ function AppContent() {
     return () => window.removeEventListener("ncforge-navigate", go);
   }, [openSearch, openDictPage, openLogs]);
   const { open: paletteOpen } = usePalette();
-  // 浮层的代码块在首次使用前就拉好：第一次按快捷键时才去加载，开头敲的几个字符会落进编辑器里
-  useEffect(() => {
-    const t = setTimeout(() => void import("./components/workspace/QuickPalette"), 1500);
-    return () => clearTimeout(t);
-  }, []);
 
   // ── Ctrl+1~N / Ctrl+K 快捷键：前 N 位来自 WORKSPACE_NAV，最后一位是设置 ──
   useEffect(() => {

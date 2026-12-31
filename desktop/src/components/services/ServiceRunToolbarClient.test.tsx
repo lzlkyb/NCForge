@@ -78,7 +78,7 @@ afterEach(async () => {
 describe("客户端运行工具栏", () => {
   it("停止状态只给启动，不显示停止/重启", async () => {
     await mount(status());
-    expect(button("启动")).toBeTruthy();
+    expect(button("启动客户端")).toBeTruthy();
     expect(container.querySelector('[aria-label="客户端启动方式"]')).toBeTruthy();
     expect(button("停止")).toBeUndefined();
     expect(button("重启")).toBeUndefined();

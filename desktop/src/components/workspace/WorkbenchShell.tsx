@@ -3,8 +3,7 @@ import { WorkbenchFrame } from "./WorkbenchFrame";
 import { ViewActivityContext } from "../../lib/viewActivity";
 import { WorkspaceSkeleton } from "./WorkspaceSkeleton";
 
-// 文件页带着 Monaco（数 MB）。只有真的进过文件页才下载——外壳自己不认识编辑器。
-const FilesTab = lazy(() => import("../tabs/FilesTab").then((m) => ({ default: m.FilesTab })));
+const FileEntry = lazy(() => import("./FileEntry"));
 
 /**
  * 工作台外壳。
@@ -26,7 +25,7 @@ const FilesTab = lazy(() => import("../tabs/FilesTab").then((m) => ({ default: m
  */
 export function WorkbenchShell({ activeTab, tool }: { activeTab: string; tool: ReactNode }) {
   // Tool identity belongs to the dock/status regions; it must not rebuild the retained file session.
-  const files = useMemo(() => <Suspense fallback={<WorkspaceSkeleton page="files" />}><FilesTab /></Suspense>, []);
+  const files = useMemo(() => <Suspense fallback={<WorkspaceSkeleton page="files" />}><FileEntry /></Suspense>, []);
   // 渲染期写 ref 在这里是幂等的（StrictMode 双渲染也不会产生副作用），
   // 用它避免「记住访问过」再触发一轮渲染。
   const seenFiles = useRef(activeTab === "files");
