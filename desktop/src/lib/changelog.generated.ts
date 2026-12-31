@@ -4,6 +4,39 @@ import type { ChangelogEntry } from "./about";
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "0.9.3",
+    "date": "2026-12-31",
+    "items": [
+      {
+        "category": "feat",
+        "text": "「补丁发版」分为测试发版、上线提交和发版记录。可从本机测试记录选择补丁，校验原包后上传到项目的日期目录，由管理员统一下载汇总。"
+      },
+      {
+        "category": "feat",
+        "text": "正式上线环境支持 FTP、FTPS 和 SFTP，可在「上线目录」中打开文件管理。"
+      },
+      {
+        "category": "improve",
+        "text": "未打开工程时按需加载代码编辑器，减少欢迎页启动资源。"
+      },
+      {
+        "category": "improve",
+        "text": "多包发版先确认目标环境和重启方式，底栏显示当前操作，默认仍为仅发版。小窗口打包时更容易看到必填的改动描述。"
+      },
+      {
+        "category": "improve",
+        "text": "版本控制和日志可直接查看首项，合并重复的开始开发入口，隐藏不可用的代码导航按钮。"
+      },
+      {
+        "category": "improve",
+        "text": "优化彩色导航和当前标签提示，调整窄窗查询工具栏和常用设置布局，横向滚动元数据表时保留字段名。"
+      }
+    ],
+    "summary": [
+      "测试通过后，可从发版记录勾选原补丁提交上线，管理员按项目和日期批量下载。"
+    ]
+  },
+  {
     "version": "0.9.2",
     "date": "2026-12-30",
     "items": [
