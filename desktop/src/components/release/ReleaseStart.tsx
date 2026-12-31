@@ -32,16 +32,19 @@ export function Steps({ at, issue }: { at: number; issue: boolean }) {
   );
 }
 
-export function ReleaseStart({ hover, picking, pick }: { hover: boolean; picking: boolean; pick: () => void }) {
+export function ReleaseStart({ hover, picking, pick, chooseTests }: { hover: boolean; picking: boolean; pick: () => void; chooseTests?: () => void }) {
   return (
     <div className={"rw-drop" + (hover ? " drag" : "")}>
       <Art />
       <h2>{hover ? "松开鼠标添加补丁包" : "将补丁包拖到这里"}</h2>
       <p>支持 ZIP 格式，可一次添加多个补丁包</p>
-      <Button size="lg" onClick={pick} disabled={picking}>
-        <Icon name="folder" />
-        选择补丁包
-      </Button>
+      <div className="rw-actions">
+        {chooseTests && <Button size="lg" disabled={picking} onClick={chooseTests}><Icon name="history" />从测试发版记录选择</Button>}
+        <Button size="lg" variant={chooseTests ? "outline" : "default"} onClick={pick} disabled={picking}>
+          <Icon name="folder" />
+          {chooseTests ? "选择本地补丁包" : "选择补丁包"}
+        </Button>
+      </div>
       <small>
         还没有补丁包？
         <button className="rw-link" onClick={openPatchPage}>

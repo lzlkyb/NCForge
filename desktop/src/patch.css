@@ -126,6 +126,7 @@
 }
 /* ── 顶部横幅（扫描错误 / 整批问题 / 出包结果）── */
 .pk-banner {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -151,6 +152,7 @@
   color: hsl(var(--success-ink));
   background: hsl(var(--success) / 0.09);
 }
+.pk-banner > span:not(.pk-sp) { flex: 1 1 200px; }
 .pk-banner span {
   min-width: 0;
   overflow: hidden;

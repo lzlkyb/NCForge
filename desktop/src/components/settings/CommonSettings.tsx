@@ -19,7 +19,7 @@ export function CommonSettings() {
         onSave={value => { if (!setEditorPrefs({ fontSize: Number(value) })) throw new Error("字号已在本次会话生效，保存到本机失败。"); }} />} />
     <SettingsRow label="NC 环境" sub="检测 NC 安装目录和运行环境。"
       control={<Button size="sm" variant="outline" onClick={() => requestSettingsSection("NC 安装与检测")}>查看配置</Button>} />
-    <SettingsRow label="发版环境" sub="管理补丁发版的目标服务器。"
-      control={<Button size="sm" variant="outline" onClick={() => requestSettingsSection("发版环境")}>管理环境</Button>} />
+    <SettingsRow label="测试发版环境" sub="管理补丁发版的目标服务器。"
+      control={<Button size="sm" variant="outline" onClick={() => requestSettingsSection("测试发版环境")}>管理环境</Button>} />
   </Card>;
 }

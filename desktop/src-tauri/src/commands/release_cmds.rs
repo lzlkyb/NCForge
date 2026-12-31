@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_error::AppError;
 use crate::config::{AppConfig, ReleaseEnvConfig};
+use crate::ftp::launch::Artifact;
+mod artifacts;
 use crate::release_client::{self, Bill, Endpoint, Reply, ZipRow, MAX_SUBMIT_BYTES};
 use crate::release_wait;
 use crate::state::AppState;
@@ -69,6 +71,8 @@ pub struct ReleaseEnvResult {
     pub msg: String,
     /// 失败但请求已到或可能已到服务端（除了连不上都算），单据可能已建好。
     pub uncertain: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<Artifact>,
 }
 
 fn view(cfg: &AppConfig) -> ReleaseEnvs {
@@ -448,6 +452,7 @@ fn settle(app: &tauri::AppHandle, t: &Target, reply: Result<Reply, AppError>) ->
         ok,
         msg,
         uncertain,
+        artifacts: vec![],
     }
 }
 
@@ -488,11 +493,13 @@ pub async fn release_submit(
             .collect::<Result<Vec<_>, _>>()?;
         (groups, targets)
     };
-    let zips = tauri::async_runtime::spawn_blocking(move || read_rows(rows))
-        .await
-        .map_err(|e| {
-            AppError::internal("release.task", format!("读取补丁包的后台任务异常退出：{e}"))
-        })??;
+    let description = memo.clone();
+    let (zips, files) =
+        tauri::async_runtime::spawn_blocking(move || artifacts::prepare(rows, &description))
+            .await
+            .map_err(|e| {
+                AppError::internal("release.task", format!("读取补丁包的后台任务异常退出：{e}"))
+            })??;
     let sends: Vec<(&Target, Vec<&ZipRow>)> = targets
         .iter()
         .zip(&groups)
@@ -502,7 +509,7 @@ pub async fn release_submit(
         check_size(&t.name, rows)?;
     }
     let (app, memo) = (&app, memo.trim());
-    let results = run_all(
+    let mut results = run_all(
         sends
             .iter()
             .map(|(t, rows)| async move {
@@ -514,6 +521,7 @@ pub async fn release_submit(
         serial,
     )
     .await;
+    artifacts::remember(state.config_dir.clone(), &files, &groups, &mut results).await;
     if state.config.read().await.release_send_serial != serial {
         // 记住发送方式只是方便：写不进配置不影响已经发出的提交。
         if let Err(e) = save(&state, |cfg| {
@@ -791,6 +799,7 @@ mod tests {
                             ok: id == "b",
                             msg: String::new(),
                             uncertain: false,
+                            artifacts: vec![],
                         }
                     })
                     .into(),

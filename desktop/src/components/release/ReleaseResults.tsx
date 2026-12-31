@@ -41,7 +41,7 @@ export function ReleaseReview({ draft, close }: { draft: ReleaseDraft; close: ()
       </div>
       <div className="rw-check-action">
         <span>发版后操作</span>
-        <b><Icon name={restart ? "refresh" : "upload"} />{restart ? "上线并重启测试服务" : "不重启服务"}</b>
+        <b><Icon name={restart ? "refresh" : "upload"} />{restart ? "部署补丁并重启测试服务" : "不重启服务"}</b>
       </div>
       {restart && <RestartHint />}
     </ConfirmDialog>
@@ -50,10 +50,12 @@ export function ReleaseReview({ draft, close }: { draft: ReleaseDraft; close: ()
 
 export function ReleaseResults({
   draft,
+  promote,
   view,
   review,
 }: {
   draft: ReleaseDraft;
+  promote: () => void;
   view: (env?: string) => void;
   review: () => void;
 }) {
@@ -61,6 +63,7 @@ export function ReleaseResults({
   if (!results) return null;
   const passed = results.filter((r) => r.ok).length;
   const ok = passed === results.length;
+  const canPromote = ok && results.some(r => r.artifacts?.length);
   const unknown = results.some((r) => r.uncertain);
   return (
     <section className="rw-result" aria-live="polite">
@@ -72,7 +75,7 @@ export function ReleaseResults({
         {unknown
           ? "待确认的环境可能已建单，请先查看发版记录，避免重复提交。"
           : ok
-            ? "已向 " + passed + " 个环境提交，审批和上线进度请查看发版记录。"
+            ? "已向 " + passed + " 个环境提交，请查看发版记录，确认测试通过后再提交上线。"
             : "仅可重试明确提交失败的环境。"}
       </p>
       <div className="rw-list">
@@ -97,9 +100,10 @@ export function ReleaseResults({
         <Button variant="outline" disabled={busy} onClick={() => view()}>
           查看发版记录
         </Button>
-        <Button variant={sending.length ? "outline" : "default"} onClick={() => draft.reset()} disabled={busy}>
+        <Button variant={canPromote || sending.length ? "outline" : "default"} onClick={() => draft.reset()} disabled={busy}>
           继续发版
         </Button>
+        {canPromote && <Button disabled={busy} onClick={promote}><Icon name="upload" />上线提交</Button>}
         {!!sending.length && (
           <Button isLoading={busy} disabled={!!problem} onClick={review}>
             仅重试失败环境

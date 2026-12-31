@@ -180,7 +180,7 @@ function PatchPanel({ root, onNavigate, onBack }: { root: string | null; onNavig
 
       <DockRegion region="document">
         <PatchNotices error={err} problems={scan.data?.problems ?? []} />
-        {build.result && <BuildBanner result={build.result} onRelease={release.envs ? openReleasePage : undefined} />}
+        {build.result && <BuildBanner result={build.result} onRelease={(path, launch) => openReleasePage(path, launch, build.result?.description)} />}
         <ReleaseLayer release={release} onShowRecent={() => setTab("recent")} />
         <div className="pk-form-scroll">
         <section className="pk-form-sheet">

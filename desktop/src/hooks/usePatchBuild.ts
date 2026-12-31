@@ -48,7 +48,7 @@ export function usePatchBuild(
   const [sqls, setSqls] = useState<string[]>(initial?.sqls ?? []);
   const [building, setBuilding] = useState(false);
   const [progress, setProgress] = useState<PatchBuildProgress | null>(null);
-  const [result, setResult] = useState<PatchBuildResult | null>(null);
+  const [result, setResult] = useState<(PatchBuildResult & { description: string }) | null>(null);
 
   // 出包最坏几十秒，中间没有任何反馈时用户只能等；后端每写完一个条目推一次。
   useEffect(() => {
@@ -101,7 +101,8 @@ export function usePatchBuild(
         forceStd: force.std,
         ...(review ? { review } : {}),
       });
-      setResult(r);
+      // 打包后输入框可以继续编辑，发版带入的说明必须和已生成的包对应。
+      setResult({ ...r, description: desc.trim() });
       // 补丁名对得上某个需求就记一笔出包（变更列表的「已出包 +N」靠它）
       notePackaged(desc.trim(), r.zipPath);
       // 「zip 条目」含目录条目（与 `zip -r` 的历史包一致）——预览树那边数的是

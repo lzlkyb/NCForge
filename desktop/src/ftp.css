@@ -1,0 +1,55 @@
+/* 一键上传：拖入或点击选文件，传到「默认目录/年-月-日」 */
+.ftp-dated {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 2px dashed hsl(var(--border));
+  border-radius: var(--r-card);
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.ftp-dated:hover { border-color: hsl(var(--primary) / 0.6); color: hsl(var(--foreground)); }
+.ftp-dated[data-over] { border-color: hsl(var(--primary)); background: hsl(var(--primary) / 0.1); color: hsl(var(--primary)); }
+.ftp-dated .font-mono { font-size: 12px; }
+
+.ftp-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+
+/* 一栏文件列表；拖拽悬停时虚线描边 */
+.ftp-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-card);
+  background: hsl(var(--background));
+  outline: none;
+}
+.ftp-pane:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+.ftp-pane[data-over] { outline: 2px dashed hsl(var(--primary)); outline-offset: -4px; }
+
+.ftp-group {
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--r-card);
+  background: hsl(var(--background));
+}
+
+.ftp-dated { flex-wrap: wrap; overflow-wrap: anywhere; }
+.ftp-pane { container-type: inline-size; }
+.la-directory .ftp-side-tabs { display: none; }
+@container(max-width:850px) {
+  .la-directory .ftp-side-tabs { display: inline-flex; align-self: flex-start; }
+  .ftp-panes { grid-template-columns: minmax(0,1fr); }
+  .ftp-panes[data-side=local] [data-pane=remote], .ftp-panes[data-side=remote] [data-pane=local] { display: none; }
+}
+@container(max-width:450px) {
+  .ftp-transfer { grid-template-columns: 20px minmax(0,1fr); }
+  .ftp-transfer > span:last-child { grid-column: 2; }
+  .ftp-pane .ftp-entry { grid-template-columns: minmax(0,1fr) 72px; }
+  .ftp-entry > :nth-child(3) { display: none; }
+}

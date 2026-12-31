@@ -15,6 +15,8 @@ import { EditorSettings } from "../settings/EditorSettings";
 import { SqlFormatSettings } from "../settings/SqlFormatSettings";
 import { TaskSettings } from "../settings/TaskSettings";
 import { ReleaseEnvSettings } from "../release/ReleaseEnvSettings";
+import { FtpServerSettings } from "../ftp/FtpServerSettings";
+import { FTP_SETTINGS } from "../../lib/ftp";
 import { CompileSettings } from "../settings/CompileSettings";
 import { NcEnvSettings } from "../settings/NcEnvSettings";
 import { AppearanceSettings } from "../settings/AppearanceSettings";
@@ -92,8 +94,12 @@ export function SettingsTab({ onChanged }: { onChanged?: () => void }) {
         keywords: ["编译", "投送", "重启", "补丁", "步骤", "热替换", "task", "build"], content: <TaskSettings />,
       },
       {
-        label: "发版环境", icon: "upload", aliases: ["发版"], group: "NC 开发", scope: "应用配置 · 密钥加密保存在本机，不随配置迁移", description: "连接 NC 侧的发版服务，在「补丁发版」中提交补丁包、重启测试环境、查看发版记录。",
+        label: "测试发版环境", icon: "upload", aliases: ["发版", "发版环境"], group: "NC 开发", scope: "应用配置 · 密钥加密保存在本机，不随配置迁移", description: "连接 NC 侧的发版服务，在「补丁发版」中提交补丁包、重启测试环境、查看发版记录。",
         keywords: ["发版", "补丁", "重启", "密钥", "签名", "release", "patchtool"], content: <ReleaseEnvSettings />,
+      },
+      {
+        label: FTP_SETTINGS, icon: "server", aliases: ["FTP"], group: "NC 开发", scope: "应用配置 · 密码加密保存在本机，不随配置迁移", description: "配置上线项目及 FTP / FTPS / SFTP 目录。开发人员提交补丁后，由管理员汇总上线。",
+        keywords: ["FTP", "SFTP", "FTPS", "上传", "下载", "服务器", "同名", "指纹"], content: <FtpServerSettings />,
       },
       {
         label: "软件与组件", icon: "package", aliases: ["资源与更新", "组件与更新"], group: "维护", scope: "安装与下载保存在本机", description: "管理软件更新，以及编译与代码智能所需的独立组件。",

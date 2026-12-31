@@ -48,6 +48,7 @@ export interface ReleaseEnvResult {
   msg: string;
   /** 失败但单据可能已建好：除了连不上都算，服务端可能在建单之后的环节才失败。 */
   uncertain: boolean;
+  artifacts?: import("./launch").Artifact[];
 }
 
 export const ALL_ENVS_LABEL = "所有环境";

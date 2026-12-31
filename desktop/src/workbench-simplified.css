@@ -89,7 +89,7 @@ html .app-shell .app-side[data-collapsed] .app-side-item { min-height:52px; }
 .app-shell .lg-why { background:hsl(var(--primary)/.075); border:0; border-left:3px solid hsl(var(--primary)); border-radius:0 var(--r-control) var(--r-control) 0; }
 .app-shell .lg-why p { font-size:13px; line-height:1.75; }
 .app-shell .lg-row { border-bottom:1px solid hsl(var(--border)/.72); }
-html.forge-controls[data-ui-style] .app-shell :is(.wb-review-start button,.lg-detail-empty button,.rw-form footer .ui-button,.rw-drop .ui-button,.pk-actions .pk-btn-primary,.wb-editor-tools .development-start.sv-btn-primary,.dbx-table-filter-header > .dbx-btn.pri):enabled {
+html.forge-controls[data-ui-style] .app-shell :is(.wb-review-start button,.lg-detail-empty button,.rw-form footer .ui-button,.rw-drop .ui-button:where([data-variant=default]),.pk-actions .pk-btn-primary,.wb-editor-tools .development-start.sv-btn-primary,.dbx-table-filter-header > .dbx-btn.pri):enabled {
   color:hsl(var(--primary-solid-foreground)); background:hsl(var(--primary-solid)); border-color:transparent; box-shadow:var(--workbench-e1);
   &:hover { filter:brightness(1.08); }
 }

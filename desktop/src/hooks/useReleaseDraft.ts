@@ -14,6 +14,7 @@ import { addPackages, draftMemo, retryRows } from "../lib/releaseDraft";
 import { pickFile } from "../lib/filePicker";
 import { dirName } from "../lib/workspace";
 import { RELEASE_RECENT_KEY } from "./useReleaseRecent";
+import { historyKey } from "../lib/launch";
 import { RELEASE_ENVS_KEY } from "./useReleaseEnvs";
 
 interface Draft {
@@ -58,10 +59,10 @@ export function useReleaseDraft(config: ReleaseEnvs) {
     setError("");
     setDraft((prev) => ({ ...prev, ...change }));
   };
-  const reset = useCallback((path?: string) => {
+  const reset = useCallback((path?: string, description?: string) => {
     setError("");
     setSubmission(null);
-    setDraft({ ...empty, rows: path ? addPackages([], [path]) : [] });
+    setDraft({ ...empty, memo: description?.trim() || null, rows: path ? addPackages([], [path]) : [] });
   }, []);
   const add = (paths: string[], replace?: number) => {
     if (!paths.length) return;
@@ -96,6 +97,7 @@ export function useReleaseDraft(config: ReleaseEnvs) {
         targets: submission?.targets ?? targets,
         results: results ? results.map((r) => replies.find((next) => next.envId === r.envId) ?? r) : replies,
       });
+      void client.invalidateQueries({ queryKey: historyKey });
       void client.invalidateQueries({ queryKey: RELEASE_RECENT_KEY });
       void client.invalidateQueries({ queryKey: RELEASE_ENVS_KEY });
     } catch (e) {

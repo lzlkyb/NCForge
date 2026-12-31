@@ -25,7 +25,7 @@ function ReleaseAction({ draft: { restart, patch } }: { draft: ReleaseDraft }) {
             <Icon name={reboot ? "refresh" : "upload"} size={20} />
             <span>
               <b>{reboot ? "发版并重启" : "仅发版"}</b>
-              <small>{reboot ? "自动上线并重启测试服务" : "不重启服务"}</small>
+              <small>{reboot ? "部署补丁并重启测试服务" : "不重启服务"}</small>
             </span>
             <i>{restart === reboot && <Icon name="check" />}</i>
           </label>

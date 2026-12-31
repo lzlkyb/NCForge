@@ -16,6 +16,7 @@ function Status({ text }: { text: string }) {
 export interface RecordFilter {
   env?: string;
   open?: string;
+  submitted?: boolean;
 }
 export function ReleaseHistory({
   envs,
@@ -47,7 +48,7 @@ export function ReleaseHistory({
         (b) =>
           (!selected || b.env.id === selected) &&
           (!status || status === b.status) &&
-          (b.memo + " " + b.vbillcode).toLowerCase().includes(keyword),
+          [b.memo, b.vbillcode, ...b.rows.flatMap(r => [r.questionid, r.files])].join(" ").toLowerCase().includes(keyword),
       );
   return (
     <section className={mini ? "rw-recent" : "rw-history"}>
@@ -77,7 +78,7 @@ export function ReleaseHistory({
           </select>
           <label>
             <Icon name="search" />
-            <input type="search" placeholder="搜索发版说明或单号" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" placeholder="搜索说明、单号或补丁包" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <Button
             variant="ghost"

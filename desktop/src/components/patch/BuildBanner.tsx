@@ -13,7 +13,7 @@ import { errorToast } from "../../lib/errorToast";
  * 可能乱码」）。以前 `notes` 后端产出了、前端一个字段都没读——唯一的提醒被静默丢掉，
  * 用户直到在服务器上解压出乱码文件名才回来找原因。
  */
-export function BuildBanner({ result, onRelease }: { result: PatchBuildResult; onRelease?: (zipPath: string) => void }) {
+export function BuildBanner({ result, onRelease }: { result: PatchBuildResult; onRelease?: (zipPath: string, launch: boolean) => void }) {
   const [rollingBack, setRollingBack] = useState(false);
   const [rolledBack, setRolledBack] = useState(false);
   const [askRollback, setAskRollback] = useState(false);
@@ -73,10 +73,10 @@ export function BuildBanner({ result, onRelease }: { result: PatchBuildResult; o
           打开位置
         </button>
         {onRelease && !rolledBack && (
-          <button type="button" className="pk-link" onClick={() => onRelease(result.zipPath)}>
-            <Icon name="upload" size={16} />
-            去发版
-          </button>
+          <>
+            <button type="button" className="pk-link" disabled={rollingBack} onClick={() => onRelease(result.zipPath, false)}>测试发版</button>
+            <button type="button" className="pk-link" disabled={rollingBack} onClick={() => onRelease(result.zipPath, true)}>上线提交</button>
+          </>
         )}
       </div>
       <ConfirmDialog

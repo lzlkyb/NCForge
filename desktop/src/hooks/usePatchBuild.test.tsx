@@ -27,7 +27,10 @@ it("无效的出包输入不调后端、不弹全局错误；有效输入仍显�
     const result = { zipPath: "D:/out/patch.zip", entries: 2 };
     mocks.build.mockResolvedValue(result);
     await act(async () => { await latest.doBuild(["A.java"]); });
-    expect(latest.result).toEqual(result); expect(latest.building).toBe(false);
+    expect(latest.result).toEqual({ ...result, description: "库存改造" });
+    expect(latest.building).toBe(false);
+    await act(async () => latest.setDesc("下一次打包"));
+    expect(latest.result?.description).toBe("库存改造");
     expect(mocks.build).toHaveBeenCalledWith(expect.objectContaining({ files: ["A.java"], desc: "库存改造", outDir: "D:/out" }));
     expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining("2 个 zip 条目"), "success");
   } finally { await act(async () => root.unmount()); }

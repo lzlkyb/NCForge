@@ -52,7 +52,7 @@ const visiblePage = () => container.querySelector<HTMLElement>(".wb-settings-pag
 const results = () => [...container.querySelectorAll<HTMLButtonElement>(".wb-settings-result")];
 
 describe("设置中心搜索与导航", () => {
-  it.each([["查看配置", "NC 安装与检测"], ["管理环境", "发版环境"]])("常用设置的%s打开对应分类", async (action, target) => {
+  it.each([["查看配置", "NC 安装与检测"], ["管理环境", "测试发版环境"]])("常用设置的%s打开对应分类", async (action, target) => {
     await act(async () => root.render(<SettingsLayout sections={[
       { label: "常用设置", content: <CommonSettings /> },
       { label: target, content: <p>配置详情</p> },

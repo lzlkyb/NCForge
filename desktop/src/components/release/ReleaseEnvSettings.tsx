@@ -52,7 +52,7 @@ export function ReleaseEnvSettings() {
   const noteFor = (envId: string | null) => note && note.envId === envId &&
     <span className={note.tone === "bad" ? "rl-error" : "rl-hint"} role="status">{note.text}</span>;
 
-  return <SettingsRow id="release-envs" label="发版环境" layout="stack" keywords={["发版", "补丁", "重启", "密钥"]} last
+  return <SettingsRow id="release-envs" label="测试发版环境" layout="stack" keywords={["发版", "补丁", "重启", "密钥"]} last
     sub={envs.length === 0
       ? "配置后，补丁页出包成功会出现「提交发版」和「最近发版」。需要 NC 侧已部署发版服务，地址、用户编码和密钥向管理员索取。"
       : "密钥用 Windows 当前用户加密保存，换电脑或换账号需要重新填写。"}

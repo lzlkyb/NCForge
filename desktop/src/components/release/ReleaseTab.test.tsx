@@ -28,6 +28,8 @@ beforeEach(() => {
   document.body.append(node);
   root = createRoot(node);
   calls.mockReset().mockImplementation(async (cmd) => {
+    if (cmd === "launch_history") return [];
+    if (cmd === "ftp_servers") return { servers: [], conflict: "ask" };
     if (cmd === "release_pick_zips") return [zip];
     if (cmd === "release_envs") return config;
     if (cmd === "release_recent") return [];
@@ -106,7 +108,7 @@ it("单环境直接选择重启，返回修改保留选择，确认后才随补�
   expect(document.body.textContent).toContain("生产环境会拒绝重启请求");
   await click("下一步，核对");
   const dialog = document.querySelector('[role="dialog"]');
-  expect(dialog?.textContent).toContain("上线并重启测试服务");
+  expect(dialog?.textContent).toContain("部署补丁并重启测试服务");
   expect(dialog?.textContent).toContain("重启期间");
   expect(dialog?.textContent).not.toContain("环境b");
   await click("返回修改");
@@ -127,7 +129,7 @@ it("多环境可独立设置发送方式，重试只对失败的环境请求重�
   await click("确认发版并重启");
   expect(submissions()[0]).toMatchObject({ restart: true, serial: true });
   await click("仅重试失败环境");
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("上线并重启测试服务");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("部署补丁并重启测试服务");
   await click("确认重试并重启");
   expect(submissions()[1]).toMatchObject({ restart: true, serial: true, rows: [{ envId: "b" }] });
 });
@@ -164,7 +166,7 @@ it("从打包进入带入新包，已有草稿需确认，切换历史不丢选�
   await render();
   await click("环境a");
   await click("发版记录");
-  await click("新建发版");
+  await click("测试发版");
   expect(button("环境a").getAttribute("aria-pressed")).toBe("true");
   await render(false);
   openReleasePage("D:/out/7620_库存_20261228.zip");
